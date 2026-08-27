@@ -122,6 +122,21 @@ export function EmptyState({ title, detail }: { title: string; detail: string })
   return <div className="empty-state" role="status"><span aria-hidden="true">—</span><div><strong>{title}</strong><p>{detail}</p></div></div>;
 }
 
+export function FilterBar({
+  children,
+  label,
+}: {
+  children: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <form aria-label={label} className="filter-bar" method="get">
+      {children}
+      <button className="button button-secondary compact" type="submit">Filtrar</button>
+    </form>
+  );
+}
+
 export function DataTable({
   columns,
   rows,

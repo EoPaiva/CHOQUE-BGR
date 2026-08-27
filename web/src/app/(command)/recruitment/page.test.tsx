@@ -17,6 +17,7 @@ describe("recruitment queue", () => {
     });
 
     render(await RecruitmentAdminPage({
+      params: Promise.resolve({}),
       searchParams: Promise.resolve({
         assigned_to: "42",
         search: "Alfa #1",

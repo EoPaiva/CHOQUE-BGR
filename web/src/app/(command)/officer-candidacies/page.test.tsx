@@ -14,6 +14,7 @@ describe("officer candidacy queue", () => {
     api.commandCenterFetch.mockResolvedValue([]);
 
     render(await OfficerCandidaciesPage({
+      params: Promise.resolve({}),
       searchParams: Promise.resolve({ assigned_to: "42", status: "IN_REVIEW" }),
     } as PageProps<"/officer-candidacies">));
     const filters = screen.getByRole("form", { name: "Filtros das candidaturas ao Oficialato" });

@@ -1,7 +1,7 @@
 import { Ban, Bot, FileCog, Flag } from "lucide-react";
 import Link from "next/link";
 
-import { DataTable, MetricStrip, PageHeader, SectionHeader, StatusLabel } from "@/components/ui";
+import { DataTable, FilterBar, MetricStrip, PageHeader, SectionHeader, StatusLabel } from "@/components/ui";
 import { recruitmentAdminFetch } from "@/lib/api";
 import { label } from "@/lib/format";
 
@@ -34,7 +34,7 @@ export default async function RecruitmentAdminPage({ searchParams }: PageProps<"
     ]} />
     <div className="recruitment-admin-links"><Link className="button button-secondary" href="/recruitment/campaign"><Flag size={15} /> Processo seletivo</Link><Link className="button button-secondary" href="/recruitment/form"><FileCog size={15} /> Formulário e questões</Link><Link className="button button-secondary" href="/recruitment/ai"><Bot size={15} /> Analista IA</Link><Link className="button button-secondary" href="/recruitment/blocks"><Ban size={15} /> Bloqueios</Link></div>
     <section className="command-section"><SectionHeader index="01" title="Fila de candidaturas" meta="Decisão final sempre humana" />
-      <form className="recruitment-filters"><input aria-label="Pesquisar por nick, Discord, ID BGR ou protocolo" defaultValue={search} name="search" placeholder="Nick, Discord, ID BGR ou protocolo" /><select aria-label="Filtrar por status" defaultValue={status} name="status"><option value="">Todos os status</option>{["DRAFT","SUBMITTED","UNDER_REVIEW","INTERVIEW_SCHEDULED","FINAL_REVIEW","APPROVED","REJECTED"].map((item) => <option key={item}>{item}</option>)}</select><input defaultValue={assignedTo} name="assigned_to" inputMode="numeric" pattern="[0-9]*" placeholder="ID do responsável" aria-label="Filtrar por ID do responsável" /><button className="button button-secondary compact" type="submit">Filtrar</button></form>
+      <FilterBar label="Filtros das candidaturas"><input aria-label="Pesquisar por nick, Discord, ID BGR ou protocolo" defaultValue={search} name="search" placeholder="Nick, Discord, ID BGR ou protocolo" /><select aria-label="Filtrar por status" defaultValue={status} name="status"><option value="">Todos os status</option>{["DRAFT","SUBMITTED","UNDER_REVIEW","INTERVIEW_SCHEDULED","FINAL_REVIEW","APPROVED","REJECTED"].map((item) => <option key={item}>{item}</option>)}</select><input defaultValue={assignedTo} name="assigned_to" inputMode="numeric" pattern="[0-9]*" placeholder="ID do responsável" aria-label="Filtrar por ID do responsável" /></FilterBar>
       <DataTable caption="Fila de candidaturas" emptyTitle="Fila sem registros" emptyDetail="Nenhuma candidatura corresponde aos filtros atuais." rows={data.applications} columns={[
         { key: "protocol", label: "PROTOCOLO", render: (application) => <Link className="member-link" href={`/recruitment/${application.id}`}><strong>{String(application.protocol)}</strong><code>abrir dossiê</code></Link> },
         { key: "candidate_nick", label: "CANDIDATO", render: (application) => <><strong>{String(application.candidate_nick)}</strong><br /><code>{String(application.discord_id)}</code></> },

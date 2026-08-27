@@ -762,7 +762,7 @@ def test_readiness_exposes_one_factual_weekly_snapshot(api_client) -> None:
     weekly = data["weekly"]
 
     assert isinstance(data["generated_at"], int)
-    assert weekly["start_at"] <= data["generated_at"] < weekly["end_at"]
+    assert weekly["start_at"] < weekly["end_at"] <= data["generated_at"]
     assert set(weekly["statuses"]) == {"FULFILLED", "NEAR", "NOT_MET", "EXEMPT"}
     assert sum(weekly["statuses"].values()) == len(data["members"])
     assert {

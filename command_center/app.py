@@ -937,11 +937,20 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
 @app.get("/v1/readiness")
 async def readiness(request: Request, actor: Actor) -> Any:
     require_permission(actor, "operations.view")
+    services = request.app.state.services
     dashboard_rows, summary = await asyncio.gather(
-        request.app.state.services.activity.current_dashboard(actor.guild_id),
-        request.app.state.services.operations.readiness(actor.guild_id),
+        services.activity.current_dashboard(actor.guild_id),
+        services.operations.readiness(actor.guild_id),
     )
-    return plain({"summary": summary, "members": dashboard_rows})
+    weekly = await services.activity.weekly_report(actor.guild_id, dashboard=dashboard_rows)
+    return plain(
+        {
+            "generated_at": int(time.time() * 1000),
+            "summary": summary,
+            "weekly": weekly,
+            "members": dashboard_rows,
+        }
+    )
 
 
 @app.get("/v1/patrols")

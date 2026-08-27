@@ -866,11 +866,20 @@ class ActivityService:
     async def monthly_report(self, guild_id: int) -> dict[str, object]:
         return await self._period_summary(guild_id, "month")
 
-    async def weekly_report(self, guild_id: int) -> dict[str, object]:
-        dashboard = await self.current_dashboard(guild_id)
+    async def weekly_report(
+        self,
+        guild_id: int,
+        *,
+        dashboard: list[dict[str, object]] | None = None,
+    ) -> dict[str, object]:
+        if dashboard is None:
+            dashboard = await self.current_dashboard(guild_id)
         rules = await self._rules(guild_id)
-        now = self.clock()
-        start, end = period_bounds_at("week", str(rules["timezone"]), now)
+        if dashboard:
+            start = int(dashboard[0]["week_start_at"])
+            end = int(dashboard[0]["week_end_at"])
+        else:
+            start, end = period_bounds_at("week", str(rules["timezone"]), self.clock())
         statuses = {"FULFILLED": 0, "NEAR": 0, "NOT_MET": 0, "EXEMPT": 0}
         for row in dashboard:
             statuses[str(row["activity_status"])] += 1

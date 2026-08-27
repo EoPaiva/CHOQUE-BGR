@@ -95,6 +95,7 @@ describe("shared command center components", () => {
         emptyText="Nenhum evento registrado."
         items={[{
           dateTime: "2026-08-27T12:00:00.000Z",
+          details: "Responsável 123 · Alvo 456",
           key: "event-1",
           marker: <span>marcador</span>,
           time: "27/08/2026, 09:00:00",
@@ -106,6 +107,7 @@ describe("shared command center components", () => {
 
     expect(screen.getByRole("list", { name: "Histórico da candidatura" })).toBeInTheDocument();
     expect(screen.getByRole("listitem")).toHaveTextContent("Candidatura recebida");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Responsável 123 · Alvo 456");
     expect(screen.getByText("27/08/2026, 09:00:00").closest("time")).toHaveAttribute(
       "datetime",
       "2026-08-27T12:00:00.000Z",

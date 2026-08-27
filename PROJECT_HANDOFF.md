@@ -2467,3 +2467,18 @@ Programa Web. Tudo continua na ordem de
 - Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
   Próximo corte: P3.2 cria capacidades explícitas no DTO do dashboard para prontidão, patrulhas,
   inbox e mudanças antes de renderizar ações rápidas autorizadas.
+
+# Checkpoint de desenvolvimento — ações rápidas autorizadas — 2026-08-27
+
+- RED backend `6eb3846` exige capacidades exatas para prontidão/patrulhas/inbox/mudanças e prova
+  independência com um perfil reduzido. GREEN `9a00be3` deriva os campos das permissões canônicas
+  das quatro rotas sem alterar o controle de acesso dos endpoints.
+- RED Web `61ad650` exige os quatro atalhos quando autorizados e ausência integral de links quando
+  negados. GREEN `b7ca051` cria a navegação rápida e protege também o link interno de patrulhas.
+  `c536765` fixa as duas baselines inspecionadas e a grade móvel 2×2.
+- Gates: **631 pytest**, Ruff, compileall, `CHECK_OK` em migration local 55, **152 Vitest**, ESLint,
+  typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, quatro visuais autenticados
+  estáveis sem update e matriz Chromium com 20 aprovações/oito skips intencionais.
+- Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
+  P3.3 expõe o resumo semanal factual já existente em `/v1/readiness` e renderiza alertas
+  `NEAR`/`NOT_MET`; tendência continua fora enquanto não houver período comparável.

@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P3.1 atividade factual do dashboard concluída.
+**Atualizado:** 27/08/2026, P3.2 ações rápidas autorizadas concluídas.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -45,8 +45,9 @@ histórico de membros permaneceu próprio. O P2.4.3 rejeitou `DecisionPanel` por
 entre domínios. P2.4.4 adicionou `DomainCard` ao catálogo de cursos e prévia de questões; P2.4.5
 adicionou `FormFeedback` aos dois formulários transacionais de recrutamento. Tooltip/toast não têm
 consumidor e `ChartFrame` aguarda P5. O P3.1 adicionou atividade recente factual ao dashboard,
-protegida por `view_changes`, sem payload interno e com baselines 390/1440 atualizadas. A próxima
-frente é P3.2: capacidades explícitas para ações rápidas.
+protegida por `view_changes`, sem payload interno. O P3.2 adicionou capacidades explícitas e ações
+rápidas para as quatro rotas, incluindo bloqueio do link interno de patrulhas e baselines 390/1440
+inspecionadas. A próxima frente é P3.3: resumo e alertas semanais factuais em Readiness.
 
 Arquivos principais do corte concluído:
 
@@ -121,8 +122,8 @@ Arquivos principais do corte concluído:
 | Superfície | Estado | O que já existe | O que falta obrigatoriamente |
 | --- | --- | --- | --- |
 | Topbar | PARCIAL | Estado e usuário | Contexto da página, notificações reais, data/hora factual |
-| Dashboard | PARCIAL | KPIs, patrulhas, fila, pendências, briefing e atividade factual | Gráfico dominante, ações rápidas autorizadas e saúde Bot/DB/API/Web |
-| Readiness | PARCIAL | Métricas e tabela | Tendências, alertas e composição operacional própria |
+| Dashboard | PARCIAL | KPIs, patrulhas, fila, pendências, briefing, atividade factual e ações rápidas autorizadas | Gráfico dominante e saúde Bot/DB/API/Web |
+| Readiness | PARCIAL | Métricas operacionais e tabela semanal por militar | Resumo/alertas factuais, tendências com período comparável e composição própria |
 | Changes | PARCIAL | Métricas e tabela | Timeline, filtros, busca e detalhe |
 | Audit | PARCIAL | Tabela | Filtros, busca, detalhe e visual temporal |
 | Perfil | PARCIAL | Identidade, funções e acesso | Avatar factual, cursos, atividade, ADVs e timeline |
@@ -155,10 +156,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P3.1 | RED/GREEN separados para atividade factual do dashboard; primitives P2.4 preservadas |
-| Typecheck/lint/build Web | VERDE para o P3.1 | 150 testes Web; ESLint, typecheck e build válidos |
-| Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P3.1 | Sem mudança de auth/API; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
+| Testes focados | VERDE para o P3.2 | RED/GREEN separados no backend e Web, incluindo perfil reduzido |
+| Typecheck/lint/build Web | VERDE para o P3.2 | 152 testes Web; ESLint, typecheck e build válidos |
+| Python/Ruff/compileall | VERDE para o P3.2 | 631 completos; `CHECK_OK` em migration 55 |
+| Segurança | VERDE local para o P3.2 | Capacidades derivadas do RBAC canônico; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
 | QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 22 baselines verdes; dashboard atualizado em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
 | Push de desenvolvimento | A CONFIRMAR após docs | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

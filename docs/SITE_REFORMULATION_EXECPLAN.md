@@ -265,13 +265,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Tooltip/toast ficam ausentes por falta de consumidor; `ChartFrame` permanece adiado ao P5.
 - [x] P3.1 renderiza atividade recente factual do dashboard a partir de `changes.events`, sem
   payload interno, e atualiza somente as duas baselines afetadas; RED `bf95e5e`, GREEN `0da3e07`.
+- [x] P3.2 deriva capacidades de ações rápidas das permissões exatas das quatro rotas, cobre perfil
+  reduzido e impede links sem autorização; REDs `6eb3846`/`61ad650`, GREENs `9a00be3`/`b7ca051`.
 
 ## Próxima ação exata
 
-Executar P3.2 ampliando `/v1/dashboard` com capacidades explícitas para ações rápidas de prontidão,
-patrulhas, inbox e mudanças, derivadas respectivamente das permissões `operations.view`,
-`patrol.view.all`, `admin.inbox.view` e `changes.view`. Escrever primeiro testes Python para perfis
-completos e reduzidos, depois RED Web que proíba links sem autorização. Não inferir uma permissão da
-outra. Saúde Bot/DB/API/Web e série de gráfico permanecem fora até contrato factual próprio.
-Reexecutar suites Python/Web e baselines. Firefox continua bloqueado pelo SideBySide do Windows;
-zoom 125% real e leitor de tela permanecem gates humanos pré-promoção.
+Executar P3.3 ampliando `/v1/readiness` com `generated_at` e o resumo semanal factual já disponível
+em `ActivityService.weekly_report`, sem remover `summary` ou `members`. Escrever RED Python para o
+período e contagens por status, depois RED Web para snapshot semântico e lista nomeada dos militares
+`NEAR`/`NOT_MET`. Não apresentar tendência sem contrato de período anterior. Reexecutar suites
+Python/Web e baselines afetadas. Firefox continua bloqueado pelo SideBySide do Windows; leitor de
+tela permanece gate humano e o viewport efetivo de 125% segue automatizado.

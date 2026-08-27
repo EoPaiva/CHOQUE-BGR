@@ -278,10 +278,11 @@ isolado.
   de cursos e prévia de questões e `FormFeedback` nos dois formulários transacionais de
   recrutamento. `DecisionPanel`, tooltip e toast não foram criados por falta de contrato real;
   `ChartFrame` aguarda DTOs do P5. O P3.1 adiciona ao dashboard atividade recente a partir de
-  `changes.events`, filtrada pela capacidade já existente e sem renderizar payload interno. A
-  próxima frente é P3.2: capacidades explícitas do backend para ações rápidas, sem inferir
-  permissões entre rotas; o Firefox deste PC não inicia por erro SideBySide do Windows, separado do
-  gate Chromium.
+  `changes.events`, filtrada pela capacidade já existente e sem renderizar payload interno. O P3.2
+  entrega capacidades explícitas e ações rápidas de prontidão, patrulhas, inbox e mudanças sem
+  inferir permissões entre rotas. A próxima frente é P3.3: resumo e alertas semanais factuais em
+  Readiness, sem alegar tendência antes de existir comparação temporal; o Firefox deste PC não
+  inicia por erro SideBySide do Windows, separado do gate Chromium.
 
 ### Planejado
 

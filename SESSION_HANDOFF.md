@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P3.1 atividade factual do dashboard
+## 0. Checkpoint mais recente — P3.2 ações rápidas autorizadas do dashboard
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -201,6 +201,18 @@ aprovações/oito skips visuais intencionais. Uma corrida pré-existente do test
 sob execução paralela, mas o teste isolado e a suíte Web exclusiva passaram sem mudança. Nenhum
 backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
 
+**Concluído P3.2:** `/v1/dashboard` agora expõe `view_readiness` e `view_patrols` a partir das
+permissões exatas `operations.view` e `patrol.view.all`, mantendo `view_inbox`, `view_changes` e a
+compatibilidade de `view_all_operations`. O teste Python prova os perfis completo, reduzido e uma
+concessão isolada somente de patrulhas. A página renderiza navegação rápida para prontidão,
+patrulhas, inbox e mudanças apenas sob a capacidade da própria rota; o link interno de patrulhas
+também deixou de vazar para perfis sem autorização. RED backend `6eb3846`, GREEN backend `9a00be3`;
+RED Web `61ad650`, GREEN Web `b7ca051`; baselines/grade móvel `c536765`. Gates: 631 pytest, Ruff,
+compileall, `CHECK_OK`, 152 Vitest, ESLint, typecheck, build, audit sem vulnerabilidades,
+`SECRET_SCAN_OK`, quatro visuais autenticados repetidos sem update e matriz Chromium com 20
+aprovações/oito skips intencionais. Nenhum deploy, restart, migration, merge, segredo, `main` ou
+produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -208,12 +220,12 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P3.2 adicionando ao DTO de `/v1/dashboard` capacidades explícitas
-para ações rápidas de prontidão, patrulhas, inbox e mudanças, derivadas no backend das permissões
-exatas `operations.view`, `patrol.view.all`, `admin.inbox.view` e `changes.view`. Primeiro escrever
-testes Python de acesso reduzido/alto comando e RED Web; depois renderizar somente links autorizados.
-Não inferir uma permissão da outra nem adicionar saúde/gráfico sem contrato factual. Firefox, zoom
-125% real e leitor de tela permanecem gates externos pré-promoção.
+**Próxima ação exata:** executar P3.3 ampliando `/v1/readiness` com `generated_at` e o resumo semanal
+factual já produzido por `ActivityService.weekly_report`, preservando `summary` e `members`.
+Escrever RED Python para período/status e RED Web para horário semântico e lista nomeada de alertas
+dos militares `NEAR`/`NOT_MET`; não chamar isso de tendência nem inventar comparação com período
+anterior. Depois repetir gates focados e amplos. Firefox e leitor de tela permanecem gates externos
+pré-promoção; o teste de viewport efetivo de 125% continua automatizado.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

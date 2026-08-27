@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -14,7 +14,10 @@ vi.mock("@/lib/api", () => ({
 import ProfilePage from "./page";
 
 describe("functional identity profile", () => {
-  afterEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
 
   it("exposes the latest Discord sync as machine-readable time", async () => {
     api.getAccessContext.mockResolvedValue({

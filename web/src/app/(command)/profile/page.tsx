@@ -1,12 +1,33 @@
 import { Clock3, Network, ShieldCheck, UserRound } from "lucide-react";
 
-import { MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
-import { getAccessContext } from "@/lib/api";
-import { dateTime, isoDateTime } from "@/lib/format";
+import { DataTable, MetricStrip, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
+import { commandCenterFetch, getAccessContext } from "@/lib/api";
+import { dateTime, duration, isoDateTime, label } from "@/lib/format";
+
+type Row = Record<string, unknown>;
+type SelfDossier = {
+  dossier: {
+    member: Row;
+    valid_hours_ms: number;
+    patrol_statistics: Row;
+    personnel_actions: Row[];
+    punishments: Row[];
+    qualifications: Row[];
+    flags: Row[];
+  };
+  eligibility: {
+    checks: Record<string, boolean>;
+    rank_days: number;
+  };
+  identity: Row;
+};
 
 export default async function ProfilePage() {
   const context = await getAccessContext();
   const { member, access } = context;
+  const data = await commandCenterFetch<SelfDossier>(`/v1/members/${member.discord_id}`);
+  const patrols = Number(data.dossier.patrol_statistics.total ?? 0);
+  const discipline = [...data.dossier.punishments, ...data.dossier.flags];
 
   return <>
     <PageHeader
@@ -15,10 +36,10 @@ export default async function ProfilePage() {
       description="Projeção oficial dos seus cargos Discord, patente e nível de acesso no sistema CHOQUE - BGR."
     />
     <MetricStrip items={[
-      { label: "PATENTE", value: member.rank?.name ?? member.rank_name ?? "Sem patente" },
-      { label: "CARGO PRINCIPAL", value: member.primary_position?.name ?? "Sem função principal" },
-      { label: "PERFIL DE ACESSO", value: access.profile_name },
-      { label: "ESTADO DISCORD", value: <Status value={member.identity_sync_status} /> },
+      { label: "HORAS VÁLIDAS", value: duration(data.dossier.valid_hours_ms) },
+      { label: "PATRULHAS", value: Number.isFinite(patrols) ? String(patrols) : "0" },
+      { label: "TEMPO NA PATENTE", value: `${data.eligibility.rank_days} dias` },
+      { label: "SITUAÇÃO", value: <Status value={data.dossier.member.status ?? member.status} /> },
     ]} />
     <div className="identity-profile-grid">
       <section className="command-section">
@@ -52,6 +73,47 @@ export default async function ProfilePage() {
           <div><span>Discord ID</span><code>{member.discord_id}</code></div>
           <div><span>Versão de autorização</span><code>v{access.authorization_version}</code></div>
         </div>
+      </section>
+    </div>
+    <div className="profile-record-grid">
+      <section className="command-section profile-career-history">
+        <SectionHeader index="04" title="Histórico funcional" meta={`${data.dossier.personnel_actions.length} registro(s)`} />
+        <Timeline
+          emptyText="Nenhuma movimentação funcional registrada."
+          items={data.dossier.personnel_actions.map((action, index) => ({
+            dateTime: isoDateTime(action.created_at),
+            details: action.reason ? <p>{String(action.reason)}</p> : undefined,
+            key: String(action.id ?? `action-${index}`),
+            time: dateTime(Number(action.created_at)),
+            title: label(action.action_type),
+          }))}
+          label="Histórico funcional do militar"
+        />
+      </section>
+      <section className="command-section">
+        <SectionHeader index="05" title="Qualificações" meta={`${data.dossier.qualifications.length} registro(s)`} />
+        <DataTable
+          caption="Qualificações do militar"
+          columns={[
+            { key: "course_name", label: "CURSO", render: (row) => <strong>{String(row.course_name ?? "—")}</strong> },
+            { key: "result", label: "RESULTADO", render: (row) => <Status value={row.result} /> },
+            { key: "recorded_at", label: "REGISTRO", render: (row) => row.recorded_at ? <time dateTime={isoDateTime(row.recorded_at)}>{dateTime(Number(row.recorded_at))}</time> : "—" },
+          ]}
+          rows={data.dossier.qualifications}
+        />
+      </section>
+      <section className="command-section profile-discipline-history">
+        <SectionHeader index="06" title="Disciplina" meta={`${discipline.length} registro(s)`} />
+        <DataTable
+          caption="Disciplina do militar"
+          columns={[
+            { key: "id", label: "REGISTRO", render: (row) => <code>#{String(row.id ?? "—")}</code> },
+            { key: "punishment_type", label: "TIPO", render: (row) => label(row.punishment_type ?? row.flag_type) },
+            { key: "status", label: "STATUS", render: (row) => <Status value={row.status} /> },
+            { key: "reason", label: "MOTIVO", render: (row) => String(row.reason ?? "Sem observação") },
+          ]}
+          rows={discipline}
+        />
       </section>
     </div>
   </>;

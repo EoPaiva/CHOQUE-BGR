@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P2.1 mapa executável de telas
+## 0. Checkpoint mais recente — P2.2 baselines visuais públicos
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -125,6 +125,17 @@ cortes, o uso obrigatório de `toHaveScreenshot` e o checklist de contrato, sem�
 responsividade e entrega também ficaram persistidos. Uma verificação derivada da árvore confirmou
 `PAGE_ROUTES=45` e `UNMAPPED=0`. Este corte é documental e não toca runtime ou produção.
 
+**Concluído P2.2:** a captura avulsa foi substituída por `toHaveScreenshot` para login, acesso
+negado, status e landing de recrutamento em 390, 768, 1440 e 1920 px. Os 16 PNGs versionados usam
+CSS pixels, fontes carregadas, animações desabilitadas e comparação integral; somente o texto do
+relógio de `/status` é mascarado. O contrato RED `43cea89` falhou pelos 16 baselines ausentes; o
+GREEN `dff4217` versionou referências inspecionadas e uma segunda execução sem update passou 4/4.
+Gates: 139 Vitest, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e 16 E2E
+Chromium aprovados, com quatro duplicações visuais ignoradas no projeto mobile. O Firefox 153 do
+Playwright foi instalado e reinstalado com `--force`, mas o loader do Windows falha antes da página
+com SideBySide ID 33 (`mozglue`, versão 1.0.0.0); portanto Firefox permanece gate ambiental
+pendente, não resultado aprovado. Nenhum runtime, schema ou produção foi alterado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -132,10 +143,10 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P2.2 substituindo a captura pública simples por baselines reais de
-`toHaveScreenshot` para login, acesso negado, status e recrutamento em estados determinísticos.
-Revisar os diffs iniciais, versionar somente imagens estáveis e não usar produção ou máscaras
-amplas. Depois preparar o harness autenticado local do P2.3.
+**Próxima ação exata:** executar P2.3 criando um harness autenticado totalmente local, com sessão e
+respostas determinísticas sem credenciais nem dados de produção, para cobrir `AppShell`, dashboard,
+fila e dossiê. Antes do código, identificar a menor seam de teste em Auth.js/BFF sem abrir bypass
+em build normal. Depois adicionar os primeiros baselines administrativos.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

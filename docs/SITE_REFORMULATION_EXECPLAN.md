@@ -135,8 +135,8 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   gráficos, feedback, toast e tooltip sem criar abstrações especulativas.
 - [x] Registrar mapa de telas, wireframes, arquitetura de componentes, estratégia mobile, plano de
   migração visual e checklist de regressão em `docs/SITE_REFORMULATION_MAP.md`.
-- [ ] Adotar `toHaveScreenshot` com baselines estáveis, mascarando somente dados realmente
-  dinâmicos; captura simples não conta como regressão visual.
+- [x] Adotar `toHaveScreenshot` com 16 baselines públicos estáveis; somente o relógio factual de
+  `/status` é mascarado.
 - [ ] Cobrir rotas públicas e administrativas autenticadas em desktop/mobile/tablet/ultrawide.
 - [ ] Executar axe/contraste, navegação por teclado, reduced motion e verificação de overflow.
 - [ ] Definir orçamento de LCP, CLS, JS inicial e polling antes de introduzir charts ou 3D.
@@ -247,10 +247,13 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   permanecem gates humanos pré-promoção.
 - [x] P2.1 registra o mapa executável de telas, seis wireframes, fronteiras de componentes,
   estratégia mobile, migração incremental e checklist por corte.
+- [x] P2.2 versiona baselines reais de login, acesso negado, status e recrutamento em
+  390/768/1440/1920, com RED por snapshots ausentes e GREEN repetido sem update.
 
 ## Próxima ação exata
 
-Executar P2.2 substituindo a captura pública simples por `toHaveScreenshot` com baselines estáveis
-e revisão explícita dos diffs. Começar por login, acesso negado, status e recrutamento em estados
-determinísticos; não mascarar blocos amplos nem usar produção. Depois preparar o harness autenticado
-local do P2.3. Preservar zoom 125% real e leitor de tela como gates humanos pré-promoção.
+Executar P2.3 pelo menor harness autenticado local que permita renderizar `AppShell`, dashboard,
+fila e dossiê com sessão e API determinísticas, sem credenciais ou dados de produção e sem bypass
+ativo fora do modo E2E. Só então versionar os primeiros baselines administrativos. O Firefox deste
+PC permanece pendente por erro SideBySide do loader do Windows; preservar zoom 125% real e leitor
+de tela como gates humanos pré-promoção.

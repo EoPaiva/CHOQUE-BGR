@@ -270,7 +270,9 @@ isolado.
   reduced motion. Zoom real e leitor de tela permanecem gates humanos antes de promoção.
 - O P2.1 registra em `docs/SITE_REFORMULATION_MAP.md` as 45 rotas de página, seis wireframes,
   fronteiras dos componentes atuais, estratégia mobile, migração incremental e checklist de
-  regressão. O próximo corte substitui screenshots avulsos por baselines públicos comparáveis.
+  regressão. O P2.2 substitui screenshots avulsos por 16 baselines comparáveis de login, acesso
+  negado, status e recrutamento em 390/768/1440/1920 px. A próxima lacuna é o harness autenticado
+  local; o Firefox deste PC não inicia por erro SideBySide do Windows, separado do gate Chromium.
 
 ### Planejado
 

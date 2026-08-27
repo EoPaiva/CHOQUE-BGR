@@ -2371,3 +2371,19 @@ Programa Web. Tudo continua na ordem de
   ficaram definidos. Validação derivada da árvore: `PAGE_ROUTES=45`, `UNMAPPED=0`; diff check verde.
 - Nenhum runtime, schema, deploy, restart, merge, segredo ou produção foi alterado. Próximo corte:
   baselines públicos determinísticos do P2.2.
+
+# Checkpoint de desenvolvimento — baselines visuais públicos — 2026-08-27
+
+- RED `43cea89` substitui capturas de artefato por comparação obrigatória com `toHaveScreenshot`;
+  GREEN `dff4217` versiona 16 baselines de login, acesso negado, status e recrutamento em 390, 768,
+  1440 e 1920 px.
+- As imagens foram inspecionadas, tiveram dimensões conferidas e passaram novamente sem
+  `--update-snapshots`. Somente o texto do relógio de `/status` é mascarado; nenhum bloco amplo ou
+  dado estático foi omitido.
+- Gates: **139 Vitest**, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e
+  16 E2E Chromium aprovados; quatro execuções visuais duplicadas foram ignoradas no projeto mobile.
+- O Firefox Playwright 153 foi instalado e reinstalado forçadamente, mas o Windows falha antes de
+  iniciá-lo com SideBySide ID 33, assembly `mozglue` 1.0.0.0. Esse gate ambiental permanece
+  pendente e não foi chamado de teste aprovado.
+- Não houve alteração de runtime, backend/schema, deploy, restart, merge, segredos ou produção.
+  Próximo corte: harness autenticado local e determinístico do P2.3.

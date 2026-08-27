@@ -35,8 +35,9 @@ sem busca pública por protocolo, usando nova sessão/prova HMAC, isolamento ent
 interno validado. O P1.9 entregou boundaries sanitizados e seis skeletons semânticos específicos.
 O P1.10 automatizado fechou a matriz pública de viewports, semântica, teclado e reduced motion;
 zoom real e leitor de tela permanecem validações humanas externas. O P2.1 mapeou todas as 45 rotas
-de página e fixou wireframes, arquitetura, mobile, migração e regressão. A próxima frente é P2.2:
-baselines públicos reais com `toHaveScreenshot`.
+de página e fixou wireframes, arquitetura, mobile, migração e regressão. O P2.2 versionou 16
+baselines públicos reais com `toHaveScreenshot`. A próxima frente é P2.3: harness autenticado local
+e primeiros baselines administrativos.
 
 Arquivos principais do corte concluído:
 
@@ -95,7 +96,7 @@ Arquivos principais do corte concluído:
 | Estados de controles | CONCLUÍDO | focus, disabled, loading, reduced motion | Preservar e expandir somente onde faltar |
 | Primitives de domínio | PARCIAL | Há UI genérica compartilhada | Filtros, decisão, timeline, charts, feedback, toast e tooltip |
 | Mapa/wireframes/arquitetura | CONCLUÍDO | `docs/SITE_REFORMULATION_MAP.md`; 45/45 rotas mapeadas | Manter atualizado por corte de domínio |
-| Regressão visual por baseline | PENDENTE | Teste apenas captura screenshots | `toHaveScreenshot`, máscaras mínimas e baselines versionados |
+| Regressão visual por baseline | PARCIAL | 16 baselines públicos; máscara só no relógio de status | Harness e rotas administrativas autenticadas |
 | Rotas autenticadas no visual gate | PENDENTE | Só login/recrutamento/acesso negado | Dashboard e todos os módulos administrativos |
 | Matriz de viewports | CONCLUÍDO local | 320, 390, 768, 1024, 1440, 1920 e viewport CSS 1152x720 | Confirmar zoom 125% real antes de promoção |
 | Auditoria a11y automática | PARCIAL | Landmarks, nomes, teclado/foco e reduced motion | axe/contraste no P2; leitor de tela é gate humano |
@@ -140,11 +141,11 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P1.10 | `5335a4d`; 4 E2E da matriz pública automatizada |
-| Typecheck/lint/build Web | VERDE para o P1.10 | 139 testes Web; ESLint, typecheck e build válidos |
+| Testes focados | VERDE para o P2.2 | RED `43cea89`, GREEN `dff4217`; 16 baselines públicos |
+| Typecheck/lint/build Web | VERDE para o P2.2 | 139 testes Web; ESLint, typecheck e build válidos |
 | Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P1.10 | `SECRET_SCAN_OK`; auditoria Web sem vulnerabilidades |
-| QA/a11y/visual | PARCIAL | Matriz pública e mapa 45/45 verdes | Baselines, harness autenticado e gates humanos pendentes |
+| Segurança | VERDE local para o P2.2 | `SECRET_SCAN_OK`; auditoria Web sem vulnerabilidades |
+| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 16 baselines verdes | Harness, Firefox e gates humanos pendentes |
 | Push de desenvolvimento | A CONFIRMAR após docs | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |

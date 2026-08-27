@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P2.3 harness e baselines autenticados
+## 0. Checkpoint mais recente — P2.4.1 primitive `FilterBar`
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -150,6 +150,15 @@ aprovações e oito skips visuais intencionais no projeto mobile. Firefox contin
 SideBySide ID 33 deste Windows. Nenhum segredo, backend/schema, deploy, restart, migration, merge ou
 produção foi tocado.
 
+**Concluído P2.4.1:** a primeira primitive comprovada, `FilterBar`, extrai somente a moldura GET,
+o nome acessível e o botão de envio compartilhados por `/recruitment` e
+`/officer-candidacies`. Cada página continua dona do parsing, fetch, labels, campos, opções e nomes
+de query; não houve migração mecânica de outros formulários. O recrutamento ganhou nome acessível
+para o formulário, e oficialato preservou seu contrato. RED `dce0ad0`; GREEN `4a922f1`. Gates: 141
+Vitest, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, quatro baselines
+autenticadas estáveis e matriz Chromium com 20 aprovações/oito skips visuais intencionais. Nenhum
+backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -157,12 +166,12 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P2.4 por uma extração comprovada e pequena de `FilterBar`. Primeiro
-registrar contratos RED que preservem os filtros e parâmetros atuais de `/recruitment` e
-`/officer-candidacies`; só extrair a moldura compartilhada se os dois consumidores continuarem com
-labels, nomes de query, opções e comportamento próprios. Não fazer migração global mecânica. Depois,
-reexecutar as baselines autenticadas e os gates Web. Firefox, zoom 125% real e leitor de tela
-permanecem gates externos pré-promoção.
+**Próxima ação exata:** executar a auditoria P2.4.2 dos contratos de timeline em candidatura pública,
+dossiê de recrutamento e dossiê de membro. Comparar evento, horário, ícone, conteúdo adicional e
+estado vazio; escrever RED e extrair uma primitive somente se houver um núcleo mínimo real entre ao
+menos dois consumidores, sem apagar campos próprios. Se os contratos não forem compatíveis,
+registrar a decisão e avançar ao próximo candidato sem abstração. Firefox, zoom 125% real e leitor
+de tela permanecem gates externos pré-promoção.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

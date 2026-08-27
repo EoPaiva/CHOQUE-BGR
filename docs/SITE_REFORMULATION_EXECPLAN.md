@@ -251,12 +251,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   390/768/1440/1920, com RED por snapshots ausentes e GREEN repetido sem update.
 - [x] P2.3 cria sessão Auth.js e API fixture HMAC somente locais, sem bypass no app, e versiona seis
   baselines administrativas sem máscaras para dashboard, fila e dossiê em 390/1440.
+- [x] P2.4.1 extrai `FilterBar` entre recrutamento e oficialato, preservando em cada consumidor
+  parsing, query, opções, labels e fetch; RED `dce0ad0`, GREEN `4a922f1`.
 
 ## Próxima ação exata
 
-Executar P2.4 pela primeira primitive comprovada: escrever contratos RED para preservar os filtros
-atuais de `/recruitment` e `/officer-candidacies`, então extrair somente a moldura `FilterBar` que os
-dois fluxos realmente compartilham. Cada consumidor continua dono de labels, parâmetros, opções e
-semântica; não fazer migração global mecânica. Reexecutar baselines autenticadas e gates Web. O
-Firefox deste PC permanece pendente por erro SideBySide do loader do Windows; preservar zoom 125%
-real e leitor de tela como gates humanos pré-promoção.
+Executar P2.4.2 auditando candidatura pública, dossiê de recrutamento e dossiê de membro para definir
+se existe um contrato mínimo real de `Timeline`: evento, horário, conteúdo opcional, ícone e vazio.
+Só escrever RED e extrair a primitive se ao menos dois consumidores forem compatíveis sem perder
+campos próprios; caso contrário, registrar a decisão e avançar ao próximo candidato. Reexecutar
+baselines e gates Web. O Firefox deste PC permanece pendente por erro SideBySide do loader do
+Windows; preservar zoom 125% real e leitor de tela como gates humanos pré-promoção.

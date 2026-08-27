@@ -174,7 +174,7 @@ devem cobrir conteúdo nem depender de hover.
 
 | Candidato a primitive | Repetição a comprovar | Primeiro corte possível |
 | --- | --- | --- |
-| `FilterBar` | Recrutamento, oficialato e futuras filas usam rótulos/query/limpar equivalentes | Auditar os três contratos; extrair no primeiro par compatível |
+| `FilterBar` | Recrutamento e oficialato compartilham moldura GET, status, responsável e envio; busca/opções são próprias | Primeiro par concluído; só adicionar consumidor após auditoria equivalente |
 | `Timeline` | Candidatura, membro, audit e changes compartilham evento/ator/horário | Definir evento mínimo sem apagar campos próprios |
 | `DecisionPanel` | Recrutamento, oficialato, inbox e transferências exigem contexto/versão/confirmação | Extrair somente a moldura; cada Server Action continua no domínio |
 | `DomainCard` | Cards de curso, requisito e fila repetirem estrutura e interação | Evitar card universal com dezenas de props |
@@ -213,7 +213,8 @@ Regras:
    sem credenciais, dados de produção ou bypass no app; seis baselines cobrem `AppShell`, dashboard,
    fila e dossiê em 390/1440.
 4. **P2.4 — primitives comprovadas:** extrair um componente por corte junto de dois consumidores e
-   seus testes; não fazer migração global mecânica.
+   seus testes; não fazer migração global mecânica. Primeiro corte concluído: `FilterBar` em
+   recrutamento/oficialato. Próximo candidato: auditar `Timeline` antes de qualquer extração.
 5. **P3/P4 — por domínio:** redesenhar lista e detalhe juntos, preservando URL, query, RBAC,
    Server Actions, auditoria e estados.
 6. **P5/P6 — visualização:** só após DTO e orçamento; toda visualização possui tabela/2D acessível.

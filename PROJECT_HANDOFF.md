@@ -15,9 +15,9 @@
   stepper de cinco etapas e o progresso factual; os cortes P1 restantes fecharam navegação anterior,
   autosave, revisão, confirmação, sucesso, retomada e estados de recuperação. P2.1 mapeou 45/45
   rotas; P2.2 versionou 16 baselines públicos; P2.3 adicionou harness Auth.js+BFF assinado somente
-  local e seis baselines administrativas para dashboard, fila e dossiê. A próxima frente é P2.4,
-  extraindo `FilterBar` apenas entre consumidores comprovadamente compatíveis. Tudo permanece em
-  `Desenvolvimento`.
+  local e seis baselines administrativas para dashboard, fila e dossiê. O primeiro corte P2.4
+  extraiu `FilterBar` entre duas filas compatíveis; a próxima frente audita os contratos de timeline
+  antes de qualquer nova abstração. Tudo permanece em `Desenvolvimento`.
 - A branch operacional única desta fila é `Desenvolvimento` em `EoPaiva/CHOQUE-BGR`. Não criar
   branches por tarefa. A `main` permanece protegida e só recebe promoção após gates verdes e
   autorização explícita do proprietário.
@@ -2405,3 +2405,17 @@ Programa Web. Tudo continua na ordem de
 - Nenhum segredo, backend/schema, deploy, restart, migration, merge, `main` ou produção foi tocado.
   Próximo corte: P2.4, contratos RED e extração mínima de `FilterBar` entre `/recruitment` e
   `/officer-candidacies`, preservando parâmetros, labels, opções e semântica próprias.
+
+# Checkpoint de desenvolvimento — primeira primitive comprovada — 2026-08-27
+
+- RED `dce0ad0` fixa o contrato GET, nome acessível, campos, valores e query das filas de
+  recrutamento e oficialato. GREEN `4a922f1` extrai somente a moldura `FilterBar`, seu botão e estilo
+  responsivo; cada página continua dona de parsing, fetch, labels, opções e nomes de parâmetros.
+- O recrutamento agora expõe o nome acessível `Filtros das candidaturas`; oficialato preserva
+  `Filtros das candidaturas ao Oficialato`. Não houve migração mecânica de outros formulários.
+- Gates: **141 Vitest**, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, quatro
+  baselines autenticadas estáveis e matriz Chromium com 20 aprovações/oito skips visuais
+  intencionais. Nenhuma referência visual foi atualizada.
+- Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+  Próximo corte: P2.4.2 audita candidatura pública, dossiê de recrutamento e dossiê de membro para
+  provar ou rejeitar um contrato mínimo de `Timeline` antes de escrever a abstração.

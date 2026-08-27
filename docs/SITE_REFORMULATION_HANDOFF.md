@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P2.3 de harness e baselines autenticados concluído localmente.
+**Atualizado:** 27/08/2026, P2.4.1 `FilterBar` concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -38,14 +38,17 @@ zoom real e leitor de tela permanecem validações humanas externas. O P2.1 mape
 de página e fixou wireframes, arquitetura, mobile, migração e regressão. O P2.2 versionou 16
 baselines públicos reais com `toHaveScreenshot`. O P2.3 adicionou uma sessão Auth.js real e API
 fixture HMAC somente locais, sem bypass no app, mais seis baselines para dashboard, fila e dossiê em
-390/1440. A próxima frente é P2.4: primeira extração comprovada de `FilterBar` entre recrutamento e
-oficialato.
+390/1440. O P2.4.1 extraiu somente a moldura GET acessível `FilterBar` entre recrutamento e oficialato,
+preservando os contratos de domínio nas páginas. A próxima frente é P2.4.2: auditar compatibilidade
+real de timeline antes de extrair qualquer componente.
 
 Arquivos principais do corte concluído:
 
 - `web/playwright.config.ts`;
 - `web/e2e/authenticated-visual.spec.ts` e suas seis baselines;
 - `web/e2e/fixtures/command-center-api.mjs`;
+- `web/src/components/ui.tsx` e `web/src/components/ui.test.tsx`;
+- filas `web/src/app/(command)/recruitment/` e `officer-candidacies/`;
 - `choque/recruitment.py` e `command_center/app.py`;
 - `web/src/components/candidate-review.tsx`;
 - `web/src/components/candidate-confirmation.tsx`;
@@ -99,7 +102,7 @@ Arquivos principais do corte concluído:
 | --- | --- | --- | --- |
 | Tokens de cor/tipo/espaço | CONCLUÍDO | `globals.css` e fontes centralizadas | Remover duplicações conforme cortes reais |
 | Estados de controles | CONCLUÍDO | focus, disabled, loading, reduced motion | Preservar e expandir somente onde faltar |
-| Primitives de domínio | PARCIAL | Há UI genérica compartilhada | Filtros, decisão, timeline, charts, feedback, toast e tooltip |
+| Primitives de domínio | PARCIAL | `FilterBar` comprovado em duas filas; UI genérica existente | Auditar timeline, decisão, cards, feedback, tooltip e charts condicionados |
 | Mapa/wireframes/arquitetura | CONCLUÍDO | `docs/SITE_REFORMULATION_MAP.md`; 45/45 rotas mapeadas | Manter atualizado por corte de domínio |
 | Regressão visual por baseline | PARCIAL | 16 públicos + 6 administrativos; máscara só no relógio de status | Expandir demais rotas administrativas e viewports |
 | Rotas autenticadas no visual gate | PARCIAL | Dashboard, fila e dossiê em 390/1440 via Auth.js+BFF reais | Demais módulos, tablet e ultrawide |
@@ -120,9 +123,9 @@ Arquivos principais do corte concluído:
 | Membros | PARCIAL | Métricas e tabela | Roster pesquisável e hierarquia visual |
 | Dossiê de membro | PARCIAL | Identidade, timeline, cursos, disciplina e elegibilidade | Avatar opcional e seções progressivas/recolhíveis |
 | Carreira | PARCIAL | Quadro, elegibilidade e movimentações | Composição menos tabular e progressão mais clara |
-| Fila de oficialato | PARCIAL | Filtros e tabela | Cards/estados/ações com arquitetura própria |
+| Fila de oficialato | PARCIAL | `FilterBar` acessível e tabela | Cards/estados/ações com arquitetura própria |
 | Dossiê de oficialato | CONCLUÍDO/PARCIAL | Respostas, notas, entrevista e decisão | Regressão visual/a11y autenticada |
-| Recrutamento admin | PARCIAL | Fila e filtros | Sair do CRUD genérico, preservar filtros/RBAC |
+| Recrutamento admin | PARCIAL | Fila e `FilterBar` acessível com contrato preservado | Sair do CRUD genérico, preservar filtros/RBAC |
 | Dossiê de recrutamento | CONCLUÍDO/PARCIAL | Identificação, respostas, integridade, histórico, ações e baseline 390/1440 | Expandir a11y, tablet e ultrawide |
 | ADV | PARCIAL | KPIs e tabelas disciplinares | Painel dedicado, gravidade, detalhe, timeline, expiração e ações |
 | Cursos | PARCIAL | Cards de catálogo | Descrição, requisitos, ações, progresso e histórico renderizado |
@@ -146,10 +149,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P2.3 | RED `a0afa12`/`b7d3376`; GREEN `9d77ccf`/`b56e0a7`/`f9ecf42` |
-| Typecheck/lint/build Web | VERDE para o P2.3 | 139 testes Web; ESLint, typecheck e build válidos |
+| Testes focados | VERDE para o P2.4.1 | RED `dce0ad0`; GREEN `4a922f1`; contratos das duas filas |
+| Typecheck/lint/build Web | VERDE para o P2.4.1 | 141 testes Web; ESLint, typecheck e build válidos |
 | Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P2.3 | Fixture fail-closed/HMAC/read-only; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
+| Segurança | VERDE local para o P2.4.1 | Sem mudança de auth/API; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
 | QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 22 baselines verdes | Demais rotas, Firefox e gates humanos pendentes |
 | Push de desenvolvimento | A CONFIRMAR após docs | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

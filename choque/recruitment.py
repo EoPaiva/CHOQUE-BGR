@@ -1002,6 +1002,7 @@ class RecruitmentService:
     async def next_question(self, guild_id: int, discord_id: int, application_id: int) -> dict[str, object]:
         application = await self._owned_application(guild_id, discord_id, application_id)
         row = await self._next_eligible_question(application_id)
+        back_navigation = await self._back_navigation(application_id, row)
         progress = await self.database.fetchone(
             """
             SELECT COUNT(*) AS total,
@@ -1021,6 +1022,7 @@ class RecruitmentService:
                 "application_version": application["version"],
                 "total": total,
                 "completed": completed,
+                "back_navigation": back_navigation,
             }
         snapshot = json.loads(row["question_snapshot_json"])
         adaptation = await self._application_adaptation(application_id)
@@ -1033,10 +1035,167 @@ class RecruitmentService:
             "status": row["status"],
             "security_level": snapshot["security_level"],
             "time_seconds": calculate_question_time(snapshot, int(adaptation["extra_time_percent"])),
+            "back_navigation": back_navigation,
         }
         if row["status"] == "ACTIVE":
             response.update(self._active_question_payload(row, snapshot, adaptation))
         return response
+
+    async def _back_navigation(
+        self,
+        application_id: int,
+        current: Mapping[str, object] | None,
+    ) -> dict[str, object]:
+        parameters: tuple[object, ...]
+        ordinal_filter = ""
+        if current is None:
+            parameters = (application_id,)
+        else:
+            ordinal_filter = "AND ordinal < ?"
+            parameters = (application_id, int(current["ordinal"]))
+        previous = await self.database.fetchone(
+            f"""
+            SELECT id, ordinal, status, question_snapshot_json, expires_at
+            FROM recruitment_application_questions
+            WHERE application_id=? {ordinal_filter}
+              AND status IN ('SUBMITTED','TIME_EXPIRED')
+            ORDER BY ordinal DESC LIMIT 1
+            """,
+            parameters,
+        )
+        if previous is None:
+            return {
+                "allowed": False,
+                "reason": "FIRST_QUESTION",
+                "message": "Esta é a primeira questão da avaliação.",
+                "previous_ordinal": None,
+            }
+        previous_ordinal = int(previous["ordinal"])
+        if current is not None and current["status"] == "ACTIVE":
+            return {
+                "allowed": False,
+                "reason": "CURRENT_QUESTION_ACTIVE",
+                "message": "Confirme a questão atual antes de retornar à anterior.",
+                "previous_ordinal": previous_ordinal,
+            }
+        if previous["status"] == "TIME_EXPIRED":
+            return {
+                "allowed": False,
+                "reason": "PREVIOUS_QUESTION_TIME_EXPIRED",
+                "message": "A questão anterior foi encerrada pelo tempo e não pode ser alterada.",
+                "previous_ordinal": previous_ordinal,
+            }
+        snapshot = json.loads(previous["question_snapshot_json"])
+        if not bool(snapshot.get("allow_back")):
+            return {
+                "allowed": False,
+                "reason": "PREVIOUS_QUESTION_LOCKED",
+                "message": "A questão anterior não permite alterações após a confirmação.",
+                "previous_ordinal": previous_ordinal,
+            }
+        if previous["expires_at"] and self.clock() > int(previous["expires_at"]) + 5_000:
+            return {
+                "allowed": False,
+                "reason": "PREVIOUS_QUESTION_EXPIRED",
+                "message": "O prazo original da questão anterior já terminou.",
+                "previous_ordinal": previous_ordinal,
+            }
+        return {
+            "allowed": True,
+            "reason": "ALLOWED",
+            "message": "Você pode revisar a questão anterior antes de iniciar esta.",
+            "previous_ordinal": previous_ordinal,
+        }
+
+    @block_source_cutover_writes("Recrutamento")
+    async def reopen_previous_question(
+        self,
+        guild_id: int,
+        discord_id: int,
+        application_id: int,
+    ) -> dict[str, object]:
+        await self._owned_application(guild_id, discord_id, application_id)
+        current = await self._next_eligible_question(application_id)
+        current_ordinal = int(current["ordinal"]) if current is not None else None
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application_cursor = await connection.execute(
+                """
+                SELECT 1 FROM recruitment_applications
+                WHERE id=? AND guild_id=? AND discord_id=? AND status='DRAFT'
+                """,
+                (application_id, guild_id, discord_id),
+            )
+            if not await application_cursor.fetchone():
+                raise ConflictError("A avaliação desta candidatura não está mais editável.")
+            active_cursor = await connection.execute(
+                """
+                SELECT 1 FROM recruitment_application_questions
+                WHERE application_id=? AND status='ACTIVE' LIMIT 1
+                """,
+                (application_id,),
+            )
+            if await active_cursor.fetchone():
+                raise ConflictError("Confirme a questão atual antes de retornar à anterior.")
+            ordinal_filter = ""
+            parameters: tuple[object, ...] = (application_id,)
+            if current_ordinal is not None:
+                ordinal_filter = "AND ordinal < ?"
+                parameters = (application_id, current_ordinal)
+            previous_cursor = await connection.execute(
+                f"""
+                SELECT * FROM recruitment_application_questions
+                WHERE application_id=? {ordinal_filter}
+                  AND status IN ('SUBMITTED','TIME_EXPIRED')
+                ORDER BY ordinal DESC LIMIT 1
+                """,
+                parameters,
+            )
+            previous = await previous_cursor.fetchone()
+            if previous is None:
+                raise ConflictError("Não há questão anterior disponível para revisão.")
+            if previous["status"] == "TIME_EXPIRED":
+                raise ConflictError(
+                    "A questão anterior foi encerrada pelo tempo e não pode ser alterada."
+                )
+            snapshot = json.loads(previous["question_snapshot_json"])
+            if not bool(snapshot.get("allow_back")):
+                raise ConflictError(
+                    "A questão anterior não permite alterações após a confirmação."
+                )
+            if previous["expires_at"] and now > int(previous["expires_at"]) + 5_000:
+                raise ConflictError("O prazo original da questão anterior já terminou.")
+            nonce = secrets.token_urlsafe(24)
+            update_cursor = await connection.execute(
+                """
+                UPDATE recruitment_application_questions
+                SET status='ACTIVE', token_nonce=?,
+                    draft_answer_json=COALESCE(final_answer_json, draft_answer_json),
+                    submitted_at=NULL, duration_ms=NULL
+                WHERE id=? AND application_id=? AND status='SUBMITTED'
+                """,
+                (nonce, previous["id"], application_id),
+            )
+            if update_cursor.rowcount != 1:
+                raise ConflictError("A questão anterior foi atualizada simultaneamente.")
+            await self._history(
+                connection,
+                guild_id,
+                application_id,
+                "QUESTION_REOPENED",
+                discord_id,
+                None,
+                {
+                    "application_question_id": int(previous["id"]),
+                    "ordinal": int(previous["ordinal"]),
+                    "original_deadline_preserved": True,
+                },
+            )
+        return {
+            "reopened": True,
+            "id": int(previous["id"]),
+            "ordinal": int(previous["ordinal"]),
+        }
 
     async def _next_eligible_question(self, application_id: int):
         while True:

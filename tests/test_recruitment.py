@@ -368,6 +368,16 @@ async def test_candidate_can_reopen_allowed_previous_question_without_resetting_
     database = recruitment_bundle["database"]
     application = await _start(service)
     first_ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assigned = await database.fetchone(
+        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
+        (first_ready["id"],),
+    )
+    snapshot = json.loads(assigned["question_snapshot_json"])
+    snapshot.update(timer_enabled=1, timer_mode="FIXED", fixed_time_seconds=300)
+    await database.execute(
+        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
+        (json.dumps(snapshot), first_ready["id"]),
+    )
     first_started = await service.start_question(
         GUILD_ID, CANDIDATE_ID, int(application["id"]), int(first_ready["id"])
     )
@@ -410,9 +420,55 @@ async def test_candidate_can_reopen_allowed_previous_question_without_resetting_
     assert resumed["completed"] == 0
     assert resumed["draft"] == "Quero servir com disciplina e responsabilidade."
     assert resumed["question_token"] != first_started["question_token"]
+    assert resumed["started_at"] == first_started["started_at"]
+    assert resumed["expires_at"] == first_started["expires_at"]
     assert int(history["total"]) == 1
 
     with pytest.raises(ConflictError, match="questão atual"):
+        await service.reopen_previous_question(
+            GUILD_ID, CANDIDATE_ID, int(application["id"])
+        )
+
+
+@pytest.mark.asyncio
+async def test_candidate_cannot_reopen_question_after_its_original_deadline(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    clock = recruitment_bundle["clock"]
+    application = await _start(service)
+    first_ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assigned = await database.fetchone(
+        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
+        (first_ready["id"],),
+    )
+    snapshot = json.loads(assigned["question_snapshot_json"])
+    snapshot.update(timer_enabled=1, timer_mode="FIXED", fixed_time_seconds=300)
+    await database.execute(
+        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
+        (json.dumps(snapshot), first_ready["id"]),
+    )
+    first_started = await service.start_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(first_ready["id"])
+    )
+    await service.save_answer(
+        GUILD_ID,
+        CANDIDATE_ID,
+        int(application["id"]),
+        int(first_ready["id"]),
+        answer="Resposta confirmada antes do encerramento do prazo.",
+        question_token=str(first_started["question_token"]),
+        submit=True,
+    )
+    clock.value = int(first_started["expires_at"]) + 5_001
+
+    second_ready = await service.next_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"])
+    )
+    assert second_ready["back_navigation"]["allowed"] is False
+    assert second_ready["back_navigation"]["reason"] == "PREVIOUS_QUESTION_EXPIRED"
+    with pytest.raises(ConflictError, match="prazo original"):
         await service.reopen_previous_question(
             GUILD_ID, CANDIDATE_ID, int(application["id"])
         )

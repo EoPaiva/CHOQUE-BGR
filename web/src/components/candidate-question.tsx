@@ -1,13 +1,14 @@
 "use client";
 
 import clsx from "clsx";
-import { Check, Clock3, LockKeyhole, Save, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Check, Clock3, LockKeyhole, Save, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import {
   type CandidateQuestionPayload,
   recordRecruitmentIntegrity,
+  returnToPreviousRecruitmentQuestion,
   saveRecruitmentAnswer,
   startRecruitmentQuestion,
   submitRecruitmentApplication,
@@ -30,6 +31,12 @@ export type ReadyQuestion = {
   draft?: unknown;
   question_token?: string;
   application_version?: number;
+  back_navigation?: {
+    allowed: boolean;
+    reason: string;
+    message: string;
+    previous_ordinal: number | null;
+  };
 };
 
 function initialAnswer(payload: CandidateQuestionPayload | null): string | boolean | string[] {
@@ -218,6 +225,34 @@ export function CandidateQuestion({
       totalQuestions={ready.total}
     />
   );
+  const backNavigation = ready.back_navigation;
+  const backControl = backNavigation ? (
+    <div className="candidate-back-navigation">
+      <button
+        aria-busy={pending || advancing}
+        className="button button-secondary"
+        disabled={!backNavigation.allowed || pending || advancing}
+        onClick={() => startTransition(async () => {
+          setNotice(
+            backNavigation.previous_ordinal
+              ? `Reabrindo a questão ${backNavigation.previous_ordinal}...`
+              : "Reabrindo a questão anterior...",
+          );
+          const result = await returnToPreviousRecruitmentQuestion(applicationId);
+          if (result.ok) {
+            setAdvancing(true);
+            router.refresh();
+          } else {
+            setNotice(result.error ?? "Não foi possível retornar à questão anterior.");
+          }
+        })}
+        type="button"
+      >
+        <ArrowLeft size={15} aria-hidden="true" /> Questão anterior
+      </button>
+      <p>{backNavigation.message}</p>
+    </div>
+  ) : null;
 
   const blocked = (event: React.SyntheticEvent, type: string) => {
     if (!payload || !clipboardRestricted) return;
@@ -238,6 +273,7 @@ export function CandidateQuestion({
           <Check size={32} aria-hidden="true" />
           <h2>Avaliação concluída</h2>
           <p>Revise o protocolo e envie a candidatura para a fila do comando.</p>
+          {backControl}
           <button
             aria-busy={pending}
             className="button button-primary"
@@ -270,6 +306,7 @@ export function CandidateQuestion({
           <h2>Questão pronta</h2>
           <p>O enunciado será liberado somente após o início. O cronômetro é controlado pelo servidor e não reinicia ao atualizar a página.</p>
           <div className="ready-time"><Clock3 size={18} /><strong>{Math.ceil((ready.time_seconds ?? 0) / 60)} min</strong><span>tempo estimado</span></div>
+          {backControl}
           <button
             aria-busy={pending}
             className="button button-primary"
@@ -379,6 +416,7 @@ export function CandidateQuestion({
           {clipboardRestricted && <span><ShieldAlert size={13} /> Colagem não permitida</span>}
           {question.clipboard_adapted && <span><ShieldAlert size={13} /> Clipboard adaptado por acessibilidade</span>}
         </div>
+        {backControl}
         <footer className="question-actions">
           <span role="status"><Save size={13} /> {notice || "Autosave a cada 3 segundos"}</span>
           <button aria-busy={pending || advancing} className="button button-primary" disabled={pending || expired || advancing} onClick={() => startTransition(async () => {

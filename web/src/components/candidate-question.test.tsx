@@ -117,7 +117,7 @@ describe("candidate controlled question", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Questão anterior" }));
     await waitFor(() => expect(returnToPreviousRecruitmentQuestion).toHaveBeenCalledWith(5));
-    expect(screen.getByRole("status")).toHaveTextContent("Reabrindo a questão 4");
+    expect(await screen.findByRole("status")).toHaveTextContent("Reabrindo a questão 4");
   });
 
   it("explains why previous navigation is locked", () => {

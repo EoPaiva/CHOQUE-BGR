@@ -25,6 +25,7 @@ RULES = (
     RateRule(re.compile(r"^/v1/recruitment/applications/start$"), 5, 60),
     RateRule(re.compile(r"^/v1/recruitment/applications/\d+/questions/\d+/start$"), 20, 60),
     RateRule(re.compile(r"^/v1/recruitment/applications/\d+/questions/\d+/autosave$"), 120, 60),
+    RateRule(re.compile(r"^/v1/recruitment/applications/\d+/previous-question$"), 30, 60),
     RateRule(re.compile(r"^/v1/recruitment/applications/\d+/questions/\d+/submit$"), 30, 60),
     RateRule(re.compile(r"^/v1/recruitment/applications/\d+/questions/\d+/integrity$"), 120, 60),
     RateRule(re.compile(r"^/v1/recruitment/applications/\d+/(submit|withdraw)$"), 5, 60),

@@ -3399,6 +3399,17 @@ async def recruitment_next_question(
     )
 
 
+@app.post("/v1/recruitment/applications/{application_id}/previous-question")
+async def recruitment_previous_question(
+    request: Request, application_id: int, candidate: RecruitmentCandidate
+) -> Any:
+    return plain(
+        await request.app.state.services.recruitment.reopen_previous_question(
+            candidate.guild_id, candidate.discord_id, application_id
+        )
+    )
+
+
 @app.post("/v1/recruitment/applications/{application_id}/questions/{question_id}/start")
 async def recruitment_start_question(
     request: Request, application_id: int, question_id: int, candidate: RecruitmentCandidate

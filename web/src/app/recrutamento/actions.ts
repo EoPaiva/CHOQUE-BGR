@@ -75,6 +75,25 @@ export async function startRecruitmentQuestion(
   }
 }
 
+export async function returnToPreviousRecruitmentQuestion(
+  applicationId: number,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await recruitmentCandidateFetch(
+      `/v1/recruitment/applications/${applicationId}/previous-question`,
+      { method: "POST" },
+    );
+    revalidatePath("/recrutamento/avaliacao");
+    revalidatePath("/minha-candidatura");
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Falha ao retornar à questão anterior.",
+    };
+  }
+}
+
 export async function saveRecruitmentAnswer(input: {
   applicationId: number;
   questionId: number;

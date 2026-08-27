@@ -63,6 +63,10 @@ git log -1 --oneline
 
 Confirme a existência e o estado dos arquivos mencionados no handoff.
 
+A branch operacional esperada é `Desenvolvimento`. Não faça commits em outra branch. Se o checkout
+estiver em `main` ou numa branch antiga, preserve qualquer trabalho local e siga
+`docs/CROSS_MACHINE_CONTINUATION.md` para sincronizar sem sobrescrever arquivos.
+
 Não faça varredura completa do projeto sem necessidade.
 
 ---

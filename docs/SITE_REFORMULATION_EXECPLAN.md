@@ -6,9 +6,9 @@
 
 **Fonte operacional:** este plano, `docs/SITE_REFORMULATION_HANDOFF.md`, `SESSION_HANDOFF.md` e o
 estado real do Git.
-**Destino Git canônico:** `private/main` (`EoPaiva/CHOQUE-BGR`). O remoto público `origin`
-(`EoPaiva/BotDiscordOasisCustom`) não recebe estes cortes sem uma ordem explícita que reverta esta
-decisão.
+**Destino Git canônico de desenvolvimento:** branch `Desenvolvimento` em
+`EoPaiva/CHOQUE-BGR`. A `main` é protegida: não recebe commits, pushes ou merges diretos e só pode
+receber promoção após gates verdes e autorização explícita do proprietário.
 
 ## Objetivo
 
@@ -50,10 +50,10 @@ O segundo arquivo termina incompleto após `Status com:`. Nenhum conteúdo poste
 3. atualizar este plano e `SESSION_HANDOFF.md` com último passo, próxima ação, arquivos, testes,
    riscos e pendências externas;
 4. fazer commit atômico somente do bloco íntegro;
-5. fazer push para `private/main` e confirmar o SHA remoto;
+5. fazer push para `Desenvolvimento` e confirmar o SHA remoto;
 6. nunca enviar código quebrado ou parcialmente implementado apenas para transportar trabalho;
-7. se houver trabalho parcial inevitável, preservá-lo em branch `codex/*` e descrevê-lo no handoff,
-   sem promovê-lo à produção.
+7. se houver trabalho parcial inevitável, preservá-lo em `Desenvolvimento` com um checkpoint
+   explicitamente documentado; não criar outra branch nem promovê-lo para `main` ou produção.
 
 ## Estado inicial comprovado
 
@@ -191,7 +191,7 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   aplicável, auditoria de dependências, scanner de segredos e `git diff --check`.
 - [ ] QA independente de fluxos, acessibilidade, compatibilidade, segurança e performance.
 - [ ] Review independente por corte crítico; achados corrigidos e revalidados.
-- [ ] Push apenas para `private/main`; confirmar que `origin/main` não mudou.
+- [ ] Push apenas para `Desenvolvimento`; confirmar que `main` não mudou.
 - [ ] Confirmar deploy Vercel pelo SHA, HTTP/CSP/logs e páginas públicas.
 - [ ] Confirmar runtime Discloud separado, migration/health/Gateway quando o backend mudar.
 - [ ] Registrar smokes humanos pendentes sem chamá-los de concluídos.

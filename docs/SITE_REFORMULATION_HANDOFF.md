@@ -2,17 +2,17 @@
 
 **Atualizado:** 27/08/2026, checkpoint anterior à troca de máquina.
 
-**Branch:** `main`.
+**Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
 **Base funcional recebida:** `429e98c` (`docs: record phase 57 officer filter rollout`).
 
 **Commit documental local deste checkpoint:** confirmar com `git log -1 --oneline`; ele contém o
 ExecPlan, este handoff e a correção dos estados da fila.
 
-**Remoto canônico:** `private/main` — `EoPaiva/CHOQUE-BGR`.
+**Destino canônico de desenvolvimento:** `EoPaiva/CHOQUE-BGR:Desenvolvimento`.
 
-**Remoto que não deve ser atualizado:** `origin/main` — repositório público
-`EoPaiva/BotDiscordOasisCustom`.
+**Branch protegida:** `main`; não commitar, fazer push ou merge diretamente nela. A promoção exige
+gates verdes e autorização explícita do proprietário.
 
 ## Ponto exato em que o trabalho parou
 
@@ -125,8 +125,8 @@ Arquivos do primeiro corte:
 | Python/Ruff/compileall | Último checkpoint antigo verde | Repetir quando API/domínio/schema mudarem |
 | Segurança | PENDENTE para identidade | Reviewer independente e testes negativos |
 | QA/a11y/visual | PENDENTE para nova fila | Matriz autenticada e pública |
-| Push privado | PENDENTE neste documento | Confirmar `private/main` no SHA do checkpoint |
-| Remoto público intacto | PENDENTE de confirmação pós-push | `origin/main` deve permanecer no SHA anterior |
+| Push de desenvolvimento | PENDENTE neste documento | Confirmar `Desenvolvimento` no SHA do checkpoint |
+| `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |
 | Restart Discloud | NÃO APLICÁVEL ao checkpoint documental | Só se backend/bot mudar |
 | Smoke humano | PENDENTE por natureza | Nunca substituir por smoke HTTP automatizado |
@@ -134,12 +134,15 @@ Arquivos do primeiro corte:
 ## Comandos mínimos para retomar na outra máquina
 
 ```powershell
-git fetch private main
-git switch main
-git pull --ff-only private main
+git fetch origin Desenvolvimento
+git switch Desenvolvimento
+git pull --ff-only origin Desenvolvimento
 git status --short
 git log -1 --oneline
 ```
+
+Se o remoto canônico tiver outro nome local, substituir somente `origin` por esse nome após confirmar
+que sua URL é `https://github.com/EoPaiva/CHOQUE-BGR.git`.
 
 Depois, ler nesta ordem:
 

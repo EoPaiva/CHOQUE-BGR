@@ -79,6 +79,7 @@ Componentes principais:
 
 ```text
 /
+├── AGENTS.md                 # regras operacionais e fluxo Git do repositório
 ├── BOOTSTRAP_PROMPT.md       # protocolo para assumir uma sessão
 ├── PROJECT_STATE.md          # estado estrutural permanente
 ├── SESSION_HANDOFF.md        # checkpoint operacional atual
@@ -137,6 +138,10 @@ visual nunca é chave de negócio.
 Novas sessões começam por `PROJECT_STATE.md` e `SESSION_HANDOFF.md`, validam o mínimo contra Git e
 continuam da próxima ação exata. Informações permanentes ficam aqui; o delta temporário fica no
 handoff.
+
+Todo desenvolvimento ocorre na branch única `Desenvolvimento`. Commits e pushes futuros não usam
+branches por tarefa. A `main` é somente destino de promoção, após gates e autorização explícita do
+proprietário; publicar em `Desenvolvimento` não autoriza deploy ou qualquer mutação em produção.
 
 ## 6. Regras e invariantes
 
@@ -262,5 +267,6 @@ handoff.
 7. Antes de trocar de máquina ou sessão, fechar um checkpoint seguro, atualizar
    `PROJECT_HANDOFF.md`, este arquivo, `SESSION_HANDOFF.md` e o ExecPlan; fazer o mesmo quando a
    janela de contexto se aproximar de 10% restante, ou antecipar por sinais conservadores quando a
-   porcentagem não estiver disponível. Enviar somente blocos íntegros e validados para
-   `private/main`; o remoto público não é destino desta fila sem ordem explícita.
+   porcentagem não estiver disponível. Enviar os checkpoints para a branch `Desenvolvimento` do
+   repositório canônico. Não criar branches por tarefa nem promover para `main` sem gates e ordem
+   explícita do proprietário.

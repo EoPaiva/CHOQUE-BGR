@@ -6,9 +6,9 @@ o histórico desta conversa e não usa o repositório público como fonte da fil
 ## Fonte canônica
 
 - Repositório privado: `https://github.com/EoPaiva/CHOQUE-BGR.git`
-- Branch: `main`
-- Remoto usado neste checkout: `private`
-- O remoto público `origin` (`BotDiscordOasisCustom`) não é a fonte canônica desta continuidade.
+- Branch de desenvolvimento: `Desenvolvimento`
+- Branch protegida de promoção: `main`
+- O nome local do remoto pode ser `origin`, `private` ou outro; confirmar a URL antes de usar.
 
 ## Antes de sair do computador atual
 
@@ -24,9 +24,9 @@ O agente deve:
    - `docs/SITE_REFORMULATION_HANDOFF.md`;
 4. registrar alterações incompletas, testes, bloqueios e próxima ação exata;
 5. fazer commit de todo arquivo necessário à retomada;
-6. fazer push para `private/main`;
-7. confirmar que o SHA local e `private/main` são iguais;
-8. confirmar que nenhuma alteração foi enviada acidentalmente a `origin/main`.
+6. fazer push para `Desenvolvimento` no repositório canônico;
+7. confirmar que o SHA local e a branch remota `Desenvolvimento` são iguais;
+8. confirmar que `main` não recebeu alteração acidental.
 
 Esse fechamento deve ocorrer antes da troca de máquina, às 08:35 quando aplicável e quando restarem
 aproximadamente 10% da janela de contexto. Se o runtime não mostrar a porcentagem, o agente deve
@@ -54,25 +54,28 @@ git diff
 ```
 
 Nesse caso, reconciliar o trabalho local é uma tarefa própria. Só fazer stash/commit depois de
-entender a origem das alterações. Não puxar a `main` por cima de um checkout desconhecido.
+entender a origem das alterações. Não trocar ou puxar `Desenvolvimento` por cima de um checkout
+desconhecido.
 
 ### Se o checkout estiver limpo
 
-Confirme que o remoto privado existe. Se já existir como `private`:
+Confirme qual remoto aponta para `https://github.com/EoPaiva/CHOQUE-BGR.git`. Se ele se chamar
+`origin`:
 
 ```powershell
-git fetch private main
-git switch main
-git pull --ff-only private main
+git fetch origin Desenvolvimento
+git switch Desenvolvimento
+git pull --ff-only origin Desenvolvimento
 ```
 
-Se o remoto `private` não existir, adicione exatamente o repositório canônico e então sincronize:
+Se o remoto canônico se chamar `private`, use os mesmos comandos com esse nome. Se nenhum remoto
+apontar para o repositório canônico, adicione-o e então sincronize:
 
 ```powershell
 git remote add private https://github.com/EoPaiva/CHOQUE-BGR.git
-git fetch private main
-git switch main
-git pull --ff-only private main
+git fetch private Desenvolvimento
+git switch Desenvolvimento
+git pull --ff-only private Desenvolvimento
 ```
 
 O uso de `--ff-only` impede um merge automático inesperado. Se ele falhar, não force: compare as
@@ -85,12 +88,11 @@ Escolha uma pasta vazia e clone diretamente o repositório privado:
 ```powershell
 git clone https://github.com/EoPaiva/CHOQUE-BGR.git
 Set-Location CHOQUE-BGR
-git switch main
+git switch Desenvolvimento
 ```
 
-Nesse clone, o Git chamará o repositório privado de `origin`. Isso é aceitável localmente, mas os
-documentos usam o nome `private` para distingui-lo do repositório público no checkout antigo. A
-autoridade é a URL `EoPaiva/CHOQUE-BGR`, não o nome local do remoto.
+Nesse clone, o Git chamará o repositório canônico de `origin`. Isso é aceitável: a autoridade é a URL
+`EoPaiva/CHOQUE-BGR`, não o nome local do remoto.
 
 ## Confirmação de que o transporte terminou
 
@@ -100,16 +102,16 @@ Depois da sincronização:
 git status --short
 git log -1 --oneline
 git rev-parse HEAD
-git ls-remote private refs/heads/main
+git ls-remote origin refs/heads/Desenvolvimento
 ```
 
-No clone novo, troque `private` por `origin` no último comando.
+Se o remoto canônico tiver outro nome, substitua `origin` somente depois de confirmar sua URL.
 
 Critérios:
 
 - `git status --short` não produz saída;
-- a branch atual é `main`;
-- o SHA de `HEAD` coincide com o SHA remoto da `main` privada;
+- a branch atual é `Desenvolvimento`;
+- o SHA de `HEAD` coincide com o SHA remoto de `Desenvolvimento`;
 - os cinco documentos de continuidade existem.
 
 ## Ordem de leitura para a nova sessão
@@ -120,7 +122,7 @@ Na outra máquina, envie ao Codex a instrução:
 > `PROJECT_STATE.md`, depois `SESSION_HANDOFF.md`,
 > `docs/SITE_REFORMULATION_HANDOFF.md` e somente a próxima seção aplicável de
 > `docs/SITE_REFORMULATION_EXECPLAN.md`. Valide Git e execute a “Próxima ação exata”. Não reinicie
-> a análise e não publique no repositório público.
+> a análise, trabalhe somente em `Desenvolvimento` e não promova para `main` sem autorização.
 
 O agente deve ler nesta ordem:
 
@@ -182,6 +184,7 @@ git diff --check
 git log -1 --oneline
 ```
 
-Depois de testes e revisão, atualizar os cinco documentos, fazer commit atômico, sincronizar com a
-`main` privada usando `pull --ff-only` se necessário, fazer push e registrar o SHA. Trabalho parcial
-não validado fica numa branch `codex/*`, nunca misturado à `main` de produção.
+Depois de testes e revisão, atualizar os cinco documentos, fazer commit atômico, sincronizar com
+`Desenvolvimento` usando `pull --ff-only` se necessário, fazer push nessa mesma branch e registrar o
+SHA. Trabalho parcial documentado permanece em `Desenvolvimento`; `main` continua intocada até uma
+promoção explicitamente autorizada.

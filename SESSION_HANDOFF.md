@@ -5,8 +5,9 @@
 
 ## 0. Checkpoint mais recente — retomada integral dos Prompts Masters
 
-**Branch:** `main`. **Base:** `429e98c`. **Destino canônico:** somente `private/main`
-(`EoPaiva/CHOQUE-BGR`); não enviar esta fila ao remoto público `origin`.
+**Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
+`EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
+de autorização explícita do proprietário. Não criar branches por tarefa.
 
 Uma auditoria aprofundada demonstrou que a Fase 58 publicou a fundação visual, mas não concluiu a
 reformulação integral pedida. O plano completo e sem omissões foi persistido em
@@ -25,9 +26,10 @@ candidaturas ativas sem permitir impersonação.
 
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
-blocos íntegros para `private/main`. O mesmo vale quando restarem aproximadamente 10% da janela de
-contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por sinais conservadores.
-Código parcial não vai para produção; fica em branch `codex/*` com retomada exata documentada.
+blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
+de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por sinais
+conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
+permanece em `Desenvolvimento`, com retomada exata documentada.
 
 **Próxima ação exata:** criar testes RED contra identidade autodeclarada e implementar o vínculo do
 candidato ao Discord OAuth conforme o ADR 011 previsto no ExecPlan. Depois seguir automaticamente
@@ -159,7 +161,7 @@ nova autorização explícita. Até isso acontecer, a tarefa `AGORA` abaixo perm
 
 **Última atualização:** 2026-08-26 19:53 -03:00
 
-**Branch atual:** `codex/phase-b-transfers`
+**Branch deste checkpoint histórico:** `codex/phase-b-transfers`
 
 **Último commit funcional:**
 `2a6db1d` — `fix: reconcile externally assigned tag role`

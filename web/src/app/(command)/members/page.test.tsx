@@ -90,7 +90,7 @@ describe("members factual roster", () => {
     expect(rankGroups[0]).toHaveTextContent("Comando_Teste");
     expect(rankGroups[1]).toHaveTextContent("Soldado");
     expect(rankGroups[1]).toHaveTextContent("2 militares");
-    expect(page.getByRole("link", { name: /CMD Comando_Teste/i })).toHaveAttribute(
+    expect(within(rankGroups[0]).getByRole("link", { name: /CMD Comando_Teste/i })).toHaveAttribute(
       "href",
       "/members/8789",
     );

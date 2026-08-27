@@ -20,8 +20,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
     async jwt({ token, profile, account }) {
-      if (profile?.id) token.discordId = profile.id;
-      if (account?.access_token) {
+      if (account?.provider === "discord" && profile?.id) {
+        token.discordId = profile.id;
+        token.accountVerified = true;
+      }
+      if (account?.provider === "discord" && account.access_token) {
         // A completed OAuth callback is the only event that can renew the
         // recent-authentication window accepted by the API. Keep ordinary JWT
         // refreshes from extending it indefinitely.
@@ -49,7 +52,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     session({ session, token }) {
       if (session.user) {
-        session.user.discordId = String(token.discordId ?? token.sub ?? "");
+        session.user.discordId = String(token.discordId ?? "");
+        session.user.accountVerified = token.accountVerified === true;
         session.user.sessionIssuedAt = Number(token.sessionIssuedAt ?? token.iat ?? 0);
         session.user.guildVerified = token.guildVerified === true;
       }

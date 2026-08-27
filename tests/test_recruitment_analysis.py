@@ -144,6 +144,7 @@ async def submitted_application(bundle, discord_id: int = CANDIDATE_ID) -> dict[
         age=19,
         idempotency_key=f"analysis-application-{discord_id}",
         consent_accepted=True,
+        account_ownership_verified=True,
         guild_membership_verified=True,
     )
     answers = await database.fetchall(

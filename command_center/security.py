@@ -53,6 +53,7 @@ class CandidateIdentity:
     global_name: str | None
     avatar: str | None
     correlation_id: str
+    account_verified: bool
     guild_verified: bool
 
 
@@ -392,6 +393,7 @@ async def authenticate_candidate_request(
     x_discord_username: str = Header(default=""),
     x_discord_global_name: str = Header(default=""),
     x_discord_avatar: str = Header(default=""),
+    x_discord_account_ownership_proof: str = Header(default=""),
     x_discord_guild_verified: str = Header(default=""),
 ) -> CandidateIdentity:
     if not x_actor_discord_id.isdigit():
@@ -415,6 +417,26 @@ async def authenticate_candidate_request(
         guild_id, int(x_actor_discord_id), issued_at
     ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão revogada. Entre novamente.")
+    expected_secret = _configured_secret()
+    ownership_canonical = "\n".join(
+        (
+            "choque-candidate-oauth-v1",
+            str(guild_id),
+            x_actor_discord_id,
+            str(issued_at),
+        )
+    )
+    expected_ownership_proof = hmac.new(
+        expected_secret.encode(), ownership_canonical.encode(), hashlib.sha256
+    ).hexdigest()
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", x_discord_account_ownership_proof) or not hmac.compare_digest(
+        expected_ownership_proof, x_discord_account_ownership_proof.lower()
+    ):
+        await _security_failure(request, guild_id, "SECURITY_CANDIDATE_IDENTITY_DENIED")
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Posse da conta Discord não comprovada. Entre novamente pelo Discord.",
+        )
     identity = CandidateIdentity(
         guild_id=guild_id,
         discord_id=int(x_actor_discord_id),
@@ -422,6 +444,7 @@ async def authenticate_candidate_request(
         global_name=unquote(x_discord_global_name.strip())[:100] or None,
         avatar=x_discord_avatar.strip()[:500] or None,
         correlation_id=correlation_id,
+        account_verified=True,
         guild_verified=x_discord_guild_verified.lower() == "true",
     )
     request.state.candidate = identity

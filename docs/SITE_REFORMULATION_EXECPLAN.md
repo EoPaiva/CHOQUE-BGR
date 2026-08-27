@@ -98,15 +98,15 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 
 ### P0 — identidade Discord e compatibilidade
 
-- [ ] Reproduzir por teste a criação de identidade arbitrária atual.
-- [ ] Fazer o início/retomada usar o Discord ID retornado pelo OAuth, sem campo editável de ID ou
+- [x] Reproduzir por teste a criação de identidade arbitrária atual.
+- [x] Fazer o início/retomada usar o Discord ID retornado pelo OAuth, sem campo editável de ID ou
   username como autoridade.
-- [ ] Separar `account_ownership_verified_at` de `guild_membership_verified_at` no contrato e na
+- [x] Separar `account_ownership_verified_at` de `guild_membership_verified_at` no contrato e na
   persistência; nunca gravar membership como verificada sem evidência.
-- [ ] Preservar candidatura ativa somente quando a identidade comprovada corresponder ao dono.
-- [ ] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
+- [x] Preservar candidatura ativa somente quando a identidade comprovada corresponder ao dono.
+- [x] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
 - [ ] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
-- [ ] Revisão de segurança independente antes do merge.
+- [x] Revisão de segurança independente antes do merge.
 
 ### P1 — jornada pública completa de recrutamento
 
@@ -223,10 +223,11 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Auditoria profunda dos dois prompts e do código atual.
 - [x] Identificação das lacunas públicas, administrativas, visuais e de segurança.
 - [x] Ordem de retomada e critérios completos persistidos neste ExecPlan.
-- [ ] P0 identidade em implementação.
+- [x] P0 identidade implementada e validada localmente; callback OAuth humano permanece gate externo
+  antes de qualquer promoção.
 
 ## Próxima ação exata
 
-Criar o contrato RED para impedir que `/recrutamento` estabeleça identidade a partir de um Discord
-ID digitado. Em seguida, reutilizar o OAuth Auth.js existente para provar a conta, preservando a
-separação entre autenticação do candidato e autorização administrativa.
+Iniciar P1 por contratos RED para a landing factual e a etapa própria de requisitos: remover números
+fixos que possam divergir da campanha, expor a idade mínima canônica e preservar o CTA OAuth/retomada
+entregue no P0.

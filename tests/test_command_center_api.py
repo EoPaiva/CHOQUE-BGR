@@ -279,6 +279,7 @@ def _signed_headers(
     body: str = "",
     nonce: str | None = None,
     issued_at: int | None = None,
+    guild_verified: bool = True,
 ) -> dict[str, str]:
     correlation_id = str(uuid.uuid4())
     timestamp = int(time.time())
@@ -303,7 +304,7 @@ def _signed_headers(
             username,
             global_name,
             "",
-            "true" if discord_id else "false",
+            "true" if discord_id and guild_verified else "false",
         )
     )
     signature = hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
@@ -314,7 +315,7 @@ def _signed_headers(
         "X-Request-Nonce": request_nonce,
         "X-Request-Signature": signature,
         "X-Session-Issued-At": str(session_issued_at if discord_id else 0),
-        "X-Discord-Guild-Verified": "true" if discord_id else "false",
+        "X-Discord-Guild-Verified": "true" if discord_id and guild_verified else "false",
     }
     if discord_id:
         headers.update(
@@ -339,6 +340,79 @@ def test_recruitment_candidate_requires_verified_discord_account(api_client) -> 
 
     assert response.status_code == 401
     assert "conta Discord" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("proof_kind", ["tampered", "different-account", "different-session"])
+def test_recruitment_candidate_rejects_invalid_discord_ownership_binding(
+    api_client, proof_kind: str
+) -> None:
+    client, _, _ = api_client
+    discord_id = CANDIDATE_DISCORD_ID + 91
+    headers = _headers(discord_id)
+    issued_at = int(headers["X-Session-Issued-At"])
+    if proof_kind == "tampered":
+        headers["X-Discord-Account-Ownership-Proof"] = "0" * 64
+    elif proof_kind == "different-account":
+        headers["X-Discord-Account-Ownership-Proof"] = _candidate_ownership_proof(
+            discord_id + 1, issued_at
+        )
+    else:
+        headers["X-Discord-Account-Ownership-Proof"] = _candidate_ownership_proof(
+            discord_id, issued_at - 1
+        )
+
+    response = client.get("/v1/recruitment/eligibility", headers=headers)
+
+    assert response.status_code == 401
+    assert "conta Discord" in response.json()["detail"]
+
+
+def test_signed_candidate_request_blocks_replay_and_keeps_membership_unverified(
+    api_client, monkeypatch
+) -> None:
+    client, database_path, _ = api_client
+    monkeypatch.delenv("COMMAND_CENTER_ALLOW_LEGACY_AUTH")
+    discord_id = CANDIDATE_DISCORD_ID + 92
+    path = "/v1/recruitment/applications/start"
+    body = json.dumps(
+        {
+            "candidate_nick": "Candidato_Externo",
+            "bgr_id": "BGR-EXTERNO",
+            "age": 18,
+            "consent_accepted": True,
+            "idempotency_key": "candidate-external-signed",
+        },
+        separators=(",", ":"),
+    )
+    headers = _signed_headers(
+        "POST", path, discord_id=discord_id, body=body, guild_verified=False
+    )
+    response = client.post(
+        path,
+        headers={**headers, "Content-Type": "application/json"},
+        content=body,
+    )
+    replay = client.post(
+        path,
+        headers={**headers, "Content-Type": "application/json"},
+        content=body,
+    )
+
+    assert response.status_code == 200, response.text
+    assert replay.status_code == 401
+    connection = sqlite3.connect(database_path)
+    try:
+        application = connection.execute(
+            """
+            SELECT account_ownership_verified_at, guild_membership_verified_at
+            FROM recruitment_applications WHERE discord_id=?
+            """,
+            (discord_id,),
+        ).fetchone()
+        assert application[0] is not None
+        assert application[1] is None
+    finally:
+        connection.close()
 
 
 def test_registration_gate_dashboard_configuration_and_review(api_client) -> None:

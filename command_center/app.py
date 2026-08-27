@@ -329,6 +329,7 @@ app.add_middleware(
         "X-Request-Nonce",
         "X-Session-Issued-At",
         "X-Discord-Guild-Verified",
+        "X-Discord-Account-Ownership-Proof",
         "X-Actor-Discord-ID",
         "X-Guild-ID",
         "X-Correlation-ID",
@@ -355,6 +356,22 @@ async def platform_healthcheck(request: Request, call_next):
 Actor = Annotated[WebActor, Depends(authenticate_request)]
 Candidate = Annotated[CandidateIdentity, Depends(authenticate_candidate_request)]
 Internal = Annotated[InternalCaller, Depends(authenticate_internal_request)]
+
+
+async def bind_recruitment_candidate_ownership(
+    request: Request, candidate: Candidate
+) -> CandidateIdentity:
+    await request.app.state.services.recruitment.confirm_account_ownership(
+        candidate.guild_id,
+        candidate.discord_id,
+        account_ownership_verified=candidate.account_verified,
+    )
+    return candidate
+
+
+RecruitmentCandidate = Annotated[
+    CandidateIdentity, Depends(bind_recruitment_candidate_ownership)
+]
 
 
 class StrictBody(BaseModel):
@@ -3315,7 +3332,7 @@ async def recruitment_current(request: Request, caller: Internal) -> Any:
 
 
 @app.get("/v1/recruitment/eligibility")
-async def recruitment_eligibility(request: Request, candidate: Candidate) -> Any:
+async def recruitment_eligibility(request: Request, candidate: RecruitmentCandidate) -> Any:
     await request.app.state.services.recruitment.ensure_defaults(candidate.guild_id)
     await request.app.state.services.recruitment_analysis.ensure_defaults(candidate.guild_id)
     result = await request.app.state.services.recruitment.eligibility(
@@ -3340,7 +3357,7 @@ async def recruitment_eligibility(request: Request, candidate: Candidate) -> Any
 
 @app.post("/v1/recruitment/applications/start")
 async def recruitment_start_application(
-    request: Request, body: RecruitmentStartBody, candidate: Candidate
+    request: Request, body: RecruitmentStartBody, candidate: RecruitmentCandidate
 ) -> Any:
     await request.app.state.services.recruitment.ensure_defaults(candidate.guild_id)
     await request.app.state.services.recruitment_analysis.ensure_defaults(candidate.guild_id)
@@ -3356,13 +3373,14 @@ async def recruitment_start_application(
             age=body.age,
             idempotency_key=body.idempotency_key,
             consent_accepted=body.consent_accepted,
+            account_ownership_verified=candidate.account_verified,
             guild_membership_verified=candidate.guild_verified,
         )
     )
 
 
 @app.get("/v1/me/recruitment/application")
-async def recruitment_my_application(request: Request, candidate: Candidate) -> Any:
+async def recruitment_my_application(request: Request, candidate: RecruitmentCandidate) -> Any:
     return plain(
         await request.app.state.services.recruitment.my_application(
             candidate.guild_id, candidate.discord_id
@@ -3372,7 +3390,7 @@ async def recruitment_my_application(request: Request, candidate: Candidate) -> 
 
 @app.get("/v1/recruitment/applications/{application_id}/next-question")
 async def recruitment_next_question(
-    request: Request, application_id: int, candidate: Candidate
+    request: Request, application_id: int, candidate: RecruitmentCandidate
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.next_question(
@@ -3383,7 +3401,7 @@ async def recruitment_next_question(
 
 @app.post("/v1/recruitment/applications/{application_id}/questions/{question_id}/start")
 async def recruitment_start_question(
-    request: Request, application_id: int, question_id: int, candidate: Candidate
+    request: Request, application_id: int, question_id: int, candidate: RecruitmentCandidate
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.start_question(
@@ -3398,7 +3416,7 @@ async def recruitment_autosave_question(
     application_id: int,
     question_id: int,
     body: RecruitmentQuestionBody,
-    candidate: Candidate,
+    candidate: RecruitmentCandidate,
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.save_answer(
@@ -3419,7 +3437,7 @@ async def recruitment_submit_question(
     application_id: int,
     question_id: int,
     body: RecruitmentQuestionBody,
-    candidate: Candidate,
+    candidate: RecruitmentCandidate,
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.save_answer(
@@ -3440,7 +3458,7 @@ async def recruitment_integrity_event(
     application_id: int,
     question_id: int,
     body: RecruitmentIntegrityBody,
-    candidate: Candidate,
+    candidate: RecruitmentCandidate,
 ) -> Any:
     await request.app.state.services.recruitment.record_integrity_event(
         candidate.guild_id,
@@ -3458,7 +3476,7 @@ async def recruitment_submit_application(
     request: Request,
     application_id: int,
     body: RecruitmentSubmitBody,
-    candidate: Candidate,
+    candidate: RecruitmentCandidate,
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.submit_application(
@@ -3475,7 +3493,7 @@ async def recruitment_withdraw_application(
     request: Request,
     application_id: int,
     body: RecruitmentSubmitBody,
-    candidate: Candidate,
+    candidate: RecruitmentCandidate,
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.withdraw_application(

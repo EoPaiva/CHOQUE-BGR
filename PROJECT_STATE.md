@@ -17,8 +17,9 @@ continuam humanas; toda mutação relevante é autorizada no backend, persistida
 sincronizada com o Discord de forma recuperável.
 
 **Status geral:** sistema amplo já operado em produção, com evolução local incremental. O código
-local possui migrations até a versão 53. O último estado de produção registrado na documentação do
-repositório é a migration 46; isso não foi revalidado ao vivo nesta inicialização.
+local possui migrations até a versão 55. O último checkpoint operacional registra produção na
+migration 54; isso não foi revalidado ao vivo nesta sessão e a migration 55 permanece somente em
+`Desenvolvimento`.
 
 ## 2. Stack
 
@@ -195,6 +196,8 @@ proprietário; publicar em `Desenvolvimento` não autoriza deploy ou qualquer mu
   de desligamento com motivo público fechado pelo perfil canônico do responsável.
 - **Treinamentos e cursos:** catálogo, inscrições, resultados, requisitos e qualificações.
 - **Recrutamento e análise:** candidatura versionada, OAuth e análise somente consultiva.
+- **Identidade pública de recrutamento:** OAuth Discord como única autoridade do candidato, prova
+  HMAC BFF→API e posse da conta separada de membership na migration 55; ainda não promovido.
 - **Tickets e transferências:** salas privadas, fila, protocolo, timeline e integração ao cadastro.
 - **Unidades especiais:** candidaturas, vínculos e sincronização multi-servidor.
 - **Configuração, status e segurança:** painéis persistentes, módulos, auditoria e readiness.

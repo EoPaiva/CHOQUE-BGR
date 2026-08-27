@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — retomada integral dos Prompts Masters
+## 0. Checkpoint mais recente — P0 de identidade Discord concluído localmente
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -19,10 +19,20 @@ O retrato detalhado item a item e o ponto de retomada estão em
 O procedimento operacional para continuar em outro computador está em
 `docs/CROSS_MACHINE_CONTINUATION.md`.
 
-**Bloqueio P0 descoberto:** o início público aceita Discord ID/username autodeclarados e cria cookie
-assinado para o valor informado; a posse da conta não é provada. O primeiro corte funcional deve
-reutilizar o OAuth Discord existente, separar posse da conta de membership na guild e preservar
-candidaturas ativas sem permitir impersonação.
+**Concluído neste corte:** o recrutamento não aceita mais Discord ID/username autodeclarados nem
+cookie guest como autoridade. O candidato usa exclusivamente a sessão OAuth Discord; o BFF emite
+prova HMAC específica vinculada a guild, Discord ID e emissão da sessão; a API exige a prova nas
+rotas públicas. A migration 55 separa `account_ownership_verified_at` de
+`guild_membership_verified_at`, sem retroatribuir posse. Candidato externo permanece permitido e
+indicação direta não afirma posse nem membership. Candidaturas ativas legadas só são reconciliadas
+quando guild e Discord ID comprovado coincidem, de forma idempotente.
+
+**Evidência local:** contrato RED em `2f0b5f5`; testes negativos de prova ausente/adulterada e
+vinculada a outra conta/sessão; request assinado e replay; candidato fora da guild; upgrade real
+54→55; reconciliação exata; revisão de segurança e QA independentes. Build Web, typecheck, lint,
+Vitest, Ruff, compileall, auditoria de dependências e suíte Python foram executados sem acessar os
+arquivos de variáveis reais. O callback OAuth humano, migration em cópia oficial e smoke continuam
+externos e não autorizam produção.
 
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
@@ -31,9 +41,9 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** criar testes RED contra identidade autodeclarada e implementar o vínculo do
-candidato ao Discord OAuth conforme o ADR 011 previsto no ExecPlan. Depois seguir automaticamente
-P1, P2, P3, P4, P5, P6 e P7 na ordem documentada.
+**Próxima ação exata:** iniciar o primeiro corte de P1: substituir números fixos da landing por dados
+factuais da campanha e criar a etapa própria de requisitos com idade mínima canônica, começando por
+contratos RED. Depois seguir P1, P2, P3, P4, P5, P6 e P7 na ordem documentada.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

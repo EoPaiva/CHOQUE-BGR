@@ -558,6 +558,7 @@ class RecruitmentService:
         age: int,
         idempotency_key: str,
         consent_accepted: bool,
+        account_ownership_verified: bool,
         guild_membership_verified: bool,
     ) -> dict[str, object]:
         nick = candidate_nick.strip()
@@ -567,6 +568,8 @@ class RecruitmentService:
             raise ValidationError("Nick, ID BGR e chave de idempotência são obrigatórios.")
         if not consent_accepted:
             raise ValidationError("É necessário aceitar os termos e o aviso de privacidade.")
+        if not account_ownership_verified:
+            raise ValidationError("Posse da conta Discord não comprovada.")
         existing = await self.database.fetchone(
             "SELECT * FROM recruitment_applications WHERE guild_id=? AND idempotency_key=?",
             (guild_id, key),
@@ -631,14 +634,16 @@ class RecruitmentService:
                     INSERT INTO recruitment_applications(
                         guild_id, public_id, campaign_id, form_version_id, discord_id,
                         discord_username, discord_global_name, discord_avatar, bgr_id,
-                        guild_membership_verified_at, consent_accepted_at,
+                        account_ownership_verified_at, guild_membership_verified_at,
+                        consent_accepted_at,
                         candidate_nick, age, idempotency_key, started_at, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         guild_id, public_id, campaign["id"], campaign["form_version_id"],
                         discord_id, discord_username[:100], (discord_global_name or "")[:100] or None,
-                        (discord_avatar or "")[:500] or None, bgr[:40], now, now,
+                        (discord_avatar or "")[:500] or None, bgr[:40], now,
+                        now if guild_membership_verified else None, now,
                         nick[:80], age, key[:100],
                         now, now, now,
                     ),
@@ -676,6 +681,70 @@ class RecruitmentService:
                 return dict(existing)
             raise ConflictError("Já existe candidatura ativa para este Discord ou ID BGR.") from exc
         return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+
+    async def confirm_account_ownership(
+        self,
+        guild_id: int,
+        discord_id: int,
+        *,
+        account_ownership_verified: bool,
+    ) -> dict[str, object] | None:
+        if not account_ownership_verified:
+            raise ValidationError("Posse da conta Discord não comprovada.")
+        active_placeholders = ",".join("?" for _ in ACTIVE_APPLICATION_STATUSES)
+        params = (guild_id, discord_id, *sorted(ACTIVE_APPLICATION_STATUSES))
+        existing = await self.database.fetchone(
+            f"""
+            SELECT * FROM recruitment_applications
+            WHERE guild_id=? AND discord_id=?
+              AND status IN ({active_placeholders})
+            ORDER BY id DESC LIMIT 1
+            """,
+            params,
+        )
+        if not existing or existing["account_ownership_verified_at"] is not None:
+            return dict(existing) if existing else None
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                f"""
+                UPDATE recruitment_applications
+                SET account_ownership_verified_at=?, updated_at=?
+                WHERE id=? AND guild_id=? AND discord_id=?
+                  AND account_ownership_verified_at IS NULL
+                  AND status IN ({active_placeholders})
+                """,
+                (
+                    now,
+                    now,
+                    int(existing["id"]),
+                    guild_id,
+                    discord_id,
+                    *sorted(ACTIVE_APPLICATION_STATUSES),
+                ),
+            )
+            if cursor.rowcount:
+                await self._history(
+                    connection,
+                    guild_id,
+                    int(existing["id"]),
+                    "ACCOUNT_OWNERSHIP_VERIFIED",
+                    discord_id,
+                    "Conta Discord confirmada com segurança.",
+                    {"source": "DISCORD_OAUTH"},
+                )
+                await self.audit.record(
+                    guild_id,
+                    "RECRUITMENT_ACCOUNT_OWNERSHIP_VERIFIED",
+                    actor_id=discord_id,
+                    target_id=discord_id,
+                    after={"application_id": int(existing["id"]), "source": "DISCORD_OAUTH"},
+                    connection=connection,
+                )
+        row = await self.database.fetchone(
+            "SELECT * FROM recruitment_applications WHERE id=?", (int(existing["id"]),)
+        )
+        return dict(row) if row else None
 
     @block_source_cutover_writes("Recrutamento")
     async def submit_direct_indication(
@@ -743,12 +812,11 @@ class RecruitmentService:
                     """
                     INSERT INTO recruitment_applications(
                         guild_id, public_id, campaign_id, form_version_id, discord_id,
-                        discord_username, guild_membership_verified_at,
-                        consent_accepted_at, bgr_id, candidate_nick, age,
+                        discord_username, consent_accepted_at, bgr_id, candidate_nick, age,
                         status, stage, idempotency_key, started_at, submitted_at,
                         created_at, updated_at, entry_method, indicated_by,
                         requested_unit_code, indication_notes
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0,
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0,
                               'UNDER_REVIEW', 'REVIEW', ?, ?, ?, ?, ?,
                               'INDICATION', ?, ?, ?)
                     """,
@@ -759,7 +827,6 @@ class RecruitmentService:
                         int(campaign["form_version_id"]),
                         discord_id,
                         discord_username[:100],
-                        now,
                         now,
                         bgr[:40],
                         nick[:80],

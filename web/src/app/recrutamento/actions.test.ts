@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => {
       throw new Error(`REDIRECT:${location}`);
     }),
     revalidatePath: vi.fn(),
-    setGuestIdentity: vi.fn(),
   };
 });
 
@@ -27,10 +26,6 @@ vi.mock("@/lib/api", () => ({
   CommandCenterApiError: mocks.ApiError,
   recruitmentCandidateFetch: mocks.candidateFetch,
 }));
-vi.mock("@/lib/identity", () => ({
-  setRecruitmentGuestIdentity: mocks.setGuestIdentity,
-}));
-
 import { startRecruitmentApplication } from "./actions";
 
 function validFormData() {
@@ -46,7 +41,6 @@ describe("candidate recruitment start", () => {
   beforeEach(() => {
     mocks.candidateFetch.mockReset();
     mocks.redirect.mockClear();
-    mocks.setGuestIdentity.mockReset();
   });
 
   it("starts from the OAuth session without accepting a self-declared Discord identity", async () => {
@@ -55,7 +49,6 @@ describe("candidate recruitment start", () => {
     await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
       "REDIRECT:/recrutamento/avaliacao",
     );
-    expect(mocks.setGuestIdentity).not.toHaveBeenCalled();
     expect(mocks.candidateFetch).toHaveBeenCalledWith(
       "/v1/recruitment/applications/start",
       expect.objectContaining({

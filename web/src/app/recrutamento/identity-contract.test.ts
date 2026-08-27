@@ -7,6 +7,8 @@ const landingSource = readFileSync(
   join(process.cwd(), "src/app/recrutamento/page.tsx"),
   "utf8",
 );
+const identitySource = readFileSync(join(process.cwd(), "src/lib/identity.ts"), "utf8");
+const apiSource = readFileSync(join(process.cwd(), "src/lib/api.ts"), "utf8");
 
 describe("recruitment Discord identity contract", () => {
   it("does not render editable Discord identity fields", () => {
@@ -17,5 +19,18 @@ describe("recruitment Discord identity contract", () => {
   it("starts unauthenticated candidates through the existing Discord OAuth action", () => {
     expect(landingSource).toContain("loginForRecruitment");
     expect(landingSource).toContain("Conta Discord confirmada");
+  });
+
+  it("never falls back to the legacy guest cookie as candidate authority", () => {
+    expect(identitySource).not.toContain("getRecruitmentGuestIdentity");
+    expect(identitySource).not.toContain("setRecruitmentGuestIdentity");
+    expect(identitySource).toContain("return getDiscordSessionIdentity(false)");
+    expect(identitySource).toContain("session.user.accountVerified");
+  });
+
+  it("emits a dedicated ownership proof distinct from guild membership", () => {
+    expect(apiSource).toContain("choque-candidate-oauth-v1");
+    expect(apiSource).toContain("X-Discord-Account-Ownership-Proof");
+    expect(apiSource).toContain("X-Discord-Guild-Verified");
   });
 });

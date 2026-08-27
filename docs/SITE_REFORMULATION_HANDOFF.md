@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, checkpoint anterior à troca de máquina.
+**Atualizado:** 27/08/2026, P0 de identidade concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -16,15 +16,12 @@ gates verdes e autorização explícita do proprietário.
 
 ## Ponto exato em que o trabalho parou
 
-Nenhum código funcional está parcialmente alterado. A auditoria dos dois Prompts Masters terminou,
-a ordem completa foi persistida em `docs/SITE_REFORMULATION_EXECPLAN.md` e os documentos deixaram de
-tratar a Fase 58 como integralmente concluída.
+O corte P0 removeu a identidade autodeclarada, vinculou candidatos ao OAuth Discord, adicionou prova
+HMAC BFF→API, migration 55 e reconciliação segura de candidaturas legadas. Segurança e QA
+independentes não encontraram bloqueador após as correções. Não houve deploy, migration oficial,
+merge ou alteração em `main`.
 
-A próxima alteração deve começar por um teste RED que demonstre que o formulário público não pode
-estabelecer identidade a partir de um Discord ID digitado. Depois, a implementação deve reutilizar o
-OAuth Discord já existente, documentada no ADR 011, antes de qualquer novo redesign.
-
-Arquivos do primeiro corte:
+Arquivos principais do corte concluído:
 
 - `web/src/app/recrutamento/actions.ts`;
 - `web/src/app/recrutamento/page.tsx`;
@@ -48,9 +45,9 @@ Arquivos do primeiro corte:
 | Item | Estado | Evidência atual | Trabalho restante |
 | --- | --- | --- | --- |
 | Identidade visual pública | CONCLUÍDO | Landing militar escura, brasão, tipografia e CTA existem | Preservar por baseline visual |
-| Posse da conta Discord | PENDENTE/P0 | ID e username digitados criam cookie assinado | OAuth obrigatório, conta read-only, testes de impersonação |
-| Posse x membership | PENDENTE/P0 | Backend recebe flag, mas registra membership verificada sem usá-la corretamente | Campos/contrato distintos e migration aditiva se necessária |
-| Compatibilidade de candidaturas ativas | PENDENTE/P0 | Cookie guest é a única retomada pública | Vincular somente quando OAuth coincide; não apagar histórico |
+| Posse da conta Discord | CONCLUÍDO | OAuth read-only e prova HMAC específica; testes negativos | Smoke humano do callback antes de promoção |
+| Posse x membership | CONCLUÍDO | Migration 55 e contratos distintos; candidato externo testado | Migration somente em cópia após autorização |
+| Compatibilidade de candidaturas ativas | CONCLUÍDO | Reconciliação exact-match, idempotente e sem apagar histórico | Smoke controlado com sessão real antes de promoção |
 | Requisitos como etapa própria | PENDENTE | Requisitos aparecem comprimidos no hero | Checklist e mínimo de idade vindo da campanha |
 | Dados reais da campanha | PARCIAL | Status é real; contagem/duração têm valores fixos | DTO factual ou remoção dos números não comprovados |
 | Stepper completo | PENDENTE | Avaliação só mostra posição da questão | Identificação, Requisitos, Avaliação, Revisão, Envio |
@@ -120,12 +117,12 @@ Arquivos do primeiro corte:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | PENDENTE para o P0 | RED antes do GREEN; regressões de compatibilidade |
-| Typecheck/lint/build Web | Último checkpoint antigo verde | Repetir após cada corte Web |
-| Python/Ruff/compileall | Último checkpoint antigo verde | Repetir quando API/domínio/schema mudarem |
-| Segurança | PENDENTE para identidade | Reviewer independente e testes negativos |
+| Testes focados | VERDE para o P0 | RED `2f0b5f5`, GREEN e regressões de compatibilidade |
+| Typecheck/lint/build Web | VERDE para o P0 | Repetir após cada corte Web |
+| Python/Ruff/compileall | VERDE para o P0 | Repetir quando API/domínio/schema mudarem |
+| Segurança | VERDE local para o P0 | Reviewer independente; smoke OAuth real ainda externo |
 | QA/a11y/visual | PENDENTE para nova fila | Matriz autenticada e pública |
-| Push de desenvolvimento | PENDENTE neste documento | Confirmar `Desenvolvimento` no SHA do checkpoint |
+| Push de desenvolvimento | A CONFIRMAR após commit | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |
 | Restart Discloud | NÃO APLICÁVEL ao checkpoint documental | Só se backend/bot mudar |

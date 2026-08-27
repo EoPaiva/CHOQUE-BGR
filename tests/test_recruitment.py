@@ -143,6 +143,8 @@ async def test_direct_indication_skips_form_reuses_approval_and_blocks_duplicate
     assert application["status"] == "UNDER_REVIEW"
     assert application["entry_method"] == "INDICATION"
     assert application["protocol"].startswith("IND-")
+    assert application["account_ownership_verified_at"] is None
+    assert application["guild_membership_verified_at"] is None
     questions = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (application["id"],),
@@ -220,6 +222,7 @@ async def _start(
         age=19,
         idempotency_key=key or f"application-{discord_id}-key",
         consent_accepted=True,
+        account_ownership_verified=True,
         guild_membership_verified=True,
     )
 
@@ -272,6 +275,55 @@ async def test_oauth_ownership_is_distinct_from_optional_guild_membership(
 
     assert application["account_ownership_verified_at"] is not None
     assert application["guild_membership_verified_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_matching_oauth_identity_reconciles_legacy_active_application_once(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(
+        service,
+        CANDIDATE_ID + 51,
+        bgr_id="ownership-51",
+        key="legacy-account-ownership-reconciliation",
+    )
+    await database.execute(
+        "UPDATE recruitment_applications SET account_ownership_verified_at=NULL WHERE id=?",
+        (application["id"],),
+    )
+
+    assert (
+        await service.confirm_account_ownership(
+            GUILD_ID,
+            CANDIDATE_ID + 52,
+            account_ownership_verified=True,
+        )
+        is None
+    )
+    reconciled = await service.confirm_account_ownership(
+        GUILD_ID,
+        CANDIDATE_ID + 51,
+        account_ownership_verified=True,
+    )
+    repeated = await service.confirm_account_ownership(
+        GUILD_ID,
+        CANDIDATE_ID + 51,
+        account_ownership_verified=True,
+    )
+
+    assert reconciled is not None
+    assert reconciled["account_ownership_verified_at"] is not None
+    assert repeated is not None
+    events = await database.fetchone(
+        """
+        SELECT COUNT(*) AS total FROM recruitment_history
+        WHERE application_id=? AND event_type='ACCOUNT_OWNERSHIP_VERIFIED'
+        """,
+        (application["id"],),
+    )
+    assert int(events["total"]) == 1
 
 
 @pytest.mark.asyncio
@@ -489,6 +541,7 @@ async def test_duplicate_bgr_and_missing_consent_are_blocked(recruitment_bundle)
             age=19,
             idempotency_key="missing-consent-key",
             consent_accepted=False,
+            account_ownership_verified=True,
             guild_membership_verified=True,
         )
 

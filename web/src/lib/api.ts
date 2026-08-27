@@ -21,12 +21,29 @@ export class CommandCenterApiError extends Error {
 
 type SignedIdentity = {
   discordId?: string;
+  accountVerified?: boolean;
   sessionIssuedAt?: number;
   guildVerified?: boolean;
   username?: string;
   globalName?: string | null;
   avatar?: string | null;
 };
+
+function candidateOwnershipProof(
+  configuration: { internalSecret: string; guildId: string },
+  identity: SignedIdentity,
+): string | null {
+  if (!identity.accountVerified || !identity.discordId || !identity.sessionIssuedAt) return null;
+  const canonical = [
+    "choque-candidate-oauth-v1",
+    configuration.guildId,
+    identity.discordId,
+    String(identity.sessionIssuedAt),
+  ].join("\n");
+  return createHmac("sha256", configuration.internalSecret)
+    .update(canonical, "utf8")
+    .digest("hex");
+}
 
 function requestBody(init: RequestInit): string {
   if (init.body == null) return "";
@@ -90,6 +107,8 @@ function signedRequestHeaders(
   if (username) headers.set("X-Discord-Username", username);
   if (globalName) headers.set("X-Discord-Global-Name", globalName);
   if (avatar) headers.set("X-Discord-Avatar", avatar);
+  const ownershipProof = candidateOwnershipProof(configuration, identity);
+  if (ownershipProof) headers.set("X-Discord-Account-Ownership-Proof", ownershipProof);
   headers.delete("X-Internal-Secret");
   return headers;
 }

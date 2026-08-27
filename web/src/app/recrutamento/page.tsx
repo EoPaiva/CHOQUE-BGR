@@ -15,6 +15,7 @@ import Link from "next/link";
 import { recruitmentCandidateFetch, recruitmentPublicFetch } from "@/lib/api";
 import { getRecruitmentCandidateIdentity } from "@/lib/identity";
 
+import { loginForRecruitment } from "../login/actions";
 import { startRecruitmentApplication } from "./actions";
 
 export const metadata: Metadata = {
@@ -186,10 +187,27 @@ export default async function RecruitmentLandingPage() {
                 <div><h3>Candidatura em andamento</h3><p>Protocolo <strong>{activeApplication.protocol}</strong> • {activeApplication.status}</p></div>
                 <Link className="button button-primary" href={primaryHref}>Continuar <ArrowRight size={16} /></Link>
               </div>
-            ) : open && (!identity || eligibility?.eligible === true) ? (
+            ) : open && !identity ? (
+              <div className="candidate-login">
+                <ShieldCheck size={28} />
+                <div>
+                  <h3>Confirme sua conta Discord</h3>
+                  <p>O Discord informa sua identidade com segurança. Você não precisa estar no servidor para iniciar.</p>
+                </div>
+                <form action={loginForRecruitment}>
+                  <button className="button button-primary" type="submit">Continuar com Discord</button>
+                </form>
+              </div>
+            ) : open && identity && eligibility?.eligible === true ? (
               <form action={startRecruitmentApplication} className="candidate-start-form">
-                <label className="wide-field">ID do Discord<input autoComplete="off" inputMode="numeric" name="discordId" pattern="[0-9]{15,22}" required placeholder="Ex.: 123456789012345678" /></label>
-                <label>Usuário no Discord<input autoComplete="username" name="discordUsername" placeholder="usuario" required minLength={2} maxLength={100} /></label>
+                <div className="candidate-login wide-field">
+                  <ShieldCheck size={24} />
+                  <div>
+                    <h3>Conta Discord confirmada</h3>
+                    <p><strong>{identity.globalName ?? identity.username}</strong> • ID {identity.discordId}</p>
+                    <small>{identity.guildVerified ? "Presença no servidor confirmada" : "Conta externa ao servidor — candidatura permitida"}</small>
+                  </div>
+                </div>
                 <label>Nick no servidor BGR<input autoComplete="nickname" name="candidateNick" placeholder="Seu nick no jogo" required minLength={2} maxLength={80} /></label>
                 <label>ID no servidor BGR<input inputMode="numeric" name="bgrId" placeholder="Seu ID" required maxLength={40} /></label>
                 <label>Idade<input inputMode="numeric" name="age" required min={13} max={100} type="number" /></label>

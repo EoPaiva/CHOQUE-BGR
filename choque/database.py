@@ -4563,6 +4563,13 @@ CREATE INDEX ix_tag_member_outreach_delivery
 ON tag_member_outreach(status, available_at, id);
 """
 
+MIGRATION_055 = """
+-- Posse da conta Discord e presença na guild são evidências independentes.
+-- Registros existentes permanecem sem prova até o mesmo Discord ID concluir OAuth.
+ALTER TABLE recruitment_applications
+ADD COLUMN account_ownership_verified_at INTEGER;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4618,6 +4625,7 @@ MIGRATIONS = (
     (52, MIGRATION_052),
     (53, MIGRATION_053),
     (54, MIGRATION_054),
+    (55, MIGRATION_055),
 )
 
 

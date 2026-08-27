@@ -21,6 +21,70 @@ from .conftest import DISCORD_ID, GUILD_ID
 
 
 @pytest.mark.asyncio
+async def test_migration_55_preserves_legacy_recruitment_without_claiming_ownership(
+    tmp_path,
+    monkeypatch,
+):
+    target = tmp_path / "recruitment-ownership-v54.db"
+    all_migrations = database_module.MIGRATIONS
+    monkeypatch.setattr(
+        database_module,
+        "MIGRATIONS",
+        tuple(item for item in all_migrations if item[0] <= 54),
+    )
+    database = Database(target)
+    await database.open()
+    form_version_id = await database.execute(
+        """
+        INSERT INTO recruitment_form_versions(
+            guild_id, version_number, status, settings_json, created_at
+        ) VALUES (?, 1, 'PUBLISHED', '{}', 1)
+        """,
+        (GUILD_ID,),
+    )
+    campaign_id = await database.execute(
+        """
+        INSERT INTO recruitment_campaigns(
+            guild_id, public_id, name, status, form_version_id, created_at, updated_at
+        ) VALUES (?, 'legacy-campaign', 'Legado', 'OPEN', ?, 1, 1)
+        """,
+        (GUILD_ID, form_version_id),
+    )
+    application_id = await database.execute(
+        """
+        INSERT INTO recruitment_applications(
+            guild_id, public_id, campaign_id, form_version_id, discord_id,
+            guild_membership_verified_at, bgr_id, candidate_nick, age,
+            idempotency_key, started_at, created_at, updated_at
+        ) VALUES (?, 'legacy-application', ?, ?, ?, 123, 'BGR-1', 'Legado', 18,
+                  'legacy-idempotency', 1, 1, 1)
+        """,
+        (GUILD_ID, campaign_id, form_version_id, DISCORD_ID),
+    )
+    await database.close()
+
+    monkeypatch.setattr(database_module, "MIGRATIONS", all_migrations)
+    migrated = Database(target)
+    await migrated.open()
+    try:
+        row = await migrated.fetchone(
+            """
+            SELECT account_ownership_verified_at, guild_membership_verified_at
+            FROM recruitment_applications WHERE id=?
+            """,
+            (application_id,),
+        )
+        version = await migrated.fetchone(
+            "SELECT MAX(version) AS version FROM schema_migrations"
+        )
+        assert row["account_ownership_verified_at"] is None
+        assert row["guild_membership_verified_at"] == 123
+        assert version["version"] == 55
+    finally:
+        await migrated.close()
+
+
+@pytest.mark.asyncio
 async def test_migration_45_grants_decisions_only_to_recruitment_lead(
     tmp_path,
     monkeypatch,

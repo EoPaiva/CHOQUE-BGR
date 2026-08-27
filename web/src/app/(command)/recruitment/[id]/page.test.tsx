@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -80,5 +80,26 @@ describe("recruitment assignment state", () => {
 
     expect(screen.queryByRole("button", { name: "Assumir análise" })).not.toBeInTheDocument();
     expect(screen.getByText("456")).toBeInTheDocument();
+  });
+
+  it("renders the immutable history as a named timeline", async () => {
+    const data = dossier("UNDER_REVIEW");
+    data.history = [{
+      created_at: Date.parse("2026-08-27T12:00:00.000Z"),
+      event_type: "APPLICATION_SUBMITTED",
+      id: 7,
+    }];
+    mocks.recruitmentAdminFetch.mockResolvedValue(data);
+
+    render(await RecruitmentDossierPage({
+      params: Promise.resolve({ id: "96" }),
+    } as never));
+    const timeline = screen.getByRole("list", { name: "Histórico da candidatura" });
+
+    expect(within(timeline).getByRole("listitem")).toHaveTextContent("APPLICATION SUBMITTED");
+    expect(within(timeline).getByText(/27\/08\/2026/).closest("time")).toHaveAttribute(
+      "datetime",
+      "2026-08-27T12:00:00.000Z",
+    );
   });
 });

@@ -1,7 +1,16 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { CommandState, DataTable, EmptyState, FilterBar, LoadingState, MetricStrip, Status } from "./ui";
+import {
+  CommandState,
+  DataTable,
+  EmptyState,
+  FilterBar,
+  LoadingState,
+  MetricStrip,
+  Status,
+  Timeline,
+} from "./ui";
 
 describe("shared command center components", () => {
   it("maps operational states to an explicit visual status", () => {
@@ -52,6 +61,37 @@ describe("shared command center components", () => {
     expect(form).toHaveAttribute("method", "get");
     expect(screen.getByRole("textbox", { name: "Pesquisar militar" })).toHaveAttribute("name", "search");
     expect(screen.getByRole("button", { name: "Filtrar" })).toHaveAttribute("type", "submit");
+  });
+
+  it("renders a named timeline with machine-readable event times", () => {
+    render(
+      <Timeline
+        emptyText="Nenhum evento registrado."
+        items={[{
+          dateTime: "2026-08-27T12:00:00.000Z",
+          key: "event-1",
+          marker: <span>marcador</span>,
+          time: "27/08/2026, 09:00:00",
+          title: "Candidatura recebida",
+        }]}
+        label="Histórico da candidatura"
+      />,
+    );
+
+    expect(screen.getByRole("list", { name: "Histórico da candidatura" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("Candidatura recebida");
+    expect(screen.getByText("27/08/2026, 09:00:00").closest("time")).toHaveAttribute(
+      "datetime",
+      "2026-08-27T12:00:00.000Z",
+    );
+    expect(screen.getByText("marcador").parentElement).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("announces an empty timeline without inventing an event", () => {
+    render(<Timeline emptyText="Nenhuma movimentação registrada." items={[]} label="Carreira" />);
+
+    expect(screen.queryByRole("list", { name: "Carreira" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Nenhuma movimentação registrada.");
   });
 
   it("exposes metric labels and values as semantic term pairs", () => {

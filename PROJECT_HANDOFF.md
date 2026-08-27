@@ -2546,3 +2546,21 @@ Programa Web. Tudo continua na ordem de
 - Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
   P3.7 audita o contrato/RBAC de `/members` e então entrega roster pesquisável e hierarquia visual
   somente com campos factuais existentes.
+
+# Checkpoint de desenvolvimento — roster factual de Membros — 2026-08-27
+
+- O contrato `4706570` comprova `member.view`, isolamento por guild, busca por nick,
+  `member_status=ACTIVE`, limite 250 e rejeição 422 de 251; backend e schema já estavam corretos.
+- RED Web `952eac2` exige filtros seguros, fallback canônico, hierarquia semântica e campos factuais.
+  GREEN `9489224` entrega busca, os seis estados suportados, agrupamento por nível/patente, funções,
+  situação, atividade, tabela detalhada e navegação interna para `/members/[id]`, tudo read-only.
+- O contrato visual `980cfcc` e `feb72fb` incluem Membros na fixture HMAC local read-only e adicionam
+  duas baselines inspecionadas em 390/1440, repetidas sem update. Total: 16 públicas + 16
+  autenticadas = 32 baselines.
+- Gates: **636 pytest**, Ruff, compileall, `CHECK_OK` em migration local 55, **159 Vitest**, ESLint,
+  typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e matriz Chromium com 20
+  aprovações/oito skips intencionais. A revisão de segurança
+  `289f7284-dea5-46c5-a7c8-29e8333f2326` cobriu sete superfícies do diff e não encontrou achados.
+- Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
+  P3.8 audita o contrato/RBAC de `/members/[id]` e reorganiza somente seus dados factuais em seções
+  progressivas/recolhíveis; avatar continua condicionado a campo autorizado no DTO.

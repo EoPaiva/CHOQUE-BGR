@@ -287,9 +287,12 @@ isolado.
   responsável, alvo, motivo, entrega e correlação, sem expor JSON interno; também mantém o link da
   rota ativa visível no menu lateral. O P3.6 amplia Perfil com o dossiê factual do próprio militar:
   identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações e
-  históricos funcional/disciplinar, somente leitura e sem inventar avatar. A próxima frente é P3.7:
-  roster pesquisável e hierarquia visual de Membros após auditar contrato/RBAC; o Firefox deste PC
-  não inicia por erro SideBySide do Windows.
+  históricos funcional/disciplinar, somente leitura e sem inventar avatar. O P3.7 entrega em
+  Membros busca e filtro canônicos, hierarquia por patente, funções, situação, atividade e tabela
+  factual com navegação para o dossiê, preservando `member.view`, escopo da guild e limite 250. A
+  próxima frente é P3.8: reorganizar `/members/[id]` em seções progressivas/recolhíveis após auditar
+  contrato/RBAC e campos opcionais; avatar permanece condicionado a campo factual autorizado. O
+  Firefox deste PC não inicia por erro SideBySide do Windows.
 
 ### Planejado
 

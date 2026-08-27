@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P3.6 Perfil factual concluído.
+**Atualizado:** 27/08/2026, P3.7 roster factual de Membros concluído.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -52,13 +52,16 @@ filtro canônico 1/7/30 e timeline factual a Changes, sem payload interno. O P3.
 50/100/150/250 e cronologia factual a Audit, preservando seus campos públicos e omitindo JSON
 interno; a inspeção visual também corrigiu a rota ativa encoberta no menu. O P3.6 compôs o Perfil
 factual do próprio militar com o dossiê self-service já autorizado, sem endpoint, schema, ação
-administrativa ou avatar inventado. Audit e Perfil possuem baselines 390/1440 inspecionadas. A
-próxima frente é P3.7: roster pesquisável e hierarquia visual de Membros após auditar contrato/RBAC.
+administrativa ou avatar inventado. O P3.7 comprovou `member.view`, guild, busca/status e limite 250
+antes de compor Membros com filtros canônicos, hierarquia por patente, funções, situação, atividade
+e navegação para o dossiê. Audit, Perfil e Membros possuem baselines 390/1440 inspecionadas. A
+próxima frente é P3.8: reorganizar o dossiê de membro em seções progressivas/recolhíveis após
+auditar contrato/RBAC e campos opcionais.
 
 Arquivos principais do corte concluído:
 
 - `web/playwright.config.ts`;
-- `web/e2e/authenticated-visual.spec.ts` e suas quatorze baselines;
+- `web/e2e/authenticated-visual.spec.ts` e suas dezesseis baselines;
 - `web/e2e/fixtures/command-center-api.mjs`;
 - `web/src/components/ui.tsx` e `web/src/components/ui.test.tsx`;
 - filas `web/src/app/(command)/recruitment/` e `officer-candidacies/`;
@@ -117,8 +120,8 @@ Arquivos principais do corte concluído:
 | Estados de controles | CONCLUÍDO | focus, disabled, loading, reduced motion | Preservar e expandir somente onde faltar |
 | Primitives de domínio | CONCLUÍDO no P2.4 | `FilterBar`, `Timeline`, `DomainCard` e `FormFeedback`; rejeições documentadas | Reauditar somente com novo consumidor; charts no P5 |
 | Mapa/wireframes/arquitetura | CONCLUÍDO | `docs/SITE_REFORMULATION_MAP.md`; 45/45 rotas mapeadas | Manter atualizado por corte de domínio |
-| Regressão visual por baseline | PARCIAL | 16 públicas + 10 autenticadas; máscara só no relógio de status | Expandir demais rotas administrativas e viewports |
-| Rotas autenticadas no visual gate | PARCIAL | Dashboard, Readiness, Changes, fila e dossiê em 390/1440 via Auth.js+BFF reais | Demais módulos, tablet e ultrawide |
+| Regressão visual por baseline | PARCIAL | 16 públicas + 16 autenticadas; máscara só no relógio de status | Expandir demais rotas administrativas e viewports |
+| Rotas autenticadas no visual gate | PARCIAL | Dashboard, Readiness, Changes, Audit, Perfil, Membros, fila e dossiê em 390/1440 via Auth.js+BFF reais | Demais módulos, tablet e ultrawide |
 | Matriz de viewports | CONCLUÍDO local | 320, 390, 768, 1024, 1440, 1920 e viewport CSS 1152x720 | Confirmar zoom 125% real antes de promoção |
 | Auditoria a11y automática | PARCIAL | Landmarks, nomes, teclado/foco e reduced motion | axe/contraste no P2; leitor de tela é gate humano |
 | Orçamento de performance | PENDENTE | Sem limite comprovado | LCP, CLS, JS inicial, polling, charts e 3D |
@@ -133,8 +136,8 @@ Arquivos principais do corte concluído:
 | Changes | PARCIAL | Métricas, filtro 1/7/30 e timeline factual | Busca e detalhe após contrato próprio |
 | Audit | PARCIAL | Filtro 50/100/150/250 e cronologia factual | Busca e detalhe após contrato próprio |
 | Perfil | CONCLUÍDO/PARCIAL | Identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações e históricos funcional/disciplinar | Avatar somente quando surgir campo factual autorizado no DTO |
-| Membros | PARCIAL | Métricas e tabela | Roster pesquisável e hierarquia visual |
-| Dossiê de membro | PARCIAL | Identidade, timeline, cursos, disciplina e elegibilidade | Avatar opcional e seções progressivas/recolhíveis |
+| Membros | CONCLUÍDO/PARCIAL | Busca/status canônicos, hierarquia por patente, funções, situação, atividade, tabela e links de dossiê | Paginação somente quando existir contrato factual acima do limite 250 |
+| Dossiê de membro | PARCIAL | Identidade, timeline, cursos, disciplina e elegibilidade | Seções progressivas/recolhíveis; avatar somente com campo factual autorizado |
 | Carreira | PARCIAL | Quadro, elegibilidade e movimentações | Composição menos tabular e progressão mais clara |
 | Fila de oficialato | PARCIAL | `FilterBar` acessível e tabela | Cards/estados/ações com arquitetura própria |
 | Dossiê de oficialato | CONCLUÍDO/PARCIAL | Respostas, notas, entrevista e decisão | Regressão visual/a11y autenticada |
@@ -162,12 +165,12 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P3.6 | Contrato API e RED/GREEN Web cobrem self-service, isolamento, campos factuais e ausência de mutação |
-| Typecheck/lint/build Web | VERDE para o P3.6 | 157 testes Web; ESLint, typecheck e build válidos |
-| Python/Ruff/compileall | VERDE para o P3.6 | 635 completos; `CHECK_OK` em migration 55 |
-| Segurança | VERDE local para o P3.6 | Backend/schema inalterados; `SECRET_SCAN_OK`; audit sem vulnerabilidades; diff scan sem achados |
-| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 30 baselines verdes; Dashboard, Readiness, Changes, Audit e Perfil em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
-| Push de desenvolvimento | PRONTO para o checkpoint P3.6 | Confirmar `Desenvolvimento` no SHA após o push |
+| Testes focados | VERDE para o P3.7 | Contrato API e RED/GREEN Web cobrem RBAC, guild, filtros, limite, hierarquia e campos factuais |
+| Typecheck/lint/build Web | VERDE para o P3.7 | 159 testes Web; ESLint, typecheck e build válidos |
+| Python/Ruff/compileall | VERDE para o P3.7 | 636 completos; `CHECK_OK` em migration 55 |
+| Segurança | VERDE local para o P3.7 | Backend/schema inalterados; `SECRET_SCAN_OK`; audit sem vulnerabilidades; diff scan completo sem achados |
+| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 32 baselines verdes; Dashboard, Readiness, Changes, Audit, Perfil e Membros em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
+| Push de desenvolvimento | PRONTO para o checkpoint P3.7 | Confirmar `Desenvolvimento` no SHA após o push |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |
 | Restart Discloud | NÃO APLICÁVEL ao checkpoint documental | Só se backend/bot mudar |

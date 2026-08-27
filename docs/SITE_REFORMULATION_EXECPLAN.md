@@ -279,11 +279,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P3.6 comprova o dossiê self-service, usa o Discord ID autenticado e compõe Perfil factual
   read-only sem endpoint/avatar inventado; contrato `49dbefe`, RED `91ec901`, GREEN `2127fac`,
   visual `5ad305e`, correção responsiva `7b51445` e baselines `0fa92ad`.
+- [x] P3.7 comprova `member.view`, escopo da guild, busca/status e limite 250, e compõe o roster
+  pesquisável com hierarquia por patente, funções, situação, atividade e links de dossiê; contrato
+  `4706570`, RED `952eac2`, GREEN `9489224`, visual `980cfcc` e baselines `feb72fb`.
 
 ## Próxima ação exata
 
-Executar P3.7 em `/members`: auditar por contrato `/v1/members?status=ACTIVE`, o RBAC e os campos
-reais de lista antes de escrever RED Web. Tornar o roster pesquisável e explicitar sua hierarquia
-visual preservando o link para `/members/[id]`; não inventar patente, avatar, filtro, paginação ou
-query que a API não suporte. Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela
-permanece gate humano.
+Executar P3.8 em `/members/[id]`: auditar por contrato o RBAC e os campos reais/opcionais do dossiê
+antes de escrever RED Web. Reorganizar somente identidade, histórico, cursos, disciplina e
+elegibilidade existentes em seções progressivas/recolhíveis; não inventar avatar, dado, ação ou
+endpoint. Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate
+humano.

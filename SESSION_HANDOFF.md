@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P3.6 Perfil factual do próprio militar
+## 0. Checkpoint mais recente — P3.7 roster factual de Membros
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -264,6 +264,20 @@ Chromium com 20 aprovações/oito skips intencionais. A revisão de segurança d
 `736526a..0fa92ad` (`ceb88887-4626-4398-b36f-ca5cec43b257`) terminou com cobertura completa e
 nenhum achado. Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
 
+**Concluído P3.7:** o contrato `4706570` comprova que `/v1/members` exige `member.view`, preserva o
+escopo da guild, aceita busca por nick e `member_status=ACTIVE`, limita a consulta a 250 e rejeita
+251 com 422. A API e o schema já estavam corretos e não receberam mudança funcional. O RED Web
+`952eac2` exige filtros seguros, fallback canônico, hierarquia semântica e campos factuais; o GREEN
+`9489224` entrega busca, filtro pelos seis estados suportados, agrupamento por nível/patente,
+funções, situação, atividade e navegação para `/members/[id]`, sem mutação ou dado inventado. O
+contrato visual `980cfcc` e `feb72fb` incluem Membros na fixture HMAC local read-only e adicionam
+duas baselines 390/1440 inspecionadas e repetidas sem update. Gates: 636 pytest, Ruff, compileall,
+`CHECK_OK`, 159 Vitest, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, 32
+baselines e matriz Chromium com 20 aprovações/oito skips intencionais. A revisão de segurança do
+diff `e08dd5c..feb72fb` (`289f7284-dea5-46c5-a7c8-29e8333f2326`) terminou com cobertura completa de
+sete superfícies e nenhum achado. Nenhum deploy, restart, migration, merge, segredo, `main` ou
+produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -271,11 +285,11 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P3.7 em `/members`: auditar primeiro o contrato real de
-`/v1/members?status=ACTIVE`, o RBAC e os campos disponíveis para busca/hierarquia. Escrever REDs
-antes de tornar o roster pesquisável e de explicitar a hierarquia visual, preservando a navegação
-para `/members/[id]`, sem inventar patente, avatar, paginação ou filtro que a API não suporte.
-Firefox e leitor de tela permanecem gates externos.
+**Próxima ação exata:** executar P3.8 em `/members/[id]`: auditar primeiro o contrato real do
+dossiê, seu RBAC e os campos opcionais antes de escrever REDs. Reorganizar somente os dados factuais
+existentes em seções progressivas/recolhíveis, preservando identidade, histórico, cursos,
+disciplina e elegibilidade; avatar só poderá existir quando houver campo autorizado no DTO. Firefox
+e leitor de tela permanecem gates externos.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

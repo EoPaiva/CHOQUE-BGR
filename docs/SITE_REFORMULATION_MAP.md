@@ -77,7 +77,7 @@ redirect/compatibilidade, não telas. Rotas técnicas de OAuth e API também nã
 | --- | --- | --- | --- | --- |
 | Visão geral | `/dashboard`, `/profile` | O que exige atenção e qual é meu acesso? | KPIs, painéis, atividade factual, ações autorizadas e perfil factual read-only | P3 |
 | Operação | `/readiness`, `/patrols`, `/shifts` | Quem está pronto, empregado ou em turno? | Snapshot, métricas, resumo/alertas semanais, listas e tabelas | P3 |
-| Efetivo | `/members`, `/members/[id]` | Quem compõe o efetivo e qual seu histórico? | Roster e dossiê | P3 |
+| Efetivo | `/members`, `/members/[id]` | Quem compõe o efetivo e qual seu histórico? | Roster pesquisável por status, hierarquia por patente e dossiê | P3 |
 | Recrutamento | `/recruitment`, `/recruitment/[id]` | Qual candidatura deve ser analisada e por quê? | Fila, dossiê e decisão | P3 |
 | Configuração do recrutamento | `/recruitment/campaign`, `/recruitment/form`, `/recruitment/form/preview`, `/recruitment/blocks`, `/recruitment/ai` | Qual contrato vale para novas candidaturas? | Editores versionados | P3/P4 |
 | Formação/carreira | `/recruits`, `/career`, `/officer-candidacies`, `/officer-candidacies/[id]`, `/qualifications`, `/trainings` | Quem pode progredir e com qual evidência? | Filas, matriz, cards e dossiês | P3/P4 |

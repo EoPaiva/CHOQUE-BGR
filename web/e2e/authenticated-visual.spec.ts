@@ -69,6 +69,7 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("heading", { level: 1, name: "Centro de Comando" })).toBeVisible();
   await expect(page.locator(".member-control").getByText("Mateus E2E")).toBeVisible();
   await expect(page.getByText("CALL ALFA")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Atividade recente" })).toBeVisible();
 
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();

@@ -1,7 +1,7 @@
 import { Activity, ArrowRight, Radio, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 
-import { EmptyState, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
+import { EmptyState, MetricStrip, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
 import { LiveDataRefresh } from "@/components/live-data-refresh";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, duration, isoDateTime, isoDuration, label } from "@/lib/format";
@@ -29,6 +29,7 @@ export default async function DashboardPage() {
   const data = await commandCenterFetch<DashboardData>("/v1/dashboard");
   const counts = data.readiness.counts ?? {};
   const changeCounts = data.changes.counts ?? {};
+  const changeEvents = data.changes.events ?? [];
   const generatedAt = new Date(data.generated_at);
   const generatedAtLabel = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "long",
@@ -109,6 +110,26 @@ export default async function DashboardPage() {
           </ul>
         </section>}
       </div>
+
+      {data.capabilities.view_changes && <section className="command-section dashboard-activity">
+        <SectionHeader index="06" title="Atividade recente" meta={`${changeEvents.length} eventos no período`} />
+        <Timeline
+          emptyText="Nenhuma alteração recente registrada."
+          items={changeEvents.slice(0, 6).map((event, index) => ({
+            dateTime: isoDateTime(event.created_at),
+            key: String(event.id ?? `${event.event_type}-${index}`),
+            marker: <Activity size={14} />,
+            time: dateTime(Number(event.created_at)),
+            title: [
+              label(event.event_type),
+              label(event.aggregate_type),
+              String(event.aggregate_id ?? "—"),
+            ].join(" · "),
+          }))}
+          label="Atividade recente"
+        />
+        <Link className="text-link" href="/changes">Abrir histórico completo <ArrowRight size={15} /></Link>
+      </section>}
     </>
   );
 }

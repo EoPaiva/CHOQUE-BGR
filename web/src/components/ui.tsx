@@ -167,7 +167,7 @@ export function Timeline({
 }: {
   emptyText: string;
   items: {
-    dateTime: string;
+    dateTime?: string;
     key: string;
     marker?: React.ReactNode;
     time: React.ReactNode;

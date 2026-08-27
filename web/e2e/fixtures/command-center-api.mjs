@@ -56,7 +56,29 @@ const dashboard = {
   },
   changes: {
     counts: { promotions: 2, transfers: 1, trainings: 3 },
-    events: [],
+    events: [
+      {
+        aggregate_id: "BGR-0001",
+        aggregate_type: "MEMBER",
+        created_at: generatedAt - 120_000,
+        event_type: "MEMBER_PROMOTED",
+        id: 31,
+      },
+      {
+        aggregate_id: "TRF-2026-001",
+        aggregate_type: "TRANSFER",
+        created_at: generatedAt - 420_000,
+        event_type: "TRANSFER_APPROVED",
+        id: 30,
+      },
+      {
+        aggregate_id: "COE-04",
+        aggregate_type: "TRAINING",
+        created_at: generatedAt - 720_000,
+        event_type: "TRAINING_COMPLETED",
+        id: 29,
+      },
+    ],
   },
   generated_at: generatedAt,
   inbox: [{

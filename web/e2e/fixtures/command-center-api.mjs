@@ -231,6 +231,75 @@ const selfDossier = {
   identity: accessContext.member,
 };
 
+const memberRows = [
+  {
+    ...accessContext.member,
+    character_id: "1001",
+    functions: [{ code: "ALTO_COMANDO", is_primary: true, name: "Alto Comando" }],
+    last_activity_at: generatedAt - 90_000,
+    patrols: 18,
+    primary_position_code: "ALTO_COMANDO",
+    primary_position_name: "Alto Comando",
+    rank_level: 100,
+    rank_sync_status: "SYNCED",
+    valid_hours_ms: 47 * 60 * 60_000 + 35 * 60_000,
+  },
+  {
+    character_id: "1002",
+    discord_id: 4242002,
+    discord_present: true,
+    functions: [{ code: "COORDENADOR", is_primary: true, name: "Coordenação Operacional" }],
+    identity_sync_status: "SYNCED",
+    last_activity_at: generatedAt - 280_000,
+    mta_nick: "Aurora",
+    patrols: 14,
+    primary_position_code: "COORDENADOR",
+    primary_position_name: "Coordenação Operacional",
+    rank_level: 80,
+    rank_name: "Major",
+    rank_prefix: "MAJ",
+    rank_sync_status: "SYNCED",
+    status: "ACTIVE",
+    valid_hours_ms: 39 * 60 * 60_000 + 10 * 60_000,
+  },
+  {
+    character_id: "1003",
+    discord_id: 4242003,
+    discord_present: true,
+    functions: [{ code: "INSTRUTOR", is_primary: true, name: "Instrutor" }],
+    identity_sync_status: "SYNCED",
+    last_activity_at: generatedAt - 460_000,
+    mta_nick: "Batedor",
+    patrols: 11,
+    primary_position_code: "INSTRUTOR",
+    primary_position_name: "Instrutor",
+    rank_level: 10,
+    rank_name: "Cabo",
+    rank_prefix: "CB",
+    rank_sync_status: "SYNCED",
+    status: "ACTIVE",
+    valid_hours_ms: 28 * 60 * 60_000 + 45 * 60_000,
+  },
+  {
+    character_id: "1004",
+    discord_id: 4242004,
+    discord_present: true,
+    functions: [],
+    identity_sync_status: "PENDING",
+    last_activity_at: generatedAt - 720_000,
+    mta_nick: "Sentinela",
+    patrols: 7,
+    primary_position_code: null,
+    primary_position_name: null,
+    rank_level: 2,
+    rank_name: "Soldado",
+    rank_prefix: "SD",
+    rank_sync_status: "PENDING",
+    status: "ACTIVE",
+    valid_hours_ms: 19 * 60 * 60_000 + 20 * 60_000,
+  },
+];
+
 const application = {
   age: 24,
   assigned_to: null,
@@ -399,6 +468,20 @@ const server = createServer(async (request, response) => {
       ? requestedLimit
       : 150;
     send(response, 200, auditRows.slice(0, limit));
+  }
+  else if (path === "/v1/members") {
+    const search = (requestUrl.searchParams.get("search") ?? "").trim().toLocaleLowerCase("pt-BR");
+    const memberStatus = (requestUrl.searchParams.get("member_status") ?? "").trim().toUpperCase();
+    const requestedLimit = Number(requestUrl.searchParams.get("limit") ?? 100);
+    const limit = Number.isSafeInteger(requestedLimit) && requestedLimit >= 1 && requestedLimit <= 250
+      ? requestedLimit
+      : 100;
+    const filtered = memberRows.filter((member) => {
+      const matchesSearch = !search || [member.mta_nick, member.discord_id, member.character_id]
+        .some((value) => String(value ?? "").toLocaleLowerCase("pt-BR").includes(search));
+      return matchesSearch && (!memberStatus || member.status === memberStatus);
+    });
+    send(response, 200, filtered.slice(0, limit));
   }
   else if (path === `/v1/members/${actorId}`) send(response, 200, selfDossier);
   else if (path === "/v1/admin/recruitment/applications") send(response, 200, recruitmentQueue);

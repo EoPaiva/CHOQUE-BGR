@@ -64,7 +64,10 @@ export default async function MyRecruitmentApplicationPage() {
             currentStage={activeJourneyStage}
             totalQuestions={data.progress.total}
           />
-          {data.application.status === "DRAFT" && <Link className="button button-primary candidate-continue" href="/recrutamento/avaliacao">Continuar avaliação</Link>}
+          {data.application.status === "DRAFT" && <Link
+            className="button button-primary candidate-continue"
+            href={activeJourneyStage === "REVIEW" ? "/recrutamento/revisao" : "/recrutamento/avaliacao"}
+          >{activeJourneyStage === "REVIEW" ? "Revisar candidatura" : "Continuar avaliação"}</Link>}
           {["DRAFT","SUBMITTED","UNDER_REVIEW","INTERVIEW_PENDING","INTERVIEW_SCHEDULED","INTERVIEW_COMPLETED","FINAL_REVIEW"].includes(String(data.application.status)) && <form action={withdrawRecruitmentApplication} className="candidate-withdraw"><input name="applicationId" type="hidden" value={String(data.application.id)} /><input name="expectedVersion" type="hidden" value={String(data.application.version)} /><label>Se não deseja mais participar, digite <strong>RETIRAR</strong> para confirmar.<input autoComplete="off" name="confirmation" required /></label><button className="button button-danger" type="submit">Retirar candidatura</button></form>}
           <section className="candidate-history"><header><FileCheck2 /><div><h2>Linha do tempo</h2><p>Somente comunicações destinadas ao candidato aparecem aqui.</p></div></header>{data.history.length ? data.history.map((event, index) => <article key={`${event.created_at}-${index}`}><Clock3 size={15} /><div><strong>{event.public_message}</strong><time>{new Date(event.created_at).toLocaleString("pt-BR")}</time></div></article>) : <p className="muted">Nenhuma atualização pública registrada.</p>}</section>
         </>}

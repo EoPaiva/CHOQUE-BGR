@@ -1041,6 +1041,100 @@ class RecruitmentService:
             response.update(self._active_question_payload(row, snapshot, adaptation))
         return response
 
+    async def candidate_review(
+        self,
+        guild_id: int,
+        discord_id: int,
+        application_id: int,
+    ) -> dict[str, object]:
+        application = await self._owned_application(guild_id, discord_id, application_id)
+        if await self._next_eligible_question(application_id):
+            raise ConflictError("Conclua todas as questões antes de revisar a candidatura.")
+        campaign = await self.database.fetchone(
+            """
+            SELECT name, minimum_age, closes_at FROM recruitment_campaigns
+            WHERE id=? AND guild_id=?
+            """,
+            (application["campaign_id"], guild_id),
+        )
+        if campaign is None:
+            raise NotFoundError("Processo seletivo da candidatura não encontrado.")
+        rows = await self.database.fetchall(
+            """
+            SELECT ordinal, status, question_snapshot_json, final_answer_json
+            FROM recruitment_application_questions
+            WHERE application_id=? ORDER BY ordinal
+            """,
+            (application_id,),
+        )
+        back_navigation = await self._back_navigation(application_id, None)
+        previous_ordinal = back_navigation["previous_ordinal"]
+        questions: list[dict[str, object]] = []
+        for row in rows:
+            snapshot = json.loads(row["question_snapshot_json"])
+            answer = (
+                json.loads(row["final_answer_json"])
+                if row["final_answer_json"] is not None
+                else None
+            )
+            correction_allowed = bool(
+                back_navigation["allowed"]
+                and previous_ordinal == int(row["ordinal"])
+                and row["status"] == "SUBMITTED"
+            )
+            if correction_allowed:
+                correction_message = str(back_navigation["message"])
+            elif row["status"] == "SKIPPED":
+                correction_message = "Esta questão não se aplicou à candidatura."
+            elif previous_ordinal == int(row["ordinal"]):
+                correction_message = str(back_navigation["message"])
+            else:
+                correction_message = (
+                    "Somente a resposta imediatamente anterior pode ser corrigida."
+                )
+            questions.append(
+                {
+                    "ordinal": int(row["ordinal"]),
+                    "title": snapshot["title"],
+                    "type": snapshot["question_type"],
+                    "status": row["status"],
+                    "answer": answer,
+                    "correction_allowed": correction_allowed,
+                    "correction_message": correction_message,
+                }
+            )
+        return {
+            "application": {
+                "id": int(application["id"]),
+                "protocol": application["protocol"],
+                "version": int(application["version"]),
+                "candidate_nick": application["candidate_nick"],
+                "bgr_id": application["bgr_id"],
+                "age": int(application["age"]),
+                "discord_username": application["discord_username"],
+                "discord_global_name": application["discord_global_name"],
+                "started_at": int(application["started_at"]),
+            },
+            "campaign": {
+                "name": campaign["name"],
+                "minimum_age": int(campaign["minimum_age"]),
+                "closes_at": campaign["closes_at"],
+            },
+            "requirements": {
+                "account_ownership_verified": (
+                    application["account_ownership_verified_at"] is not None
+                ),
+                "consent_accepted": application["consent_accepted_at"] is not None,
+                "minimum_age_met": int(application["age"]) >= int(campaign["minimum_age"]),
+                "guild_membership_required": False,
+                "guild_membership_verified": (
+                    application["guild_membership_verified_at"] is not None
+                ),
+            },
+            "questions": questions,
+            "progress": {"completed": len(rows), "total": len(rows)},
+        }
+
     async def _back_navigation(
         self,
         application_id: int,

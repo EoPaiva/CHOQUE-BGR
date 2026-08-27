@@ -11,7 +11,6 @@ import {
   returnToPreviousRecruitmentQuestion,
   saveRecruitmentAnswer,
   startRecruitmentQuestion,
-  submitRecruitmentApplication,
 } from "@/app/recrutamento/actions";
 
 import { CandidateJourney } from "./candidate-journey";
@@ -357,20 +356,11 @@ export function CandidateQuestion({
           <p>Revise o protocolo e envie a candidatura para a fila do comando.</p>
           {backControl}
           <button
-            aria-busy={pending}
             className="button button-primary"
-            disabled={pending}
-            onClick={() => startTransition(async () => {
-              const result = await submitRecruitmentApplication(
-                applicationId,
-                Number(ready.application_version ?? 1),
-              );
-              if (result.ok) router.push("/minha-candidatura");
-              else setNotice(result.error ?? "Não foi possível enviar.");
-            })}
+            onClick={() => router.push("/recrutamento/revisao")}
             type="button"
           >
-            Confirmar e enviar candidatura
+            Revisar respostas
           </button>
           {notice && <p className="candidate-notice" role="status">{notice}</p>}
         </section>

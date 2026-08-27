@@ -525,6 +525,69 @@ async def test_candidate_cannot_reopen_previous_question_when_snapshot_forbids_i
 
 
 @pytest.mark.asyncio
+async def test_candidate_review_is_owned_complete_and_exposes_only_public_fields(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service)
+
+    with pytest.raises(ConflictError, match="Conclua todas as questões"):
+        await service.candidate_review(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+
+    await database.execute(
+        """
+        UPDATE recruitment_application_questions
+        SET status='SUBMITTED', final_answer_json='"Resposta final do candidato"',
+            draft_answer_json='"Resposta final do candidato"', submitted_at=?
+        WHERE application_id=?
+        """,
+        (recruitment_bundle["clock"](), application["id"]),
+    )
+    review = await service.candidate_review(
+        GUILD_ID, CANDIDATE_ID, int(application["id"])
+    )
+
+    assert set(review) == {"application", "campaign", "requirements", "questions", "progress"}
+    assert set(review["application"]) == {
+        "id",
+        "protocol",
+        "version",
+        "candidate_nick",
+        "bgr_id",
+        "age",
+        "discord_username",
+        "discord_global_name",
+        "started_at",
+    }
+    assert review["application"]["candidate_nick"] == f"Candidato_{CANDIDATE_ID}"
+    assert review["requirements"] == {
+        "account_ownership_verified": True,
+        "consent_accepted": True,
+        "minimum_age_met": True,
+        "guild_membership_required": False,
+        "guild_membership_verified": True,
+    }
+    assert review["progress"] == {"completed": 10, "total": 10}
+    assert len(review["questions"]) == 10
+    assert review["questions"][-1]["correction_allowed"] is True
+    assert all(
+        question["correction_allowed"] is False
+        for question in review["questions"][:-1]
+    )
+    assert review["questions"][0]["answer"] == "Resposta final do candidato"
+    serialized = json.dumps(review, ensure_ascii=False)
+    assert "question_snapshot_json" not in serialized
+    assert "token_nonce" not in serialized
+    assert "integrity" not in serialized.casefold()
+
+    with pytest.raises(NotFoundError):
+        await service.candidate_review(
+            GUILD_ID, CANDIDATE_ID + 1, int(application["id"])
+        )
+
+
+@pytest.mark.asyncio
 async def test_autosave_does_not_reset_timer_and_tampered_token_is_rejected(
     recruitment_bundle,
 ) -> None:

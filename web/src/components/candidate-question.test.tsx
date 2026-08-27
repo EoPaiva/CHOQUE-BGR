@@ -11,9 +11,10 @@ import { CandidateQuestion, type ReadyQuestion } from "./candidate-question";
 const recordIntegrity = vi.fn(async (input: unknown) => {
   void input;
 });
+const routerPush = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: routerPush }),
 }));
 
 vi.mock("@/app/recrutamento/actions", () => ({
@@ -53,6 +54,7 @@ const active: ReadyQuestion = {
 describe("candidate controlled question", () => {
   beforeEach(() => {
     recordIntegrity.mockClear();
+    routerPush.mockClear();
     vi.mocked(saveRecruitmentAnswer).mockReset();
     vi.mocked(saveRecruitmentAnswer).mockResolvedValue({ ok: true });
     vi.mocked(returnToPreviousRecruitmentQuestion).mockReset();
@@ -98,6 +100,18 @@ describe("candidate controlled question", () => {
     const journey = screen.getByRole("list", { name: "Etapas da candidatura" });
     expect(screen.getByText("100% concluído")).toBeInTheDocument();
     expect(journey.querySelector('[aria-current="step"]')).toHaveTextContent("Revisão");
+  });
+
+  it("routes a completed evaluation to review without submitting it", () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={{
+      complete: true,
+      total: 24,
+      completed: 24,
+      application_version: 2,
+    }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Revisar respostas" }));
+    expect(routerPush).toHaveBeenCalledWith("/recrutamento/revisao");
+    expect(screen.queryByRole("button", { name: "Confirmar e enviar candidatura" })).not.toBeInTheDocument();
   });
 
   it("offers explicit previous navigation only when the server allows it", async () => {

@@ -1209,6 +1209,50 @@ def test_candidate_can_reopen_an_allowed_previous_question_through_api(api_clien
     assert denied.status_code == 404
 
 
+def test_candidate_can_read_only_their_completed_review_through_api(api_client) -> None:
+    client, database_path, _ = api_client
+    headers = _headers(CANDIDATE_DISCORD_ID + 32)
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=headers,
+        json={
+            "candidate_nick": "Candidato_Revisao",
+            "bgr_id": "5532",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "candidate-api-read-review-key",
+        },
+    ).json()
+    incomplete = client.get(
+        f"/v1/recruitment/applications/{started['id']}/review",
+        headers=headers,
+    )
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            UPDATE recruitment_application_questions
+            SET status='SUBMITTED', final_answer_json='"Resposta da API"', submitted_at=1
+            WHERE application_id=?
+            """,
+            (started["id"],),
+        )
+        connection.commit()
+    review = client.get(
+        f"/v1/recruitment/applications/{started['id']}/review",
+        headers=headers,
+    )
+    denied = client.get(
+        f"/v1/recruitment/applications/{started['id']}/review",
+        headers=_headers(CANDIDATE_DISCORD_ID + 33),
+    )
+
+    assert incomplete.status_code == 409
+    assert review.status_code == 200
+    assert review.json()["application"]["candidate_nick"] == "Candidato_Revisao"
+    assert len(review.json()["questions"]) == 10
+    assert denied.status_code == 404
+
+
 def test_candidate_cannot_read_another_candidate_and_instructor_cannot_approve(
     api_client,
 ) -> None:

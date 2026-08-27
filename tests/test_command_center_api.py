@@ -254,8 +254,13 @@ def _candidate_ownership_proof(discord_id: int, issued_at: int) -> str:
     return hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
 
 
-def _headers(discord_id: int, *, secret: str = INTERNAL_SECRET) -> dict[str, str]:
-    issued_at = int(time.time())
+def _headers(
+    discord_id: int,
+    *,
+    secret: str = INTERNAL_SECRET,
+    issued_at: int | None = None,
+) -> dict[str, str]:
+    issued_at = issued_at or int(time.time())
     return {
         "X-Internal-Secret": secret,
         "X-Actor-Discord-ID": str(discord_id),
@@ -1156,6 +1161,40 @@ def test_candidate_flow_uses_oauth_identity_and_does_not_require_member_record(a
     mine = client.get("/v1/me/recruitment/application", headers=headers)
     assert mine.status_code == 200
     assert mine.json()["application"]["id"] == started.json()["id"]
+
+
+def test_candidate_resumes_on_a_new_oauth_session_without_protocol_lookup(api_client) -> None:
+    client, _, _ = api_client
+    discord_id = CANDIDATE_DISCORD_ID + 29
+    first_session = _headers(discord_id, issued_at=int(time.time()) - 60)
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=first_session,
+        json={
+            "candidate_nick": "Candidato_Retomada",
+            "bgr_id": "5529",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "candidate-cross-device-resume-key",
+        },
+    ).json()
+
+    second_session = _headers(discord_id, issued_at=int(time.time()))
+    resumed = client.get("/v1/me/recruitment/application", headers=second_session)
+    another_account = client.get(
+        "/v1/me/recruitment/application",
+        headers=_headers(discord_id + 1),
+    )
+
+    assert first_session["X-Session-Issued-At"] != second_session["X-Session-Issued-At"]
+    assert first_session["X-Discord-Account-Ownership-Proof"] != second_session[
+        "X-Discord-Account-Ownership-Proof"
+    ]
+    assert resumed.status_code == 200
+    assert resumed.json()["application"]["id"] == started["id"]
+    assert resumed.json()["application"]["protocol"] == started["protocol"]
+    assert another_account.status_code == 200
+    assert another_account.json() is None
 
 
 def test_candidate_can_reopen_an_allowed_previous_question_through_api(api_client) -> None:

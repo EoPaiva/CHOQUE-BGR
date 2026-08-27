@@ -9,6 +9,10 @@ const landingSource = readFileSync(
 );
 const identitySource = readFileSync(join(process.cwd(), "src/lib/identity.ts"), "utf8");
 const apiSource = readFileSync(join(process.cwd(), "src/lib/api.ts"), "utf8");
+const statusSource = readFileSync(
+  join(process.cwd(), "src/app/minha-candidatura/page.tsx"),
+  "utf8",
+);
 
 describe("recruitment Discord identity contract", () => {
   it("does not render editable Discord identity fields", () => {
@@ -32,5 +36,14 @@ describe("recruitment Discord identity contract", () => {
     expect(apiSource).toContain("choque-candidate-oauth-v1");
     expect(apiSource).toContain("X-Discord-Account-Ownership-Proof");
     expect(apiSource).toContain("X-Discord-Guild-Verified");
+  });
+
+  it("resumes through the same OAuth account without a public protocol search", () => {
+    expect(statusSource).toContain("loginForRecruitment");
+    expect(statusSource).toContain('name="returnTo"');
+    expect(statusSource).toContain('value="/minha-candidatura"');
+    expect(statusSource).toContain("mesma conta Discord");
+    expect(statusSource).not.toContain('name="protocol"');
+    expect(statusSource).toContain('"/v1/me/recruitment/application"');
   });
 });

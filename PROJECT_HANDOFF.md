@@ -2327,3 +2327,16 @@ Programa Web. Tudo continua na ordem de
   build, auditoria sem vulnerabilidades, `SECRET_SCAN_OK`, diff check e quatro E2E desktop/mobile.
   Nenhuma ação em produção foi executada.
 - Próximo corte: erros inline orientados a ação e skeletons específicos das rotas de recrutamento.
+
+# Checkpoint de desenvolvimento — recovery e loading do recrutamento — 2026-08-27
+
+- Contrato RED em `4b7bf33` e GREEN em `c454332`, somente em `Desenvolvimento`.
+- `recrutamento/error.tsx` e `minha-candidatura/error.tsx` usam o `retry()` estável do Next.js 16,
+  mostram orientação pública e não renderizam `error.message` nem `error.digest`.
+- Seis `loading.tsx` selecionam skeletons distintos para landing, avaliação, revisão, confirmação,
+  sucesso e acompanhamento. O estado é anunciado uma vez, enquanto blocos visuais são decorativos;
+  a animação respeita a regra global de reduced motion.
+- Gates: **139 Vitest**, ESLint, typecheck, build, auditoria sem vulnerabilidades,
+  `SECRET_SCAN_OK`, diff check e quatro E2E desktop/mobile. O primeiro E2E colidiu com build
+  concorrente; a execução isolada passou. Não houve alteração Python/schema nem ação em produção.
+- Próximo corte: matriz 320/390/768/1024/1440/ultrawide, zoom 125%, teclado, reduced motion e a11y.

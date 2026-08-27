@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P1.8 de retomada OAuth entre dispositivos concluído localmente.
+**Atualizado:** 27/08/2026, P1.9 de recuperação e loading específicos concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -32,8 +32,9 @@ confirmação irreversível, com aceite explícito e controle de versão. O P1.7
 privado mínimo comprovado pelo estado `SUBMITTED` e a tela com protocolo, data, próxima etapa
 humana e acompanhamento. O P1.8 fecha a retomada em outro dispositivo pela mesma conta OAuth,
 sem busca pública por protocolo, usando nova sessão/prova HMAC, isolamento entre contas e retorno
-interno validado. A próxima
-frente são erros inline orientados a ação e skeletons específicos das rotas públicas.
+interno validado. O P1.9 entregou boundaries sanitizados e seis skeletons semânticos específicos.
+A próxima frente é fechar
+a matriz responsiva e de acessibilidade de P1.
 
 Arquivos principais do corte concluído:
 
@@ -46,6 +47,10 @@ Arquivos principais do corte concluído:
 - `web/src/app/recrutamento/sucesso/page.tsx`;
 - `web/src/app/login/actions.ts`;
 - `web/src/app/minha-candidatura/page.tsx`;
+- `web/src/components/candidate-route-error.tsx`;
+- `web/src/components/candidate-route-loading.tsx`;
+- `web/src/app/recrutamento/error.tsx` e `web/src/app/minha-candidatura/error.tsx`;
+- seis arquivos `loading.tsx` nas rotas candidatas;
 - `web/src/app/globals.css`.
 
 ## Legenda da fila
@@ -72,7 +77,7 @@ Arquivos principais do corte concluído:
 | Alternativas acessíveis | CONCLUÍDO | Radio/checkbox nativos e card clicável | Adicionar confirmação visual não baseada apenas em cor |
 | Navegação anterior | CONCLUÍDO | Backend aplica `allow_back`, prazo e exclusão mútua; UI explica bloqueios | Preservar na revisão completa |
 | Autosave server-side | CONCLUÍDO | Debounce, estados, retry, blur/visibility, fila e dirty guard testados | Preservar na revisão e troca de rota |
-| Erros orientados a ação | PARCIAL | Mensagens existem sem retry consistente | Feedback tipado, inline e sanitizado |
+| Erros orientados a ação | CONCLUÍDO | Ações esperadas retornam estado; boundaries sanitizados oferecem retry | Preservar mensagens públicas sem detalhes internos |
 | Revisão de respostas | CONCLUÍDO | Rota privada, DTO mínimo, checklist e respostas read-only | Preservar ownership e correção canônica |
 | Confirmação final | CONCLUÍDO | Rota separada, resumo, voltar, aceite e CAS por versão | Preservar separação do envio irreversível |
 | Tela de sucesso | CONCLUÍDO | Recibo canônico `SUBMITTED`, protocolo, data, próxima etapa e CTAs | Preservar prova server-side e ausência de reenvio |
@@ -133,10 +138,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P1.8 | RED `98e4813`, GREEN `bad909d`; nova sessão, mesma conta e isolamento |
-| Typecheck/lint/build Web | VERDE para o P1.8 | 124 testes Web; retorno interno validado no build |
+| Testes focados | VERDE para o P1.9 | RED `4b7bf33`, GREEN `c454332`; recovery e seis skeletons |
+| Typecheck/lint/build Web | VERDE para o P1.9 | 139 testes Web; error/loading de segmento válidos no build |
 | Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P1.8 | `SECRET_SCAN_OK`, sem busca por protocolo ou retorno externo |
+| Segurança | VERDE local para o P1.9 | `SECRET_SCAN_OK`, nenhum erro/digest interno renderizado |
 | QA/a11y/visual | PENDENTE para nova fila | Matriz autenticada e pública |
 | Push de desenvolvimento | A CONFIRMAR após commit | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

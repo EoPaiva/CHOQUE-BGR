@@ -124,7 +124,7 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Confirmação final separada com resumo, voltar e envio irreversível.
 - [x] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
 - [x] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
-- [ ] Erros inline orientados a ação e skeletons específicos de cada rota.
+- [x] Erros inline orientados a ação e skeletons específicos de cada rota.
 - [ ] Matriz 320/390/768/1024/1440/ultrawide, 125% zoom, teclado e leitor de tela.
 
 ### P2 — design system executável e regressão visual real
@@ -238,8 +238,11 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   próxima etapa humana e CTAs sem reenvio.
 - [x] P1.8 retoma pelo Discord ID da mesma conta em nova sessão OAuth, rejeita retorno externo e
   não oferece busca pública por protocolo.
+- [x] P1.9 instala recuperação sanitizada com `retry()` e seis skeletons específicos, sem expor
+  erro interno ou poluir a árvore acessível.
 
 ## Próxima ação exata
 
-Continuar P1 pelos erros inline orientados a ação e skeletons específicos das rotas de recrutamento,
-sem mensagens internas, layout genérico ou mutação automática durante recuperação.
+Fechar P1 pela matriz 320/390/768/1024/1440/ultrawide, zoom 125%, teclado, reduced motion e
+auditoria de acessibilidade das rotas públicas; registrar evidência real e corrigir regressões antes
+de marcar o item concluído.

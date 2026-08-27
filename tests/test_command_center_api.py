@@ -22,6 +22,7 @@ from choque.settings import SettingsService
 from command_center.app import app, validate_security_configuration
 
 GUILD_ID = 8123
+RECRUITMENT_GUILD_ID = 1541908574463070311
 MEMBER_DISCORD_ID = 8456
 ADMIN_DISCORD_ID = 8789
 INSTRUCTOR_DISCORD_ID = 8790
@@ -249,8 +250,10 @@ def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield client, database_path, seeded
 
 
-def _candidate_ownership_proof(discord_id: int, issued_at: int) -> str:
-    canonical = f"choque-candidate-oauth-v1\n{GUILD_ID}\n{discord_id}\n{issued_at}"
+def _candidate_ownership_proof(
+    discord_id: int, issued_at: int, *, guild_id: int = GUILD_ID
+) -> str:
+    canonical = f"choque-candidate-oauth-v1\n{guild_id}\n{discord_id}\n{issued_at}"
     return hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
 
 
@@ -259,21 +262,26 @@ def _headers(
     *,
     secret: str = INTERNAL_SECRET,
     issued_at: int | None = None,
+    guild_id: int = GUILD_ID,
+    authorization_guild_id: int | None = None,
 ) -> dict[str, str]:
     issued_at = issued_at or int(time.time())
-    return {
+    headers = {
         "X-Internal-Secret": secret,
         "X-Actor-Discord-ID": str(discord_id),
-        "X-Guild-ID": str(GUILD_ID),
+        "X-Guild-ID": str(guild_id),
         "X-Correlation-ID": "command-center-test",
         "X-Session-Issued-At": str(issued_at),
         "X-Discord-Username": f"user-{discord_id}",
         "X-Discord-Global-Name": "Usuario de API",
         "X-Discord-Guild-Verified": "true",
         "X-Discord-Account-Ownership-Proof": _candidate_ownership_proof(
-            discord_id, issued_at
+            discord_id, issued_at, guild_id=guild_id
         ),
     }
+    if authorization_guild_id is not None:
+        headers["X-Authorization-Guild-ID"] = str(authorization_guild_id)
+    return headers
 
 
 def _signed_headers(
@@ -285,6 +293,8 @@ def _signed_headers(
     nonce: str | None = None,
     issued_at: int | None = None,
     guild_verified: bool = True,
+    guild_id: int = GUILD_ID,
+    authorization_guild_id: int | None = None,
 ) -> dict[str, str]:
     correlation_id = str(uuid.uuid4())
     timestamp = int(time.time())
@@ -294,13 +304,11 @@ def _signed_headers(
     username = f"user-{discord_id}" if discord_id else ""
     global_name = "Usuario%20de%20API" if discord_id else ""
     body_hash = hashlib.sha256(body.encode()).hexdigest()
-    canonical = "\n".join(
-        (
-            "choque-v1",
-            method.upper(),
-            path,
-            body_hash,
-            str(GUILD_ID),
+    canonical_fields = ["choque-v1", method.upper(), path, body_hash, str(guild_id)]
+    if authorization_guild_id is not None:
+        canonical_fields.append(str(authorization_guild_id))
+    canonical_fields.extend(
+        [
             actor,
             correlation_id,
             str(timestamp),
@@ -310,11 +318,12 @@ def _signed_headers(
             global_name,
             "",
             "true" if discord_id and guild_verified else "false",
-        )
+        ]
     )
+    canonical = "\n".join(canonical_fields)
     signature = hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     headers = {
-        "X-Guild-ID": str(GUILD_ID),
+        "X-Guild-ID": str(guild_id),
         "X-Correlation-ID": correlation_id,
         "X-Request-Timestamp": str(timestamp),
         "X-Request-Nonce": request_nonce,
@@ -329,10 +338,12 @@ def _signed_headers(
                 "X-Discord-Username": username,
                 "X-Discord-Global-Name": global_name,
                 "X-Discord-Account-Ownership-Proof": _candidate_ownership_proof(
-                    discord_id, session_issued_at
+                    discord_id, session_issued_at, guild_id=guild_id
                 ),
             }
         )
+    if authorization_guild_id is not None:
+        headers["X-Authorization-Guild-ID"] = str(authorization_guild_id)
     return headers
 
 
@@ -1324,6 +1335,95 @@ def test_candidate_flow_uses_oauth_identity_and_does_not_require_member_record(a
     mine = client.get("/v1/me/recruitment/application", headers=headers)
     assert mine.status_code == 200
     assert mine.json()["application"]["id"] == started.json()["id"]
+
+
+def test_linked_recruitment_admin_authorizes_in_source_and_reads_target_guild(
+    api_client,
+) -> None:
+    client, database_path, _ = api_client
+    now = 1_700_000_300_000
+    settings = (
+        (GUILD_ID, "recruitment_courses_dc2_cutover_enabled", json.dumps(True)),
+        (GUILD_ID, "recruitment_courses_dc2_source_guild_id", json.dumps(GUILD_ID)),
+        (
+            GUILD_ID,
+            "recruitment_courses_dc2_target_guild_id",
+            json.dumps(RECRUITMENT_GUILD_ID),
+        ),
+        (
+            RECRUITMENT_GUILD_ID,
+            "identity_source_guild_id",
+            json.dumps(GUILD_ID),
+        ),
+    )
+    with sqlite3.connect(database_path) as connection:
+        connection.executemany(
+            """
+            INSERT INTO guild_settings(
+                guild_id, setting_key, value_json, updated_at, updated_by
+            ) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(guild_id, setting_key) DO UPDATE SET
+                value_json=excluded.value_json,
+                updated_at=excluded.updated_at,
+                updated_by=excluded.updated_by
+            """,
+            [(*setting, now, ADMIN_DISCORD_ID) for setting in settings],
+        )
+        connection.commit()
+
+    target_headers = _headers(ADMIN_DISCORD_ID, guild_id=RECRUITMENT_GUILD_ID)
+    current = client.get("/v1/recruitment/current", headers=target_headers)
+    assert current.status_code == 200, current.text
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE recruitment_campaigns SET status='OPEN' WHERE guild_id=?",
+            (RECRUITMENT_GUILD_ID,),
+        )
+        connection.commit()
+
+    candidate_id = CANDIDATE_DISCORD_ID + 77
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=_headers(candidate_id, guild_id=RECRUITMENT_GUILD_ID),
+        json={
+            "candidate_nick": "Candidato_Rec_Guild",
+            "bgr_id": "5577",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "linked-recruitment-admin-target",
+        },
+    )
+    assert started.status_code == 200, started.text
+
+    path = "/v1/admin/recruitment/applications"
+    response = client.get(
+        path,
+        headers=_signed_headers(
+            "GET",
+            path,
+            discord_id=ADMIN_DISCORD_ID,
+            guild_id=RECRUITMENT_GUILD_ID,
+            authorization_guild_id=GUILD_ID,
+        ),
+    )
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()["applications"]] == [
+        started.json()["id"]
+    ]
+    assert response.json()["applications"][0]["candidate_nick"] == "Candidato_Rec_Guild"
+
+    unlinked_guild_id = RECRUITMENT_GUILD_ID + 1
+    denied = client.get(
+        path,
+        headers=_signed_headers(
+            "GET",
+            path,
+            discord_id=ADMIN_DISCORD_ID,
+            guild_id=unlinked_guild_id,
+            authorization_guild_id=GUILD_ID,
+        ),
+    )
+    assert denied.status_code == 403
 
 
 def test_candidate_resumes_on_a_new_oauth_session_without_protocol_lookup(api_client) -> None:

@@ -21,4 +21,11 @@ describe("recruitment landing factual requirements contract", () => {
     expect(landingSource).toContain("campaign.closes_at");
     expect(landingSource).toContain("min={minimumAge}");
   });
+
+  it("describes the complete five-stage candidate journey", () => {
+    for (const stage of ["Identificação", "Requisitos", "Avaliação", "Revisão", "Envio"]) {
+      expect(landingSource).toContain(`title: "${stage}`);
+    }
+    expect(landingSource).toContain("PROCESSO / 05 ETAPAS");
+  });
 });

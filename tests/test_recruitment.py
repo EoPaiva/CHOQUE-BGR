@@ -329,9 +329,12 @@ async def test_matching_oauth_identity_reconciles_legacy_active_application_once
 @pytest.mark.asyncio
 async def test_question_is_hidden_until_idempotent_server_start(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
     application = await _start(service)
     ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
     assert ready["status"] == "NOT_STARTED"
+    assert ready["completed"] == 0
+    assert ready["total"] == 10
     assert "question" not in ready
     started = await service.start_question(
         GUILD_ID, CANDIDATE_ID, int(application["id"]), int(ready["id"])
@@ -343,6 +346,18 @@ async def test_question_is_hidden_until_idempotent_server_start(recruitment_bund
     assert started_again["expires_at"] == started["expires_at"]
     assert started_again["question_token"] == started["question_token"]
     assert started["question"]["title"]
+    await database.execute(
+        """
+        UPDATE recruitment_application_questions
+        SET status='SUBMITTED', final_answer_json='"ok"', submitted_at=1
+        WHERE application_id=?
+        """,
+        (application["id"],),
+    )
+    complete = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assert complete["complete"] is True
+    assert complete["completed"] == 10
+    assert complete["total"] == 10
 
 
 @pytest.mark.asyncio

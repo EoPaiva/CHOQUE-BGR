@@ -25,6 +25,7 @@ const active: ReadyQuestion = {
   id: 31,
   ordinal: 4,
   total: 24,
+  completed: 3,
   status: "ACTIVE",
   security_level: "STRICT",
   question: {
@@ -58,11 +59,38 @@ describe("candidate controlled question", () => {
       id: 31,
       ordinal: 4,
       total: 24,
+      completed: 3,
       status: "NOT_STARTED",
       time_seconds: 300,
     }} />);
     expect(screen.getByText("Questão pronta")).toBeInTheDocument();
+    expect(screen.getByText("13% concluído")).toBeInTheDocument();
     expect(screen.queryByText(active.question!.title)).not.toBeInTheDocument();
+  });
+
+  it("shows the factual five-stage journey during evaluation", () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+    const journey = screen.getByRole("list", { name: "Etapas da candidatura" });
+    expect(journey).toHaveTextContent("Identificação");
+    expect(journey).toHaveTextContent("Requisitos");
+    expect(journey).toHaveTextContent("Avaliação");
+    expect(journey).toHaveTextContent("Revisão");
+    expect(journey).toHaveTextContent("Envio");
+    expect(screen.getByText("Questão 4 de 24")).toBeInTheDocument();
+    expect(screen.getByText("13% concluído")).toBeInTheDocument();
+    expect(journey.querySelector('[aria-current="step"]')).toHaveTextContent("Avaliação");
+  });
+
+  it("moves the journey to review with complete factual progress", () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={{
+      complete: true,
+      total: 24,
+      completed: 24,
+      application_version: 2,
+    }} />);
+    const journey = screen.getByRole("list", { name: "Etapas da candidatura" });
+    expect(screen.getByText("100% concluído")).toBeInTheDocument();
+    expect(journey.querySelector('[aria-current="step"]')).toHaveTextContent("Revisão");
   });
 
   it.each([
@@ -146,6 +174,7 @@ describe("candidate controlled question", () => {
         id: 32,
         ordinal: 5,
         total: 24,
+        completed: 4,
         status: "NOT_STARTED",
         time_seconds: 300,
       }} />,

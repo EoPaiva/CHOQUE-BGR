@@ -753,6 +753,29 @@ def test_dashboard_exposes_route_specific_quick_action_capabilities(api_client) 
     assert client.get("/v1/changes", headers=instructor_headers).status_code == 403
 
 
+def test_readiness_exposes_one_factual_weekly_snapshot(api_client) -> None:
+    client, _, _ = api_client
+
+    response = client.get("/v1/readiness", headers=_headers(ADMIN_DISCORD_ID))
+    assert response.status_code == 200
+    data = response.json()
+    weekly = data["weekly"]
+
+    assert isinstance(data["generated_at"], int)
+    assert weekly["start_at"] <= data["generated_at"] < weekly["end_at"]
+    assert set(weekly["statuses"]) == {"FULFILLED", "NEAR", "NOT_MET", "EXEMPT"}
+    assert sum(weekly["statuses"].values()) == len(data["members"])
+    assert {
+        status: sum(member["activity_status"] == status for member in data["members"])
+        for status in weekly["statuses"]
+    } == weekly["statuses"]
+    assert all(
+        member["week_start_at"] == weekly["start_at"]
+        and member["week_end_at"] == weekly["end_at"]
+        for member in data["members"]
+    )
+
+
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:
     """URLs and API calls stay closed even when a caller bypasses the web menu."""
 

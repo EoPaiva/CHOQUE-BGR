@@ -378,6 +378,7 @@ function signaturesMatch(left, right) {
 
 function verifySignedRequest(request, body) {
   const guildId = header(request, "x-guild-id");
+  const authorizationGuildId = header(request, "x-authorization-guild-id");
   const requestActorId = header(request, "x-actor-discord-id");
   const correlationId = header(request, "x-correlation-id");
   const timestamp = header(request, "x-request-timestamp");
@@ -392,6 +393,7 @@ function verifySignedRequest(request, body) {
 
   if (
     !allowedGuilds.has(guildId)
+    || (authorizationGuildId && !allowedGuilds.has(authorizationGuildId))
     || requestActorId !== actorId
     || !correlationId
     || !nonce
@@ -401,12 +403,15 @@ function verifySignedRequest(request, body) {
   ) return false;
 
   const bodyHash = createHash("sha256").update(body, "utf8").digest("hex");
-  const canonical = [
+  const canonicalFields = [
     "choque-v1",
     request.method ?? "GET",
     request.url ?? "/",
     bodyHash,
     guildId,
+  ];
+  if (authorizationGuildId) canonicalFields.push(authorizationGuildId);
+  canonicalFields.push(
     requestActorId,
     correlationId,
     timestamp,
@@ -416,7 +421,8 @@ function verifySignedRequest(request, body) {
     globalName,
     avatar,
     guildVerified,
-  ].join("\n");
+  );
+  const canonical = canonicalFields.join("\n");
   const expectedSignature = createHmac("sha256", internalSecret)
     .update(canonical, "utf8")
     .digest("hex");

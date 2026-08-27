@@ -1401,7 +1401,7 @@ def test_linked_recruitment_admin_authorizes_in_source_and_reads_target_guild(
         headers=_signed_headers(
             "GET",
             path,
-            discord_id=ADMIN_DISCORD_ID,
+            discord_id=INSTRUCTOR_DISCORD_ID,
             guild_id=RECRUITMENT_GUILD_ID,
             authorization_guild_id=GUILD_ID,
         ),
@@ -1418,12 +1418,36 @@ def test_linked_recruitment_admin_authorizes_in_source_and_reads_target_guild(
         headers=_signed_headers(
             "GET",
             path,
-            discord_id=ADMIN_DISCORD_ID,
+            discord_id=INSTRUCTOR_DISCORD_ID,
             guild_id=unlinked_guild_id,
             authorization_guild_id=GUILD_ID,
         ),
     )
     assert denied.status_code == 403
+
+    wrong_route = "/v1/members"
+    cross_scope_denied = client.get(
+        wrong_route,
+        headers=_signed_headers(
+            "GET",
+            wrong_route,
+            discord_id=INSTRUCTOR_DISCORD_ID,
+            guild_id=RECRUITMENT_GUILD_ID,
+            authorization_guild_id=GUILD_ID,
+        ),
+    )
+    assert cross_scope_denied.status_code == 403
+
+    tampered_headers = _signed_headers(
+        "GET",
+        path,
+        discord_id=INSTRUCTOR_DISCORD_ID,
+        guild_id=RECRUITMENT_GUILD_ID,
+        authorization_guild_id=GUILD_ID,
+    )
+    tampered_headers["X-Authorization-Guild-ID"] = str(GUILD_ID + 1)
+    tampered = client.get(path, headers=tampered_headers)
+    assert tampered.status_code == 401
 
 
 def test_candidate_resumes_on_a_new_oauth_session_without_protocol_lookup(api_client) -> None:

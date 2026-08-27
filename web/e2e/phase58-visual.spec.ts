@@ -4,29 +4,46 @@ const surfaces = [
   { heading: "CHOQUE BGR", path: "/login", slug: "login" },
   { heading: "SEU PRIMEIRO PASSO COMEÇA PELA POSTURA.", path: "/recrutamento", slug: "recrutamento" },
   { heading: "ACESSO NÃO AUTORIZADO", path: "/access-denied", slug: "access-denied" },
+  { heading: "CHOQUE — BGR", path: "/status", slug: "status" },
 ] as const;
 
-test("phase 58 surfaces fit the desktop and 390px viewports", async ({ browserName, page }, testInfo) => {
-  test.skip(browserName !== "chromium", "Visual acceptance is captured once per target viewport in Chromium.");
+const viewports = [
+  { height: 844, label: "mobile-390", width: 390 },
+  { height: 1024, label: "tablet-768", width: 768 },
+  { height: 1000, label: "desktop-1440", width: 1440 },
+  { height: 1080, label: "ultrawide-1920", width: 1920 },
+] as const;
 
-  const mobile = testInfo.project.name === "mobile-chromium";
-  const viewport = mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 };
-  await page.setViewportSize(viewport);
-
-  for (const surface of surfaces) {
-    await page.goto(surface.path);
-    await expect(page.getByRole("heading", { name: surface.heading })).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-
-    const horizontalOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+for (const viewport of viewports) {
+  test(`public visual baselines remain stable at ${viewport.label}`, async ({ page }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop-chromium",
+      "The explicit visual matrix runs once in desktop Chromium.",
     );
-    expect(horizontalOverflow, `${surface.path} must not overflow at ${viewport.width}px`).toBe(0);
 
-    await page.screenshot({
-      animations: "disabled",
-      fullPage: true,
-      path: testInfo.outputPath(`${surface.slug}-${viewport.width}.png`),
-    });
-  }
-});
+    await page.setViewportSize(viewport);
+
+    for (const surface of surfaces) {
+      await page.goto(surface.path);
+      await expect(page.getByRole("heading", { name: surface.heading })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+
+      const horizontalOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(horizontalOverflow, `${surface.path} must not overflow at ${viewport.width}px`).toBe(0);
+
+      const mask = surface.slug === "status"
+        ? [page.locator(".status-metrics article").nth(3).locator("strong")]
+        : [];
+      await expect(page).toHaveScreenshot(`${surface.slug}-${viewport.label}.png`, {
+        animations: "disabled",
+        caret: "hide",
+        fullPage: true,
+        mask,
+        maskColor: "#101315",
+        scale: "css",
+      });
+    }
+  });
+}

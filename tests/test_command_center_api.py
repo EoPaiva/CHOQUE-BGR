@@ -803,6 +803,26 @@ def test_audit_enforces_its_limit_and_decision_permission(api_client) -> None:
     assert forbidden.status_code == 403
 
 
+def test_member_detail_allows_only_the_actors_own_dossier_without_permission(
+    api_client,
+) -> None:
+    client, _, _ = api_client
+    instructor_headers = _headers(INSTRUCTOR_DISCORD_ID)
+
+    own = client.get(
+        f"/v1/members/{INSTRUCTOR_DISCORD_ID}", headers=instructor_headers
+    )
+    assert own.status_code == 200
+    assert own.json()["identity"]["discord_id"] == INSTRUCTOR_DISCORD_ID
+    assert own.json()["dossier"]["member"]["discord_id"] == INSTRUCTOR_DISCORD_ID
+    assert own.json()["eligibility"]["member"]["discord_id"] == INSTRUCTOR_DISCORD_ID
+
+    another_member = client.get(
+        f"/v1/members/{MEMBER_DISCORD_ID}", headers=instructor_headers
+    )
+    assert another_member.status_code == 403
+
+
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:
     """URLs and API calls stay closed even when a caller bypasses the web menu."""
 

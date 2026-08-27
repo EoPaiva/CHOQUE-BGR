@@ -273,10 +273,12 @@ isolado.
   regressão. O P2.2 substitui screenshots avulsos por 16 baselines comparáveis de login, acesso
   negado, status e recrutamento em 390/768/1440/1920 px. O P2.3 acrescenta uma sessão Auth.js real,
   API fixture local HMAC/fail-closed/read-only sem bypass em `web/src` e seis baselines para
-  dashboard, fila e dossiê em 390/1440. O primeiro corte P2.4 extrai `FilterBar` somente entre
-  recrutamento e oficialato, mantendo parsing, fetch e controles nos domínios. A próxima lacuna é
-  auditar um núcleo real de timeline; o Firefox deste PC não inicia por erro SideBySide do Windows,
-  separado do gate Chromium.
+  dashboard, fila e dossiê em 390/1440. O P2.4 extraiu `FilterBar` entre recrutamento e oficialato
+  e `Timeline` entre a candidatura pública e o dossiê de recrutamento, mantendo parsing, ações e
+  campos próprios nos domínios. O histórico de membros foi excluído da primitive por possuir
+  motivo/detalhe e eixo de carreira próprios. A próxima lacuna é auditar um núcleo real de
+  `DecisionPanel`; o Firefox deste PC não inicia por erro SideBySide do Windows, separado do gate
+  Chromium.
 
 ### Planejado
 

@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P2.4.1 primitive `FilterBar`
+## 0. Checkpoint mais recente — P2.4.2 primitive `Timeline`
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -159,6 +159,17 @@ Vitest, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, 
 autenticadas estáveis e matriz Chromium com 20 aprovações/oito skips visuais intencionais. Nenhum
 backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
 
+**Concluído P2.4.2:** candidatura pública e dossiê administrativo de recrutamento agora usam a
+primitive semântica `Timeline`, com lista nomeada, horário legível e `dateTime` de máquina, marcador
+decorativo e vazio anunciado. A página pública continua renderizando somente `public_message`; o
+tipo administrativo do evento permanece restrito ao dossiê. O histórico de membros foi auditado e
+deliberadamente excluído porque sua composição de carreira possui motivo/detalhe e eixo visual
+próprios. RED `6d0bfc1`; GREEN `a8a5859`. O teste de foco foi estabilizado em `0b6099f` para aguardar
+o término do loading assíncrono. Gates: 145 Vitest, ESLint, typecheck, build, audit sem
+vulnerabilidades, `SECRET_SCAN_OK`, quatro baselines autenticadas estáveis e matriz Chromium com 20
+aprovações/oito skips visuais intencionais. Nenhum backend/schema, deploy, restart, migration,
+merge, segredo, `main` ou produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -166,12 +177,12 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar a auditoria P2.4.2 dos contratos de timeline em candidatura pública,
-dossiê de recrutamento e dossiê de membro. Comparar evento, horário, ícone, conteúdo adicional e
-estado vazio; escrever RED e extrair uma primitive somente se houver um núcleo mínimo real entre ao
-menos dois consumidores, sem apagar campos próprios. Se os contratos não forem compatíveis,
-registrar a decisão e avançar ao próximo candidato sem abstração. Firefox, zoom 125% real e leitor
-de tela permanecem gates externos pré-promoção.
+**Próxima ação exata:** executar P2.4.3 auditando os contratos de decisão em recrutamento,
+oficialato e inbox. Comparar contexto, versão otimista, confirmação, feedback assíncrono, decisões
+condicionais e ações por tipo; escrever RED e extrair `DecisionPanel` somente se ao menos dois
+consumidores compartilharem uma moldura sem mover suas Server Actions ou regras de domínio. O fluxo
+genérico de inbox não deve absorver recrutamento/oficialato. Firefox, zoom 125% real e leitor de
+tela permanecem gates externos pré-promoção.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

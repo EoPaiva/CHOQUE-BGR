@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P2.4.1 `FilterBar` concluído localmente.
+**Atualizado:** 27/08/2026, P2.4.2 `Timeline` concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -39,8 +39,10 @@ de página e fixou wireframes, arquitetura, mobile, migração e regressão. O P
 baselines públicos reais com `toHaveScreenshot`. O P2.3 adicionou uma sessão Auth.js real e API
 fixture HMAC somente locais, sem bypass no app, mais seis baselines para dashboard, fila e dossiê em
 390/1440. O P2.4.1 extraiu somente a moldura GET acessível `FilterBar` entre recrutamento e oficialato,
-preservando os contratos de domínio nas páginas. A próxima frente é P2.4.2: auditar compatibilidade
-real de timeline antes de extrair qualquer componente.
+preservando os contratos de domínio nas páginas. O P2.4.2 extraiu `Timeline` entre candidatura
+pública e dossiê de recrutamento, mantendo a mensagem pública separada do tipo administrativo; o
+histórico de membros permaneceu próprio. A próxima frente é P2.4.3: auditar compatibilidade real de
+`DecisionPanel` antes de extrair qualquer componente.
 
 Arquivos principais do corte concluído:
 
@@ -102,7 +104,7 @@ Arquivos principais do corte concluído:
 | --- | --- | --- | --- |
 | Tokens de cor/tipo/espaço | CONCLUÍDO | `globals.css` e fontes centralizadas | Remover duplicações conforme cortes reais |
 | Estados de controles | CONCLUÍDO | focus, disabled, loading, reduced motion | Preservar e expandir somente onde faltar |
-| Primitives de domínio | PARCIAL | `FilterBar` comprovado em duas filas; UI genérica existente | Auditar timeline, decisão, cards, feedback, tooltip e charts condicionados |
+| Primitives de domínio | PARCIAL | `FilterBar` e `Timeline` comprovados em pares reais; UI genérica existente | Auditar decisão, cards, feedback, tooltip e charts condicionados |
 | Mapa/wireframes/arquitetura | CONCLUÍDO | `docs/SITE_REFORMULATION_MAP.md`; 45/45 rotas mapeadas | Manter atualizado por corte de domínio |
 | Regressão visual por baseline | PARCIAL | 16 públicos + 6 administrativos; máscara só no relógio de status | Expandir demais rotas administrativas e viewports |
 | Rotas autenticadas no visual gate | PARCIAL | Dashboard, fila e dossiê em 390/1440 via Auth.js+BFF reais | Demais módulos, tablet e ultrawide |
@@ -149,10 +151,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P2.4.1 | RED `dce0ad0`; GREEN `4a922f1`; contratos das duas filas |
-| Typecheck/lint/build Web | VERDE para o P2.4.1 | 141 testes Web; ESLint, typecheck e build válidos |
+| Testes focados | VERDE para o P2.4.2 | RED `6d0bfc1`; GREEN `a8a5859`; contratos dos dois históricos |
+| Typecheck/lint/build Web | VERDE para o P2.4.2 | 145 testes Web; ESLint, typecheck e build válidos |
 | Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P2.4.1 | Sem mudança de auth/API; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
+| Segurança | VERDE local para o P2.4.2 | Sem mudança de auth/API; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
 | QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 22 baselines verdes | Demais rotas, Firefox e gates humanos pendentes |
 | Push de desenvolvimento | A CONFIRMAR após docs | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

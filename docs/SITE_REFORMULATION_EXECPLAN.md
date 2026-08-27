@@ -253,12 +253,16 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   baselines administrativas sem máscaras para dashboard, fila e dossiê em 390/1440.
 - [x] P2.4.1 extrai `FilterBar` entre recrutamento e oficialato, preservando em cada consumidor
   parsing, query, opções, labels e fetch; RED `dce0ad0`, GREEN `4a922f1`.
+- [x] P2.4.2 extrai `Timeline` somente entre candidatura pública e dossiê de recrutamento, com lista
+  nomeada, horário semântico, marcador e vazio; o histórico de membros permanece próprio. RED
+  `6d0bfc1`, GREEN `a8a5859`.
 
 ## Próxima ação exata
 
-Executar P2.4.2 auditando candidatura pública, dossiê de recrutamento e dossiê de membro para definir
-se existe um contrato mínimo real de `Timeline`: evento, horário, conteúdo opcional, ícone e vazio.
-Só escrever RED e extrair a primitive se ao menos dois consumidores forem compatíveis sem perder
-campos próprios; caso contrário, registrar a decisão e avançar ao próximo candidato. Reexecutar
-baselines e gates Web. O Firefox deste PC permanece pendente por erro SideBySide do loader do
-Windows; preservar zoom 125% real e leitor de tela como gates humanos pré-promoção.
+Executar P2.4.3 auditando recrutamento, oficialato e inbox para definir se existe uma moldura mínima
+real de `DecisionPanel`. Comparar contexto, versão otimista, confirmação, feedback assíncrono,
+decisões condicionais e ações específicas por tipo. Só escrever RED e extrair a primitive se ao
+menos dois consumidores forem compatíveis sem mover Server Actions ou regras do domínio; caso
+contrário, registrar a decisão e avançar ao próximo candidato. Reexecutar baselines e gates Web. O
+Firefox deste PC permanece pendente por erro SideBySide do loader do Windows; preservar zoom 125%
+real e leitor de tela como gates humanos pré-promoção.

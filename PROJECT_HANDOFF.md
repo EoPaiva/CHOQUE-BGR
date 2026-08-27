@@ -2419,3 +2419,19 @@ Programa Web. Tudo continua na ordem de
 - Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
   Próximo corte: P2.4.2 audita candidatura pública, dossiê de recrutamento e dossiê de membro para
   provar ou rejeitar um contrato mínimo de `Timeline` antes de escrever a abstração.
+
+# Checkpoint de desenvolvimento — timeline de recrutamento comprovada — 2026-08-27
+
+- RED `6d0bfc1` exige lista nomeada, horário legível com `dateTime`, marcador decorativo, vazio
+  anunciado e separação entre mensagem pública e tipo administrativo. GREEN `a8a5859` extrai a
+  primitive `Timeline` somente entre `/minha-candidatura` e `/recruitment/[id]`.
+- O histórico de membros foi auditado e não migrou: motivo, detalhe e eixo visual de carreira são um
+  contrato próprio. A candidatura pública continua sem expor `event_type` administrativo.
+- O teste E2E de foco passou a aguardar o loading real da página em `0b6099f`, eliminando a corrida
+  observada na matriz sem alterar runtime.
+- Gates: **145 Vitest**, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, quatro
+  baselines autenticadas estáveis e matriz Chromium com 20 aprovações/oito skips visuais
+  intencionais. Nenhuma referência visual foi atualizada.
+- Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+  Próximo corte: P2.4.3 audita recrutamento, oficialato e inbox para provar ou rejeitar a moldura
+  mínima de `DecisionPanel`, preservando Server Actions, versão, confirmação e regras próprias.

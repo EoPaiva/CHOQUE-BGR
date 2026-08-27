@@ -10,6 +10,7 @@ const authenticatedSurfaces = [
   { heading: "O que mudou?", path: "/changes", slug: "changes" },
   { heading: "Auditoria do sistema", path: "/audit", slug: "audit" },
   { heading: "Minha identidade funcional", path: "/profile", slug: "profile" },
+  { heading: "Efetivo", path: "/members?member_status=ACTIVE", slug: "members" },
   { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
   { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
 ] as const;
@@ -98,6 +99,13 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("list", { name: "Histórico funcional do militar" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Qualificações do militar" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Disciplina do militar" })).toBeVisible();
+
+  await page.goto("/members?member_status=ACTIVE");
+  await expect(page.getByRole("heading", { level: 1, name: "Efetivo" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Filtros do efetivo" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Filtrar por situação" })).toHaveValue("ACTIVE");
+  await expect(page.getByRole("list", { name: "Hierarquia do efetivo" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Relação pesquisável do efetivo" })).toBeVisible();
 
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();

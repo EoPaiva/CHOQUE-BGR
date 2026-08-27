@@ -28,6 +28,14 @@ type SignedIdentity = {
   avatar?: string | null;
 };
 
+type SigningConfiguration = {
+  internalSecret: string;
+  guildId: string;
+  authorizationGuildId?: string;
+};
+
+type IntegrationConfiguration = SigningConfiguration & { apiUrl: string };
+
 function requestBody(init: RequestInit): string {
   if (init.body == null) return "";
   if (typeof init.body !== "string") {
@@ -43,7 +51,7 @@ function requestBody(init: RequestInit): string {
 function signedRequestHeaders(
   path: string,
   init: RequestInit,
-  configuration: { internalSecret: string; guildId: string },
+  configuration: SigningConfiguration,
   correlationId: string,
   identity: SignedIdentity = {},
 ): Headers {
@@ -58,12 +66,17 @@ function signedRequestHeaders(
   const avatar = identity.avatar ?? "";
   const guildVerified = identity.guildVerified ? "true" : "false";
   const bodyHash = createHash("sha256").update(body, "utf8").digest("hex");
-  const canonical = [
+  const canonicalFields = [
     "choque-v1",
     method,
     path,
     bodyHash,
     configuration.guildId,
+  ];
+  if (configuration.authorizationGuildId) {
+    canonicalFields.push(configuration.authorizationGuildId);
+  }
+  canonicalFields.push(
     actorId,
     correlationId,
     timestamp,
@@ -73,13 +86,19 @@ function signedRequestHeaders(
     globalName,
     avatar,
     guildVerified,
-  ].join("\n");
+  );
+  const canonical = canonicalFields.join("\n");
   const signature = createHmac("sha256", configuration.internalSecret)
     .update(canonical, "utf8")
     .digest("hex");
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   headers.set("X-Guild-ID", configuration.guildId);
+  if (configuration.authorizationGuildId) {
+    headers.set("X-Authorization-Guild-ID", configuration.authorizationGuildId);
+  } else {
+    headers.delete("X-Authorization-Guild-ID");
+  }
   headers.set("X-Correlation-ID", correlationId);
   headers.set("X-Request-Timestamp", timestamp);
   headers.set("X-Request-Nonce", nonce);
@@ -97,7 +116,7 @@ function signedRequestHeaders(
 async function authenticatedCommandCenterFetch<T>(
   path: string,
   init: RequestInit,
-  configuration: { apiUrl: string; internalSecret: string; guildId: string },
+  configuration: IntegrationConfiguration,
 ): Promise<T> {
   const identity = await getDiscordSessionIdentity();
   if (!identity) throw new CommandCenterApiError("Sessão Discord necessária.", 401, "auth");
@@ -180,7 +199,11 @@ function integrationConfiguration() {
 
 async function recruitmentIntegrationConfiguration() {
   const configuration = integrationConfiguration();
-  return { ...configuration, guildId: await getRecruitmentGuildId() };
+  return {
+    ...configuration,
+    guildId: await getRecruitmentGuildId(),
+    authorizationGuildId: configuration.guildId,
+  };
 }
 
 async function decodeResponse<T>(response: Response, correlationId: string): Promise<T> {

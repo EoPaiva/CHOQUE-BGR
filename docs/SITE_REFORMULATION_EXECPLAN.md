@@ -122,7 +122,7 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
   domínio permitir.
 - [x] Confirmação final separada com resumo, voltar e envio irreversível.
-- [ ] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
+- [x] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
 - [ ] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
 - [ ] Erros inline orientados a ação e skeletons específicos de cada rota.
 - [ ] Matriz 320/390/768/1024/1440/ultrawide, 125% zoom, teclado e leitor de tela.
@@ -234,8 +234,10 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P1.5 entrega revisão privada e read-only com dados públicos mínimos e correção somente pela
   regra canônica da questão imediatamente anterior.
 - [x] P1.6 separa a confirmação irreversível, exige aceite explícito e protege o envio por versão.
+- [x] P1.7 comprova `SUBMITTED` por recibo privado mínimo e entrega sucesso com protocolo, data,
+  próxima etapa humana e CTAs sem reenvio.
 
 ## Próxima ação exata
 
-Continuar P1 pelo contrato RED da tela de sucesso comprovada por estado `SUBMITTED`, com protocolo,
-data, próxima etapa e CTAs, sem tratar redirecionamento ou estado local como confirmação do domínio.
+Continuar P1 validando por contrato a retomada em outro dispositivo pela mesma conta OAuth, sem
+busca pública por protocolo, cookie guest como autoridade ou exposição de outra candidatura.

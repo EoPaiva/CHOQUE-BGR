@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P1.5/P1.6 de revisão e confirmação concluídos localmente.
+**Atualizado:** 27/08/2026, P1.7 de sucesso canônico concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -28,8 +28,10 @@ resposta imediatamente anterior governado pelo snapshot `allow_back`, com prazo 
 rotacionado, exclusão mútua de questão ativa e histórico. O P1.4 adicionou estados observáveis,
 retry, flush em blur/visibility, fila para alteração concorrente e dirty guard. O P1.5 criou a
 revisão privada/read-only com DTO mínimo e correção pela mesma regra canônica. O P1.6 isolou a
-confirmação irreversível, com aceite explícito e controle de versão. A próxima frente é a tela de
-sucesso comprovada pelo estado `SUBMITTED`.
+confirmação irreversível, com aceite explícito e controle de versão. O P1.7 adicionou um recibo
+privado mínimo comprovado pelo estado `SUBMITTED` e a tela com
+protocolo, data, próxima etapa humana e acompanhamento. A próxima frente é comprovar a retomada em
+outro dispositivo pela mesma conta OAuth, sem busca pública por protocolo.
 
 Arquivos principais do corte concluído:
 
@@ -38,6 +40,8 @@ Arquivos principais do corte concluído:
 - `web/src/components/candidate-confirmation.tsx`;
 - `web/src/app/recrutamento/revisao/page.tsx`;
 - `web/src/app/recrutamento/confirmacao/page.tsx`;
+- `web/src/components/candidate-submission-success.tsx`;
+- `web/src/app/recrutamento/sucesso/page.tsx`;
 - `web/src/app/globals.css`.
 
 ## Legenda da fila
@@ -67,7 +71,7 @@ Arquivos principais do corte concluído:
 | Erros orientados a ação | PARCIAL | Mensagens existem sem retry consistente | Feedback tipado, inline e sanitizado |
 | Revisão de respostas | CONCLUÍDO | Rota privada, DTO mínimo, checklist e respostas read-only | Preservar ownership e correção canônica |
 | Confirmação final | CONCLUÍDO | Rota separada, resumo, voltar, aceite e CAS por versão | Preservar separação do envio irreversível |
-| Tela de sucesso | PENDENTE | Redireciona direto ao status | Confirmar `SUBMITTED`, protocolo, data, próxima etapa e CTAs |
+| Tela de sucesso | CONCLUÍDO | Recibo canônico `SUBMITTED`, protocolo, data, próxima etapa e CTAs | Preservar prova server-side e ausência de reenvio |
 | Retomada em outro dispositivo | PENDENTE | Depende do cookie guest de 30 dias | OAuth e retorno seguro a `/minha-candidatura` |
 | Status/timeline | PARCIAL | Estados reais e stepper básico existem | Linguagem pública, próxima etapa e semântica `aria-current` |
 | Mobile público | PARCIAL | 390 px e overflow básico testados | 320/tablet/ultrawide/zoom/safe-area |
@@ -125,10 +129,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P1.6 | RED `8e6b04d`, GREEN `bfb95cf`; ownership, DTO mínimo, correção e confirmação |
-| Typecheck/lint/build Web | VERDE para o P1.6 | 120 testes Web; duas novas rotas presentes no build |
-| Python/Ruff/compileall | VERDE para o P1.6 | 81 afetados e 627 completos; check local em migration 55 |
-| Segurança | VERDE local para o P1.6 | `SECRET_SCAN_OK`, ownership revalidado e nenhum segredo lido |
+| Testes focados | VERDE para o P1.7 | RED `28182a8`, GREEN `1e48e83`; estado canônico, ownership e DTO mínimo |
+| Typecheck/lint/build Web | VERDE para o P1.7 | 121 testes Web; rota `/recrutamento/sucesso` presente no build |
+| Python/Ruff/compileall | VERDE para o P1.7 | 83 afetados; 627 completos no checkpoint P1.6; check em migration 55 |
+| Segurança | VERDE local para o P1.7 | `SECRET_SCAN_OK`, recibo restrito e nenhum segredo lido |
 | QA/a11y/visual | PENDENTE para nova fila | Matriz autenticada e pública |
 | Push de desenvolvimento | A CONFIRMAR após commit | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

@@ -2297,3 +2297,19 @@ Programa Web. Tudo continua na ordem de
 - Não houve deploy, migration oficial, restart, merge, acesso a segredos ou alteração em produção.
   Próximo corte: tela de sucesso que confirme `SUBMITTED` no domínio e mostre protocolo, data,
   próxima etapa e CTAs úteis.
+
+# Checkpoint de desenvolvimento — sucesso canônico do recrutamento — 2026-08-27
+
+- Contrato RED em `28182a8` e implementação GREEN em `1e48e83`, somente na branch
+  `Desenvolvimento`.
+- A confirmação agora encaminha a `/recrutamento/sucesso`, que consulta o estado canônico. A API
+  só emite recibo quando a candidatura pertence à identidade OAuth, está em `SUBMITTED` e possui
+  `submitted_at`; o payload contém apenas protocolo, candidato, status, etapa e horário.
+- A tela mostra o protocolo, o horário em São Paulo, a análise inicial humana como próxima etapa e
+  links para acompanhamento/portal. Não há botão de reenvio nem confirmação baseada apenas no
+  estado do navegador.
+- Gates: 83 testes Python afetados, **121 Vitest**, Ruff, compileall, `main.py --check`, ESLint,
+  typecheck, build, auditoria sem vulnerabilidades, `SECRET_SCAN_OK`, diff check e quatro E2E
+  desktop/mobile. Nenhuma ação de produção foi executada.
+- Próximo corte: comprovar a retomada em outro dispositivo pela mesma conta OAuth, sem protocolo
+  público, cookie guest como autoridade ou vazamento entre candidatos.

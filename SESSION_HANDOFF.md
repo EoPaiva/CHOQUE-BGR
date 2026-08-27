@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P1.5/P1.6 revisão e confirmação
+## 0. Checkpoint mais recente — P1.7 sucesso canônico
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -78,6 +78,15 @@ afetados, 627 testes Python completos, 120 testes Web, lint, typecheck, build, R
 `main.py --check`, `SECRET_SCAN_OK`, auditoria sem vulnerabilidades e quatro E2E desktop/mobile
 passaram. Não houve deploy, migration, restart, merge, leitura de segredos ou alteração em `main`.
 
+**Concluído P1.7:** após a confirmação separada, o candidato é encaminhado a uma rota de sucesso
+que consulta novamente o backend. Um recibo privado e mínimo só existe quando a candidatura
+pertencente à identidade autenticada está canonicamente em `SUBMITTED` e possui `submitted_at`;
+tentativas antes do envio recebem conflito e outra identidade recebe 404. A tela mostra protocolo,
+candidato, horário em São Paulo, análise humana como próxima etapa e CTAs para acompanhamento e
+portal, sem botão de reenvio. Contrato RED em `28182a8` e GREEN em `1e48e83`; 83 testes Python
+afetados, 121 testes Web, lint, typecheck, build, Ruff, compileall, `main.py --check`,
+`SECRET_SCAN_OK`, auditoria sem vulnerabilidades e quatro E2E desktop/mobile passaram.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -85,10 +94,9 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** continuar P1 pelo contrato RED da tela de sucesso. Ela deve comprovar o
-estado `SUBMITTED` retornado pelo domínio, mostrar protocolo, data, próxima etapa e CTAs úteis, sem
-confundir um redirecionamento local com submissão confirmada. Depois seguir os itens restantes de
-P1 e então P2, P3, P4, P5, P6 e P7 na ordem documentada.
+**Próxima ação exata:** continuar P1 validando por contrato a retomada em outro dispositivo pela
+mesma conta OAuth, sem busca pública por protocolo e sem depender de cookie guest. Depois seguir
+erros/skeletons, matriz responsiva/a11y e então P2, P3, P4, P5, P6 e P7 na ordem documentada.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

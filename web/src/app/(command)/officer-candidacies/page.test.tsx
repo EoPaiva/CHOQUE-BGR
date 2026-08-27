@@ -14,12 +14,15 @@ describe("officer candidacy queue", () => {
     api.commandCenterFetch.mockResolvedValue([]);
 
     render(await OfficerCandidaciesPage({
-      searchParams: Promise.resolve({}),
+      searchParams: Promise.resolve({ assigned_to: "42", status: "IN_REVIEW" }),
     } as PageProps<"/officer-candidacies">));
     const filters = screen.getByRole("form", { name: "Filtros das candidaturas ao Oficialato" });
 
-    expect(within(filters).getByRole("combobox", { name: "Filtrar por status" })).toBeInTheDocument();
-    expect(within(filters).getByRole("textbox", { name: "Filtrar por ID do responsável" })).toBeInTheDocument();
+    expect(api.commandCenterFetch).toHaveBeenCalledWith(
+      "/v1/officer-applications?status=IN_REVIEW&assigned_to=42",
+    );
+    expect(within(filters).getByRole("combobox", { name: "Filtrar por status" })).toHaveValue("IN_REVIEW");
+    expect(within(filters).getByRole("textbox", { name: "Filtrar por ID do responsável" })).toHaveValue("42");
     expect(within(filters).getByRole("button", { name: "Filtrar" })).toBeInTheDocument();
   });
 });

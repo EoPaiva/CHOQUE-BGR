@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { CommandState, DataTable, EmptyState, LoadingState, MetricStrip, Status } from "./ui";
+import { CommandState, DataTable, EmptyState, FilterBar, LoadingState, MetricStrip, Status } from "./ui";
 
 describe("shared command center components", () => {
   it("maps operational states to an explicit visual status", () => {
@@ -39,6 +39,19 @@ describe("shared command center components", () => {
     expect(screen.getByText("Sem ocorrências")).toBeInTheDocument();
     expect(screen.getByText("Fila regular.")).toBeInTheDocument();
     expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("provides a named GET filter form while preserving domain-owned controls", () => {
+    render(
+      <FilterBar label="Filtros da fila operacional">
+        <input aria-label="Pesquisar militar" name="search" />
+      </FilterBar>,
+    );
+    const form = screen.getByRole("form", { name: "Filtros da fila operacional" });
+
+    expect(form).toHaveAttribute("method", "get");
+    expect(screen.getByRole("textbox", { name: "Pesquisar militar" })).toHaveAttribute("name", "search");
+    expect(screen.getByRole("button", { name: "Filtrar" })).toHaveAttribute("type", "submit");
   });
 
   it("exposes metric labels and values as semantic term pairs", () => {

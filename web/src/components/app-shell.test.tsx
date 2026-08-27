@@ -149,4 +149,30 @@ describe("AppShell live authorization", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger).toHaveFocus();
   });
+
+  it("keeps the active navigation route visible inside the scrollable sidebar", () => {
+    navigation.pathname = "/audit";
+    const context = normalizeAccessContext({
+      member: { discord_id: 20, mta_nick: "Sentinela", status: "ACTIVE" },
+      access: {
+        profile: "ALTO_COMANDO",
+        profile_name: "Alto Comando",
+        permissions: ["*"],
+        authorization_version: 7,
+      },
+    });
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+    try {
+      const view = render(<AppShell context={context}><div>Auditoria</div></AppShell>);
+      const activeLink = within(view.container).getByRole("link", { name: "Auditoria" });
+
+      expect(activeLink).toHaveAttribute("aria-current", "page");
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });

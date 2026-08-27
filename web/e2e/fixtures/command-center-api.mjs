@@ -177,6 +177,60 @@ const auditRows = [
   },
 ];
 
+const selfDossier = {
+  dossier: {
+    flags: [],
+    member: { ...accessContext.member, joined_at: Date.parse("2025-02-10T15:00:00.000Z") },
+    patrol_statistics: { total: 18 },
+    personnel_actions: [
+      {
+        action_type: "PROMOTION",
+        created_at: Date.parse("2026-07-14T18:30:00.000Z"),
+        id: 51,
+        reason: "Progressão funcional aprovada por mérito operacional.",
+      },
+      {
+        action_type: "TRANSFER",
+        created_at: Date.parse("2026-04-02T21:15:00.000Z"),
+        id: 50,
+        reason: "Movimentação interna para o Alto Comando.",
+      },
+    ],
+    punishments: [{
+      id: 61,
+      punishment_type: "WARNING",
+      reason: "Registro encerrado após cumprimento da orientação.",
+      status: "FULFILLED",
+    }],
+    qualifications: [
+      {
+        course_name: "Comando de Patrulha",
+        id: 71,
+        recorded_at: Date.parse("2026-06-05T20:00:00.000Z"),
+        result: "APPROVED",
+      },
+      {
+        course_name: "Abordagem Avançada",
+        id: 72,
+        recorded_at: Date.parse("2026-03-18T19:00:00.000Z"),
+        result: "APPROVED",
+      },
+    ],
+    valid_hours_ms: 47 * 60 * 60_000 + 35 * 60_000,
+  },
+  eligibility: {
+    checks: {
+      active_status: true,
+      minimum_rank_days: true,
+      minimum_valid_hours: true,
+      no_active_punishment: true,
+      required_courses: true,
+    },
+    rank_days: 44,
+  },
+  identity: accessContext.member,
+};
+
 const application = {
   age: 24,
   assigned_to: null,
@@ -346,6 +400,7 @@ const server = createServer(async (request, response) => {
       : 150;
     send(response, 200, auditRows.slice(0, limit));
   }
+  else if (path === `/v1/members/${actorId}`) send(response, 200, selfDossier);
   else if (path === "/v1/admin/recruitment/applications") send(response, 200, recruitmentQueue);
   else if (path === "/v1/admin/recruitment/applications/1") send(response, 200, recruitmentDossier);
   else send(response, 404, { detail: "No deterministic fixture exists for this path." });

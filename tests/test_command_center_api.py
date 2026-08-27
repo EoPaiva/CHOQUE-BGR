@@ -823,6 +823,46 @@ def test_member_detail_allows_only_the_actors_own_dossier_without_permission(
     assert another_member.status_code == 403
 
 
+def test_members_list_exposes_search_status_and_factual_rank_hierarchy(api_client) -> None:
+    client, _, _ = api_client
+    headers = _headers(ADMIN_DISCORD_ID)
+
+    filtered = client.get(
+        "/v1/members",
+        headers=headers,
+        params={"search": "Instrutor", "member_status": "ACTIVE", "limit": 250},
+    )
+
+    assert filtered.status_code == 200, filtered.text
+    assert len(filtered.json()) == 1
+    instructor = filtered.json()[0]
+    assert instructor["discord_id"] == INSTRUCTOR_DISCORD_ID
+    assert instructor["mta_nick"] == "Instrutor_Teste"
+    assert instructor["character_id"] == "12"
+    assert instructor["status"] == "ACTIVE"
+    assert instructor["rank_name"] == "Instrutor"
+    assert instructor["rank_prefix"] == "INS"
+    assert instructor["rank_level"] == 50
+    assert instructor["access_profile"] == "INSTRUTOR"
+    assert isinstance(instructor["functions"], list)
+    assert isinstance(instructor["discord_present"], bool)
+
+    active = client.get(
+        "/v1/members",
+        headers=headers,
+        params={"member_status": "ACTIVE", "limit": 250},
+    )
+    assert active.status_code == 200, active.text
+    levels = [int(row["rank_level"]) for row in active.json()]
+    assert levels == sorted(levels, reverse=True)
+    assert {row["status"] for row in active.json()} == {"ACTIVE"}
+
+    invalid_limit = client.get(
+        "/v1/members", headers=headers, params={"limit": 251}
+    )
+    assert invalid_limit.status_code == 422
+
+
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:
     """URLs and API calls stay closed even when a caller bypasses the web menu."""
 

@@ -201,4 +201,66 @@ describe("command dashboard snapshot", () => {
       "/changes",
     );
   });
+
+  it("renders every quick action authorized by its exact route capability", async () => {
+    const generatedAt = Date.parse("2026-08-26T15:30:00.000Z");
+    api.commandCenterFetch.mockResolvedValue({
+      generated_at: generatedAt,
+      readiness: { counts: {} },
+      patrols: [],
+      queue: [],
+      inbox: [],
+      changes: { counts: {}, events: [] },
+      capabilities: {
+        view_readiness: true,
+        view_patrols: true,
+        view_inbox: true,
+        view_changes: true,
+        view_all_operations: true,
+      },
+    });
+
+    const view = render(await DashboardPage());
+    const actions = within(view.container).getByRole("navigation", {
+      name: "Ações rápidas do Centro de Comando",
+    });
+
+    expect(within(actions).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/readiness",
+      "/patrols",
+      "/inbox",
+      "/changes",
+    ]);
+  });
+
+  it("does not expose links for dashboard routes without explicit authorization", async () => {
+    const generatedAt = Date.parse("2026-08-26T15:30:00.000Z");
+    api.commandCenterFetch.mockResolvedValue({
+      generated_at: generatedAt,
+      readiness: { counts: {} },
+      patrols: [],
+      queue: [],
+      inbox: [],
+      changes: { counts: {}, events: [] },
+      capabilities: {
+        view_readiness: false,
+        view_patrols: false,
+        view_inbox: false,
+        view_changes: false,
+        view_all_operations: false,
+      },
+    });
+
+    const view = render(await DashboardPage());
+    const protectedPaths = new Set(["/readiness", "/patrols", "/inbox", "/changes"]);
+    const exposedProtectedPaths = within(view.container)
+      .queryAllByRole("link")
+      .map((link) => link.getAttribute("href"))
+      .filter((href): href is string => href !== null && protectedPaths.has(href));
+
+    expect(exposedProtectedPaths).toEqual([]);
+    expect(within(view.container).queryByRole("navigation", {
+      name: "Ações rápidas do Centro de Comando",
+    })).not.toBeInTheDocument();
+  });
 });

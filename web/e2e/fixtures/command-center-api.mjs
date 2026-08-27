@@ -133,6 +133,15 @@ const readiness = {
   ],
 };
 
+const changes = {
+  counts: {
+    MEMBER_PROMOTED: 2,
+    TRAINING_COMPLETED: 3,
+    TRANSFER_APPROVED: 1,
+  },
+  events: dashboard.changes.events,
+};
+
 const application = {
   age: 24,
   assigned_to: null,
@@ -281,10 +290,20 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+  const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
+  const path = requestUrl.pathname;
   if (path === "/v1/me" || path === "/v1/context") send(response, 200, accessContext);
   else if (path === "/v1/dashboard") send(response, 200, dashboard);
   else if (path === "/v1/readiness") send(response, 200, readiness);
+  else if (path === "/v1/changes") {
+    const requestedDays = Number(requestUrl.searchParams.get("days") ?? 7);
+    const periodDays = [1, 7, 30].includes(requestedDays) ? requestedDays : 7;
+    send(response, 200, {
+      ...changes,
+      period_days: periodDays,
+      since: generatedAt - periodDays * 24 * 60 * 60_000,
+    });
+  }
   else if (path === "/v1/admin/recruitment/applications") send(response, 200, recruitmentQueue);
   else if (path === "/v1/admin/recruitment/applications/1") send(response, 200, recruitmentDossier);
   else send(response, 404, { detail: "No deterministic fixture exists for this path." });

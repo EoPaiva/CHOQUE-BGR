@@ -1075,13 +1075,6 @@ def test_linked_recruitment_admin_authorizes_in_source_and_reads_target_guild(
     client, database_path, _ = api_client
     now = 1_700_000_300_000
     settings = (
-        (GUILD_ID, "recruitment_courses_dc2_cutover_enabled", json.dumps(True)),
-        (GUILD_ID, "recruitment_courses_dc2_source_guild_id", json.dumps(GUILD_ID)),
-        (
-            GUILD_ID,
-            "recruitment_courses_dc2_target_guild_id",
-            json.dumps(RECRUITMENT_GUILD_ID),
-        ),
         (
             RECRUITMENT_GUILD_ID,
             "identity_source_guild_id",
@@ -1179,6 +1172,89 @@ def test_linked_recruitment_admin_authorizes_in_source_and_reads_target_guild(
     tampered_headers["X-Authorization-Guild-ID"] = str(GUILD_ID + 1)
     tampered = client.get(path, headers=tampered_headers)
     assert tampered.status_code == 401
+
+    mutation_path = "/v1/admin/recruitment/blocks"
+    mutation_body = json.dumps(
+        {
+            "discord_id": candidate_id,
+            "bgr_id": None,
+            "reason": "Bloqueio que deve ser contido pelo lockdown",
+        },
+        separators=(",", ":"),
+    )
+
+    def set_lockdowns(*, source: bool, target: bool) -> None:
+        with sqlite3.connect(database_path) as connection:
+            connection.executemany(
+                """
+                INSERT INTO guild_settings(
+                    guild_id, setting_key, value_json, updated_at, updated_by
+                ) VALUES (?, 'security_lockdown', ?, ?, ?)
+                ON CONFLICT(guild_id, setting_key) DO UPDATE SET
+                    value_json=excluded.value_json,
+                    updated_at=excluded.updated_at,
+                    updated_by=excluded.updated_by
+                """,
+                (
+                    (GUILD_ID, json.dumps(source), now, ADMIN_DISCORD_ID),
+                    (
+                        RECRUITMENT_GUILD_ID,
+                        json.dumps(target),
+                        now,
+                        ADMIN_DISCORD_ID,
+                    ),
+                ),
+            )
+            connection.commit()
+
+    def blocked_mutation() -> int:
+        response = client.post(
+            mutation_path,
+            headers={
+                **_signed_headers(
+                    "POST",
+                    mutation_path,
+                    discord_id=ADMIN_DISCORD_ID,
+                    body=mutation_body,
+                    guild_id=RECRUITMENT_GUILD_ID,
+                    authorization_guild_id=GUILD_ID,
+                ),
+                "Content-Type": "application/json",
+            },
+            content=mutation_body,
+        )
+        return response.status_code
+
+    set_lockdowns(source=True, target=False)
+    assert blocked_mutation() == 423
+    set_lockdowns(source=False, target=True)
+    assert blocked_mutation() == 423
+
+    with sqlite3.connect(database_path) as connection:
+        block_count = connection.execute(
+            "SELECT COUNT(*) FROM recruitment_blocks WHERE guild_id=?",
+            (RECRUITMENT_GUILD_ID,),
+        ).fetchone()[0]
+        security_events = connection.execute(
+            """
+            SELECT guild_id, metadata_json FROM security_events
+            WHERE event_type='SECURITY_REQUEST_REJECTED' AND route=?
+            ORDER BY id
+            """,
+            (mutation_path,),
+        ).fetchall()
+    assert block_count == 0
+    assert [row[0] for row in security_events] == [
+        GUILD_ID,
+        RECRUITMENT_GUILD_ID,
+        GUILD_ID,
+        RECRUITMENT_GUILD_ID,
+    ]
+    assert all(
+        json.loads(row[1]).get("target_guild_id") == RECRUITMENT_GUILD_ID
+        or json.loads(row[1]).get("authorization_guild_id") == GUILD_ID
+        for row in security_events
+    )
 
 
 def test_candidate_cannot_read_another_candidate_and_instructor_cannot_approve(

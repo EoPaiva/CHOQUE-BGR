@@ -119,9 +119,9 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   desabilitada com explicação nos demais casos.
 - [x] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
   houver alteração não confirmada.
-- [ ] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
+- [x] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
   domínio permitir.
-- [ ] Confirmação final separada com resumo, voltar e envio irreversível.
+- [x] Confirmação final separada com resumo, voltar e envio irreversível.
 - [ ] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
 - [ ] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
 - [ ] Erros inline orientados a ação e skeletons específicos de cada rota.
@@ -231,8 +231,11 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   token e explica estados bloqueados.
 - [x] P1.4 torna o autosave observável, recuperável e seguro contra saída suja ou edição durante
   requisição em voo.
+- [x] P1.5 entrega revisão privada e read-only com dados públicos mínimos e correção somente pela
+  regra canônica da questão imediatamente anterior.
+- [x] P1.6 separa a confirmação irreversível, exige aceite explícito e protege o envio por versão.
 
 ## Próxima ação exata
 
-Continuar P1 pelo contrato RED da revisão read-only de identificação, requisitos e todas as
-respostas, com correção somente pelas regras já autorizadas no domínio.
+Continuar P1 pelo contrato RED da tela de sucesso comprovada por estado `SUBMITTED`, com protocolo,
+data, próxima etapa e CTAs, sem tratar redirecionamento ou estado local como confirmação do domínio.

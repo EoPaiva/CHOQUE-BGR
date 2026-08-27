@@ -261,6 +261,9 @@ isolado.
   demonstrou que a fase permanece parcial: jornada pública, regressão visual autenticada e várias
   superfícies administrativas ainda precisam de redesign estrutural. A execução completa está em
   `docs/SITE_REFORMULATION_EXECPLAN.md`.
+- Na jornada pública local, P1.1–P1.6 estão concluídos em `Desenvolvimento`: requisitos e progresso
+  factuais, navegação anterior controlada, autosave resiliente, revisão privada/read-only e
+  confirmação irreversível separada. A tela de sucesso comprovada por `SUBMITTED` é o próximo corte.
 
 ### Planejado
 

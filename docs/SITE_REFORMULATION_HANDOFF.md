@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P1.4 de autosave resiliente concluído localmente.
+**Atualizado:** 27/08/2026, P1.5/P1.6 de revisão e confirmação concluídos localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -26,13 +26,18 @@ requisitos alimentada pela campanha e alinhou o mínimo do campo de idade à reg
 seguinte entregou o stepper completo e o progresso visível/factual. O P1.3 adicionou retorno à
 resposta imediatamente anterior governado pelo snapshot `allow_back`, com prazo original, token
 rotacionado, exclusão mútua de questão ativa e histórico. O P1.4 adicionou estados observáveis,
-retry, flush em blur/visibility, fila para alteração concorrente e dirty guard. A próxima frente é a
-revisão read-only da candidatura.
+retry, flush em blur/visibility, fila para alteração concorrente e dirty guard. O P1.5 criou a
+revisão privada/read-only com DTO mínimo e correção pela mesma regra canônica. O P1.6 isolou a
+confirmação irreversível, com aceite explícito e controle de versão. A próxima frente é a tela de
+sucesso comprovada pelo estado `SUBMITTED`.
 
 Arquivos principais do corte concluído:
 
-- `web/src/components/candidate-question.tsx`;
-- `web/src/components/candidate-question.test.tsx`;
+- `choque/recruitment.py` e `command_center/app.py`;
+- `web/src/components/candidate-review.tsx`;
+- `web/src/components/candidate-confirmation.tsx`;
+- `web/src/app/recrutamento/revisao/page.tsx`;
+- `web/src/app/recrutamento/confirmacao/page.tsx`;
 - `web/src/app/globals.css`.
 
 ## Legenda da fila
@@ -60,8 +65,8 @@ Arquivos principais do corte concluído:
 | Navegação anterior | CONCLUÍDO | Backend aplica `allow_back`, prazo e exclusão mútua; UI explica bloqueios | Preservar na revisão completa |
 | Autosave server-side | CONCLUÍDO | Debounce, estados, retry, blur/visibility, fila e dirty guard testados | Preservar na revisão e troca de rota |
 | Erros orientados a ação | PARCIAL | Mensagens existem sem retry consistente | Feedback tipado, inline e sanitizado |
-| Revisão de respostas | PENDENTE/P0 | Conclusão vai direto ao botão definitivo | Rota read-only, checklist e correção apenas quando permitida |
-| Confirmação final | PENDENTE/P0 | Não há etapa separada | Resumo, voltar e confirmar envio irreversível |
+| Revisão de respostas | CONCLUÍDO | Rota privada, DTO mínimo, checklist e respostas read-only | Preservar ownership e correção canônica |
+| Confirmação final | CONCLUÍDO | Rota separada, resumo, voltar, aceite e CAS por versão | Preservar separação do envio irreversível |
 | Tela de sucesso | PENDENTE | Redireciona direto ao status | Confirmar `SUBMITTED`, protocolo, data, próxima etapa e CTAs |
 | Retomada em outro dispositivo | PENDENTE | Depende do cookie guest de 30 dias | OAuth e retorno seguro a `/minha-candidatura` |
 | Status/timeline | PARCIAL | Estados reais e stepper básico existem | Linguagem pública, próxima etapa e semântica `aria-current` |
@@ -120,10 +125,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P1.4 | RED `b083ae2`, GREEN `32683a5` e regressões de recuperação/concorrência |
-| Typecheck/lint/build Web | VERDE para o P1.4 | 116 testes Web; repetir após cada corte Web |
-| Python/Ruff/compileall | VERDE para o P1.3 | 79 testes afetados; repetir quando API/domínio/schema mudarem |
-| Segurança | VERDE local para o P1.4 | Dirty guard condicionado, scanner verde e nenhum segredo lido |
+| Testes focados | VERDE para o P1.6 | RED `8e6b04d`, GREEN `bfb95cf`; ownership, DTO mínimo, correção e confirmação |
+| Typecheck/lint/build Web | VERDE para o P1.6 | 120 testes Web; duas novas rotas presentes no build |
+| Python/Ruff/compileall | VERDE para o P1.6 | 81 afetados e 627 completos; check local em migration 55 |
+| Segurança | VERDE local para o P1.6 | `SECRET_SCAN_OK`, ownership revalidado e nenhum segredo lido |
 | QA/a11y/visual | PENDENTE para nova fila | Matriz autenticada e pública |
 | Push de desenvolvimento | A CONFIRMAR após commit | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

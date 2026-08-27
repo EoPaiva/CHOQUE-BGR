@@ -2279,3 +2279,21 @@ Programa Web. Tudo continua na ordem de
 - Na máquina principal: revisar os três commits, testar migration 52 em cópia íntegra do banco,
   confirmar o cargo Alto Comando projetado, aplicar o layout somente com autorização, validar canal
   privado, quatro origens, frases, retry/idempotência e rollback antes de produção.
+
+# Checkpoint de desenvolvimento — revisão e confirmação do recrutamento — 2026-08-27
+
+- Branch única de trabalho: `Desenvolvimento`; `main` permaneceu protegida em `d12e5dd`. Contrato
+  RED em `8e6b04d` e implementação GREEN em `bfb95cf`.
+- A avaliação concluída agora encaminha para uma revisão privada/read-only. A API revalida guild,
+  identidade Discord e ownership da candidatura, exige todas as questões encerradas e devolve
+  apenas identificação pública, requisitos factuais e respostas finais; tokens, snapshots,
+  integridade e campos administrativos não saem do backend.
+- A revisão só permite reabrir a resposta imediatamente anterior quando a regra canônica
+  `allow_back`, prazo e estado permitem. O envio irreversível ocorre em página separada, exige
+  confirmação explícita e usa `expected_version` para impedir concorrência silenciosa.
+- Gates: 81 testes Python afetados, **627 pytest** completos, **120 Vitest**, Ruff, compileall,
+  `main.py --check` em migration 55, ESLint, typecheck, build Next.js, `npm audit --omit=dev` sem
+  vulnerabilidades, `SECRET_SCAN_OK`, diff check e quatro E2E desktop/mobile.
+- Não houve deploy, migration oficial, restart, merge, acesso a segredos ou alteração em produção.
+  Próximo corte: tela de sucesso que confirme `SUBMITTED` no domínio e mostre protocolo, data,
+  próxima etapa e CTAs úteis.

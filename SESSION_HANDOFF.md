@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P1.4 autosave resiliente
+## 0. Checkpoint mais recente — P1.5/P1.6 revisão e confirmação
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -67,6 +67,17 @@ diverge do último rascunho confirmado pelo servidor. Contrato RED em `b083ae2` 
 116 testes Web, lint, typecheck, build, auditoria sem vulnerabilidades, `SECRET_SCAN_OK` e quatro E2E
 desktop/mobile passaram. Não houve alteração de backend/schema nem qualquer ação em produção.
 
+**Concluído P1.5:** a conclusão da avaliação não envia mais a candidatura. A API privada entrega
+uma revisão read-only pertencente ao candidato autenticado, com identificação, requisitos factuais
+e todas as respostas finais, sem expor snapshot, token, integridade ou campos administrativos. A
+única correção oferecida reutiliza a regra canônica de retorno à resposta imediatamente anterior;
+questões bloqueadas continuam imutáveis. **Concluído P1.6:** o envio irreversível foi isolado em
+uma segunda rota, com resumo factual, retorno à revisão, aceite explícito e versão esperada para
+impedir submissão concorrente. Contrato RED em `8e6b04d` e GREEN em `bfb95cf`; 81 testes Python
+afetados, 627 testes Python completos, 120 testes Web, lint, typecheck, build, Ruff, compileall,
+`main.py --check`, `SECRET_SCAN_OK`, auditoria sem vulnerabilidades e quatro E2E desktop/mobile
+passaram. Não houve deploy, migration, restart, merge, leitura de segredos ou alteração em `main`.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -74,10 +85,10 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** continuar P1 pelo contrato RED da revisão read-only de identificação,
-requisitos e respostas. A correção deve reutilizar a regra canônica de retorno, sem liberar questão
-bloqueada nem permitir envio irreversível na mesma ação. Depois seguir P1, P2, P3, P4, P5, P6 e P7
-na ordem documentada.
+**Próxima ação exata:** continuar P1 pelo contrato RED da tela de sucesso. Ela deve comprovar o
+estado `SUBMITTED` retornado pelo domínio, mostrar protocolo, data, próxima etapa e CTAs úteis, sem
+confundir um redirecionamento local com submissão confirmada. Depois seguir os itens restantes de
+P1 e então P2, P3, P4, P5, P6 e P7 na ordem documentada.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

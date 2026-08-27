@@ -157,4 +157,48 @@ describe("command dashboard snapshot", () => {
     expect(patrol.querySelector(".patrol-time time")).toHaveAttribute("dateTime", "PT1M");
     expect(patrol.querySelector(".patrol-time time")).toHaveTextContent("1m");
   });
+
+  it("renders authorized recent activity from the factual change events", async () => {
+    const generatedAt = Date.parse("2026-08-26T15:30:00.000Z");
+    api.commandCenterFetch.mockResolvedValue({
+      generated_at: generatedAt,
+      readiness: { counts: {} },
+      patrols: [],
+      queue: [],
+      inbox: [],
+      changes: {
+        counts: { MEMBER_PROMOTED: 1 },
+        events: [{
+          aggregate_id: "42",
+          aggregate_type: "MEMBER",
+          created_at: generatedAt - 120_000,
+          event_type: "MEMBER_PROMOTED",
+          id: 91,
+          payload_json: "sensitive internal evidence",
+        }],
+      },
+      capabilities: {
+        view_inbox: false,
+        view_changes: true,
+        view_all_operations: true,
+      },
+    });
+
+    const view = render(await DashboardPage());
+    const activity = within(view.container).getByRole("list", { name: "Atividade recente" });
+
+    expect(activity.tagName).toBe("OL");
+    expect(within(activity).getByRole("listitem")).toHaveTextContent(
+      "MEMBER PROMOTED · MEMBER · 42",
+    );
+    expect(activity.querySelector("time")).toHaveAttribute(
+      "dateTime",
+      "2026-08-26T15:28:00.000Z",
+    );
+    expect(activity).not.toHaveTextContent("sensitive internal evidence");
+    expect(within(view.container).getByRole("link", { name: "Abrir histórico completo" })).toHaveAttribute(
+      "href",
+      "/changes",
+    );
+  });
 });

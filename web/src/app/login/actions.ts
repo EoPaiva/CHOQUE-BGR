@@ -9,8 +9,10 @@ export async function loginWithDiscord(formData?: FormData) {
   });
 }
 
-export async function loginForRecruitment() {
-  await signIn("discord", { redirectTo: "/recrutamento" });
+export async function loginForRecruitment(formData?: FormData) {
+  await signIn("discord", {
+    redirectTo: safeLoginReturnTo(formData?.get("returnTo"), "/recrutamento"),
+  });
 }
 
 export async function logout() {

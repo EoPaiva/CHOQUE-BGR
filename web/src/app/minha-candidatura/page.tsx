@@ -7,6 +7,7 @@ import { recruitmentCandidateFetch } from "@/lib/api";
 import { getRecruitmentCandidateIdentity } from "@/lib/identity";
 import { CandidateJourney, type CandidateJourneyStage } from "@/components/candidate-journey";
 
+import { loginForRecruitment } from "../login/actions";
 import { withdrawRecruitmentApplication } from "../recrutamento/actions";
 
 export const metadata: Metadata = {
@@ -57,7 +58,7 @@ export default async function MyRecruitmentApplicationPage() {
       <section className="candidate-status-page">
         <span className="eyebrow">CONSULTA INDIVIDUAL / ACESSO PROTEGIDO</span>
         <h1>Minha candidatura</h1>
-        {!identity ? <div className="candidate-login"><h3>Identificação necessária</h3><p>Inicie pelo portal de alistamento para criar seu acesso protegido.</p><Link className="button button-primary" href="/recrutamento">Iniciar identificação</Link></div> : !data ? <div className="candidate-blocked"><strong>Nenhuma candidatura localizada</strong><p>Quando um processo estiver aberto, inicie pelo portal de alistamento.</p><Link className="text-link" href="/recrutamento">Acessar alistamento</Link></div> : <>
+        {!identity ? <div className="candidate-login"><h3>Identificação necessária</h3><p>Entre com a mesma conta Discord usada na candidatura para retomar em qualquer dispositivo.</p><form action={loginForRecruitment}><input name="returnTo" type="hidden" value="/minha-candidatura" /><button className="button button-primary" type="submit">Retomar com Discord</button></form></div> : !data ? <div className="candidate-blocked"><strong>Nenhuma candidatura localizada</strong><p>Não existe candidatura vinculada a esta conta Discord. Não é possível consultar por protocolo público.</p><Link className="text-link" href="/recrutamento">Acessar alistamento</Link></div> : <>
           <div className="candidate-status-strip"><div><span>PROTOCOLO</span><strong>{String(data.application.protocol)}</strong></div><div><span>STATUS</span><strong>{publicStatusLabels[status] ?? status}</strong></div><div><span>ETAPA</span><strong>{String(data.application.stage)}</strong></div><div><span>PROGRESSO</span><strong>{data.progress.completed ?? 0} / {data.progress.total ?? 0}</strong></div></div>
           <CandidateJourney
             completedQuestions={data.progress.completed}

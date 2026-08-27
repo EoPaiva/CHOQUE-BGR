@@ -117,7 +117,7 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
 - [x] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
   desabilitada com explicação nos demais casos.
-- [ ] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
+- [x] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
   houver alteração não confirmada.
 - [ ] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
   domínio permitir.
@@ -229,8 +229,10 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P1.2 unifica a jornada de cinco etapas e calcula progresso por questões concluídas.
 - [x] P1.3 reabre somente a questão anterior permitida, preserva o prazo original, rotaciona o
   token e explica estados bloqueados.
+- [x] P1.4 torna o autosave observável, recuperável e seguro contra saída suja ou edição durante
+  requisição em voo.
 
 ## Próxima ação exata
 
-Continuar P1 pelo contrato RED do autosave operacional: estados `Salvando`, `Salvo` e `Erro`, retry,
-persistência em blur/visibility e dirty guard somente enquanto houver alteração não confirmada.
+Continuar P1 pelo contrato RED da revisão read-only de identificação, requisitos e todas as
+respostas, com correção somente pelas regras já autorizadas no domínio.

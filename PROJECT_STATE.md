@@ -149,7 +149,9 @@ proprietário; publicar em `Desenvolvimento` não autoriza deploy ou qualquer mu
 O retorno a respostas de recrutamento é decidido pelo serviço a partir do snapshot imutável da
 questão. `allow_back` não pode ser sobreposto pelo navegador; reabrir rotaciona o token, preserva o
 prazo original, mantém no máximo uma questão ativa e registra o evento no histórico. Questão
-expirada ou bloqueada permanece finalizada.
+expirada ou bloqueada permanece finalizada. No navegador, dirty guard e retry dependem da diferença
+entre a resposta atual e o último rascunho confirmado pelo servidor; nunca de um aviso visual
+isolado.
 
 ## 6. Regras e invariantes
 

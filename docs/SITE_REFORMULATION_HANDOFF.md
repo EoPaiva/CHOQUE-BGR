@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P1.3 de navegação anterior concluído localmente.
+**Atualizado:** 27/08/2026, P1.4 de autosave resiliente concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -25,15 +25,15 @@ O primeiro corte P1 removeu duração/quantidade de perguntas não comprovadas, 
 requisitos alimentada pela campanha e alinhou o mínimo do campo de idade à regra canônica. O corte
 seguinte entregou o stepper completo e o progresso visível/factual. O P1.3 adicionou retorno à
 resposta imediatamente anterior governado pelo snapshot `allow_back`, com prazo original, token
-rotacionado, exclusão mútua de questão ativa e histórico. A próxima frente é o autosave operacional.
+rotacionado, exclusão mútua de questão ativa e histórico. O P1.4 adicionou estados observáveis,
+retry, flush em blur/visibility, fila para alteração concorrente e dirty guard. A próxima frente é a
+revisão read-only da candidatura.
 
 Arquivos principais do corte concluído:
 
-- `choque/recruitment.py`;
-- `command_center/app.py` e `command_center/rate_limit.py`;
-- `web/src/app/recrutamento/actions.ts`;
-- `web/src/components/candidate-question.tsx` e `web/src/app/globals.css`;
-- `tests/test_recruitment.py`, `tests/test_command_center_api.py` e o teste do componente Web.
+- `web/src/components/candidate-question.tsx`;
+- `web/src/components/candidate-question.test.tsx`;
+- `web/src/app/globals.css`.
 
 ## Legenda da fila
 
@@ -58,7 +58,7 @@ Arquivos principais do corte concluído:
 | Progresso visível | CONCLUÍDO | Backend expõe completed/total; posição e percentual visíveis | Preservar sem contar questão não confirmada |
 | Alternativas acessíveis | CONCLUÍDO | Radio/checkbox nativos e card clicável | Adicionar confirmação visual não baseada apenas em cor |
 | Navegação anterior | CONCLUÍDO | Backend aplica `allow_back`, prazo e exclusão mútua; UI explica bloqueios | Preservar na revisão completa |
-| Autosave server-side | CONCLUÍDO/PARCIAL | Draft persiste após debounce | Estados saving/saved/error, retry, blur/visibility e dirty guard |
+| Autosave server-side | CONCLUÍDO | Debounce, estados, retry, blur/visibility, fila e dirty guard testados | Preservar na revisão e troca de rota |
 | Erros orientados a ação | PARCIAL | Mensagens existem sem retry consistente | Feedback tipado, inline e sanitizado |
 | Revisão de respostas | PENDENTE/P0 | Conclusão vai direto ao botão definitivo | Rota read-only, checklist e correção apenas quando permitida |
 | Confirmação final | PENDENTE/P0 | Não há etapa separada | Resumo, voltar e confirmar envio irreversível |
@@ -120,10 +120,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P1.3 | RED `6d8e833`, GREEN `580777b` e regressões de bloqueio/prazo |
-| Typecheck/lint/build Web | VERDE para o P1.3 | Repetir após cada corte Web |
+| Testes focados | VERDE para o P1.4 | RED `b083ae2`, GREEN `32683a5` e regressões de recuperação/concorrência |
+| Typecheck/lint/build Web | VERDE para o P1.4 | 116 testes Web; repetir após cada corte Web |
 | Python/Ruff/compileall | VERDE para o P1.3 | 79 testes afetados; repetir quando API/domínio/schema mudarem |
-| Segurança | VERDE local para o P1.3 | Token rotacionado, prazo preservado e `SECRET_SCAN_OK` |
+| Segurança | VERDE local para o P1.4 | Dirty guard condicionado, scanner verde e nenhum segredo lido |
 | QA/a11y/visual | PENDENTE para nova fila | Matriz autenticada e pública |
 | Push de desenvolvimento | A CONFIRMAR após commit | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

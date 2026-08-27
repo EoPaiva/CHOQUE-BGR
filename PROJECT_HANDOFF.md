@@ -13,8 +13,10 @@
   conta de presença na guild por contrato e migration 55. O primeiro corte P1 removeu números não
   comprovados da landing e criou a etapa própria de requisitos da campanha; o segundo unificou o
   stepper de cinco etapas e o progresso factual; o terceiro implementou a navegação anterior
-  controlada pelo snapshot `allow_back`, sem renovar prazo ou permitir duas questões ativas. A
-  próxima frente é o estado operacional do autosave, ainda somente em `Desenvolvimento`.
+  controlada pelo snapshot `allow_back`, sem renovar prazo ou permitir duas questões ativas; o
+  quarto tornou o autosave observável e recuperável em debounce, blur e visibility, com retry e
+  dirty guard. A próxima frente é a revisão factual das respostas, ainda somente em
+  `Desenvolvimento`.
 - A branch operacional única desta fila é `Desenvolvimento` em `EoPaiva/CHOQUE-BGR`. Não criar
   branches por tarefa. A `main` permanece protegida e só recebe promoção após gates verdes e
   autorização explícita do proprietário.

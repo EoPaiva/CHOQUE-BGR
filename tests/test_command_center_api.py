@@ -1158,6 +1158,57 @@ def test_candidate_flow_uses_oauth_identity_and_does_not_require_member_record(a
     assert mine.json()["application"]["id"] == started.json()["id"]
 
 
+def test_candidate_can_reopen_an_allowed_previous_question_through_api(api_client) -> None:
+    client, _, _ = api_client
+    headers = _headers(CANDIDATE_DISCORD_ID + 30)
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=headers,
+        json={
+            "candidate_nick": "Candidato_Volta",
+            "bgr_id": "5530",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "candidate-api-previous-question-key",
+        },
+    ).json()
+    first_ready = client.get(
+        f"/v1/recruitment/applications/{started['id']}/next-question",
+        headers=headers,
+    ).json()
+    first_started = client.post(
+        f"/v1/recruitment/applications/{started['id']}/questions/{first_ready['id']}/start",
+        headers=headers,
+    ).json()
+    submitted = client.post(
+        f"/v1/recruitment/applications/{started['id']}/questions/{first_ready['id']}/submit",
+        headers=headers,
+        json={
+            "answer": "Quero servir com disciplina e responsabilidade.",
+            "question_token": first_started["question_token"],
+        },
+    )
+    assert submitted.status_code == 200
+
+    next_ready = client.get(
+        f"/v1/recruitment/applications/{started['id']}/next-question",
+        headers=headers,
+    )
+    reopened = client.post(
+        f"/v1/recruitment/applications/{started['id']}/previous-question",
+        headers=headers,
+    )
+    denied = client.post(
+        f"/v1/recruitment/applications/{started['id']}/previous-question",
+        headers=_headers(CANDIDATE_DISCORD_ID + 31),
+    )
+
+    assert next_ready.json()["back_navigation"]["allowed"] is True
+    assert reopened.status_code == 200
+    assert reopened.json()["ordinal"] == 1
+    assert denied.status_code == 404
+
+
 def test_candidate_cannot_read_another_candidate_and_instructor_cannot_approve(
     api_client,
 ) -> None:

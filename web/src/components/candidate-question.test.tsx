@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { saveRecruitmentAnswer } from "@/app/recrutamento/actions";
+import {
+  returnToPreviousRecruitmentQuestion,
+  saveRecruitmentAnswer,
+} from "@/app/recrutamento/actions";
 
 import { CandidateQuestion, type ReadyQuestion } from "./candidate-question";
 
@@ -17,6 +20,7 @@ vi.mock("@/app/recrutamento/actions", () => ({
   startRecruitmentQuestion: vi.fn(),
   saveRecruitmentAnswer: vi.fn(async () => ({ ok: true })),
   submitRecruitmentApplication: vi.fn(async () => ({ ok: true })),
+  returnToPreviousRecruitmentQuestion: vi.fn(async () => ({ ok: true })),
   recordRecruitmentIntegrity: (input: unknown) => recordIntegrity(input),
 }));
 
@@ -50,6 +54,7 @@ describe("candidate controlled question", () => {
   beforeEach(() => {
     recordIntegrity.mockClear();
     vi.mocked(saveRecruitmentAnswer).mockResolvedValue({ ok: true });
+    vi.mocked(returnToPreviousRecruitmentQuestion).mockResolvedValue({ ok: true });
   });
   afterEach(() => cleanup());
 
@@ -91,6 +96,49 @@ describe("candidate controlled question", () => {
     const journey = screen.getByRole("list", { name: "Etapas da candidatura" });
     expect(screen.getByText("100% concluído")).toBeInTheDocument();
     expect(journey.querySelector('[aria-current="step"]')).toHaveTextContent("Revisão");
+  });
+
+  it("offers explicit previous navigation only when the server allows it", async () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={{
+      complete: false,
+      id: 32,
+      ordinal: 5,
+      total: 24,
+      completed: 4,
+      status: "NOT_STARTED",
+      time_seconds: 300,
+      back_navigation: {
+        allowed: true,
+        reason: "ALLOWED",
+        message: "Você pode revisar a questão anterior antes de iniciar esta.",
+        previous_ordinal: 4,
+      },
+    }} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Questão anterior" }));
+    await waitFor(() => expect(returnToPreviousRecruitmentQuestion).toHaveBeenCalledWith(5));
+    expect(screen.getByRole("status")).toHaveTextContent("Reabrindo a questão 4");
+  });
+
+  it("explains why previous navigation is locked", () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={{
+      complete: false,
+      id: 32,
+      ordinal: 5,
+      total: 24,
+      completed: 4,
+      status: "NOT_STARTED",
+      time_seconds: 300,
+      back_navigation: {
+        allowed: false,
+        reason: "PREVIOUS_QUESTION_LOCKED",
+        message: "A questão anterior não permite alterações após a confirmação.",
+        previous_ordinal: 4,
+      },
+    }} />);
+
+    expect(screen.getByRole("button", { name: "Questão anterior" })).toBeDisabled();
+    expect(screen.getByText("A questão anterior não permite alterações após a confirmação.")).toBeInTheDocument();
   });
 
   it.each([

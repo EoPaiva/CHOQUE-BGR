@@ -1135,6 +1135,32 @@ class RecruitmentService:
             "progress": {"completed": len(rows), "total": len(rows)},
         }
 
+    async def candidate_submission_receipt(
+        self,
+        guild_id: int,
+        discord_id: int,
+        application_id: int,
+    ) -> dict[str, object]:
+        application = await self.database.fetchone(
+            """
+            SELECT protocol, candidate_nick, status, stage, submitted_at
+            FROM recruitment_applications
+            WHERE id=? AND guild_id=? AND discord_id=?
+            """,
+            (application_id, guild_id, discord_id),
+        )
+        if application is None:
+            raise NotFoundError("Candidatura não encontrada.")
+        if application["status"] != "SUBMITTED" or application["submitted_at"] is None:
+            raise ConflictError("O envio da candidatura ainda não foi confirmado.")
+        return {
+            "protocol": application["protocol"],
+            "candidate_nick": application["candidate_nick"],
+            "status": application["status"],
+            "stage": application["stage"],
+            "submitted_at": int(application["submitted_at"]),
+        }
+
     async def _back_navigation(
         self,
         application_id: int,

@@ -54,7 +54,7 @@ export function RecruitmentConfirmation({
           onClick={() => startTransition(async () => {
             setNotice("Enviando candidatura...");
             const result = await submitRecruitmentApplication(application.id, application.version);
-            if (result.ok) router.push("/minha-candidatura");
+            if (result.ok) router.push("/recrutamento/sucesso");
             else setNotice(result.error ?? "Não foi possível enviar a candidatura.");
           })}
           type="button"

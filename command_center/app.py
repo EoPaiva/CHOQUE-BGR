@@ -3410,6 +3410,17 @@ async def recruitment_candidate_review(
     )
 
 
+@app.get("/v1/recruitment/applications/{application_id}/submission-receipt")
+async def recruitment_candidate_submission_receipt(
+    request: Request, application_id: int, candidate: RecruitmentCandidate
+) -> Any:
+    return plain(
+        await request.app.state.services.recruitment.candidate_submission_receipt(
+            candidate.guild_id, candidate.discord_id, application_id
+        )
+    )
+
+
 @app.post("/v1/recruitment/applications/{application_id}/previous-question")
 async def recruitment_previous_question(
     request: Request, application_id: int, candidate: RecruitmentCandidate

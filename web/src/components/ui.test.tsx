@@ -6,6 +6,7 @@ import {
   DataTable,
   EmptyState,
   FilterBar,
+  FormFeedback,
   LoadingState,
   MetricStrip,
   Status,
@@ -61,6 +62,31 @@ describe("shared command center components", () => {
     expect(form).toHaveAttribute("method", "get");
     expect(screen.getByRole("textbox", { name: "Pesquisar militar" })).toHaveAttribute("name", "search");
     expect(screen.getByRole("button", { name: "Filtrar" })).toHaveAttribute("type", "submit");
+  });
+
+  it("announces recoverable form errors with their operational reference", () => {
+    render(
+      <FormFeedback
+        kind="error"
+        message="A candidatura foi atualizada por outro operador."
+        reference="REC-409"
+      />,
+    );
+
+    const feedback = screen.getByRole("alert");
+    expect(feedback).toHaveAttribute("aria-atomic", "true");
+    expect(feedback).toHaveTextContent(
+      "A candidatura foi atualizada por outro operador. Referência REC-409.",
+    );
+  });
+
+  it("announces successful form feedback without inventing a reference", () => {
+    render(<FormFeedback kind="success" message="Candidatura assumida com sucesso." />);
+
+    const feedback = screen.getByRole("status");
+    expect(feedback).toHaveAttribute("aria-atomic", "true");
+    expect(feedback).toHaveTextContent("Candidatura assumida com sucesso.");
+    expect(feedback).not.toHaveTextContent("Referência");
   });
 
   it("renders a named timeline with machine-readable event times", () => {

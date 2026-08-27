@@ -1,5 +1,27 @@
 # PROJECT HANDOFF
 
+## Retomada integral dos Prompts Masters — 2026-08-27
+
+- A auditoria posterior à publicação da fundação visual comprovou que a reformulação não está
+  concluída: faltam etapas da jornada pública, regressão visual autenticada, redesign estrutural de
+  superfícies administrativas, Analytics factual e os contratos/implementação condicionada de
+  Neural Core e QG 3D.
+- A ordem completa, requisitos, dependências, riscos, critérios de aceite, rollback e sequência de
+  commits estão em `docs/SITE_REFORMULATION_EXECPLAN.md`; o retrato item a item e o ponto exato de
+  retomada ficam em `docs/SITE_REFORMULATION_HANDOFF.md`. O primeiro corte funcional é P0: remover
+  a autoridade do Discord ID autodeclarado no recrutamento e vincular o candidato ao OAuth Discord
+  existente, sem confundir posse da conta com presença na guild.
+- O destino Git canônico desta fila é `private/main` (`EoPaiva/CHOQUE-BGR`). O remoto público
+  `origin` não deve receber estes cortes sem ordem explícita do proprietário.
+- Antes de troca de máquina/sessão, e quando restarem aproximadamente 10% da janela de contexto,
+  interromper em ponto seguro, atualizar `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`,
+  `SESSION_HANDOFF.md` e o ExecPlan, executar gates proporcionais, commitar tudo que for necessário
+  para a retomada e enviar somente blocos íntegros para `private/main`. Se a porcentagem exata não
+  estiver exposta pelo runtime, usar sinais conservadores de contexto/complexidade e antecipar o
+  checkpoint.
+- O procedimento completo para sincronizar, validar e retomar em outro computador está em
+  `docs/CROSS_MACHINE_CONTINUATION.md`.
+
 ## Simplificação da Central de Tags — publicada em 2026-08-25
 
 - A migration 43 versiona a renderização das fichas. Cada solicitação ativa mantém uma mensagem única

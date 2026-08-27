@@ -1,0 +1,187 @@
+# Como continuar o projeto em outro computador
+
+Este runbook transporta o estado do projeto pelo Git e pelos documentos versionados. Ele não exige
+o histórico desta conversa e não usa o repositório público como fonte da fila atual.
+
+## Fonte canônica
+
+- Repositório privado: `https://github.com/EoPaiva/CHOQUE-BGR.git`
+- Branch: `main`
+- Remoto usado neste checkout: `private`
+- O remoto público `origin` (`BotDiscordOasisCustom`) não é a fonte canônica desta continuidade.
+
+## Antes de sair do computador atual
+
+O agente deve:
+
+1. parar em um ponto seguro, sem transação, migration ou deploy pela metade;
+2. executar os testes proporcionais ao último corte concluído;
+3. atualizar obrigatoriamente:
+   - `PROJECT_HANDOFF.md`;
+   - `PROJECT_STATE.md`;
+   - `SESSION_HANDOFF.md`;
+   - `docs/SITE_REFORMULATION_EXECPLAN.md`;
+   - `docs/SITE_REFORMULATION_HANDOFF.md`;
+4. registrar alterações incompletas, testes, bloqueios e próxima ação exata;
+5. fazer commit de todo arquivo necessário à retomada;
+6. fazer push para `private/main`;
+7. confirmar que o SHA local e `private/main` são iguais;
+8. confirmar que nenhuma alteração foi enviada acidentalmente a `origin/main`.
+
+Esse fechamento deve ocorrer antes da troca de máquina, às 08:35 quando aplicável e quando restarem
+aproximadamente 10% da janela de contexto. Se o runtime não mostrar a porcentagem, o agente deve
+antecipar o checkpoint usando sinais conservadores.
+
+## Opção A — o projeto já existe no outro computador
+
+Abra PowerShell dentro do checkout do CHOQUE e faça primeiro somente verificações de leitura:
+
+```powershell
+git status --short
+git branch --show-current
+git remote -v
+git log -1 --oneline
+```
+
+### Se `git status --short` mostrar qualquer arquivo
+
+Não use `reset --hard`, `checkout --`, `clean` nem apague arquivos. O trabalho local pode pertencer a
+outra sessão. Registre o diff e preserve-o antes de sincronizar:
+
+```powershell
+git diff --stat
+git diff
+```
+
+Nesse caso, reconciliar o trabalho local é uma tarefa própria. Só fazer stash/commit depois de
+entender a origem das alterações. Não puxar a `main` por cima de um checkout desconhecido.
+
+### Se o checkout estiver limpo
+
+Confirme que o remoto privado existe. Se já existir como `private`:
+
+```powershell
+git fetch private main
+git switch main
+git pull --ff-only private main
+```
+
+Se o remoto `private` não existir, adicione exatamente o repositório canônico e então sincronize:
+
+```powershell
+git remote add private https://github.com/EoPaiva/CHOQUE-BGR.git
+git fetch private main
+git switch main
+git pull --ff-only private main
+```
+
+O uso de `--ff-only` impede um merge automático inesperado. Se ele falhar, não force: compare as
+branches e preserve os commits locais.
+
+## Opção B — clone novo no outro computador
+
+Escolha uma pasta vazia e clone diretamente o repositório privado:
+
+```powershell
+git clone https://github.com/EoPaiva/CHOQUE-BGR.git
+Set-Location CHOQUE-BGR
+git switch main
+```
+
+Nesse clone, o Git chamará o repositório privado de `origin`. Isso é aceitável localmente, mas os
+documentos usam o nome `private` para distingui-lo do repositório público no checkout antigo. A
+autoridade é a URL `EoPaiva/CHOQUE-BGR`, não o nome local do remoto.
+
+## Confirmação de que o transporte terminou
+
+Depois da sincronização:
+
+```powershell
+git status --short
+git log -1 --oneline
+git rev-parse HEAD
+git ls-remote private refs/heads/main
+```
+
+No clone novo, troque `private` por `origin` no último comando.
+
+Critérios:
+
+- `git status --short` não produz saída;
+- a branch atual é `main`;
+- o SHA de `HEAD` coincide com o SHA remoto da `main` privada;
+- os cinco documentos de continuidade existem.
+
+## Ordem de leitura para a nova sessão
+
+Na outra máquina, envie ao Codex a instrução:
+
+> Continue o CHOQUE-BGR a partir dos arquivos versionados. Leia primeiro
+> `PROJECT_STATE.md`, depois `SESSION_HANDOFF.md`,
+> `docs/SITE_REFORMULATION_HANDOFF.md` e somente a próxima seção aplicável de
+> `docs/SITE_REFORMULATION_EXECPLAN.md`. Valide Git e execute a “Próxima ação exata”. Não reinicie
+> a análise e não publique no repositório público.
+
+O agente deve ler nesta ordem:
+
+1. `PROJECT_STATE.md` — arquitetura, invariantes e regras permanentes;
+2. `SESSION_HANDOFF.md` — checkpoint operacional mais recente;
+3. `docs/SITE_REFORMULATION_HANDOFF.md` — item a item concluído/parcial/pendente e ponto exato;
+4. `docs/SITE_REFORMULATION_EXECPLAN.md` — plano vivo e critérios do corte atual;
+5. `PROJECT_HANDOFF.md` — somente quando um detalhe histórico for necessário;
+6. `docs/PHASE_QUEUE.md` — para verificar a fila ampla depois do corte atual.
+
+Não é necessário reler todo o repositório nem os prompts enormes para começar. O estado real do
+código prevalece se algum documento estiver desatualizado; nesse caso, corrigir os documentos antes
+de avançar.
+
+## Como retomar o trabalho
+
+1. executar `git status --short`, `git branch --show-current` e `git log -1 --oneline`;
+2. localizar a seção **Ponto exato em que o trabalho parou** no handoff detalhado;
+3. confirmar a existência dos arquivos citados;
+4. iniciar pela **Próxima ação exata** do ExecPlan;
+5. usar teste RED antes do GREEN em bugs/segurança;
+6. atualizar o progresso ao fechar cada corte;
+7. seguir automaticamente para o próximo item desbloqueado, sem omitir pendências.
+
+## Segredos e ambiente local
+
+O Git transporta código e documentação, não credenciais. No outro computador:
+
+- nunca copiar `.env`, token Discord, banco de produção, cookie, dump ou log para o repositório;
+- obter variáveis apenas pelo mecanismo seguro já usado naquele computador/provedor;
+- não imprimir segredos no terminal ou no chat;
+- não iniciar uma segunda instância do bot contra o mesmo SQLite;
+- não rodar migration em produção antes de backup e ensaio em cópia;
+- não presumir que um deploy web também reiniciou o bot.
+
+Se o objetivo imediato for apenas desenvolvimento Web, não é necessário carregar segredos do bot.
+
+## Se houver divergência entre computadores
+
+Prioridade:
+
+1. estado real do Git e do código;
+2. `SESSION_HANDOFF.md`;
+3. `docs/SITE_REFORMULATION_HANDOFF.md`;
+4. `PROJECT_STATE.md`;
+5. ExecPlan/fila;
+6. histórico da conversa.
+
+Nunca forçar o código a coincidir com um documento antigo. Investigar a divergência, preservar os
+dois lados e atualizar o handoff com a resolução.
+
+## Fechamento da sessão no outro computador
+
+Repetir o mesmo protocolo:
+
+```powershell
+git status --short
+git diff --check
+git log -1 --oneline
+```
+
+Depois de testes e revisão, atualizar os cinco documentos, fazer commit atômico, sincronizar com a
+`main` privada usando `pull --ff-only` se necessário, fazer push e registrar o SHA. Trabalho parcial
+não validado fica numa branch `codex/*`, nunca misturado à `main` de produção.

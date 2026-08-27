@@ -3,7 +3,37 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — corte 25 da Fase 57 publicado
+## 0. Checkpoint mais recente — retomada integral dos Prompts Masters
+
+**Branch:** `main`. **Base:** `429e98c`. **Destino canônico:** somente `private/main`
+(`EoPaiva/CHOQUE-BGR`); não enviar esta fila ao remoto público `origin`.
+
+Uma auditoria aprofundada demonstrou que a Fase 58 publicou a fundação visual, mas não concluiu a
+reformulação integral pedida. O plano completo e sem omissões foi persistido em
+`docs/SITE_REFORMULATION_EXECPLAN.md`. Ele inclui a jornada pública completa, primitives e
+regressão visual real, todas as superfícies administrativas, Analytics factual, Neural Core e QG 3D
+condicionados a dados reais e fallback 2D, além dos gates e do rollout.
+O retrato detalhado item a item e o ponto de retomada estão em
+`docs/SITE_REFORMULATION_HANDOFF.md`.
+O procedimento operacional para continuar em outro computador está em
+`docs/CROSS_MACHINE_CONTINUATION.md`.
+
+**Bloqueio P0 descoberto:** o início público aceita Discord ID/username autodeclarados e cria cookie
+assinado para o valor informado; a posse da conta não é provada. O primeiro corte funcional deve
+reutilizar o OAuth Discord existente, separar posse da conta de membership na guild e preservar
+candidaturas ativas sem permitir impersonação.
+
+**Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
+`PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
+blocos íntegros para `private/main`. O mesmo vale quando restarem aproximadamente 10% da janela de
+contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por sinais conservadores.
+Código parcial não vai para produção; fica em branch `codex/*` com retomada exata documentada.
+
+**Próxima ação exata:** criar testes RED contra identidade autodeclarada e implementar o vínculo do
+candidato ao Discord OAuth conforme o ADR 011 previsto no ExecPlan. Depois seguir automaticamente
+P1, P2, P3, P4, P5, P6 e P7 na ordem documentada.
+
+## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 
 **Branch:** `main`. **TDD:** `057f3b1` registra o contrato RED e `8347a0f` entrega o GREEN. Ambos
 foram enviados para `origin/main` e `private/main`.
@@ -23,7 +53,7 @@ distintas.
 **Próxima ação exata:** selecionar e executar o próximo corte incompleto da Fase 57 e, depois,
 retomar a Fase 56. Não avançar para a seção “após os Prompts Masters” antes de encerrar os dois.
 
-## 0.1 Checkpoint anterior — Fase 58 concluída e publicada
+## 0.2 Checkpoint anterior — fundação da Fase 58 publicada
 
 **Branch:** `main`. **TDD:** `2f284ba` registra os contratos RED e `c704553` entrega o GREEN.
 Ambos foram enviados para `origin/main` e `private/main`.
@@ -52,7 +82,7 @@ incompleto da Fase 57 e depois da Fase 56. Não avançar para a seção “após
 de encerrar esses dois prompts. O limite incompleto da fonte da Fase 58 após `Status com:` permanece
 registrado e não pode ser inventado.
 
-## 0.2 Checkpoint anterior — aviso privado da Central de Tags
+## 0.3 Checkpoint anterior — aviso privado da Central de Tags
 
 O proprietário pediu que todos os membros CHOQUE já aprovados no cadastro recebam o mesmo aviso
 privado da Central de Tags, em fila lenta. Antes da fila geral, o Discord ID
@@ -93,7 +123,7 @@ Unidades Especiais porque o cargo `COMANDO • ROCAM` possui permissões globais
 responsável é byte a byte igual ao anterior ao deploy; o app, API, Gateway e demais módulos seguem
 online. Não alterar permissões do cargo sem autorização específica.
 
-## 0.3 Checkpoint anterior — Controle de Tags
+## 0.4 Checkpoint anterior — Controle de Tags
 
 Esta seção supersede temporariamente a missão e a próxima ação antigas abaixo. O proprietário pediu
 pausa imediata para trocar de computador; por isso o corte foi fechado em commits locais, sem push,

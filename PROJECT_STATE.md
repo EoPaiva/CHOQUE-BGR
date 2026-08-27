@@ -240,9 +240,10 @@ handoff.
 
 - Auditoria na máquina principal dos blocos locais, seguida de eventual rollout somente após gates e
   autorização explícita.
-- A Fase 58 de identidade visual e design system foi concluída e publicada; a Fase 57 possui
-  vinte e cinco cortes publicados do Centro de Comando e sua reformulação funcional restante continua
-  ativa na fila oficial.
+- A fundação transversal da Fase 58 foi publicada, mas a auditoria integral dos Prompts Masters
+  demonstrou que a fase permanece parcial: jornada pública, regressão visual autenticada e várias
+  superfícies administrativas ainda precisam de redesign estrutural. A execução completa está em
+  `docs/SITE_REFORMULATION_EXECPLAN.md`.
 
 ### Planejado
 
@@ -258,3 +259,8 @@ handoff.
 4. Atualizar este arquivo só para mudanças duradouras de arquitetura, regra, stack ou estrutura.
 5. Atualizar `SESSION_HANDOFF.md` nos checkpoints operacionais relevantes.
 6. Não registrar raciocínio interno, conversa, secrets ou outputs extensos.
+7. Antes de trocar de máquina ou sessão, fechar um checkpoint seguro, atualizar
+   `PROJECT_HANDOFF.md`, este arquivo, `SESSION_HANDOFF.md` e o ExecPlan; fazer o mesmo quando a
+   janela de contexto se aproximar de 10% restante, ou antecipar por sinais conservadores quando a
+   porcentagem não estiver disponível. Enviar somente blocos íntegros e validados para
+   `private/main`; o remoto público não é destino desta fila sem ordem explícita.

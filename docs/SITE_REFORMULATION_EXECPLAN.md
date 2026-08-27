@@ -1,0 +1,232 @@
+# ExecPlan — reformulação integral do portal CHOQUE
+
+**Status:** ativo.
+
+**Início:** 27/08/2026.
+
+**Fonte operacional:** este plano, `docs/SITE_REFORMULATION_HANDOFF.md`, `SESSION_HANDOFF.md` e o
+estado real do Git.
+**Destino Git canônico:** `private/main` (`EoPaiva/CHOQUE-BGR`). O remoto público `origin`
+(`EoPaiva/BotDiscordOasisCustom`) não recebe estes cortes sem uma ordem explícita que reverta esta
+decisão.
+
+## Objetivo
+
+Entregar tudo o que ficou incompleto nos Prompts Masters de reformulação visual e identidade do
+portal, sem perder funções, regras, histórico, RBAC ou contratos existentes. A execução não pode
+reduzir o trabalho a troca de cores: cada superfície deve ter arquitetura de informação própria,
+fluxo completo, dados canônicos, acessibilidade, responsividade, performance e regressão visual.
+
+Os arquivos-fonte auditados são:
+
+- Prompt de reformulação completa, SHA-256
+  `808436337D493D5548FF12696DEC465A2DC6BF6B6A983FF191861D6AD25D3B45`;
+- Prompt de identidade/design system, SHA-256
+  `78C71E32434F0B6B1DC711B51E2BC872A5406B47E043817BD7624038ADFA5221`.
+
+O segundo arquivo termina incompleto após `Status com:`. Nenhum conteúdo posterior será inventado.
+
+## Regras invariantes
+
+- Segurança, integridade de dados e decisão humana têm precedência sobre aparência.
+- A posse da conta Discord deve ser comprovada por OAuth; ID e nome digitados não constituem
+  identidade.
+- Posse da conta e presença na guild são fatos diferentes. Candidato externo pode não estar na
+  guild, mas precisa provar a conta usada.
+- Navegador não acessa banco ou Discord diretamente; mutações continuam na API/serviços canônicos.
+- Nenhuma métrica, topologia, mapa, alerta, relação ou estado pode ser simulado como produção.
+- Neural Core e QG 3D só entram sobre contratos reais, com orçamento medido e alternativa 2D
+  acessível com paridade funcional.
+- Não remover URLs, ações, RBAC, auditoria, protocolos ou recursos existentes durante o redesign.
+- Local verde, deploy técnico, restart do bot e smoke humano são evidências distintas.
+- Cada corte deve ser reversível, testado, revisado e pequeno o bastante para retomada segura.
+
+## Regra permanente de continuidade e publicação
+
+Às 08:35 (America/Sao_Paulo), ou antes de qualquer troca de máquina/sessão:
+
+1. parar em fronteira transacional segura;
+2. executar os gates proporcionais ao corte concluído;
+3. atualizar este plano e `SESSION_HANDOFF.md` com último passo, próxima ação, arquivos, testes,
+   riscos e pendências externas;
+4. fazer commit atômico somente do bloco íntegro;
+5. fazer push para `private/main` e confirmar o SHA remoto;
+6. nunca enviar código quebrado ou parcialmente implementado apenas para transportar trabalho;
+7. se houver trabalho parcial inevitável, preservá-lo em branch `codex/*` e descrevê-lo no handoff,
+   sem promovê-lo à produção.
+
+## Estado inicial comprovado
+
+- `main` em `429e98c`, worktree limpo no início deste plano.
+- A landing pública de recrutamento, avaliação de uma pergunta por vez, status da candidatura,
+  design tokens e base responsiva existem.
+- O redesign administrativo é parcial; várias páginas ainda são composições genéricas de
+  `PageHeader + MetricStrip + DataTable`.
+- Não existem superfícies dedicadas para Analytics, Transferências, Neural Core ou QG 3D.
+- O teste visual atual captura poucas rotas e não possui comparação por baseline.
+- A identidade pública do recrutamento aceita ID/usuário Discord autodeclarados e assina cookie
+  para esse valor. Esse é o primeiro bloqueio de segurança.
+- O status anterior de “Fase 58 concluída” descreve apenas fundação transversal; não representa o
+  cumprimento integral das superfícies e jornadas dos prompts.
+
+## Arquitetura da entrega
+
+```text
+P0 identidade OAuth comprovada
+  -> jornada pública completa
+  -> primitives + regressão visual
+  -> comando e efetivo
+  -> administração especializada
+  -> analytics factual
+  -> Neural Core/QG 3D factuais + fallback 2D
+  -> revisão independente + rollout
+```
+
+### ADR a produzir no primeiro corte funcional
+
+Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
+
+- opção rejeitada: ID Discord digitado + cookie assinado;
+- opção escolhida: Auth.js Discord OAuth reutilizado para candidatos e administradores, com
+  autorização administrativa ainda revalidada separadamente;
+- compatibilidade com candidaturas ativas e cookies guest;
+- reconciliação segura apenas quando o Discord ID comprovado coincide;
+- ausência de exigência automática de membership na guild;
+- rollback e revogação dos cookies guest não comprovados.
+
+## Fases e critérios de aceite
+
+### P0 — identidade Discord e compatibilidade
+
+- [ ] Reproduzir por teste a criação de identidade arbitrária atual.
+- [ ] Fazer o início/retomada usar o Discord ID retornado pelo OAuth, sem campo editável de ID ou
+  username como autoridade.
+- [ ] Separar `account_ownership_verified_at` de `guild_membership_verified_at` no contrato e na
+  persistência; nunca gravar membership como verificada sem evidência.
+- [ ] Preservar candidatura ativa somente quando a identidade comprovada corresponder ao dono.
+- [ ] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
+- [ ] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
+- [ ] Revisão de segurança independente antes do merge.
+
+### P1 — jornada pública completa de recrutamento
+
+- [ ] Landing com dados reais, CTA de retomada e progresso factual; remover números hard-coded que
+  possam divergir da campanha.
+- [ ] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
+- [ ] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
+- [ ] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
+- [ ] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
+  desabilitada com explicação nos demais casos.
+- [ ] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
+  houver alteração não confirmada.
+- [ ] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
+  domínio permitir.
+- [ ] Confirmação final separada com resumo, voltar e envio irreversível.
+- [ ] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
+- [ ] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
+- [ ] Erros inline orientados a ação e skeletons específicos de cada rota.
+- [ ] Matriz 320/390/768/1024/1440/ultrawide, 125% zoom, teclado e leitor de tela.
+
+### P2 — design system executável e regressão visual real
+
+- [ ] Consolidar primitives reutilizáveis de página, filtros, painel de decisão, timeline, cards,
+  gráficos, feedback, toast e tooltip sem criar abstrações especulativas.
+- [ ] Registrar mapa de telas, wireframes, arquitetura de componentes, estratégia mobile, plano de
+  migração visual e checklist de regressão que faltaram antes do código inicial.
+- [ ] Adotar `toHaveScreenshot` com baselines estáveis, mascarando somente dados realmente
+  dinâmicos; captura simples não conta como regressão visual.
+- [ ] Cobrir rotas públicas e administrativas autenticadas em desktop/mobile/tablet/ultrawide.
+- [ ] Executar axe/contraste, navegação por teclado, reduced motion e verificação de overflow.
+- [ ] Definir orçamento de LCP, CLS, JS inicial e polling antes de introduzir charts ou 3D.
+
+### P3 — comando, prontidão, efetivo e carreira
+
+- [ ] Dashboard: contexto da página, data real, notificações reais, ações rápidas autorizadas,
+  gráfico operacional principal, atividade recente e estado Bot/DB/API/Web.
+- [ ] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
+- [ ] Changes e Audit: filtros, busca, detalhe e timeline factual.
+- [ ] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
+  timeline.
+- [ ] Membros/dossiê: roster pesquisável, hierarquia visual, avatar opcional, seções recolhíveis e
+  histórico completo.
+- [ ] Carreira/Oficialato: progressão, elegibilidade, movimentações e filas com composição própria,
+  preservando decisão humana.
+
+### P4 — administração especializada
+
+- [ ] ADV: painel dedicado, gravidades `LEVE/MODERADA/GRAVE/GRAVISSIMA`, detalhe, timeline,
+  expiração e ações autorizadas sobre o domínio canônico.
+- [ ] Cursos: catálogo, descrição, requisitos, inscrição/decisão, progresso e histórico realmente
+  renderizado.
+- [ ] Transferências: rota própria, protocolo TRF-ID, solicitante, origem, patente anterior,
+  responsável, timeline e as duas decisões humanas existentes.
+- [ ] Tickets: fila, sala, participantes, transcript/histórico, encerramento e reabertura conforme
+  contratos existentes.
+- [ ] Inbox: manter visão unificada, mas encaminhar cada tipo ao fluxo especializado.
+- [ ] Central administrativa: pesquisa por nome em seletores longos, labels acessíveis, RBAC e
+  paginação/filtro sem carregar coleções ilimitadas no navegador.
+
+### P5 — Analytics factual
+
+- [ ] Definir DTOs agregados no backend com origem e `generated_at`; sem consulta direta do browser.
+- [ ] Filtros temporais, gráfico dominante, tooltips acessíveis, granularidade, exportação e
+  heatmap somente para dimensões que existam no banco canônico.
+- [ ] Estados vazio/parcial/indisponível distinguem ausência de dados de falha.
+- [ ] Testar autorização, cardinalidade, timezone, períodos vazios, performance e exportação.
+
+### P6 — Neural Core e QG 3D
+
+- [ ] Antes da UI, escrever contrato de dados, finalidade operacional e critérios de utilidade.
+- [ ] Neural Core só representa relações comprovadas; nenhuma inferência psicológica, decisão
+  automática ou topologia inventada.
+- [ ] QG 3D só entra se o mesmo dado tiver visualização 2D completa e acessível.
+- [ ] Carregamento dinâmico, pausa fora de viewport, reduced motion, limite de memória/GPU e
+  fallback por capacidade.
+- [ ] Se os contratos/dados reais não existirem, entregar a infraestrutura documental/API
+  necessária e manter a tela fora de produção, sem placeholder enganoso.
+
+### P7 — gates finais e rollout
+
+- [ ] Testes focados, suites Web/Python afetadas, lint, typecheck, build, Ruff/compileall quando
+  aplicável, auditoria de dependências, scanner de segredos e `git diff --check`.
+- [ ] QA independente de fluxos, acessibilidade, compatibilidade, segurança e performance.
+- [ ] Review independente por corte crítico; achados corrigidos e revalidados.
+- [ ] Push apenas para `private/main`; confirmar que `origin/main` não mudou.
+- [ ] Confirmar deploy Vercel pelo SHA, HTTP/CSP/logs e páginas públicas.
+- [ ] Confirmar runtime Discloud separado, migration/health/Gateway quando o backend mudar.
+- [ ] Registrar smokes humanos pendentes sem chamá-los de concluídos.
+
+## Sequência de commits prevista
+
+1. `docs: define full site reformulation recovery plan`
+2. `test: require verified recruitment identity`
+3. `fix: bind recruitment identity to Discord OAuth`
+4. `feat: complete recruitment requirements and progress`
+5. `feat: add recruitment review confirmation and success`
+6. `fix: harden recruitment autosave and recovery`
+7. `test: establish authenticated visual regression matrix`
+8. cortes independentes por superfície administrativa, sem commit gigante
+9. `feat: add factual command analytics`
+10. cortes Neural Core/QG 3D somente após contratos e gates
+
+## Rollback
+
+- Todo schema novo é aditivo e migrado com backup/ensaio em cópia.
+- Feature flags mantêm nova jornada e visualizações avançadas desligáveis sem apagar estado.
+- A identidade antiga não volta a ser autoridade; rollback de UI mantém OAuth e pode desabilitar
+  novas etapas sem reabrir impersonação.
+- Deploy web é revertido por SHA; backend/bot só é promovido após backup e confirmação de escritor
+  único.
+
+## Progresso
+
+- [x] Auditoria profunda dos dois prompts e do código atual.
+- [x] Identificação das lacunas públicas, administrativas, visuais e de segurança.
+- [x] Ordem de retomada e critérios completos persistidos neste ExecPlan.
+- [ ] P0 identidade em implementação.
+
+## Próxima ação exata
+
+Criar o contrato RED para impedir que `/recrutamento` estabeleça identidade a partir de um Discord
+ID digitado. Em seguida, reutilizar o OAuth Auth.js existente para provar a conta, preservando a
+separação entre autenticação do candidato e autorização administrativa.

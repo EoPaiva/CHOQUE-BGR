@@ -857,7 +857,7 @@ e recua atrás dos trabalhos independentes. Ele nunca é descartado nem bloqueia
     `READY` em 2026-08-27; `/login` e `/status` responderam HTTP 200 no alias público e o CSP estrito
     permaneceu ativo.
 
-58. ✅ **Prompt Master — Identidade Visual / Design System CHOQUE — concluída e publicada em 2026-08-27.**
+58. 🔄 **Prompt Master — Identidade Visual / Design System CHOQUE — fundação publicada; reformulação integral ativa.**
     Fonte recebida: `C:\Users\mpaii\.codex\attachments\8f7db861-0f81-4655-a0fc-b3fc90133b12\pasted-text.txt`,
     SHA-256 `78C71E32434F0B6B1DC711B51E2BC872A5406B47E043817BD7624038ADFA5221`. A imagem tática
     encaminhada junto é a referência visual obrigatória. A referência prioritária foi renovada pelo
@@ -898,7 +898,11 @@ e recua atrás dos trabalhos independentes. Ele nunca é descartado nem bloqueia
     recrutamento e acesso negado passaram em 1440 e 390 px com `scrollWidth - clientWidth = 0` e
     revisão visual independente. O mesmo gate passou no domínio de produção. Deploy
     `dpl_DPCNG8jUHVzxVzFjncvqzF5CK9Js` `READY`, aliases e rotas públicas HTTP 200. A fase está
-    concluída no limite da fonte recebida; nenhum trecho ausente após `Status com:` foi inventado.
+    concluída apenas quanto à fundação transversal no limite da fonte recebida; nenhum trecho
+    ausente após `Status com:` foi inventado. A auditoria posterior comprovou que jornada pública,
+    arquitetura de informação administrativa, Analytics, Neural Core/QG 3D e regressão visual
+    autenticada continuam incompletos. A ordem e os critérios integrais estão em
+    `docs/SITE_REFORMULATION_EXECPLAN.md`; esta fase não pode mais ser tratada como encerrada.
 
 ## Ordem operacional após os Prompts Masters
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -53,7 +53,9 @@ const active: ReadyQuestion = {
 describe("candidate controlled question", () => {
   beforeEach(() => {
     recordIntegrity.mockClear();
+    vi.mocked(saveRecruitmentAnswer).mockReset();
     vi.mocked(saveRecruitmentAnswer).mockResolvedValue({ ok: true });
+    vi.mocked(returnToPreviousRecruitmentQuestion).mockReset();
     vi.mocked(returnToPreviousRecruitmentQuestion).mockResolvedValue({ ok: true });
   });
   afterEach(() => cleanup());
@@ -255,6 +257,89 @@ describe("candidate controlled question", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Salvar e próxima questão" })).toBeEnabled();
     });
+  });
+
+  it("reports pending, saving and saved autosave states", async () => {
+    vi.useFakeTimers();
+    let resolveSave: ((result: { ok: boolean }) => void) | undefined;
+    vi.mocked(saveRecruitmentAnswer).mockReturnValueOnce(new Promise((resolve) => {
+      resolveSave = resolve;
+    }));
+    try {
+      render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+      expect(screen.getByRole("status")).toHaveTextContent("Salvo");
+      fireEvent.change(screen.getByLabelText("SUA RESPOSTA"), {
+        target: { value: "Resposta alterada e ainda não confirmada." },
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Alteração pendente");
+
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(saveRecruitmentAnswer).toHaveBeenCalledWith(
+        expect.objectContaining({ submit: false }),
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Salvando");
+
+      await act(async () => {
+        resolveSave?.({ ok: true });
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Salvo");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("flushes a dirty draft on blur and offers an explicit retry after failure", async () => {
+    vi.mocked(saveRecruitmentAnswer)
+      .mockResolvedValueOnce({ ok: false, error: "API temporariamente indisponível." })
+      .mockResolvedValueOnce({ ok: true });
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+    fireEvent.change(screen.getByLabelText("SUA RESPOSTA"), {
+      target: { value: "Resposta que precisa ser persistida no servidor." },
+    });
+    fireEvent.blur(window);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Erro ao salvar");
+    expect(screen.getByRole("status")).toHaveTextContent("API temporariamente indisponível");
+    fireEvent.click(screen.getByRole("button", { name: "Tentar salvar novamente" }));
+    await waitFor(() => expect(saveRecruitmentAnswer).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("status")).toHaveTextContent("Salvo");
+  });
+
+  it("flushes a dirty draft when the page becomes hidden", async () => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    try {
+      render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+      fireEvent.change(screen.getByLabelText("SUA RESPOSTA"), {
+        target: { value: "Rascunho salvo ao ocultar a página." },
+      });
+      fireEvent(document, new Event("visibilitychange"));
+      await waitFor(() => expect(saveRecruitmentAnswer).toHaveBeenCalledWith(
+        expect.objectContaining({ submit: false }),
+      ));
+    } finally {
+      delete (document as Document & { hidden?: boolean }).hidden;
+    }
+  });
+
+  it("guards browser exit only while a draft has unconfirmed changes", async () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+    const cleanExit = new Event("beforeunload", { cancelable: true });
+    fireEvent(window, cleanExit);
+    expect(cleanExit.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("SUA RESPOSTA"), {
+      target: { value: "Alteração ainda não persistida." },
+    });
+    const dirtyExit = new Event("beforeunload", { cancelable: true });
+    fireEvent(window, dirtyExit);
+    expect(dirtyExit.defaultPrevented).toBe(true);
+
+    fireEvent.blur(window);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Salvo"));
+    const savedExit = new Event("beforeunload", { cancelable: true });
+    fireEvent(window, savedExit);
+    expect(savedExit.defaultPrevented).toBe(false);
   });
 
   it("keeps clipboard available when an audited accessibility adaptation exists", () => {

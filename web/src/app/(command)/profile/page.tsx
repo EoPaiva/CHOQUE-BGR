@@ -84,6 +84,7 @@ export default async function ProfilePage() {
             dateTime: isoDateTime(action.created_at),
             details: action.reason ? <p>{String(action.reason)}</p> : undefined,
             key: String(action.id ?? `action-${index}`),
+            marker: <Clock3 size={14} />,
             time: dateTime(Number(action.created_at)),
             title: label(action.action_type),
           }))}

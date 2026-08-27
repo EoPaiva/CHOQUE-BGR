@@ -115,6 +115,12 @@ const groups: { label: string; items: NavigationItem[] }[] = [
 
 function Sidebar({ context, close }: { context: AccessContext; close?: () => void }) {
   const pathname = usePathname();
+  const activeItemRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    activeItemRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [pathname]);
+
   return (
     <>
       <div className="sidebar-brand">
@@ -141,6 +147,7 @@ function Sidebar({ context, close }: { context: AccessContext; close?: () => voi
                     href={item.href}
                     key={item.href}
                     onClick={close}
+                    ref={active ? activeItemRef : undefined}
                   >
                     <Icon size={16} strokeWidth={1.7} aria-hidden="true" />
                     <span>{item.label}</span>

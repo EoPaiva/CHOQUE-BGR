@@ -115,7 +115,7 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
 - [x] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
 - [x] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
-- [ ] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
+- [x] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
   desabilitada com explicação nos demais casos.
 - [ ] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
   houver alteração não confirmada.
@@ -227,8 +227,10 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   antes de qualquer promoção.
 - [x] P1.1 remove números não comprovados da landing e entrega requisitos factuais da campanha.
 - [x] P1.2 unifica a jornada de cinco etapas e calcula progresso por questões concluídas.
+- [x] P1.3 reabre somente a questão anterior permitida, preserva o prazo original, rotaciona o
+  token e explica estados bloqueados.
 
 ## Próxima ação exata
 
-Continuar P1 por contrato RED para navegação anterior explícita, habilitada somente quando
-`allow_back` permitir e acompanhada de explicação quando o retorno estiver bloqueado.
+Continuar P1 pelo contrato RED do autosave operacional: estados `Salvando`, `Salvo` e `Erro`, retry,
+persistência em blur/visibility e dirty guard somente enquanto houver alteração não confirmada.

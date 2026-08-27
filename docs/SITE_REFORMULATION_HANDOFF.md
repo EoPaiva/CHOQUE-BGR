@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P1.2 de jornada e progresso concluído localmente.
+**Atualizado:** 27/08/2026, P1.3 de navegação anterior concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -22,20 +22,18 @@ independentes não encontraram bloqueador após as correções. Não houve deplo
 merge ou alteração em `main`.
 
 O primeiro corte P1 removeu duração/quantidade de perguntas não comprovadas, criou uma seção de
-requisitos alimentada pela campanha e alinhou o mínimo do campo de idade à regra canônica. O próximo
-corte entregou o stepper completo e o progresso visível/factual. A próxima frente é a navegação
-anterior governada por `allow_back`.
+requisitos alimentada pela campanha e alinhou o mínimo do campo de idade à regra canônica. O corte
+seguinte entregou o stepper completo e o progresso visível/factual. O P1.3 adicionou retorno à
+resposta imediatamente anterior governado pelo snapshot `allow_back`, com prazo original, token
+rotacionado, exclusão mútua de questão ativa e histórico. A próxima frente é o autosave operacional.
 
 Arquivos principais do corte concluído:
 
+- `choque/recruitment.py`;
+- `command_center/app.py` e `command_center/rate_limit.py`;
 - `web/src/app/recrutamento/actions.ts`;
-- `web/src/app/recrutamento/page.tsx`;
-- `web/src/lib/identity.ts`;
-- configuração Auth.js/login e testes correspondentes, a localizar pelo fluxo já existente;
-- `command_center/app.py` e `choque/recruitment.py` se o contrato precisar separar posse de conta e
-  membership da guild;
-- `docs/adr/011-recruitment-discord-account-ownership.md`;
-- testes Web/Python de identidade, retomada e compatibilidade.
+- `web/src/components/candidate-question.tsx` e `web/src/app/globals.css`;
+- `tests/test_recruitment.py`, `tests/test_command_center_api.py` e o teste do componente Web.
 
 ## Legenda da fila
 
@@ -59,7 +57,7 @@ Arquivos principais do corte concluído:
 | Uma pergunta por vez | CONCLUÍDO | Componente focado e acessível existe | Preservar |
 | Progresso visível | CONCLUÍDO | Backend expõe completed/total; posição e percentual visíveis | Preservar sem contar questão não confirmada |
 | Alternativas acessíveis | CONCLUÍDO | Radio/checkbox nativos e card clicável | Adicionar confirmação visual não baseada apenas em cor |
-| Navegação anterior | PARCIAL | Só existe “Salvar e próxima” | Respeitar `allow_back`; explicar bloqueio quando proibido |
+| Navegação anterior | CONCLUÍDO | Backend aplica `allow_back`, prazo e exclusão mútua; UI explica bloqueios | Preservar na revisão completa |
 | Autosave server-side | CONCLUÍDO/PARCIAL | Draft persiste após debounce | Estados saving/saved/error, retry, blur/visibility e dirty guard |
 | Erros orientados a ação | PARCIAL | Mensagens existem sem retry consistente | Feedback tipado, inline e sanitizado |
 | Revisão de respostas | PENDENTE/P0 | Conclusão vai direto ao botão definitivo | Rota read-only, checklist e correção apenas quando permitida |
@@ -122,10 +120,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P0 | RED `2f0b5f5`, GREEN e regressões de compatibilidade |
-| Typecheck/lint/build Web | VERDE para o P0 | Repetir após cada corte Web |
-| Python/Ruff/compileall | VERDE para o P0 | Repetir quando API/domínio/schema mudarem |
-| Segurança | VERDE local para o P0 | Reviewer independente; smoke OAuth real ainda externo |
+| Testes focados | VERDE para o P1.3 | RED `6d8e833`, GREEN `580777b` e regressões de bloqueio/prazo |
+| Typecheck/lint/build Web | VERDE para o P1.3 | Repetir após cada corte Web |
+| Python/Ruff/compileall | VERDE para o P1.3 | 79 testes afetados; repetir quando API/domínio/schema mudarem |
+| Segurança | VERDE local para o P1.3 | Token rotacionado, prazo preservado e `SECRET_SCAN_OK` |
 | QA/a11y/visual | PENDENTE para nova fila | Matriz autenticada e pública |
 | Push de desenvolvimento | A CONFIRMAR após commit | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

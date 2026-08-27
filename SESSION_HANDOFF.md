@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P1.2 jornada e progresso factuais
+## 0. Checkpoint mais recente — P1.3 navegação anterior controlada
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -48,6 +48,16 @@ da confirmação. A avaliação exibe posição, total e percentual em todos os 
 Python afetados, 109 testes Web, build, typecheck, lint, Ruff, compileall, auditoria e quatro E2E
 desktop/mobile passaram.
 
+**Concluído P1.3:** o candidato recebe um controle explícito de “Questão anterior” e uma explicação
+do estado definida pelo backend. A API só reabre a resposta imediatamente anterior quando o
+snapshot imutável permite `allow_back`, não há outra questão ativa e o prazo original ainda é
+válido. A reabertura rotaciona o token, restaura a resposta como rascunho, preserva
+`started_at`/`expires_at`, reduz o progresso factual e registra `QUESTION_REOPENED` no histórico;
+questões bloqueadas, expiradas ou encerradas pelo tempo permanecem imutáveis. Contrato RED em
+`6d8e833` e GREEN em `580777b`; 79 testes Python afetados, 111 testes Web, build, typecheck, lint,
+Ruff, compileall, `SECRET_SCAN_OK`, auditoria sem vulnerabilidades e quatro E2E desktop/mobile
+passaram. Não houve deploy, migration, restart, merge ou alteração em `main`.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -55,9 +65,10 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** continuar P1 pela navegação anterior explícita, respeitando `allow_back` e
-explicando o bloqueio quando a questão não permitir retorno, começando por contrato RED. Depois
-seguir P1, P2, P3, P4, P5, P6 e P7 na ordem documentada.
+**Próxima ação exata:** continuar P1 pelo contrato RED do autosave operacional: estados explícitos
+`Salvando`, `Salvo` e `Erro`, retry orientado a ação, persistência em blur/visibility e proteção de
+saída apenas quando houver alteração ainda não confirmada. Depois seguir P1, P2, P3, P4, P5, P6 e
+P7 na ordem documentada.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

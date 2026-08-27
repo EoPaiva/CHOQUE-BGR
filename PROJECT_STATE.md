@@ -144,6 +144,13 @@ Todo desenvolvimento ocorre na branch única `Desenvolvimento`. Commits e pushes
 branches por tarefa. A `main` é somente destino de promoção, após gates e autorização explícita do
 proprietário; publicar em `Desenvolvimento` não autoriza deploy ou qualquer mutação em produção.
 
+### D007 — Edição controlada da avaliação
+
+O retorno a respostas de recrutamento é decidido pelo serviço a partir do snapshot imutável da
+questão. `allow_back` não pode ser sobreposto pelo navegador; reabrir rotaciona o token, preserva o
+prazo original, mantém no máximo uma questão ativa e registra o evento no histórico. Questão
+expirada ou bloqueada permanece finalizada.
+
 ## 6. Regras e invariantes
 
 - Não publicar slash commands, prefix commands ou comandos de texto na guild; a operação é visual.

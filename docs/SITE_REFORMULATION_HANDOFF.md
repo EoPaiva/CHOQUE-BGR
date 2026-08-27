@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P2.4 primitives comprovadas e P3.1 preparado.
+**Atualizado:** 27/08/2026, P3.1 atividade factual do dashboard concluída.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -44,7 +44,9 @@ pública e dossiê de recrutamento, mantendo a mensagem pública separada do tip
 histórico de membros permaneceu próprio. O P2.4.3 rejeitou `DecisionPanel` por incompatibilidade
 entre domínios. P2.4.4 adicionou `DomainCard` ao catálogo de cursos e prévia de questões; P2.4.5
 adicionou `FormFeedback` aos dois formulários transacionais de recrutamento. Tooltip/toast não têm
-consumidor e `ChartFrame` aguarda P5. A próxima frente é P3.1: dashboard factual.
+consumidor e `ChartFrame` aguarda P5. O P3.1 adicionou atividade recente factual ao dashboard,
+protegida por `view_changes`, sem payload interno e com baselines 390/1440 atualizadas. A próxima
+frente é P3.2: capacidades explícitas para ações rápidas.
 
 Arquivos principais do corte concluído:
 
@@ -119,7 +121,7 @@ Arquivos principais do corte concluído:
 | Superfície | Estado | O que já existe | O que falta obrigatoriamente |
 | --- | --- | --- | --- |
 | Topbar | PARCIAL | Estado e usuário | Contexto da página, notificações reais, data/hora factual |
-| Dashboard | PARCIAL | KPIs, patrulhas, fila, pendências e briefing | Gráfico dominante, ações rápidas, atividade e saúde Bot/DB/API/Web |
+| Dashboard | PARCIAL | KPIs, patrulhas, fila, pendências, briefing e atividade factual | Gráfico dominante, ações rápidas autorizadas e saúde Bot/DB/API/Web |
 | Readiness | PARCIAL | Métricas e tabela | Tendências, alertas e composição operacional própria |
 | Changes | PARCIAL | Métricas e tabela | Timeline, filtros, busca e detalhe |
 | Audit | PARCIAL | Tabela | Filtros, busca, detalhe e visual temporal |
@@ -153,11 +155,11 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P2.4 | RED/GREEN separados para `Timeline`, `DomainCard` e `FormFeedback` |
-| Typecheck/lint/build Web | VERDE para o P2.4 | 149 testes Web; ESLint, typecheck e build válidos |
+| Testes focados | VERDE para o P3.1 | RED/GREEN separados para atividade factual do dashboard; primitives P2.4 preservadas |
+| Typecheck/lint/build Web | VERDE para o P3.1 | 150 testes Web; ESLint, typecheck e build válidos |
 | Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P2.4 | Sem mudança de auth/API; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
-| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 22 baselines verdes | Demais rotas, Firefox e gates humanos pendentes |
+| Segurança | VERDE local para o P3.1 | Sem mudança de auth/API; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
+| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 22 baselines verdes; dashboard atualizado em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
 | Push de desenvolvimento | A CONFIRMAR após docs | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |

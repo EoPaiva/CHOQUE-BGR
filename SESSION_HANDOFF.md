@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P2.4 primitives comprovadas
+## 0. Checkpoint mais recente — P3.1 atividade factual do dashboard
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -190,6 +190,17 @@ vulnerabilidades, `SECRET_SCAN_OK` e matriz Chromium com 20 aprovações/oito sk
 intencionais. Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção
 foi tocado.
 
+**Concluído P3.1:** o dashboard passa a renderizar até seis eventos factuais de `changes.events`
+como “Atividade recente”, somente quando o backend concede `view_changes`. Cada item exibe apenas
+tipo, domínio, referência e horário semântico; `payload_json` e demais evidências internas não são
+renderizados. O link encaminha ao histórico completo canônico. RED `bf95e5e`; GREEN `0da3e07`.
+A fixture HMAC ganhou três eventos determinísticos, e somente as duas baselines do dashboard em
+390/1440 foram atualizadas após inspeção; repetição sem update passou. Gates: 150 Vitest, ESLint,
+typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e matriz Chromium com 20
+aprovações/oito skips visuais intencionais. Uma corrida pré-existente do teste de autosave apareceu
+sob execução paralela, mas o teste isolado e a suíte Web exclusiva passaram sem mudança. Nenhum
+backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -197,12 +208,12 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** iniciar P3.1 auditando o DTO real de `/v1/dashboard` e a composição atual de
-`/dashboard`. Separar o que já possui dado factual — contexto, `generated_at`, pendências, patrulhas,
-fila, mudanças e capacidades — do que exige novo contrato — notificações, ações autorizadas, saúde
-Bot/DB/API/Web e série para gráfico. Escrever RED para o primeiro corte suportado sem inventar
-analytics nem ampliar o backend antes de comprovar a lacuna. Firefox, zoom 125% real e leitor de
-tela permanecem gates externos pré-promoção.
+**Próxima ação exata:** executar P3.2 adicionando ao DTO de `/v1/dashboard` capacidades explícitas
+para ações rápidas de prontidão, patrulhas, inbox e mudanças, derivadas no backend das permissões
+exatas `operations.view`, `patrol.view.all`, `admin.inbox.view` e `changes.view`. Primeiro escrever
+testes Python de acesso reduzido/alto comando e RED Web; depois renderizar somente links autorizados.
+Não inferir uma permissão da outra nem adicionar saúde/gráfico sem contrato factual. Firefox, zoom
+125% real e leitor de tela permanecem gates externos pré-promoção.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

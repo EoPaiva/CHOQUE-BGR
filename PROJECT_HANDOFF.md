@@ -2452,3 +2452,18 @@ Programa Web. Tudo continua na ordem de
 - Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
   Próximo corte: P3.1 audita DTO e composição do dashboard para implementar primeiro somente dados
   factuais já suportados e registrar lacunas que exijam contrato novo.
+
+# Checkpoint de desenvolvimento — atividade factual do dashboard — 2026-08-27
+
+- RED `bf95e5e` exige lista ordenada/nomeada, horário legível por máquina, referência canônica e
+  ausência de `payload_json`. GREEN `0da3e07` reutiliza `Timeline` e limita o dashboard a seis
+  eventos de `changes.events` sob `view_changes`.
+- A fixture autenticada ganhou três eventos determinísticos. As baselines do dashboard em 390 e
+  1440 foram inspecionadas, atualizadas e repetidas sem modo de atualização; nenhuma baseline de
+  recrutamento mudou.
+- Gates: **150 Vitest**, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e
+  matriz Chromium com 20 aprovações/oito skips visuais intencionais. A corrida pré-existente do
+  autosave em execução paralela não se repetiu no teste isolado nem na suíte exclusiva.
+- Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+  Próximo corte: P3.2 cria capacidades explícitas no DTO do dashboard para prontidão, patrulhas,
+  inbox e mudanças antes de renderizar ações rápidas autorizadas.

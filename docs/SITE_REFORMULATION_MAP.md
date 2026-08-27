@@ -75,7 +75,7 @@ redirect/compatibilidade, não telas. Rotas técnicas de OAuth e API também nã
 
 | Grupo | Rotas | Pergunta principal | Forma atual | Fase dona |
 | --- | --- | --- | --- | --- |
-| Visão geral | `/dashboard`, `/profile` | O que exige atenção e qual é meu acesso? | KPIs, painéis e identidade | P3 |
+| Visão geral | `/dashboard`, `/profile` | O que exige atenção e qual é meu acesso? | KPIs, painéis, atividade factual e identidade; ações ainda exigem capacidades explícitas | P3 |
 | Operação | `/readiness`, `/patrols`, `/shifts` | Quem está pronto, empregado ou em turno? | Métricas, listas e tabelas | P3 |
 | Efetivo | `/members`, `/members/[id]` | Quem compõe o efetivo e qual seu histórico? | Roster e dossiê | P3 |
 | Recrutamento | `/recruitment`, `/recruitment/[id]` | Qual candidatura deve ser analisada e por quê? | Fila, dossiê e decisão | P3 |

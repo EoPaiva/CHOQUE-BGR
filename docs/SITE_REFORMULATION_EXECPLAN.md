@@ -263,13 +263,15 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P2.4.5 extrai `FormFeedback` entre assumir e decidir candidatura, com região viva, referência
   e erro/sucesso sem mover estado ou ação; RED `e5a1bab`, GREEN `b1882e1`.
 - [x] Tooltip/toast ficam ausentes por falta de consumidor; `ChartFrame` permanece adiado ao P5.
+- [x] P3.1 renderiza atividade recente factual do dashboard a partir de `changes.events`, sem
+  payload interno, e atualiza somente as duas baselines afetadas; RED `bf95e5e`, GREEN `0da3e07`.
 
 ## Próxima ação exata
 
-Executar P3.1 auditando o DTO real de `/v1/dashboard`, a fixture autenticada e a composição atual de
-`/dashboard`. Separar dados já suportados — contexto, `generated_at`, pendências, patrulhas, fila,
-mudanças e capacidades — de lacunas contratuais — notificações, ações autorizadas, saúde
-Bot/DB/API/Web e série para gráfico. Escrever RED para o primeiro corte factual sem inventar
-analytics; mudanças de backend somente após evidência de que o contrato atual é insuficiente.
-Reexecutar baselines e gates Web. Firefox continua bloqueado pelo SideBySide do Windows; zoom 125%
-real e leitor de tela permanecem gates humanos pré-promoção.
+Executar P3.2 ampliando `/v1/dashboard` com capacidades explícitas para ações rápidas de prontidão,
+patrulhas, inbox e mudanças, derivadas respectivamente das permissões `operations.view`,
+`patrol.view.all`, `admin.inbox.view` e `changes.view`. Escrever primeiro testes Python para perfis
+completos e reduzidos, depois RED Web que proíba links sem autorização. Não inferir uma permissão da
+outra. Saúde Bot/DB/API/Web e série de gráfico permanecem fora até contrato factual próprio.
+Reexecutar suites Python/Web e baselines. Firefox continua bloqueado pelo SideBySide do Windows;
+zoom 125% real e leitor de tela permanecem gates humanos pré-promoção.

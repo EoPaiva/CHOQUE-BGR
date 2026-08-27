@@ -56,13 +56,13 @@ const steps = [
     number: "01",
     title: "Identificação",
     description: "Informe somente os dados necessários para localizar sua ficha no Discord e no BGR.",
-    meta: "cerca de 2 min",
+    meta: "Conta Discord e dados BGR",
   },
   {
     number: "02",
     title: "Avaliação operacional",
-    description: "Responda 10 questões curtas sobre Roleplay policial, comunicação e códigos Q.",
-    meta: "cerca de 6 a 9 min",
+    description: "Responda às questões publicadas sobre Roleplay policial, comunicação e códigos Q.",
+    meta: "Progresso salvo pelo sistema",
   },
   {
     number: "03",
@@ -71,6 +71,16 @@ const steps = [
     meta: "acompanhamento por protocolo",
   },
 ];
+
+function campaignClosingLabel(campaign: Campaign | null) {
+  if (!campaign) return "Indisponível";
+  if (!campaign.closes_at) return "Sem encerramento programado";
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date(campaign.closes_at));
+}
 
 export default async function RecruitmentLandingPage() {
   const identity = await getRecruitmentCandidateIdentity();
@@ -84,6 +94,9 @@ export default async function RecruitmentLandingPage() {
     unavailable = "A Central de Recrutamento não respondeu. Nenhuma candidatura foi iniciada ou alterada.";
   }
   const open = campaign?.status === "OPEN";
+  const minimumAge = campaign ? campaign.minimum_age : 13;
+  const minimumAgeLabel = campaign ? `${campaign.minimum_age} anos` : "Definida pela campanha";
+  const closingLabel = campaignClosingLabel(campaign);
   const activeApplication = eligibility?.active_application;
   const primaryHref = activeApplication
     ? activeApplication.status === "DRAFT"
@@ -117,7 +130,7 @@ export default async function RecruitmentLandingPage() {
           <h1>Seu primeiro passo<br /><strong>começa pela postura.</strong></h1>
           <p className="enlistment-lead">
             Entre para a CHOQUE - BGR por um processo direto, transparente e feito para respeitar
-            seu tempo. Você conclui tudo em poucos minutos e acompanha o resultado pelo protocolo.
+            seu tempo. Você avança no seu ritmo e acompanha o resultado pelo protocolo.
           </p>
           <div className="enlistment-actions">
             <Link className="enlistment-primary-action" href={primaryHref}>
@@ -127,7 +140,7 @@ export default async function RecruitmentLandingPage() {
               <Search size={16} /> Já me candidatei
             </Link>
           </div>
-          <div className="enlistment-time"><Clock3 size={17} /><span><strong>8 a 12 minutos</strong> para concluir • sem anexos</span></div>
+          <div className="enlistment-time"><Clock3 size={17} /><span><strong>Idade mínima: {minimumAgeLabel}</strong> • sem anexos</span></div>
         </div>
         <aside className="enlistment-brief">
           <span className="enlistment-serial">DIRETRIZ / 01</span>
@@ -136,13 +149,30 @@ export default async function RecruitmentLandingPage() {
           </div>
           <h2>O que você precisa</h2>
           <ul>
-            <li><Check size={15} /> Conta ativa no Discord</li>
+            <li><Check size={15} /> Conta Discord confirmada por OAuth</li>
             <li><Check size={15} /> Nick e ID utilizados no BGR</li>
-            <li><Check size={15} /> Noções de RP policial e códigos Q</li>
+            <li><Check size={15} /> Idade mínima: {minimumAgeLabel}</li>
           </ul>
-          <p>10 QUESTÕES <i /> 3 ETAPAS <i /> 1 PROTOCOLO</p>
+          <p>REQUISITOS DA CAMPANHA <i /> 1 PROTOCOLO</p>
         </aside>
         <a className="enlistment-scroll" href="#como-funciona"><ArrowDown size={16} /> Entenda o processo</a>
+      </section>
+
+      <section className="recruitment-requirements" id="requisitos" aria-labelledby="requirements-title">
+        <header>
+          <span className="technical-index">ETAPA / REQUISITOS</span>
+          <h2 id="requirements-title">Confira antes de iniciar.</h2>
+          <p>Estas condições vêm da campanha ativa e das regras aplicadas pelo sistema.</p>
+        </header>
+        <dl>
+          <div><dt>Campanha</dt><dd>{campaign?.name ?? "Nenhuma campanha disponível"}</dd></div>
+          <div><dt>Idade mínima</dt><dd>{minimumAgeLabel}</dd></div>
+          <div><dt>Encerramento</dt><dd>{closingLabel}</dd></div>
+          <div><dt>Identidade</dt><dd>Conta Discord confirmada por OAuth</dd></div>
+          <div><dt>Dados necessários</dt><dd>Nick, ID BGR e idade</dd></div>
+          <div><dt>Presença no servidor</dt><dd>Não é obrigatória para iniciar</dd></div>
+        </dl>
+        <a className="enlistment-secondary-action" href="#candidatura">Li os requisitos <ArrowRight size={16} /></a>
       </section>
 
       <section className="enlistment-process" id="como-funciona" aria-labelledby="process-title">
@@ -210,9 +240,9 @@ export default async function RecruitmentLandingPage() {
                 </div>
                 <label>Nick no servidor BGR<input autoComplete="nickname" name="candidateNick" placeholder="Seu nick no jogo" required minLength={2} maxLength={80} /></label>
                 <label>ID no servidor BGR<input inputMode="numeric" name="bgrId" placeholder="Seu ID" required maxLength={40} /></label>
-                <label>Idade<input inputMode="numeric" name="age" required min={13} max={100} type="number" /></label>
+                <label>Idade<input aria-describedby="minimum-age-help" inputMode="numeric" name="age" required min={minimumAge} max={100} type="number" /><small id="minimum-age-help">Mínimo desta campanha: {minimumAge} anos.</small></label>
                 <label className="consent-field"><input name="consent" required type="checkbox" value="accepted" /><span>Confirmo que os dados são verdadeiros e autorizo seu uso somente para recrutamento, auditoria e ingresso na CHOQUE - BGR.</span></label>
-                <button className="enlistment-primary-action" type="submit">Avançar para as 10 questões <ArrowRight size={17} /></button>
+                <button className="enlistment-primary-action" type="submit">Avançar para a avaliação <ArrowRight size={17} /></button>
               </form>
             ) : (
               <div className="candidate-blocked"><strong>{open ? "Candidatura não pode ser iniciada" : "Candidatura indisponível"}</strong>{eligibility?.reasons.map((reason) => <p key={reason}>{reasonLabels[reason] ?? reason}</p>)}{eligibility?.cooldown_until && <p>Nova tentativa a partir de <time>{new Date(eligibility.cooldown_until).toLocaleString("pt-BR")}</time>.</p>}</div>

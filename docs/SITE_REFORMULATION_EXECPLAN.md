@@ -112,7 +112,7 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 
 - [ ] Landing com dados reais, CTA de retomada e progresso factual; remover números hard-coded que
   possam divergir da campanha.
-- [ ] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
+- [x] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
 - [ ] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
 - [ ] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
 - [ ] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
@@ -225,9 +225,10 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Ordem de retomada e critérios completos persistidos neste ExecPlan.
 - [x] P0 identidade implementada e validada localmente; callback OAuth humano permanece gate externo
   antes de qualquer promoção.
+- [x] P1.1 remove números não comprovados da landing e entrega requisitos factuais da campanha.
 
 ## Próxima ação exata
 
-Iniciar P1 por contratos RED para a landing factual e a etapa própria de requisitos: remover números
-fixos que possam divergir da campanha, expor a idade mínima canônica e preservar o CTA OAuth/retomada
-entregue no P0.
+Continuar P1 por contratos RED para o stepper factual
+`Identificação → Requisitos → Avaliação → Revisão → Envio` e tornar posição, total e percentual
+visíveis em todos os estados da avaliação.

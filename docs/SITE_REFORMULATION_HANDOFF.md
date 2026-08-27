@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P0 de identidade concluído localmente.
+**Atualizado:** 27/08/2026, P1.1 de landing factual e requisitos concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -20,6 +20,10 @@ O corte P0 removeu a identidade autodeclarada, vinculou candidatos ao OAuth Disc
 HMAC BFF→API, migration 55 e reconciliação segura de candidaturas legadas. Segurança e QA
 independentes não encontraram bloqueador após as correções. Não houve deploy, migration oficial,
 merge ou alteração em `main`.
+
+O primeiro corte P1 removeu duração/quantidade de perguntas não comprovadas, criou uma seção de
+requisitos alimentada pela campanha e alinhou o mínimo do campo de idade à regra canônica. O próximo
+corte é o stepper completo e o progresso visível da avaliação.
 
 Arquivos principais do corte concluído:
 
@@ -48,8 +52,8 @@ Arquivos principais do corte concluído:
 | Posse da conta Discord | CONCLUÍDO | OAuth read-only e prova HMAC específica; testes negativos | Smoke humano do callback antes de promoção |
 | Posse x membership | CONCLUÍDO | Migration 55 e contratos distintos; candidato externo testado | Migration somente em cópia após autorização |
 | Compatibilidade de candidaturas ativas | CONCLUÍDO | Reconciliação exact-match, idempotente e sem apagar histórico | Smoke controlado com sessão real antes de promoção |
-| Requisitos como etapa própria | PENDENTE | Requisitos aparecem comprimidos no hero | Checklist e mínimo de idade vindo da campanha |
-| Dados reais da campanha | PARCIAL | Status é real; contagem/duração têm valores fixos | DTO factual ou remoção dos números não comprovados |
+| Requisitos como etapa própria | CONCLUÍDO | Seção dedicada, idade mínima e encerramento da campanha | Preservar no stepper completo |
+| Dados reais da campanha | PARCIAL | Status, nome, idade e encerramento são reais; números inventados removidos | Progresso/contagens somente quando houver DTO factual |
 | Stepper completo | PENDENTE | Avaliação só mostra posição da questão | Identificação, Requisitos, Avaliação, Revisão, Envio |
 | Uma pergunta por vez | CONCLUÍDO | Componente focado e acessível existe | Preservar |
 | Progresso visível | PARCIAL | Posição/barra existem; percentual é só acessível | Percentual e barra em todos os estados |

@@ -251,6 +251,30 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
 
 
 @pytest.mark.asyncio
+async def test_oauth_ownership_is_distinct_from_optional_guild_membership(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    application = await service.start_application(
+        GUILD_ID,
+        CANDIDATE_ID + 50,
+        discord_username="external-candidate",
+        discord_global_name="Candidato Externo",
+        discord_avatar=None,
+        candidate_nick="Candidato_Externo",
+        bgr_id="ownership-50",
+        age=19,
+        idempotency_key="oauth-ownership-distinct-membership",
+        consent_accepted=True,
+        account_ownership_verified=True,
+        guild_membership_verified=False,
+    )
+
+    assert application["account_ownership_verified_at"] is not None
+    assert application["guild_membership_verified_at"] is None
+
+
+@pytest.mark.asyncio
 async def test_question_is_hidden_until_idempotent_server_start(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     application = await _start(service)

@@ -35,8 +35,6 @@ import { startRecruitmentApplication } from "./actions";
 
 function validFormData() {
   const formData = new FormData();
-  formData.set("discordId", "689953336941609088");
-  formData.set("discordUsername", "candidato");
   formData.set("candidateNick", "Candidato BGR");
   formData.set("bgrId", "3270");
   formData.set("age", "18");
@@ -51,15 +49,19 @@ describe("candidate recruitment start", () => {
     mocks.setGuestIdentity.mockReset();
   });
 
-  it("redirects an eligible candidate to the assessment", async () => {
+  it("starts from the OAuth session without accepting a self-declared Discord identity", async () => {
     mocks.candidateFetch.mockResolvedValue({ application_id: 1 });
 
     await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
       "REDIRECT:/recrutamento/avaliacao",
     );
-    expect(mocks.setGuestIdentity).toHaveBeenCalledWith(
-      "689953336941609088",
-      "candidato",
+    expect(mocks.setGuestIdentity).not.toHaveBeenCalled();
+    expect(mocks.candidateFetch).toHaveBeenCalledWith(
+      "/v1/recruitment/applications/start",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.not.stringContaining("discord"),
+      }),
     );
   });
 

@@ -249,15 +249,25 @@ def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield client, database_path, seeded
 
 
+def _candidate_ownership_proof(discord_id: int, issued_at: int) -> str:
+    canonical = f"choque-candidate-oauth-v1\n{GUILD_ID}\n{discord_id}\n{issued_at}"
+    return hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+
+
 def _headers(discord_id: int, *, secret: str = INTERNAL_SECRET) -> dict[str, str]:
+    issued_at = int(time.time())
     return {
         "X-Internal-Secret": secret,
         "X-Actor-Discord-ID": str(discord_id),
         "X-Guild-ID": str(GUILD_ID),
         "X-Correlation-ID": "command-center-test",
+        "X-Session-Issued-At": str(issued_at),
         "X-Discord-Username": f"user-{discord_id}",
         "X-Discord-Global-Name": "Usuario de API",
         "X-Discord-Guild-Verified": "true",
+        "X-Discord-Account-Ownership-Proof": _candidate_ownership_proof(
+            discord_id, issued_at
+        ),
     }
 
 
@@ -312,9 +322,23 @@ def _signed_headers(
                 "X-Actor-Discord-ID": actor,
                 "X-Discord-Username": username,
                 "X-Discord-Global-Name": global_name,
+                "X-Discord-Account-Ownership-Proof": _candidate_ownership_proof(
+                    discord_id, session_issued_at
+                ),
             }
         )
     return headers
+
+
+def test_recruitment_candidate_requires_verified_discord_account(api_client) -> None:
+    client, _, _ = api_client
+    headers = _headers(CANDIDATE_DISCORD_ID + 90)
+    headers.pop("X-Discord-Account-Ownership-Proof")
+
+    response = client.get("/v1/recruitment/eligibility", headers=headers)
+
+    assert response.status_code == 401
+    assert "conta Discord" in response.json()["detail"]
 
 
 def test_registration_gate_dashboard_configuration_and_review(api_client) -> None:

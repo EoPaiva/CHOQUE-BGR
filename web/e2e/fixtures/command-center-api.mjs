@@ -222,7 +222,7 @@ function send(response, status, payload) {
 }
 
 const server = createServer(async (request, response) => {
-  if (request.url === "/health") {
+  if (request.url === "/__fixture/health") {
     send(response, 200, { fixture: true, status: "ok" });
     return;
   }

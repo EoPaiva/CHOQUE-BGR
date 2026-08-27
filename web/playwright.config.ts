@@ -17,7 +17,7 @@ export default defineConfig({
   webServer: externalBaseURL ? undefined : [
     {
       command: "node e2e/fixtures/command-center-api.mjs",
-      url: "http://127.0.0.1:3011/health",
+      url: "http://127.0.0.1:3011/__fixture/health",
       reuseExistingServer: false,
       timeout: 30_000,
       env: {

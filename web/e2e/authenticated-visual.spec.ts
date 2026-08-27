@@ -4,6 +4,15 @@ import { expect, test, type BrowserContext } from "@playwright/test";
 const authSecret = "playwright-local-secret-not-for-production";
 const sessionCookie = "__Secure-choque.session";
 const actorId = "4242001";
+const authenticatedSurfaces = [
+  { heading: "Centro de Comando", path: "/dashboard", slug: "dashboard" },
+  { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
+  { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
+] as const;
+const authenticatedViewports = [
+  { height: 844, label: "mobile-390", width: 390 },
+  { height: 1000, label: "desktop-1440", width: 1440 },
+] as const;
 
 test.skip(
   Boolean(process.env.PLAYWRIGHT_BASE_URL),
@@ -70,3 +79,35 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("heading", { level: 2, name: "Respostas" })).toBeVisible();
   await expect(page.getByText("Decisão final")).toBeVisible();
 });
+
+for (const viewport of authenticatedViewports) {
+  test(`authenticated visual baselines remain stable at ${viewport.label}`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop-chromium",
+      "The explicit authenticated visual matrix runs once in desktop Chromium.",
+    );
+    await authenticate(context);
+    await page.setViewportSize(viewport);
+
+    for (const surface of authenticatedSurfaces) {
+      await page.goto(surface.path);
+      await expect(page.getByRole("heading", { level: 1, name: surface.heading })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+
+      const horizontalOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(horizontalOverflow, `${surface.path} must not overflow at ${viewport.width}px`).toBe(0);
+
+      await expect(page).toHaveScreenshot(`${surface.slug}-${viewport.label}.png`, {
+        animations: "disabled",
+        caret: "hide",
+        fullPage: true,
+        scale: "css",
+      });
+    }
+  });
+}

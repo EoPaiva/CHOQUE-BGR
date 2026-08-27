@@ -6,6 +6,7 @@ import Link from "next/link";
 import { recruitmentCandidateFetch } from "@/lib/api";
 import { getRecruitmentCandidateIdentity } from "@/lib/identity";
 import { CandidateJourney, type CandidateJourneyStage } from "@/components/candidate-journey";
+import { Timeline } from "@/components/ui";
 
 import { loginForRecruitment } from "../login/actions";
 import { withdrawRecruitmentApplication } from "../recrutamento/actions";
@@ -70,7 +71,7 @@ export default async function MyRecruitmentApplicationPage() {
             href={activeJourneyStage === "REVIEW" ? "/recrutamento/revisao" : "/recrutamento/avaliacao"}
           >{activeJourneyStage === "REVIEW" ? "Revisar candidatura" : "Continuar avaliação"}</Link>}
           {["DRAFT","SUBMITTED","UNDER_REVIEW","INTERVIEW_PENDING","INTERVIEW_SCHEDULED","INTERVIEW_COMPLETED","FINAL_REVIEW"].includes(String(data.application.status)) && <form action={withdrawRecruitmentApplication} className="candidate-withdraw"><input name="applicationId" type="hidden" value={String(data.application.id)} /><input name="expectedVersion" type="hidden" value={String(data.application.version)} /><label>Se não deseja mais participar, digite <strong>RETIRAR</strong> para confirmar.<input autoComplete="off" name="confirmation" required /></label><button className="button button-danger" type="submit">Retirar candidatura</button></form>}
-          <section className="candidate-history"><header><FileCheck2 /><div><h2>Linha do tempo</h2><p>Somente comunicações destinadas ao candidato aparecem aqui.</p></div></header>{data.history.length ? data.history.map((event, index) => <article key={`${event.created_at}-${index}`}><Clock3 size={15} /><div><strong>{event.public_message}</strong><time>{new Date(event.created_at).toLocaleString("pt-BR")}</time></div></article>) : <p className="muted">Nenhuma atualização pública registrada.</p>}</section>
+          <section className="candidate-history"><header><FileCheck2 /><div><h2>Linha do tempo</h2><p>Somente comunicações destinadas ao candidato aparecem aqui.</p></div></header><Timeline emptyText="Nenhuma atualização pública registrada." items={data.history.map((event, index) => { const occurredAt = new Date(event.created_at); return { dateTime: occurredAt.toISOString(), key: `${event.created_at}-${index}`, marker: <Clock3 size={15} />, time: occurredAt.toLocaleString("pt-BR"), title: event.public_message }; })} label="Linha do tempo da candidatura" /></section>
         </>}
       </section>
       <footer className="recruitment-footer"><span>CHOQUE BGR • SISTEMA DE GESTÃO</span><span>O conteúdo administrativo permanece restrito ao comando</span></footer>

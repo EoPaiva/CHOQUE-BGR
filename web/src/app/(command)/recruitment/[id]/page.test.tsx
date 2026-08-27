@@ -83,12 +83,14 @@ describe("recruitment assignment state", () => {
   });
 
   it("renders the immutable history as a named timeline", async () => {
-    const data = dossier("UNDER_REVIEW");
-    data.history = [{
-      created_at: Date.parse("2026-08-27T12:00:00.000Z"),
-      event_type: "APPLICATION_SUBMITTED",
-      id: 7,
-    }];
+    const data = {
+      ...dossier("UNDER_REVIEW"),
+      history: [{
+        created_at: Date.parse("2026-08-27T12:00:00.000Z"),
+        event_type: "APPLICATION_SUBMITTED",
+        id: 7,
+      }],
+    };
     mocks.recruitmentAdminFetch.mockResolvedValue(data);
 
     render(await RecruitmentDossierPage({

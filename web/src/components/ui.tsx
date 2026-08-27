@@ -137,6 +137,34 @@ export function FilterBar({
   );
 }
 
+export function Timeline({
+  emptyText,
+  items,
+  label,
+}: {
+  emptyText: string;
+  items: {
+    dateTime: string;
+    key: string;
+    marker?: React.ReactNode;
+    time: React.ReactNode;
+    title: React.ReactNode;
+  }[];
+  label: string;
+}) {
+  if (!items.length) return <p className="muted timeline-empty" role="status">{emptyText}</p>;
+  return (
+    <ol aria-label={label} className="timeline-list">
+      {items.map((item) => (
+        <li className="timeline-entry" key={item.key}>
+          {item.marker && <span aria-hidden="true" className="timeline-marker">{item.marker}</span>}
+          <div><strong>{item.title}</strong><time dateTime={item.dateTime}>{item.time}</time></div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function DataTable({
   columns,
   rows,

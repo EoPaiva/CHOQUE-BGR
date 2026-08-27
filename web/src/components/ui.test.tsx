@@ -91,7 +91,7 @@ describe("shared command center components", () => {
     render(<Timeline emptyText="Nenhuma movimentação registrada." items={[]} label="Carreira" />);
 
     expect(screen.queryByRole("list", { name: "Carreira" })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Nenhuma movimentação registrada.");
+    expect(screen.getByText("Nenhuma movimentação registrada.")).toHaveAttribute("role", "status");
   });
 
   it("exposes metric labels and values as semantic term pairs", () => {

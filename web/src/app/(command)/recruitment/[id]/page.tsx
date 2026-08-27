@@ -1,6 +1,6 @@
 import { Bot, ClipboardSignature, MessageSquareText, RefreshCw, ShieldAlert } from "lucide-react";
 
-import { MetricStrip, PageHeader, SectionHeader, StatusLabel } from "@/components/ui";
+import { MetricStrip, PageHeader, SectionHeader, StatusLabel, Timeline } from "@/components/ui";
 import { recruitmentAdminFetch } from "@/lib/api";
 import { label } from "@/lib/format";
 
@@ -85,7 +85,7 @@ export default async function RecruitmentDossierPage({ params }: PageProps<"/rec
           {data.automated_analysis.results.length > 1 && <div className="ai-analysis-history"><h3>Histórico preservado</h3>{data.automated_analysis.results.map((result) => <p key={result.id}><code>#{result.id}</code><span>{label(result.analysis_type)} • rubrica v{result.rubric_version}</span><StatusLabel label={result.status} tone={result.status === "COMPLETED" ? "success" : "warning"} /></p>)}</div>}
         </div></details>}
         {data.integrity && <section className="command-section"><SectionHeader index="03" title="Integridade" meta="Evidência não punitiva" /><div className="integrity-summary"><ShieldAlert /><div><strong>{data.integrity.classification}</strong><p>Nenhum sinal abaixo produz reprovação automática.</p></div></div><div className="integrity-counts">{Object.entries(data.integrity.counts).map(([event,count]) => <div key={event}><span>{label(event)}</span><strong>{count}</strong></div>)}</div></section>}
-        <section className="command-section"><SectionHeader index="04" title="Histórico" meta="Trilha imutável" /><div className="candidate-history compact">{data.history.map((event,index) => <article key={`${event.id}-${index}`}><ClipboardSignature size={14} /><div><strong>{label(String(event.event_type))}</strong><time>{new Date(Number(event.created_at)).toLocaleString("pt-BR")}</time></div></article>)}</div></section>
+        <section className="command-section"><SectionHeader index="04" title="Histórico" meta="Trilha imutável" /><div className="candidate-history compact"><Timeline emptyText="Nenhum evento registrado nesta candidatura." items={data.history.map((event,index) => { const occurredAt = new Date(Number(event.created_at)); return { dateTime: occurredAt.toISOString(), key: `${event.id}-${index}`, marker: <ClipboardSignature size={14} />, time: occurredAt.toLocaleString("pt-BR"), title: label(String(event.event_type)) }; })} label="Histórico da candidatura" /></div></section>
       </div>
       <aside className="recruitment-dossier-actions">
         {open && <section className="command-section"><SectionHeader index="A" title="Responsável" meta="Lock otimista" /><p>{application.assigned_to ? <>Assumida por <code>{String(application.assigned_to)}</code>.</> : status === "DRAFT" ? "Aguardando o candidato concluir e enviar a candidatura." : "Ainda sem recrutador responsável."}</p>{canAssign && <RecruitmentAssignmentForm applicationId={Number(application.id)} expectedVersion={Number(application.version)} />}</section>}

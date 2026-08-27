@@ -1253,6 +1253,54 @@ def test_candidate_can_read_only_their_completed_review_through_api(api_client) 
     assert denied.status_code == 404
 
 
+def test_candidate_receives_a_canonical_submission_receipt_through_api(api_client) -> None:
+    client, database_path, _ = api_client
+    headers = _headers(CANDIDATE_DISCORD_ID + 34)
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=headers,
+        json={
+            "candidate_nick": "Candidato_Recibo",
+            "bgr_id": "5534",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "candidate-api-submission-receipt-key",
+        },
+    ).json()
+    receipt_path = f"/v1/recruitment/applications/{started['id']}/submission-receipt"
+    incomplete = client.get(receipt_path, headers=headers)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            UPDATE recruitment_application_questions
+            SET status='SUBMITTED', final_answer_json='"Resposta da API"', submitted_at=1
+            WHERE application_id=?
+            """,
+            (started["id"],),
+        )
+        connection.commit()
+    submitted = client.post(
+        f"/v1/recruitment/applications/{started['id']}/submit",
+        headers=headers,
+        json={"expected_version": started["version"]},
+    )
+    receipt = client.get(receipt_path, headers=headers)
+    denied = client.get(
+        receipt_path,
+        headers=_headers(CANDIDATE_DISCORD_ID + 35),
+    )
+
+    assert incomplete.status_code == 409
+    assert submitted.status_code == 200
+    assert receipt.status_code == 200
+    assert set(receipt.json()) == {
+        "protocol", "candidate_nick", "status", "stage", "submitted_at"
+    }
+    assert receipt.json()["status"] == "SUBMITTED"
+    assert receipt.json()["protocol"] == started["protocol"]
+    assert denied.status_code == 404
+
+
 def test_candidate_cannot_read_another_candidate_and_instructor_cannot_approve(
     api_client,
 ) -> None:

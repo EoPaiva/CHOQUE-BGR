@@ -117,6 +117,6 @@ describe("candidate review and confirmation", () => {
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
     await waitFor(() => expect(submitRecruitmentApplication).toHaveBeenCalledWith(5, 2));
-    expect(routerPush).toHaveBeenCalledWith("/minha-candidatura");
+    expect(routerPush).toHaveBeenCalledWith("/recrutamento/sucesso");
   });
 });

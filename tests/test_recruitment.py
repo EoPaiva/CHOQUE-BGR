@@ -588,6 +588,47 @@ async def test_candidate_review_is_owned_complete_and_exposes_only_public_fields
 
 
 @pytest.mark.asyncio
+async def test_submission_receipt_requires_canonical_state_and_exposes_minimum_fields(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service)
+
+    with pytest.raises(ConflictError, match="ainda não foi confirmado"):
+        await service.candidate_submission_receipt(
+            GUILD_ID, CANDIDATE_ID, int(application["id"])
+        )
+
+    await database.execute(
+        """
+        UPDATE recruitment_application_questions
+        SET status='SUBMITTED', final_answer_json='"Resposta final"', submitted_at=?
+        WHERE application_id=?
+        """,
+        (recruitment_bundle["clock"](), application["id"]),
+    )
+    submitted = await service.submit_application(
+        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(application["version"])
+    )
+    receipt = await service.candidate_submission_receipt(
+        GUILD_ID, CANDIDATE_ID, int(application["id"])
+    )
+
+    assert receipt == {
+        "protocol": submitted["protocol"],
+        "candidate_nick": submitted["candidate_nick"],
+        "status": "SUBMITTED",
+        "stage": "REVIEW",
+        "submitted_at": submitted["submitted_at"],
+    }
+    with pytest.raises(NotFoundError):
+        await service.candidate_submission_receipt(
+            GUILD_ID, CANDIDATE_ID + 1, int(application["id"])
+        )
+
+
+@pytest.mark.asyncio
 async def test_autosave_does_not_reset_timer_and_tampered_token_is_rejected(
     recruitment_bundle,
 ) -> None:

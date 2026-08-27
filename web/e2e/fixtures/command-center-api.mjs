@@ -114,6 +114,25 @@ const dashboard = {
   },
 };
 
+const readiness = {
+  generated_at: generatedAt,
+  summary: dashboard.readiness,
+  weekly: {
+    average_ms: 65 * 60_000,
+    end_at: generatedAt - 1_000,
+    goal_minutes: 100,
+    start_at: Date.parse("2026-08-24T03:00:00.000Z"),
+    statuses: { EXEMPT: 1, FULFILLED: 1, NEAR: 1, NOT_MET: 1 },
+    total_ms: 260 * 60_000,
+  },
+  members: [
+    { activity_status: "NEAR", discord_id: actorId, goal_minutes: 100, mta_nick: "Mateus E2E", rank_name: "Coronel", status: "ACTIVE", total_ms: 80 * 60_000 },
+    { activity_status: "NOT_MET", discord_id: "4242002", goal_minutes: 100, mta_nick: "Sentinela", rank_name: "Soldado", status: "ACTIVE", total_ms: 30 * 60_000 },
+    { activity_status: "FULFILLED", discord_id: "4242003", goal_minutes: 100, mta_nick: "Batedor", rank_name: "Cabo", status: "ACTIVE", total_ms: 150 * 60_000 },
+    { activity_status: "EXEMPT", discord_id: "4242004", exemption_reason: "ABSENCE", goal_minutes: 100, mta_nick: "Reserva", rank_name: "Cabo", status: "AWAY", total_ms: 0 },
+  ],
+};
+
 const application = {
   age: 24,
   assigned_to: null,
@@ -265,6 +284,7 @@ const server = createServer(async (request, response) => {
   const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
   if (path === "/v1/me" || path === "/v1/context") send(response, 200, accessContext);
   else if (path === "/v1/dashboard") send(response, 200, dashboard);
+  else if (path === "/v1/readiness") send(response, 200, readiness);
   else if (path === "/v1/admin/recruitment/applications") send(response, 200, recruitmentQueue);
   else if (path === "/v1/admin/recruitment/applications/1") send(response, 200, recruitmentDossier);
   else send(response, 404, { detail: "No deterministic fixture exists for this path." });

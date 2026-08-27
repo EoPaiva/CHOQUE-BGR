@@ -6,6 +6,7 @@ const sessionCookie = "__Secure-choque.session";
 const actorId = "4242001";
 const authenticatedSurfaces = [
   { heading: "Centro de Comando", path: "/dashboard", slug: "dashboard" },
+  { heading: "Prontidão do efetivo", path: "/readiness", slug: "readiness" },
   { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
   { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
 ] as const;
@@ -70,6 +71,11 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.locator(".member-control").getByText("Mateus E2E")).toBeVisible();
   await expect(page.getByText("CALL ALFA")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Atividade recente" })).toBeVisible();
+
+  await page.goto("/readiness");
+  await expect(page.getByRole("heading", { level: 1, name: "Prontidão do efetivo" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resumo semanal de atividade" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Alertas de atividade semanal" })).toBeVisible();
 
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();

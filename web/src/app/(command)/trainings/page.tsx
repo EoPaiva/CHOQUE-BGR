@@ -1,4 +1,4 @@
-import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
+import { DataTable, DomainCard, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, duration } from "@/lib/format";
 
@@ -15,7 +15,7 @@ export default async function TrainingsPage() {
     ]} />
     <div className="dashboard-grid">
       <section className="command-section"><SectionHeader index="01" title="Catálogo" />
-        <div className="course-register">{data.catalog.map((course) => <article key={String(course.id)}><header><code>{String(course.internal_code)}</code><Status value={course.enrollment_status} /></header><h3>{String(course.name)}</h3><dl><div><dt>Patente mínima</dt><dd>{String(course.minimum_rank_level ?? "—")}</dd></div><div><dt>Horas mínimas</dt><dd>{duration(Number(course.minimum_valid_hours_ms))}</dd></div><div><dt>Tempo de casa</dt><dd>{String(course.minimum_tenure_days ?? 0)} dias</dd></div><div><dt>Pré-requisito</dt><dd>{String(course.prerequisite_course_name ?? "Nenhum")}</dd></div></dl></article>)}</div>
+        <div className="course-register">{data.catalog.map((course) => <DomainCard code={String(course.internal_code)} key={String(course.id)} status={<Status value={course.enrollment_status} />} title={String(course.name)}><dl><div><dt>Patente mínima</dt><dd>{String(course.minimum_rank_level ?? "—")}</dd></div><div><dt>Horas mínimas</dt><dd>{duration(Number(course.minimum_valid_hours_ms))}</dd></div><div><dt>Tempo de casa</dt><dd>{String(course.minimum_tenure_days ?? 0)} dias</dd></div><div><dt>Pré-requisito</dt><dd>{String(course.prerequisite_course_name ?? "Nenhum")}</dd></div></dl></DomainCard>)}</div>
       </section>
       <section className="command-section"><SectionHeader index="02" title="Próximos treinamentos" />
         <DataTable caption="Próximos treinamentos" rows={data.active} columns={[

@@ -165,6 +165,32 @@ export function Timeline({
   );
 }
 
+export function DomainCard({
+  children,
+  code,
+  eyebrow,
+  footer,
+  status,
+  title,
+}: {
+  children?: React.ReactNode;
+  code: React.ReactNode;
+  eyebrow?: React.ReactNode;
+  footer?: React.ReactNode;
+  status: React.ReactNode;
+  title: string;
+}) {
+  return (
+    <article aria-label={title} className="domain-card">
+      <header><code>{code}</code>{status}</header>
+      {eyebrow && <span className="domain-card-eyebrow">{eyebrow}</span>}
+      <h3>{title}</h3>
+      {children}
+      {footer && <footer>{footer}</footer>}
+    </article>
+  );
+}
+
 export function DataTable({
   columns,
   rows,

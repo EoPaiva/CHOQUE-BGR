@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P3.2 ações rápidas autorizadas do dashboard
+## 0. Checkpoint mais recente — P3.3 resumo e alertas factuais de Readiness
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -213,6 +213,17 @@ compileall, `CHECK_OK`, 152 Vitest, ESLint, typecheck, build, audit sem vulnerab
 aprovações/oito skips intencionais. Nenhum deploy, restart, migration, merge, segredo, `main` ou
 produção foi tocado.
 
+**Concluído P3.3:** `/v1/readiness` agora inclui `generated_at` e o resumo `weekly` já produzido pelo
+serviço de atividade. `ActivityService.weekly_report` aceita reutilizar o mesmo dashboard e período
+dos militares, evitando repetir o cálculo por membro e mantendo os limites temporais idênticos.
+A página mostra horário do snapshot, intervalo, quatro contagens semanais e somente alertas
+`NEAR`/`NOT_MET`; `FULFILLED` e `EXEMPT` permanecem no resumo/tabela, sem falsa alegação de
+tendência. Readiness entrou na fixture HMAC e ganhou baselines 390/1440 inspecionadas. RED backend
+`019af5a`, GREEN `bc24b50`; RED Web `bcf9017`, GREEN `469d20f`. Gates: 632 pytest, Ruff,
+compileall, `CHECK_OK`, 153 Vitest, ESLint, typecheck, build, audit sem vulnerabilidades,
+`SECRET_SCAN_OK`, oito superfícies autenticadas estáveis e matriz Chromium com 20 aprovações/oito
+skips intencionais. Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -220,12 +231,12 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P3.3 ampliando `/v1/readiness` com `generated_at` e o resumo semanal
-factual já produzido por `ActivityService.weekly_report`, preservando `summary` e `members`.
-Escrever RED Python para período/status e RED Web para horário semântico e lista nomeada de alertas
-dos militares `NEAR`/`NOT_MET`; não chamar isso de tendência nem inventar comparação com período
-anterior. Depois repetir gates focados e amplos. Firefox e leitor de tela permanecem gates externos
-pré-promoção; o teste de viewport efetivo de 125% continua automatizado.
+**Próxima ação exata:** executar P3.4 em `/changes`: aceitar apenas períodos 1/7/30 vindos de
+`searchParams`, reutilizar `FilterBar` e trocar a tabela por `Timeline` factual com horário, evento,
+domínio e referência, sem renderizar `payload_json`. Escrever RED Web para encaminhamento de 30
+dias, fallback seguro para valor inválido e lista nomeada; validar o contrato direto da API e só
+alterar backend se houver divergência comprovada. Busca e detalhe continuam fora até contrato
+próprio. Firefox e leitor de tela permanecem gates externos pré-promoção.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

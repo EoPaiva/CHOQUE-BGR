@@ -280,9 +280,10 @@ isolado.
   `ChartFrame` aguarda DTOs do P5. O P3.1 adiciona ao dashboard atividade recente a partir de
   `changes.events`, filtrada pela capacidade já existente e sem renderizar payload interno. O P3.2
   entrega capacidades explícitas e ações rápidas de prontidão, patrulhas, inbox e mudanças sem
-  inferir permissões entre rotas. A próxima frente é P3.3: resumo e alertas semanais factuais em
-  Readiness, sem alegar tendência antes de existir comparação temporal; o Firefox deste PC não
-  inicia por erro SideBySide do Windows, separado do gate Chromium.
+  inferir permissões entre rotas. O P3.3 entrega snapshot, resumo e alertas semanais factuais em
+  Readiness sem alegar tendência antes de existir comparação temporal. A próxima frente é P3.4:
+  filtro de período e timeline factual em Changes; o Firefox deste PC não inicia por erro
+  SideBySide do Windows, separado do gate Chromium.
 
 ### Planejado
 

@@ -2482,3 +2482,18 @@ Programa Web. Tudo continua na ordem de
 - Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
   P3.3 expõe o resumo semanal factual já existente em `/v1/readiness` e renderiza alertas
   `NEAR`/`NOT_MET`; tendência continua fora enquanto não houver período comparável.
+
+# Checkpoint de desenvolvimento — Readiness factual — 2026-08-27
+
+- RED backend `019af5a` exige snapshot, período e contagens coerentes com os mesmos militares.
+  GREEN `bc24b50` amplia `/v1/readiness` e reutiliza o dashboard no resumo semanal, sem duplicar o
+  cálculo por membro nem alterar schema.
+- RED Web `bcf9017` exige horário semântico, região semanal e lista restrita a `NEAR`/`NOT_MET`.
+  GREEN `469d20f` entrega resumo, alertas, tons semânticos, fixture HMAC e duas baselines novas de
+  Readiness, inspecionadas em 390/1440 e repetidas sem update.
+- Gates: **632 pytest**, Ruff, compileall, `CHECK_OK` em migration local 55, **153 Vitest**, ESLint,
+  typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, 24 baselines estáveis e matriz
+  Chromium com 20 aprovações/oito skips intencionais.
+- Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
+  P3.4 adiciona filtro 1/7/30 e `Timeline` factual em Changes, mantendo busca/detalhe condicionados a
+  contrato próprio.

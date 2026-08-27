@@ -267,12 +267,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   payload interno, e atualiza somente as duas baselines afetadas; RED `bf95e5e`, GREEN `0da3e07`.
 - [x] P3.2 deriva capacidades de ações rápidas das permissões exatas das quatro rotas, cobre perfil
   reduzido e impede links sem autorização; REDs `6eb3846`/`61ad650`, GREENs `9a00be3`/`b7ca051`.
+- [x] P3.3 expõe snapshot/resumo semanal factual em Readiness, reutiliza o mesmo período/membros e
+  renderiza somente alertas `NEAR`/`NOT_MET`; REDs `019af5a`/`bcf9017`, GREENs `bc24b50`/`469d20f`.
 
 ## Próxima ação exata
 
-Executar P3.3 ampliando `/v1/readiness` com `generated_at` e o resumo semanal factual já disponível
-em `ActivityService.weekly_report`, sem remover `summary` ou `members`. Escrever RED Python para o
-período e contagens por status, depois RED Web para snapshot semântico e lista nomeada dos militares
-`NEAR`/`NOT_MET`. Não apresentar tendência sem contrato de período anterior. Reexecutar suites
-Python/Web e baselines afetadas. Firefox continua bloqueado pelo SideBySide do Windows; leitor de
-tela permanece gate humano e o viewport efetivo de 125% segue automatizado.
+Executar P3.4 em `/changes`: aceitar somente períodos 1/7/30 a partir de `searchParams`, reutilizar
+`FilterBar` e substituir a tabela por `Timeline` factual com horário, evento, domínio e referência,
+sem renderizar `payload_json`. Escrever RED Web para encaminhamento de 30 dias, fallback seguro para
+valor inválido e lista nomeada; validar também a API direta e alterar o backend apenas se a
+divergência for comprovada. Busca e detalhe aguardam contrato próprio. Firefox continua bloqueado
+pelo SideBySide do Windows; leitor de tela permanece gate humano.

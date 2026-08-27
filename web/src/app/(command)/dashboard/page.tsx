@@ -15,6 +15,8 @@ type DashboardData = {
   inbox: Row[];
   changes: { counts?: Record<string, number>; events?: Row[] };
   capabilities: {
+    view_readiness: boolean;
+    view_patrols: boolean;
     view_inbox: boolean;
     view_changes: boolean;
     view_all_operations: boolean;
@@ -36,6 +38,12 @@ export default async function DashboardPage() {
     timeStyle: "short",
     timeZone: "America/Sao_Paulo",
   }).format(generatedAt);
+  const quickActions = [
+    { enabled: data.capabilities.view_readiness, href: "/readiness", label: "Prontidão" },
+    { enabled: data.capabilities.view_patrols, href: "/patrols", label: "Patrulhas" },
+    { enabled: data.capabilities.view_inbox, href: "/inbox", label: "Inbox" },
+    { enabled: data.capabilities.view_changes, href: "/changes", label: "Mudanças" },
+  ].filter((action) => action.enabled);
   return (
     <>
       <LiveDataRefresh intervalMs={10_000} />
@@ -43,6 +51,9 @@ export default async function DashboardPage() {
         code="CC / 01"
         title="Centro de Comando"
         description={<><time dateTime={generatedAt.toISOString()}>{generatedAtLabel}</time> • Situação consolidada</>}
+        actions={quickActions.length ? <nav aria-label="Ações rápidas do Centro de Comando" className="quick-action-nav">
+          {quickActions.map((action) => <Link className="button button-secondary compact" href={action.href} key={action.href}>{action.label}</Link>)}
+        </nav> : undefined}
       />
       <MetricStrip items={[
         { label: "EM PATRULHA", value: counts.ON_PATROL ?? 0, tone: "success" },
@@ -74,7 +85,7 @@ export default async function DashboardPage() {
               </li>
             })}
           </ul> : <EmptyState title="Nenhuma patrulha ativa" detail="As calls de patrulhamento permanecem disponíveis." />}
-          <Link className="text-link" href="/patrols">Abrir central de patrulhas <ArrowRight size={15} /></Link>
+          {data.capabilities.view_patrols && <Link className="text-link" href="/patrols">Abrir central de patrulhas <ArrowRight size={15} /></Link>}
         </section>
 
         {data.capabilities.view_inbox && <section className="command-section pending-sector">

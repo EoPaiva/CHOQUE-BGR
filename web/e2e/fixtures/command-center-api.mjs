@@ -53,6 +53,8 @@ const dashboard = {
     view_all_operations: true,
     view_changes: true,
     view_inbox: true,
+    view_patrols: true,
+    view_readiness: true,
   },
   changes: {
     counts: { promotions: 2, transfers: 1, trainings: 3 },

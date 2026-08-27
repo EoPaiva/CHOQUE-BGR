@@ -700,6 +700,59 @@ def test_member_cannot_access_command_center_dashboard(api_client) -> None:
     assert "Centro de Comando" in response.json()["detail"]
 
 
+def test_dashboard_exposes_route_specific_quick_action_capabilities(api_client) -> None:
+    client, database_path, _ = api_client
+
+    command = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID))
+    assert command.status_code == 200
+    assert command.json()["capabilities"] == {
+        "view_readiness": True,
+        "view_patrols": True,
+        "view_inbox": True,
+        "view_changes": True,
+        "view_all_operations": True,
+    }
+
+    instructor_headers = _headers(INSTRUCTOR_DISCORD_ID)
+    reduced = client.get("/v1/dashboard", headers=instructor_headers)
+    assert reduced.status_code == 200
+    assert reduced.json()["capabilities"] == {
+        "view_readiness": False,
+        "view_patrols": False,
+        "view_inbox": False,
+        "view_changes": False,
+        "view_all_operations": False,
+    }
+
+    with sqlite3.connect(database_path) as connection:
+        instructor_rank_id = connection.execute(
+            "SELECT rank_id FROM members WHERE guild_id=? AND discord_id=?",
+            (GUILD_ID, INSTRUCTOR_DISCORD_ID),
+        ).fetchone()[0]
+        connection.execute(
+            """
+            INSERT INTO rank_permissions(rank_id, permission, effect, created_at, updated_at)
+            VALUES (?, 'patrol.view.all', 'GRANT', 1, 1)
+            """,
+            (instructor_rank_id,),
+        )
+        connection.commit()
+
+    patrol_only = client.get("/v1/dashboard", headers=instructor_headers)
+    assert patrol_only.status_code == 200
+    assert patrol_only.json()["capabilities"] == {
+        "view_readiness": False,
+        "view_patrols": True,
+        "view_inbox": False,
+        "view_changes": False,
+        "view_all_operations": False,
+    }
+    assert client.get("/v1/patrols", headers=instructor_headers).status_code == 200
+    assert client.get("/v1/readiness", headers=instructor_headers).status_code == 403
+    assert client.get("/v1/inbox", headers=instructor_headers).status_code == 403
+    assert client.get("/v1/changes", headers=instructor_headers).status_code == 403
+
+
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:
     """URLs and API calls stay closed even when a caller bypasses the web menu."""
 

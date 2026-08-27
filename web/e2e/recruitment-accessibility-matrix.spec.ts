@@ -68,6 +68,7 @@ test("public recruitment controls expose visible keyboard focus", async ({ brows
 
   await page.setViewportSize({ height: 800, width: 320 });
   await page.goto("/recrutamento");
+  await expectPublicSemantics(page, /Seu primeiro passo começa pela postura/i);
 
   const focusableCount = await page.locator("a:visible, button:visible").count();
   expect(focusableCount).toBeGreaterThan(0);

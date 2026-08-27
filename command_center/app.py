@@ -924,6 +924,8 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
             "inbox": inbox,
             "changes": changes,
             "capabilities": {
+                "view_readiness": actor.can("operations.view"),
+                "view_patrols": actor.can("patrol.view.all"),
                 "view_inbox": actor.can("admin.inbox.view"),
                 "view_changes": actor.can("changes.view"),
                 "view_all_operations": actor.can("operations.view"),

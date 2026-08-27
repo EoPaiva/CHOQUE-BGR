@@ -789,6 +789,20 @@ def test_changes_accepts_only_the_supported_periods(api_client) -> None:
     assert invalid.json() == {"detail": "Período permitido: 1, 7 ou 30 dias."}
 
 
+def test_audit_enforces_its_limit_and_decision_permission(api_client) -> None:
+    client, _, _ = api_client
+
+    response = client.get("/v1/audit?limit=1", headers=_headers(ADMIN_DISCORD_ID))
+    assert response.status_code == 200
+    assert len(response.json()) <= 1
+
+    invalid = client.get("/v1/audit?limit=251", headers=_headers(ADMIN_DISCORD_ID))
+    assert invalid.status_code == 422
+
+    forbidden = client.get("/v1/audit?limit=50", headers=_headers(INSTRUCTOR_DISCORD_ID))
+    assert forbidden.status_code == 403
+
+
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:
     """URLs and API calls stay closed even when a caller bypasses the web menu."""
 

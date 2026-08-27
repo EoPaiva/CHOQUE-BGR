@@ -113,8 +113,8 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [ ] Landing com dados reais, CTA de retomada e progresso factual; remover números hard-coded que
   possam divergir da campanha.
 - [x] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
-- [ ] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
-- [ ] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
+- [x] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
+- [x] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
 - [ ] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
   desabilitada com explicação nos demais casos.
 - [ ] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
@@ -226,9 +226,9 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P0 identidade implementada e validada localmente; callback OAuth humano permanece gate externo
   antes de qualquer promoção.
 - [x] P1.1 remove números não comprovados da landing e entrega requisitos factuais da campanha.
+- [x] P1.2 unifica a jornada de cinco etapas e calcula progresso por questões concluídas.
 
 ## Próxima ação exata
 
-Continuar P1 por contratos RED para o stepper factual
-`Identificação → Requisitos → Avaliação → Revisão → Envio` e tornar posição, total e percentual
-visíveis em todos os estados da avaliação.
+Continuar P1 por contrato RED para navegação anterior explícita, habilitada somente quando
+`allow_back` permitir e acompanhada de explicação quando o retorno estiver bloqueado.

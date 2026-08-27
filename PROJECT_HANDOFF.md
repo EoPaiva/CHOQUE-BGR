@@ -11,8 +11,9 @@
   retomada ficam em `docs/SITE_REFORMULATION_HANDOFF.md`. O P0 foi concluído localmente: removeu a
   autoridade do Discord ID autodeclarado, vinculou o candidato ao OAuth Discord e separou posse da
   conta de presença na guild por contrato e migration 55. O primeiro corte P1 removeu números não
-  comprovados da landing e criou a etapa própria de requisitos da campanha. A próxima frente é o
-  stepper/progresso factual, ainda somente em `Desenvolvimento`.
+  comprovados da landing e criou a etapa própria de requisitos da campanha; o segundo unificou o
+  stepper de cinco etapas e o progresso factual. A próxima frente é a navegação anterior por
+  `allow_back`, ainda somente em `Desenvolvimento`.
 - A branch operacional única desta fila é `Desenvolvimento` em `EoPaiva/CHOQUE-BGR`. Não criar
   branches por tarefa. A `main` permanece protegida e só recebe promoção após gates verdes e
   autorização explícita do proprietário.

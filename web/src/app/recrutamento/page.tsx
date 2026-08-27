@@ -60,15 +60,27 @@ const steps = [
   },
   {
     number: "02",
-    title: "Avaliação operacional",
+    title: "Requisitos",
+    description: "Confira idade mínima, identidade e dados exigidos pela campanha ativa.",
+    meta: "Regras da campanha",
+  },
+  {
+    number: "03",
+    title: "Avaliação",
     description: "Responda às questões publicadas sobre Roleplay policial, comunicação e códigos Q.",
     meta: "Progresso salvo pelo sistema",
   },
   {
-    number: "03",
-    title: "Análise humana",
-    description: "O Comando confere o alistamento, registra a decisão e atualiza o protocolo no Discord.",
-    meta: "acompanhamento por protocolo",
+    number: "04",
+    title: "Revisão",
+    description: "Confira o preenchimento antes de confirmar o envio definitivo.",
+    meta: "Conferência do candidato",
+  },
+  {
+    number: "05",
+    title: "Envio",
+    description: "A candidatura recebe protocolo e segue para análise humana do Comando.",
+    meta: "Acompanhamento por protocolo",
   },
 ];
 
@@ -177,7 +189,7 @@ export default async function RecruitmentLandingPage() {
 
       <section className="enlistment-process" id="como-funciona" aria-labelledby="process-title">
         <header>
-          <span className="technical-index">PROCESSO / 03 ETAPAS</span>
+          <span className="technical-index">PROCESSO / 05 ETAPAS</span>
           <h2 id="process-title">Simples do início ao resultado.</h2>
           <p>Uma etapa por vez, sem telas desnecessárias e sem repetir informações.</p>
         </header>

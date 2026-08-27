@@ -13,11 +13,14 @@ import {
   submitRecruitmentApplication,
 } from "@/app/recrutamento/actions";
 
+import { CandidateJourney } from "./candidate-journey";
+
 export type ReadyQuestion = {
   complete: boolean;
   id?: number;
   ordinal?: number;
   total?: number;
+  completed?: number;
   status?: string;
   security_level?: string;
   time_seconds?: number;
@@ -202,8 +205,18 @@ export function CandidateQuestion({
 
   const textLength = typeof answer === "string" ? answer.length : 0;
   const progress = useMemo(
-    () => Math.round(((ready.ordinal ?? ready.total ?? 1) / (ready.total ?? 1)) * 100),
-    [ready.ordinal, ready.total],
+    () => ready.total
+      ? Math.round(((ready.completed ?? 0) / ready.total) * 100)
+      : 0,
+    [ready.completed, ready.total],
+  );
+  const journey = (
+    <CandidateJourney
+      completedQuestions={ready.completed}
+      currentQuestion={ready.ordinal}
+      currentStage={ready.complete ? "REVIEW" : "ASSESSMENT"}
+      totalQuestions={ready.total}
+    />
   );
 
   const blocked = (event: React.SyntheticEvent, type: string) => {
@@ -219,56 +232,62 @@ export function CandidateQuestion({
 
   if (ready.complete) {
     return (
-      <section className="candidate-card candidate-complete">
-        <Check size={32} aria-hidden="true" />
-        <h2>Avaliação concluída</h2>
-        <p>Revise o protocolo e envie a candidatura para a fila do comando.</p>
-        <button
-          aria-busy={pending}
-          className="button button-primary"
-          disabled={pending}
-          onClick={() => startTransition(async () => {
-            const result = await submitRecruitmentApplication(
-              applicationId,
-              Number(ready.application_version ?? 1),
-            );
-            if (result.ok) router.push("/minha-candidatura");
-            else setNotice(result.error ?? "Não foi possível enviar.");
-          })}
-          type="button"
-        >
-          Confirmar e enviar candidatura
-        </button>
-        {notice && <p className="candidate-notice" role="status">{notice}</p>}
-      </section>
+      <div className="candidate-assessment-flow">
+        {journey}
+        <section className="candidate-card candidate-complete">
+          <Check size={32} aria-hidden="true" />
+          <h2>Avaliação concluída</h2>
+          <p>Revise o protocolo e envie a candidatura para a fila do comando.</p>
+          <button
+            aria-busy={pending}
+            className="button button-primary"
+            disabled={pending}
+            onClick={() => startTransition(async () => {
+              const result = await submitRecruitmentApplication(
+                applicationId,
+                Number(ready.application_version ?? 1),
+              );
+              if (result.ok) router.push("/minha-candidatura");
+              else setNotice(result.error ?? "Não foi possível enviar.");
+            })}
+            type="button"
+          >
+            Confirmar e enviar candidatura
+          </button>
+          {notice && <p className="candidate-notice" role="status">{notice}</p>}
+        </section>
+      </div>
     );
   }
 
   if (!payload) {
     return (
-      <section className="candidate-card question-ready">
-        <LockKeyhole size={30} aria-hidden="true" />
-        <span className="eyebrow">QUESTÃO {String(ready.ordinal).padStart(2, "0")} DE {ready.total}</span>
-        <h2>Questão pronta</h2>
-        <p>O enunciado será liberado somente após o início. O cronômetro é controlado pelo servidor e não reinicia ao atualizar a página.</p>
-        <div className="ready-time"><Clock3 size={18} /><strong>{Math.ceil((ready.time_seconds ?? 0) / 60)} min</strong><span>tempo estimado</span></div>
-        <button
-          aria-busy={pending}
-          className="button button-primary"
-          disabled={pending}
-          onClick={() => startTransition(async () => {
-            const result = await startRecruitmentQuestion(applicationId, Number(ready.id));
-            if (result.ok) {
-              setPayload(result.data);
-              setAnswer(initialAnswer(result.data));
-            } else setNotice(result.error);
-          })}
-          type="button"
-        >
-          Iniciar questão
-        </button>
-        {notice && <p className="candidate-notice" role="status">{notice}</p>}
-      </section>
+      <div className="candidate-assessment-flow">
+        {journey}
+        <section className="candidate-card question-ready">
+          <LockKeyhole size={30} aria-hidden="true" />
+          <span className="eyebrow">QUESTÃO {String(ready.ordinal).padStart(2, "0")} DE {ready.total}</span>
+          <h2>Questão pronta</h2>
+          <p>O enunciado será liberado somente após o início. O cronômetro é controlado pelo servidor e não reinicia ao atualizar a página.</p>
+          <div className="ready-time"><Clock3 size={18} /><strong>{Math.ceil((ready.time_seconds ?? 0) / 60)} min</strong><span>tempo estimado</span></div>
+          <button
+            aria-busy={pending}
+            className="button button-primary"
+            disabled={pending}
+            onClick={() => startTransition(async () => {
+              const result = await startRecruitmentQuestion(applicationId, Number(ready.id));
+              if (result.ok) {
+                setPayload(result.data);
+                setAnswer(initialAnswer(result.data));
+              } else setNotice(result.error);
+            })}
+            type="button"
+          >
+            Iniciar questão
+          </button>
+          {notice && <p className="candidate-notice" role="status">{notice}</p>}
+        </section>
+      </div>
     );
   }
 
@@ -286,7 +305,9 @@ export function CandidateQuestion({
     },
   };
   return (
-    <section className={clsx("candidate-card", "question-active", question.security_level === "STRICT" && "strict-question")}>
+    <div className="candidate-assessment-flow">
+      {journey}
+      <section className={clsx("candidate-card", "question-active", question.security_level === "STRICT" && "strict-question")}>
       <header className="question-command-strip">
         <div><span>PROTOCOLO</span><strong>{protocol}</strong></div>
         <div><span>PROGRESSO</span><strong>{ready.ordinal} / {ready.total}</strong></div>
@@ -379,6 +400,7 @@ export function CandidateQuestion({
           })} type="button">{pending || advancing ? "Salvando..." : "Salvar e próxima questão"}</button>
         </footer>
       </div>
-    </section>
+      </section>
+    </div>
   );
 }

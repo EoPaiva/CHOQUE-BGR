@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P1.1 landing factual e requisitos
+## 0. Checkpoint mais recente — P1.2 jornada e progresso factuais
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -40,6 +40,14 @@ OAuth, dados necessários e a regra factual de que presença na guild não é ob
 idade usa o mínimo canônico da campanha. O estado indisponível não inventa valores. Contrato RED em
 `fb3ff10`; Vitest, typecheck, lint, build e E2E Chromium em 1440/390 passaram sem overflow.
 
+**Concluído P1.2:** landing, avaliação e acompanhamento agora usam a jornada factual
+`Identificação → Requisitos → Avaliação → Revisão → Envio`. O backend devolve total e quantidade
+realmente concluída inclusive ao terminar a avaliação; o percentual não conta a questão atual antes
+da confirmação. A avaliação exibe posição, total e percentual em todos os estados, e o stepper usa
+`aria-current="step"` com composição compacta no mobile. Contrato RED em `0a5ecbb`; 75 testes
+Python afetados, 109 testes Web, build, typecheck, lint, Ruff, compileall, auditoria e quatro E2E
+desktop/mobile passaram.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -47,10 +55,9 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** continuar P1 pelo stepper factual
-`Identificação → Requisitos → Avaliação → Revisão → Envio` e tornar posição, total e percentual
-visíveis durante a avaliação, começando por contratos RED. Depois seguir P1, P2, P3, P4, P5, P6 e
-P7 na ordem documentada.
+**Próxima ação exata:** continuar P1 pela navegação anterior explícita, respeitando `allow_back` e
+explicando o bloqueio quando a questão não permitir retorno, começando por contrato RED. Depois
+seguir P1, P2, P3, P4, P5, P6 e P7 na ordem documentada.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

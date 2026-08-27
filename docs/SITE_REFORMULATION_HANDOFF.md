@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P1.1 de landing factual e requisitos concluído localmente.
+**Atualizado:** 27/08/2026, P1.2 de jornada e progresso concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -23,7 +23,8 @@ merge ou alteração em `main`.
 
 O primeiro corte P1 removeu duração/quantidade de perguntas não comprovadas, criou uma seção de
 requisitos alimentada pela campanha e alinhou o mínimo do campo de idade à regra canônica. O próximo
-corte é o stepper completo e o progresso visível da avaliação.
+corte entregou o stepper completo e o progresso visível/factual. A próxima frente é a navegação
+anterior governada por `allow_back`.
 
 Arquivos principais do corte concluído:
 
@@ -54,9 +55,9 @@ Arquivos principais do corte concluído:
 | Compatibilidade de candidaturas ativas | CONCLUÍDO | Reconciliação exact-match, idempotente e sem apagar histórico | Smoke controlado com sessão real antes de promoção |
 | Requisitos como etapa própria | CONCLUÍDO | Seção dedicada, idade mínima e encerramento da campanha | Preservar no stepper completo |
 | Dados reais da campanha | PARCIAL | Status, nome, idade e encerramento são reais; números inventados removidos | Progresso/contagens somente quando houver DTO factual |
-| Stepper completo | PENDENTE | Avaliação só mostra posição da questão | Identificação, Requisitos, Avaliação, Revisão, Envio |
+| Stepper completo | CONCLUÍDO | Cinco etapas compartilhadas, `aria-current` e mobile compacto | Preservar nas próximas rotas |
 | Uma pergunta por vez | CONCLUÍDO | Componente focado e acessível existe | Preservar |
-| Progresso visível | PARCIAL | Posição/barra existem; percentual é só acessível | Percentual e barra em todos os estados |
+| Progresso visível | CONCLUÍDO | Backend expõe completed/total; posição e percentual visíveis | Preservar sem contar questão não confirmada |
 | Alternativas acessíveis | CONCLUÍDO | Radio/checkbox nativos e card clicável | Adicionar confirmação visual não baseada apenas em cor |
 | Navegação anterior | PARCIAL | Só existe “Salvar e próxima” | Respeitar `allow_back`; explicar bloqueio quando proibido |
 | Autosave server-side | CONCLUÍDO/PARCIAL | Draft persiste após debounce | Estados saving/saved/error, retry, blur/visibility e dirty guard |

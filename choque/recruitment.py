@@ -1002,19 +1002,34 @@ class RecruitmentService:
     async def next_question(self, guild_id: int, discord_id: int, application_id: int) -> dict[str, object]:
         application = await self._owned_application(guild_id, discord_id, application_id)
         row = await self._next_eligible_question(application_id)
-        if not row:
-            return {"complete": True, "application_version": application["version"]}
-        snapshot = json.loads(row["question_snapshot_json"])
-        total = await self.database.fetchone(
-            "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
+        progress = await self.database.fetchone(
+            """
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(
+                       CASE WHEN status IN ('SUBMITTED','TIME_EXPIRED','SKIPPED')
+                            THEN 1 ELSE 0 END
+                   ), 0) AS completed
+            FROM recruitment_application_questions WHERE application_id=?
+            """,
             (application_id,),
         )
+        total = int(progress["total"])
+        completed = int(progress["completed"])
+        if not row:
+            return {
+                "complete": True,
+                "application_version": application["version"],
+                "total": total,
+                "completed": completed,
+            }
+        snapshot = json.loads(row["question_snapshot_json"])
         adaptation = await self._application_adaptation(application_id)
         response: dict[str, object] = {
             "complete": False,
             "id": int(row["id"]),
             "ordinal": int(row["ordinal"]),
-            "total": int(total["total"]),
+            "total": total,
+            "completed": completed,
             "status": row["status"],
             "security_level": snapshot["security_level"],
             "time_seconds": calculate_question_time(snapshot, int(adaptation["extra_time_percent"])),

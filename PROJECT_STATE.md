@@ -261,11 +261,13 @@ isolado.
   demonstrou que a fase permanece parcial: jornada pública, regressão visual autenticada e várias
   superfícies administrativas ainda precisam de redesign estrutural. A execução completa está em
   `docs/SITE_REFORMULATION_EXECPLAN.md`.
-- Na jornada pública local, P1.1–P1.9 estão concluídos em `Desenvolvimento`: requisitos e progresso
+- Na jornada pública local, P1.1–P1.9 e o P1.10 automatizado estão concluídos em
+  `Desenvolvimento`: requisitos e progresso
   factuais, navegação anterior controlada, autosave resiliente, revisão privada/read-only e
   confirmação irreversível separada, sucesso comprovado por `SUBMITTED` e retomada entre
-  dispositivos pela mesma conta OAuth, com recovery/loading específicos. A matriz responsiva/a11y
-  fecha P1 no próximo corte.
+  dispositivos pela mesma conta OAuth, com recovery/loading específicos. A matriz pública cobre
+  320/390/768/1024/1440/1920, viewport CSS equivalente a zoom 125%, teclado, nomes acessíveis e
+  reduced motion. Zoom real e leitor de tela permanecem gates humanos antes de promoção.
 
 ### Planejado
 

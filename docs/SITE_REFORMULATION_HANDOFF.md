@@ -33,8 +33,8 @@ privado mínimo comprovado pelo estado `SUBMITTED` e a tela com protocolo, data,
 humana e acompanhamento. O P1.8 fecha a retomada em outro dispositivo pela mesma conta OAuth,
 sem busca pública por protocolo, usando nova sessão/prova HMAC, isolamento entre contas e retorno
 interno validado. O P1.9 entregou boundaries sanitizados e seis skeletons semânticos específicos.
-A próxima frente é fechar
-a matriz responsiva e de acessibilidade de P1.
+O P1.10 automatizado fechou a matriz pública de viewports, semântica, teclado e reduced motion;
+zoom real e leitor de tela permanecem validações humanas externas. A próxima frente local é P2.
 
 Arquivos principais do corte concluído:
 
@@ -83,7 +83,7 @@ Arquivos principais do corte concluído:
 | Tela de sucesso | CONCLUÍDO | Recibo canônico `SUBMITTED`, protocolo, data, próxima etapa e CTAs | Preservar prova server-side e ausência de reenvio |
 | Retomada em outro dispositivo | CONCLUÍDO | Nova sessão OAuth da mesma conta retoma por Discord ID | Smoke OAuth humano antes de promoção |
 | Status/timeline | PARCIAL | Estados reais e stepper básico existem | Linguagem pública, próxima etapa e semântica `aria-current` |
-| Mobile público | PARCIAL | 390 px e overflow básico testados | 320/tablet/ultrawide/zoom/safe-area |
+| Mobile público | CONCLUÍDO local | 320/390/tablet/desktop/ultrawide sem overflow | Zoom real e smoke humano antes de promoção |
 
 ## Fila integral — fundação visual e qualidade transversal
 
@@ -95,8 +95,8 @@ Arquivos principais do corte concluído:
 | Mapa/wireframes/arquitetura | PENDENTE | Não foram entregues antes da implementação inicial | Registrar por superfície antes do respectivo corte |
 | Regressão visual por baseline | PENDENTE | Teste apenas captura screenshots | `toHaveScreenshot`, máscaras mínimas e baselines versionados |
 | Rotas autenticadas no visual gate | PENDENTE | Só login/recrutamento/acesso negado | Dashboard e todos os módulos administrativos |
-| Matriz de viewports | PARCIAL | 1440 e 390 | 320, 768, 1024, ultrawide e zoom 125% |
-| Auditoria a11y automática | PENDENTE | Há testes semânticos pontuais | axe, contraste, teclado, leitor de tela e reduced motion |
+| Matriz de viewports | CONCLUÍDO local | 320, 390, 768, 1024, 1440, 1920 e viewport CSS 1152x720 | Confirmar zoom 125% real antes de promoção |
+| Auditoria a11y automática | PARCIAL | Landmarks, nomes, teclado/foco e reduced motion | axe/contraste no P2; leitor de tela é gate humano |
 | Orçamento de performance | PENDENTE | Sem limite comprovado | LCP, CLS, JS inicial, polling, charts e 3D |
 
 ## Fila integral — superfícies administrativas
@@ -138,12 +138,12 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P1.9 | RED `4b7bf33`, GREEN `c454332`; recovery e seis skeletons |
-| Typecheck/lint/build Web | VERDE para o P1.9 | 139 testes Web; error/loading de segmento válidos no build |
+| Testes focados | VERDE para o P1.10 | `5335a4d`; 4 E2E da matriz pública automatizada |
+| Typecheck/lint/build Web | VERDE para o P1.10 | 139 testes Web; ESLint, typecheck e build válidos |
 | Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P1.9 | `SECRET_SCAN_OK`, nenhum erro/digest interno renderizado |
-| QA/a11y/visual | PENDENTE para nova fila | Matriz autenticada e pública |
-| Push de desenvolvimento | A CONFIRMAR após commit | Confirmar `Desenvolvimento` no SHA do checkpoint |
+| Segurança | VERDE local para o P1.10 | `SECRET_SCAN_OK`; auditoria Web sem vulnerabilidades |
+| QA/a11y/visual | PARCIAL | Matriz pública verde; autenticada/baselines e gates humanos pendentes |
+| Push de desenvolvimento | A CONFIRMAR após docs | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |
 | Restart Discloud | NÃO APLICÁVEL ao checkpoint documental | Só se backend/bot mudar |

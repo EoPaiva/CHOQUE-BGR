@@ -2340,3 +2340,19 @@ Programa Web. Tudo continua na ordem de
   `SECRET_SCAN_OK`, diff check e quatro E2E desktop/mobile. O primeiro E2E colidiu com build
   concorrente; a execução isolada passou. Não houve alteração Python/schema nem ação em produção.
 - Próximo corte: matriz 320/390/768/1024/1440/ultrawide, zoom 125%, teclado, reduced motion e a11y.
+
+# Checkpoint de desenvolvimento — matriz pública de acessibilidade — 2026-08-27
+
+- O commit de teste `5335a4d`, somente em `Desenvolvimento`, cria um gate E2E para
+  `/recrutamento` e `/minha-candidatura` em 320, 390, 768, 1024, 1440 e 1920 px.
+- Cada combinação exige ausência de overflow horizontal, idioma `pt-BR`, um `main`, título
+  principal e nome acessível em todos os controles visíveis. Em 320 px, a navegação completa por
+  Tab exige foco visível e contido no viewport.
+- `prefers-reduced-motion: reduce` reduz animação e transições a no máximo 0,01 ms. O viewport
+  1152x720 representa os CSS pixels de 1440x900 a 125%; zoom real e leitor de tela continuam gates
+  humanos, não substituídos pela automação.
+- Gates: 4 E2E, **139 Vitest**, ESLint, typecheck, build, auditoria sem vulnerabilidades,
+  `SECRET_SCAN_OK` e diff check. Nenhuma alteração funcional, deploy, migration, restart, merge,
+  segredo ou produção foi tocada.
+- Próximo corte: P2 começa pelo mapa de telas/wireframes/arquitetura e checklist de regressão antes
+  de extrair primitives ou criar baselines visuais.

@@ -125,7 +125,9 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
 - [x] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
 - [x] Erros inline orientados a ação e skeletons específicos de cada rota.
-- [ ] Matriz 320/390/768/1024/1440/ultrawide, 125% zoom, teclado e leitor de tela.
+- [x] Matriz automatizada 320/390/768/1024/1440/ultrawide, viewport CSS equivalente a 125%,
+  teclado, nomes acessíveis e reduced motion.
+- [ ] Aceite humano com zoom 125% real e leitor de tela antes de promover a jornada pública.
 
 ### P2 — design system executável e regressão visual real
 
@@ -240,9 +242,13 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   não oferece busca pública por protocolo.
 - [x] P1.9 instala recuperação sanitizada com `retry()` e seis skeletons específicos, sem expor
   erro interno ou poluir a árvore acessível.
+- [x] P1.10 automatiza a matriz pública em seis larguras, viewport CSS equivalente a 125%,
+  landmarks, nomes acessíveis, teclado/foco visível e reduced motion. Zoom real e leitor de tela
+  permanecem gates humanos pré-promoção.
 
 ## Próxima ação exata
 
-Fechar P1 pela matriz 320/390/768/1024/1440/ultrawide, zoom 125%, teclado, reduced motion e
-auditoria de acessibilidade das rotas públicas; registrar evidência real e corrigir regressões antes
-de marcar o item concluído.
+Iniciar P2 registrando mapa de telas, wireframes, arquitetura de componentes, estratégia mobile,
+plano de migração visual e checklist de regressão. Em seguida, extrair primitives somente onde a
+repetição atual comprovar valor e preparar `toHaveScreenshot` com baselines estáveis. Preservar
+zoom 125% real e leitor de tela como gates humanos obrigatórios antes de promoção.

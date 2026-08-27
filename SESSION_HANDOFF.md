@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P1.7 sucesso canônico
+## 0. Checkpoint mais recente — P1.8 retomada OAuth entre dispositivos
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -87,6 +87,15 @@ portal, sem botão de reenvio. Contrato RED em `28182a8` e GREEN em `1e48e83`; 8
 afetados, 121 testes Web, lint, typecheck, build, Ruff, compileall, `main.py --check`,
 `SECRET_SCAN_OK`, auditoria sem vulnerabilidades e quatro E2E desktop/mobile passaram.
 
+**Concluído P1.8:** `/minha-candidatura` agora inicia OAuth com retorno interno validado para a
+própria página, orientando o candidato a usar a mesma conta Discord em qualquer dispositivo. Uma
+nova sessão, com novo `sessionIssuedAt` e nova prova HMAC, recupera a candidatura pelo Discord ID
+canônico; outra conta recebe `null`. Não existe formulário ou endpoint público de busca por
+protocolo, e destinos externos de retorno são rejeitados. Contrato RED em `98e4813` e GREEN em
+`bad909d`; 630 testes Python, 124 testes Web, lint, typecheck, build, Ruff, compileall,
+`main.py --check`, `SECRET_SCAN_OK`, auditoria sem vulnerabilidades e quatro E2E desktop/mobile
+passaram. Não houve deploy, migration, restart, merge, leitura de segredos ou alteração em `main`.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -94,9 +103,9 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** continuar P1 validando por contrato a retomada em outro dispositivo pela
-mesma conta OAuth, sem busca pública por protocolo e sem depender de cookie guest. Depois seguir
-erros/skeletons, matriz responsiva/a11y e então P2, P3, P4, P5, P6 e P7 na ordem documentada.
+**Próxima ação exata:** continuar P1 pelos erros inline orientados a ação e skeletons específicos
+das rotas de recrutamento, sem vazar detalhes internos. Depois executar a matriz responsiva/a11y e
+então P2, P3, P4, P5, P6 e P7 na ordem documentada.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

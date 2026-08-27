@@ -2313,3 +2313,17 @@ Programa Web. Tudo continua na ordem de
   desktop/mobile. Nenhuma ação de produção foi executada.
 - Próximo corte: comprovar a retomada em outro dispositivo pela mesma conta OAuth, sem protocolo
   público, cookie guest como autoridade ou vazamento entre candidatos.
+
+# Checkpoint de desenvolvimento — retomada OAuth entre dispositivos — 2026-08-27
+
+- Contrato RED em `98e4813` e GREEN em `bad909d`, somente em `Desenvolvimento`.
+- A página privada de acompanhamento agora inicia OAuth com `returnTo=/minha-candidatura`
+  validado como caminho interno. O texto exige a mesma conta Discord; retorno externo cai no
+  fallback `/recrutamento`.
+- O teste de integração cria a candidatura em uma sessão e a recupera em outra sessão/prova HMAC
+  da mesma conta. Uma conta diferente não recebe protocolo, candidatura ou histórico. Não foi
+  criado endpoint nem campo de busca pública por protocolo.
+- Gates: **630 pytest**, **124 Vitest**, Ruff, compileall, `main.py --check`, ESLint, typecheck,
+  build, auditoria sem vulnerabilidades, `SECRET_SCAN_OK`, diff check e quatro E2E desktop/mobile.
+  Nenhuma ação em produção foi executada.
+- Próximo corte: erros inline orientados a ação e skeletons específicos das rotas de recrutamento.

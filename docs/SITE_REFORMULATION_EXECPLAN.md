@@ -123,7 +123,7 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   domínio permitir.
 - [x] Confirmação final separada com resumo, voltar e envio irreversível.
 - [x] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
-- [ ] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
+- [x] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
 - [ ] Erros inline orientados a ação e skeletons específicos de cada rota.
 - [ ] Matriz 320/390/768/1024/1440/ultrawide, 125% zoom, teclado e leitor de tela.
 
@@ -236,8 +236,10 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P1.6 separa a confirmação irreversível, exige aceite explícito e protege o envio por versão.
 - [x] P1.7 comprova `SUBMITTED` por recibo privado mínimo e entrega sucesso com protocolo, data,
   próxima etapa humana e CTAs sem reenvio.
+- [x] P1.8 retoma pelo Discord ID da mesma conta em nova sessão OAuth, rejeita retorno externo e
+  não oferece busca pública por protocolo.
 
 ## Próxima ação exata
 
-Continuar P1 validando por contrato a retomada em outro dispositivo pela mesma conta OAuth, sem
-busca pública por protocolo, cookie guest como autoridade ou exposição de outra candidatura.
+Continuar P1 pelos erros inline orientados a ação e skeletons específicos das rotas de recrutamento,
+sem mensagens internas, layout genérico ou mutação automática durante recuperação.

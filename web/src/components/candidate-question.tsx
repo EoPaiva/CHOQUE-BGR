@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { ArrowLeft, Check, Clock3, LockKeyhole, Save, ShieldAlert } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import {
@@ -62,6 +62,15 @@ function readyIdentity(ready: ReadyQuestion): string {
   return [ready.id ?? "unknown", ready.status ?? "unknown", ready.started_at ?? "waiting"].join(":");
 }
 
+type AutosaveState = "SAVED" | "DIRTY" | "SAVING" | "ERROR";
+
+const AUTOSAVE_LABEL: Record<AutosaveState, string> = {
+  SAVED: "Salvo",
+  DIRTY: "Alteração pendente",
+  SAVING: "Salvando",
+  ERROR: "Erro ao salvar",
+};
+
 export function CandidateQuestion({
   applicationId,
   protocol,
@@ -77,12 +86,20 @@ export function CandidateQuestion({
   const [answer, setAnswer] = useState<string | boolean | string[]>(initialAnswer(initialPayload));
   const [remaining, setRemaining] = useState<number | null>(null);
   const [notice, setNotice] = useState<string>("");
+  const [autosaveState, setAutosaveState] = useState<AutosaveState>("SAVED");
+  const [savedAnswer, setSavedAnswer] = useState(
+    () => JSON.stringify(initialAnswer(initialPayload)),
+  );
   const [advancing, setAdvancing] = useState(false);
   const [pending, startTransition] = useTransition();
-  const savedRef = useRef<string>(JSON.stringify(initialAnswer(initialPayload)));
+  const answerRef = useRef(answer);
+  const savingRef = useRef(false);
+  const saveGenerationRef = useRef(0);
+  const autosaveRef = useRef<() => void>(() => undefined);
   const blurStarted = useRef<number | null>(null);
   const readyIdentityRef = useRef(readyIdentity(ready));
   const timeoutSubmissionRef = useRef<number | null>(null);
+  const draftIsDirty = Boolean(payload && JSON.stringify(answer) !== savedAnswer);
   const clipboardRestricted = Boolean(
     payload
     && payload.question.security_level !== "NORMAL"
@@ -97,12 +114,19 @@ export function CandidateQuestion({
     const nextAnswer = initialAnswer(nextPayload);
     setPayload(nextPayload);
     setAnswer(nextAnswer);
-    savedRef.current = JSON.stringify(nextAnswer);
+    setSavedAnswer(JSON.stringify(nextAnswer));
+    savingRef.current = false;
+    saveGenerationRef.current += 1;
     timeoutSubmissionRef.current = null;
     setRemaining(null);
     setNotice("");
+    setAutosaveState("SAVED");
     setAdvancing(false);
   }, [ready]);
+
+  useEffect(() => {
+    answerRef.current = answer;
+  }, [answer]);
 
   useEffect(() => {
     if (!payload?.expires_at) return;
@@ -112,27 +136,81 @@ export function CandidateQuestion({
     return () => window.clearInterval(timer);
   }, [payload?.expires_at]);
 
+  const persistDraft = useCallback(async () => {
+    if (!payload || pending || advancing) return;
+    const serialized = JSON.stringify(answerRef.current);
+    if (serialized === savedAnswer) {
+      setAutosaveState("SAVED");
+      return;
+    }
+    if (savingRef.current) return;
+    savingRef.current = true;
+    const generation = saveGenerationRef.current;
+    const questionId = payload.question.id;
+    const answerToSave = answerRef.current;
+    setAutosaveState("SAVING");
+    setNotice("");
+    const result = await saveRecruitmentAnswer({
+      applicationId,
+      questionId,
+      answer: answerToSave,
+      questionToken: payload.question_token,
+      submit: false,
+    });
+    if (generation !== saveGenerationRef.current) return;
+    savingRef.current = false;
+    if (!result.ok) {
+      setAutosaveState("ERROR");
+      setNotice(result.error ?? "O rascunho ainda não foi salvo no servidor.");
+      return;
+    }
+    setSavedAnswer(serialized);
+    const changedDuringSave = JSON.stringify(answerRef.current) !== serialized;
+    setAutosaveState(changedDuringSave ? "DIRTY" : "SAVED");
+    setNotice(changedDuringSave ? "Nova alteração pendente." : "Rascunho salvo com segurança.");
+    if (changedDuringSave) queueMicrotask(() => autosaveRef.current());
+  }, [advancing, applicationId, payload, pending, savedAnswer]);
+
+  useEffect(() => {
+    autosaveRef.current = () => {
+      void persistDraft();
+    };
+  }, [persistDraft]);
+
   useEffect(() => {
     if (!payload || pending || advancing) return;
     const serialized = JSON.stringify(answer);
-    if (serialized === savedRef.current) return;
-    const timer = window.setTimeout(async () => {
-      const result = await saveRecruitmentAnswer({
-        applicationId,
-        questionId: payload.question.id,
-        answer,
-        questionToken: payload.question_token,
-        submit: false,
-      });
-      if (result.ok) {
-        savedRef.current = serialized;
-        setNotice("Rascunho salvo com segurança.");
-      } else {
-        setNotice(result.error ?? "Rascunho pendente.");
-      }
-    }, 3_000);
+    if (serialized === savedAnswer) return;
+    if (!savingRef.current) {
+      setAutosaveState("DIRTY");
+      setNotice("");
+    }
+    const timer = window.setTimeout(() => autosaveRef.current(), 3_000);
     return () => window.clearTimeout(timer);
-  }, [answer, applicationId, payload, pending, advancing]);
+  }, [answer, advancing, payload, pending, savedAnswer]);
+
+  useEffect(() => {
+    if (!draftIsDirty || advancing) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    const onLinkClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey) return;
+      const target = event.target;
+      const link = target instanceof Element ? target.closest("a[href]") : null;
+      if (!link || link.hasAttribute("download") || link.getAttribute("target") === "_blank") return;
+      if (window.confirm("Há alterações ainda não salvas. Deseja sair mesmo assim?")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("click", onLinkClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("click", onLinkClick, true);
+    };
+  }, [advancing, draftIsDirty]);
 
   useEffect(() => {
     if (!payload) return;
@@ -144,10 +222,14 @@ export function CandidateQuestion({
         durationMs,
       });
     };
-    const onVisibility = () => record(document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE");
+    const onVisibility = () => {
+      record(document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE");
+      if (document.hidden && draftIsDirty) autosaveRef.current();
+    };
     const onBlur = () => {
       blurStarted.current = Date.now();
       record("WINDOW_BLURRED");
+      if (draftIsDirty) autosaveRef.current();
     };
     const onFocus = () => {
       record("WINDOW_FOCUSED", blurStarted.current ? Date.now() - blurStarted.current : undefined);
@@ -161,7 +243,7 @@ export function CandidateQuestion({
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
     };
-  }, [applicationId, payload]);
+  }, [applicationId, draftIsDirty, payload]);
 
   useEffect(() => {
     if (!payload || !clipboardRestricted) return;
@@ -314,8 +396,14 @@ export function CandidateQuestion({
             onClick={() => startTransition(async () => {
               const result = await startRecruitmentQuestion(applicationId, Number(ready.id));
               if (result.ok) {
+                const nextAnswer = initialAnswer(result.data);
+                saveGenerationRef.current += 1;
+                savingRef.current = false;
                 setPayload(result.data);
-                setAnswer(initialAnswer(result.data));
+                setAnswer(nextAnswer);
+                setSavedAnswer(JSON.stringify(nextAnswer));
+                setAutosaveState("SAVED");
+                setNotice("");
               } else setNotice(result.error);
             })}
             type="button"
@@ -418,8 +506,19 @@ export function CandidateQuestion({
         </div>
         {backControl}
         <footer className="question-actions">
-          <span role="status"><Save size={13} /> {notice || "Autosave a cada 3 segundos"}</span>
-          <button aria-busy={pending || advancing} className="button button-primary" disabled={pending || expired || advancing} onClick={() => startTransition(async () => {
+          <div className={clsx("candidate-save-state", autosaveState.toLowerCase())}>
+            <span role="status">
+              <Save size={13} />
+              <strong>{AUTOSAVE_LABEL[autosaveState]}</strong>
+              {notice && <small>{notice}</small>}
+            </span>
+            {autosaveState === "ERROR" && (
+              <button className="candidate-save-retry" onClick={() => autosaveRef.current()} type="button">
+                Tentar salvar novamente
+              </button>
+            )}
+          </div>
+          <button aria-busy={pending || advancing || autosaveState === "SAVING"} className="button button-primary" disabled={pending || expired || advancing || autosaveState === "SAVING"} onClick={() => startTransition(async () => {
             const result = await saveRecruitmentAnswer({
               applicationId,
               questionId: question.id,
@@ -435,7 +534,7 @@ export function CandidateQuestion({
             else {
               setNotice(result.error ?? "Não foi possível confirmar.");
             }
-          })} type="button">{pending || advancing ? "Salvando..." : "Salvar e próxima questão"}</button>
+          })} type="button">{autosaveState === "SAVING" ? "Salvando rascunho..." : pending || advancing ? "Salvando..." : "Salvar e próxima questão"}</button>
         </footer>
       </div>
       </section>

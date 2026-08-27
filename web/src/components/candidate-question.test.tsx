@@ -289,6 +289,38 @@ describe("candidate controlled question", () => {
     }
   });
 
+  it("persists an edit made while an earlier autosave is still in flight", async () => {
+    vi.useFakeTimers();
+    let resolveFirstSave: ((result: { ok: boolean }) => void) | undefined;
+    vi.mocked(saveRecruitmentAnswer)
+      .mockReturnValueOnce(new Promise((resolve) => {
+        resolveFirstSave = resolve;
+      }))
+      .mockResolvedValueOnce({ ok: true });
+    try {
+      render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+      const answerField = screen.getByLabelText("SUA RESPOSTA");
+      fireEvent.change(answerField, { target: { value: "Primeira versão do rascunho." } });
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      fireEvent.change(answerField, { target: { value: "Versão mais recente do rascunho." } });
+
+      await act(async () => {
+        resolveFirstSave?.({ ok: true });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(saveRecruitmentAnswer).toHaveBeenCalledTimes(2);
+      expect(saveRecruitmentAnswer).toHaveBeenLastCalledWith(expect.objectContaining({
+        answer: "Versão mais recente do rascunho.",
+        submit: false,
+      }));
+      expect(screen.getByRole("status")).toHaveTextContent("Salvo");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("flushes a dirty draft on blur and offers an explicit retry after failure", async () => {
     vi.mocked(saveRecruitmentAnswer)
       .mockResolvedValueOnce({ ok: false, error: "API temporariamente indisponível." })
@@ -307,6 +339,7 @@ describe("candidate controlled question", () => {
   });
 
   it("flushes a dirty draft when the page becomes hidden", async () => {
+    const originalHidden = document.hidden;
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
     try {
       render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
@@ -318,7 +351,7 @@ describe("candidate controlled question", () => {
         expect.objectContaining({ submit: false }),
       ));
     } finally {
-      delete (document as Document & { hidden?: boolean }).hidden;
+      Object.defineProperty(document, "hidden", { configurable: true, value: originalHidden });
     }
   });
 

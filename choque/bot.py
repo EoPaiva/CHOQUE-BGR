@@ -15,6 +15,7 @@ from .career import CareerService
 from .config import AppConfig
 from .database import Database
 from .discipline import DisciplineService
+from .discord_rate_limit import DiscordRestThrottle
 from .duty_patrols import DutyPatrolService
 from .errors import ChoqueError
 from .financial_aid import FinancialAidService
@@ -72,7 +73,12 @@ class ChoqueBot(commands.Bot):
         intents = discord.Intents.default()
         intents.members = True
         intents.voice_states = True
-        super().__init__(command_prefix=commands.when_mentioned, intents=intents)
+        self._discord_rest_throttle = DiscordRestThrottle()
+        super().__init__(
+            command_prefix=commands.when_mentioned,
+            intents=intents,
+            http_trace=self._discord_rest_throttle.trace_config(),
+        )
         self.config = config
         self.check_mode = check_mode
         self.started_at = utc_now_ms()

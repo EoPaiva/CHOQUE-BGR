@@ -142,6 +142,41 @@ const changes = {
   events: dashboard.changes.events,
 };
 
+const auditRows = [
+  {
+    action: "MEMBER_PROMOTION",
+    actor_id: actorId,
+    after_json: "fixture-json-interno-nao-exibivel",
+    before_json: "fixture-json-interno-nao-exibivel",
+    correlation_id: "audit-2026-000003",
+    created_at: generatedAt - 180_000,
+    delivery_status: "DELIVERED",
+    id: 3,
+    reason: "Progressão funcional aprovada pelo comando responsável.",
+    target_id: 4242003,
+  },
+  {
+    action: "TRANSFER_APPROVED",
+    actor_id: actorId,
+    correlation_id: "audit-2026-000002",
+    created_at: generatedAt - 480_000,
+    delivery_status: "PENDING",
+    id: 2,
+    reason: "Movimentação administrativa validada.",
+    target_id: 4242002,
+  },
+  {
+    action: "IDENTITY_RECONCILED",
+    actor_id: null,
+    correlation_id: "audit-2026-000001",
+    created_at: generatedAt - 780_000,
+    delivery_status: "DELIVERED",
+    id: 1,
+    reason: "Reconciliação automática concluída.",
+    target_id: 4242001,
+  },
+];
+
 const application = {
   age: 24,
   assigned_to: null,
@@ -303,6 +338,13 @@ const server = createServer(async (request, response) => {
       period_days: periodDays,
       since: generatedAt - periodDays * 24 * 60 * 60_000,
     });
+  }
+  else if (path === "/v1/audit") {
+    const requestedLimit = Number(requestUrl.searchParams.get("limit") ?? 150);
+    const limit = Number.isSafeInteger(requestedLimit) && requestedLimit >= 1 && requestedLimit <= 250
+      ? requestedLimit
+      : 150;
+    send(response, 200, auditRows.slice(0, limit));
   }
   else if (path === "/v1/admin/recruitment/applications") send(response, 200, recruitmentQueue);
   else if (path === "/v1/admin/recruitment/applications/1") send(response, 200, recruitmentDossier);

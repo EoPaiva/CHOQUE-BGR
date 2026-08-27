@@ -8,6 +8,7 @@ const authenticatedSurfaces = [
   { heading: "Centro de Comando", path: "/dashboard", slug: "dashboard" },
   { heading: "Prontidão do efetivo", path: "/readiness", slug: "readiness" },
   { heading: "O que mudou?", path: "/changes", slug: "changes" },
+  { heading: "Auditoria do sistema", path: "/audit", slug: "audit" },
   { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
   { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
 ] as const;
@@ -83,6 +84,13 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("form", { name: "Filtros do histórico de mudanças" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Selecionar período" })).toHaveValue("30");
   await expect(page.getByRole("list", { name: "Linha de mudanças" })).toBeVisible();
+
+  await page.goto("/audit?limit=250");
+  await expect(page.getByRole("heading", { level: 1, name: "Auditoria do sistema" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Filtros da auditoria" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Selecionar quantidade de registros" })).toHaveValue("250");
+  await expect(page.getByRole("list", { name: "Registros recentes de auditoria" })).toBeVisible();
+  await expect(page.getByText("fixture-json-interno-nao-exibivel")).toHaveCount(0);
 
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();

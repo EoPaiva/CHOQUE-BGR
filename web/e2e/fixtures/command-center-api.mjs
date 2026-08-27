@@ -1,0 +1,255 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+
+const fixtureEnabled = process.env.CHOQUE_E2E_FIXTURE === "signed-local-v1";
+const port = Number(process.env.CHOQUE_E2E_FIXTURE_PORT ?? 3011);
+const internalSecret = process.env.COMMAND_CENTER_INTERNAL_SECRET ?? "";
+const actorId = process.env.CHOQUE_E2E_ACTOR_ID ?? "";
+const allowedGuilds = new Set(
+  (process.env.CHOQUE_E2E_ALLOWED_GUILDS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean),
+);
+
+if (
+  !fixtureEnabled
+  || !Number.isSafeInteger(port)
+  || port < 1024
+  || !internalSecret
+  || !actorId
+  || !allowedGuilds.size
+) {
+  throw new Error("The signed local E2E fixture requires its complete explicit configuration.");
+}
+
+const generatedAt = Date.parse("2026-08-26T15:30:00.000Z");
+const accessContext = {
+  access: {
+    authorization_version: 7,
+    permissions: ["*"],
+    profile: "ALTO_COMANDO",
+    profile_name: "Alto Comando",
+  },
+  guild_id: 4242,
+  member: {
+    character_id: "BGR-0001",
+    discord_id: Number(actorId),
+    discord_present: true,
+    discord_synced_at: generatedAt,
+    functions: [{ code: "ALTO_COMANDO", id: 1, name: "Alto Comando" }],
+    identity_sync_status: "SYNCED",
+    mta_nick: "Mateus E2E",
+    primary_position: { code: "ALTO_COMANDO", id: 1, name: "Alto Comando" },
+    rank: { code: "CEL", id: 1, name: "Coronel" },
+    rank_name: "Coronel",
+    rank_prefix: "CEL",
+    status: "ACTIVE",
+  },
+};
+
+const dashboard = {
+  capabilities: {
+    view_all_operations: true,
+    view_changes: true,
+    view_inbox: true,
+  },
+  changes: {
+    counts: { promotions: 2, transfers: 1, trainings: 3 },
+    events: [],
+  },
+  generated_at: generatedAt,
+  inbox: [{
+    data: { code: "TRF-2026-001", created_at: generatedAt - 600_000, status: "PENDING" },
+    id: 1,
+    type: "TRANSFER",
+  }],
+  patrols: [{
+    id: 7,
+    member_count: 2,
+    member_names: "Mateus E2E | Sentinela",
+    sequence_number: 7,
+    started_at: generatedAt - 900_000,
+    status: "ACTIVE",
+    voice_channel_name: "CALL ALFA",
+  }],
+  queue: [{
+    id: 1,
+    mta_nick: "Batedor",
+    queue_entered_at: generatedAt - 300_000,
+  }],
+  readiness: {
+    counts: {
+      AVAILABLE_FOR_PATROL: 5,
+      AWAY: 1,
+      IN_TRAINING: 2,
+      ON_PATROL: 2,
+      QUEUED: 1,
+      SUSPENDED: 0,
+    },
+  },
+};
+
+const application = {
+  age: 24,
+  assigned_to: null,
+  bgr_id: "1001",
+  candidate_nick: "Candidato Alfa",
+  discord_global_name: "Candidato Alfa",
+  discord_id: "5151001",
+  discord_username: "candidato.alfa",
+  id: 1,
+  integrity_signals: 0,
+  protocol: "REC-2026-0001",
+  stage: "FINAL_REVIEW",
+  status: "UNDER_REVIEW",
+  submitted_at: generatedAt - 3_600_000,
+  version: 3,
+};
+
+const recruitmentQueue = {
+  applications: [application],
+  statistics: {
+    by_status: { APPROVED: 2, SUBMITTED: 1, UNDER_REVIEW: 1 },
+    stale: 0,
+    stale_hours: 24,
+  },
+};
+
+const recruitmentDossier = {
+  adaptations: [],
+  application,
+  evaluations: [],
+  history: [
+    { created_at: generatedAt - 7_200_000, event_type: "APPLICATION_STARTED", id: 1 },
+    { created_at: generatedAt - 3_600_000, event_type: "APPLICATION_SUBMITTED", id: 2 },
+  ],
+  integrity: { classification: "NORMAL", counts: {}, events: [] },
+  interviews: [],
+  notes: [{
+    author_id: actorId,
+    created_at: generatedAt - 1_800_000,
+    id: 1,
+    note: "Conferência inicial registrada para o cenário visual local.",
+  }],
+  questions: [
+    {
+      answer: "Comunico a situação com clareza, preservo a cadeia de comando e aguardo orientação.",
+      duration_ms: 82_000,
+      id: 1,
+      integrity_events: [],
+      ordinal: 1,
+      security_level: "STANDARD",
+      status: "SUBMITTED",
+      title: "Como você atua diante de uma ocorrência crítica?",
+    },
+    {
+      answer: "QAP, QSL e QTH.",
+      duration_ms: 41_000,
+      id: 2,
+      integrity_events: [],
+      ordinal: 2,
+      security_level: "STANDARD",
+      status: "SUBMITTED",
+      title: "Informe três códigos Q utilizados na comunicação.",
+    },
+  ],
+};
+
+function header(request, name) {
+  const value = request.headers[name];
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+}
+
+function signaturesMatch(left, right) {
+  if (!/^[a-f0-9]{64}$/.test(left) || !/^[a-f0-9]{64}$/.test(right)) return false;
+  return timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"));
+}
+
+function verifySignedRequest(request, body) {
+  const guildId = header(request, "x-guild-id");
+  const requestActorId = header(request, "x-actor-discord-id");
+  const correlationId = header(request, "x-correlation-id");
+  const timestamp = header(request, "x-request-timestamp");
+  const nonce = header(request, "x-request-nonce");
+  const sessionIssuedAt = header(request, "x-session-issued-at");
+  const username = header(request, "x-discord-username");
+  const globalName = header(request, "x-discord-global-name");
+  const avatar = header(request, "x-discord-avatar");
+  const guildVerified = header(request, "x-discord-guild-verified");
+  const receivedSignature = header(request, "x-request-signature");
+  const requestAge = Math.abs(Math.floor(Date.now() / 1_000) - Number(timestamp));
+
+  if (
+    !allowedGuilds.has(guildId)
+    || requestActorId !== actorId
+    || !correlationId
+    || !nonce
+    || !/^\d+$/.test(sessionIssuedAt)
+    || !Number.isFinite(requestAge)
+    || requestAge > 60
+  ) return false;
+
+  const bodyHash = createHash("sha256").update(body, "utf8").digest("hex");
+  const canonical = [
+    "choque-v1",
+    request.method ?? "GET",
+    request.url ?? "/",
+    bodyHash,
+    guildId,
+    requestActorId,
+    correlationId,
+    timestamp,
+    nonce,
+    sessionIssuedAt,
+    username,
+    globalName,
+    avatar,
+    guildVerified,
+  ].join("\n");
+  const expectedSignature = createHmac("sha256", internalSecret)
+    .update(canonical, "utf8")
+    .digest("hex");
+  return signaturesMatch(receivedSignature, expectedSignature);
+}
+
+function send(response, status, payload) {
+  response.writeHead(status, {
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json; charset=utf-8",
+  });
+  response.end(JSON.stringify(payload));
+}
+
+const server = createServer(async (request, response) => {
+  if (request.url === "/health") {
+    send(response, 200, { fixture: true, status: "ok" });
+    return;
+  }
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const body = Buffer.concat(chunks).toString("utf8");
+  if (!verifySignedRequest(request, body)) {
+    send(response, 403, { detail: "Invalid signed local fixture request." });
+    return;
+  }
+  if (request.method !== "GET") {
+    send(response, 405, { detail: "The visual fixture is read-only." });
+    return;
+  }
+
+  const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+  if (path === "/v1/me" || path === "/v1/context") send(response, 200, accessContext);
+  else if (path === "/v1/dashboard") send(response, 200, dashboard);
+  else if (path === "/v1/admin/recruitment/applications") send(response, 200, recruitmentQueue);
+  else if (path === "/v1/admin/recruitment/applications/1") send(response, 200, recruitmentDossier);
+  else send(response, 404, { detail: "No deterministic fixture exists for this path." });
+});
+
+server.listen(port, "127.0.0.1", () => {
+  process.stdout.write(`Signed E2E fixture listening on http://127.0.0.1:${port}\n`);
+});
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => server.close(() => process.exit(0)));
+}

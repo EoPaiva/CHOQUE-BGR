@@ -148,8 +148,9 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [ ] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
 - [ ] Changes e Audit: filtros e timelines factuais concluídos; busca e detalhe aguardam contrato
   próprio de API.
-- [ ] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
-  timeline.
+- [x] Perfil factual: identidade, funções/acesso, horas válidas, patrulhas, tempo na patente,
+  situação, qualificações e históricos funcional/disciplinar. Avatar permanece condicionado a um
+  campo factual autorizado no DTO.
 - [ ] Membros/dossiê: roster pesquisável, hierarquia visual, avatar opcional, seções recolhíveis e
   histórico completo.
 - [ ] Carreira/Oficialato: progressão, elegibilidade, movimentações e filas com composição própria,
@@ -275,13 +276,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P3.5 filtra Audit por 50/100/150/250 e renderiza cronologia factual sem JSON interno;
   contrato `c3b9b8a`, REDs `5ccdf93`/`08c7128`, GREEN `32c296d`, correção visual do link ativo
   `6dfbca1`/`dead313` e baselines `3a3cd7f`.
+- [x] P3.6 comprova o dossiê self-service, usa o Discord ID autenticado e compõe Perfil factual
+  read-only sem endpoint/avatar inventado; contrato `49dbefe`, RED `91ec901`, GREEN `2127fac`,
+  visual `5ad305e`, correção responsiva `7b51445` e baselines `0fa92ad`.
 
 ## Próxima ação exata
 
-Executar P3.6 em `/profile`: validar por contrato que o membro autenticado pode consultar o próprio
-`/v1/members/{discord_id}` sem `dossier.view` e que outra identidade continua proibida. Obter o
-`discord_id` do contexto autenticado e escrever RED Web antes de compor identidade, funções/acesso,
-horas válidas, patrulhas, tempo de patente, qualificações e histórico autorizado com os DTOs já
-existentes de `identity`, `dossier` e `eligibility`. Não criar endpoint novo nem inventar avatar;
-campos sem fonte ou visibilidade comprovada permanecem adiados. Firefox continua bloqueado pelo
-SideBySide do Windows; leitor de tela permanece gate humano.
+Executar P3.7 em `/members`: auditar por contrato `/v1/members?status=ACTIVE`, o RBAC e os campos
+reais de lista antes de escrever RED Web. Tornar o roster pesquisável e explicitar sua hierarquia
+visual preservando o link para `/members/[id]`; não inventar patente, avatar, filtro, paginação ou
+query que a API não suporte. Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela
+permanece gate humano.

@@ -285,8 +285,10 @@ isolado.
   canônico 1/7/30 e timeline factual em Changes, sem renderizar payload interno nem alterar o
   backend. O P3.5 entrega filtro 50/100/150/250 e cronologia semântica em Audit, preservando ação,
   responsável, alvo, motivo, entrega e correlação, sem expor JSON interno; também mantém o link da
-  rota ativa visível no menu lateral. A próxima frente é P3.6: ampliar Perfil somente com o dossiê
-  factual do próprio militar já autorizado pelo backend, sem inventar avatar; o Firefox deste PC
+  rota ativa visível no menu lateral. O P3.6 amplia Perfil com o dossiê factual do próprio militar:
+  identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações e
+  históricos funcional/disciplinar, somente leitura e sem inventar avatar. A próxima frente é P3.7:
+  roster pesquisável e hierarquia visual de Membros após auditar contrato/RBAC; o Firefox deste PC
   não inicia por erro SideBySide do Windows.
 
 ### Planejado

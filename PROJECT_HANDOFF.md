@@ -2529,3 +2529,20 @@ Programa Web. Tudo continua na ordem de
 - Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
   P3.6 amplia `/profile` usando somente o dossiê factual do próprio militar já autorizado pela API,
   sem inventar avatar ou novo endpoint.
+
+# Checkpoint de desenvolvimento — Perfil factual — 2026-08-27
+
+- O contrato `49dbefe` comprova a autorização self-service de `/v1/members/{discord_id}` sem
+  `dossier.view` e preserva 403 para outra identidade; backend e schema já estavam corretos.
+- RED Web `91ec901` exige o Discord ID do contexto autenticado, métricas e histórico factuais e
+  ausência de mutação administrativa. GREEN `2127fac` entrega identidade, funções/acesso, horas
+  válidas, patrulhas, tempo na patente, situação, qualificações e históricos funcional/disciplinar.
+- O contrato visual `5ad305e`, a correção responsiva `7b51445` e `0fa92ad` adicionam duas baselines
+  inspecionadas em 390/1440, repetidas sem update. Total: 16 públicas + 14 autenticadas = 30.
+- Gates: **635 pytest**, Ruff, compileall, `CHECK_OK` em migration local 55, **157 Vitest**, ESLint,
+  typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e matriz Chromium com 20
+  aprovações/oito skips intencionais. A revisão de segurança `ceb88887-4626-4398-b36f-ca5cec43b257`
+  cobriu o diff completo e não encontrou achados.
+- Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
+  P3.7 audita o contrato/RBAC de `/members` e então entrega roster pesquisável e hierarquia visual
+  somente com campos factuais existentes.

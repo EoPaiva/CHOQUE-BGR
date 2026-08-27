@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P3.5 Audit factual concluído.
+**Atualizado:** 27/08/2026, P3.6 Perfil factual concluído.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -50,13 +50,15 @@ rápidas para as quatro rotas, incluindo bloqueio do link interno de patrulhas. 
 snapshot, resumo e alertas semanais factuais a Readiness, sem alegar tendência. O P3.4 adicionou
 filtro canônico 1/7/30 e timeline factual a Changes, sem payload interno. O P3.5 adicionou filtro
 50/100/150/250 e cronologia factual a Audit, preservando seus campos públicos e omitindo JSON
-interno; a inspeção visual também corrigiu a rota ativa encoberta no menu. Ambas possuem baselines
-390/1440 inspecionadas. A próxima frente é P3.6: Perfil factual do próprio militar.
+interno; a inspeção visual também corrigiu a rota ativa encoberta no menu. O P3.6 compôs o Perfil
+factual do próprio militar com o dossiê self-service já autorizado, sem endpoint, schema, ação
+administrativa ou avatar inventado. Audit e Perfil possuem baselines 390/1440 inspecionadas. A
+próxima frente é P3.7: roster pesquisável e hierarquia visual de Membros após auditar contrato/RBAC.
 
 Arquivos principais do corte concluído:
 
 - `web/playwright.config.ts`;
-- `web/e2e/authenticated-visual.spec.ts` e suas doze baselines;
+- `web/e2e/authenticated-visual.spec.ts` e suas quatorze baselines;
 - `web/e2e/fixtures/command-center-api.mjs`;
 - `web/src/components/ui.tsx` e `web/src/components/ui.test.tsx`;
 - filas `web/src/app/(command)/recruitment/` e `officer-candidacies/`;
@@ -130,7 +132,7 @@ Arquivos principais do corte concluído:
 | Readiness | PARCIAL | Snapshot, métricas operacionais, resumo/alertas semanais e tabela por militar | Tendências com período comparável e composição própria |
 | Changes | PARCIAL | Métricas, filtro 1/7/30 e timeline factual | Busca e detalhe após contrato próprio |
 | Audit | PARCIAL | Filtro 50/100/150/250 e cronologia factual | Busca e detalhe após contrato próprio |
-| Perfil | PARCIAL | Identidade, funções e acesso | Avatar factual, cursos, atividade, ADVs e timeline |
+| Perfil | CONCLUÍDO/PARCIAL | Identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações e históricos funcional/disciplinar | Avatar somente quando surgir campo factual autorizado no DTO |
 | Membros | PARCIAL | Métricas e tabela | Roster pesquisável e hierarquia visual |
 | Dossiê de membro | PARCIAL | Identidade, timeline, cursos, disciplina e elegibilidade | Avatar opcional e seções progressivas/recolhíveis |
 | Carreira | PARCIAL | Quadro, elegibilidade e movimentações | Composição menos tabular e progressão mais clara |
@@ -160,12 +162,12 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P3.5 | Contrato API e RED/GREEN Web cobrem limite, RBAC, fallback, semântica e JSON ausente |
-| Typecheck/lint/build Web | VERDE para o P3.5 | 156 testes Web; ESLint, typecheck e build válidos |
-| Python/Ruff/compileall | VERDE para o P3.5 | 634 completos; `CHECK_OK` em migration 55 |
-| Segurança | VERDE local para o P3.5 | Backend/schema inalterados; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
-| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 28 baselines verdes; Dashboard, Readiness, Changes e Audit em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
-| Push de desenvolvimento | PRONTO para o checkpoint P3.5 | Confirmar `Desenvolvimento` no SHA após o push |
+| Testes focados | VERDE para o P3.6 | Contrato API e RED/GREEN Web cobrem self-service, isolamento, campos factuais e ausência de mutação |
+| Typecheck/lint/build Web | VERDE para o P3.6 | 157 testes Web; ESLint, typecheck e build válidos |
+| Python/Ruff/compileall | VERDE para o P3.6 | 635 completos; `CHECK_OK` em migration 55 |
+| Segurança | VERDE local para o P3.6 | Backend/schema inalterados; `SECRET_SCAN_OK`; audit sem vulnerabilidades; diff scan sem achados |
+| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 30 baselines verdes; Dashboard, Readiness, Changes, Audit e Perfil em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
+| Push de desenvolvimento | PRONTO para o checkpoint P3.6 | Confirmar `Desenvolvimento` no SHA após o push |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |
 | Restart Discloud | NÃO APLICÁVEL ao checkpoint documental | Só se backend/bot mudar |

@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P3.5 filtro e cronologia factual de Audit
+## 0. Checkpoint mais recente — P3.6 Perfil factual do próprio militar
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -251,6 +251,19 @@ pytest, Ruff, compileall, `CHECK_OK`, 156 Vitest, ESLint, typecheck, build, audi
 vulnerabilidades, `SECRET_SCAN_OK`, 28 baselines e matriz Chromium com 20 aprovações/oito skips
 intencionais. Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
 
+**Concluído P3.6:** o contrato `49dbefe` comprova que o militar autenticado pode consultar o próprio
+`/v1/members/{discord_id}` sem `dossier.view`, enquanto outra identidade continua recebendo 403. O
+Web obtém o Discord ID exclusivamente do contexto autenticado e `2127fac` compõe `/profile` com
+identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações,
+histórico funcional e disciplinar já autorizados pelo DTO existente. A tela permanece somente
+leitura, sem ação administrativa, endpoint, schema ou avatar inventado. RED Web `91ec901`; contrato
+visual `5ad305e`; correção responsiva da timeline `7b51445`; duas baselines 390/1440 inspecionadas e
+repetidas sem update em `0fa92ad`. Gates: 635 pytest, Ruff, compileall, `CHECK_OK`, 157 Vitest,
+ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, 30 baselines e matriz
+Chromium com 20 aprovações/oito skips intencionais. A revisão de segurança do diff
+`736526a..0fa92ad` (`ceb88887-4626-4398-b36f-ca5cec43b257`) terminou com cobertura completa e
+nenhum achado. Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -258,13 +271,11 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P3.6 em `/profile`: travar primeiro o contrato de que o militar
-autenticado pode consultar o próprio `/v1/members/{discord_id}` sem `dossier.view`, enquanto outro
-militar continua proibido. No Web, obter o `discord_id` do contexto autenticado e compor o perfil
-somente com campos factuais já retornados por `identity`, `dossier` e `eligibility`: identidade,
-funções/acesso, horas válidas, patrulhas, tempo de patente, qualificações e histórico disciplinar ou
-funcional autorizado. Preservar as seções atuais, não inventar avatar e escrever REDs antes da
-composição. Firefox e leitor de tela permanecem gates externos.
+**Próxima ação exata:** executar P3.7 em `/members`: auditar primeiro o contrato real de
+`/v1/members?status=ACTIVE`, o RBAC e os campos disponíveis para busca/hierarquia. Escrever REDs
+antes de tornar o roster pesquisável e de explicitar a hierarquia visual, preservando a navegação
+para `/members/[id]`, sem inventar patente, avatar, paginação ou filtro que a API não suporte.
+Firefox e leitor de tela permanecem gates externos.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

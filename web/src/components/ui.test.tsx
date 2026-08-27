@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -81,9 +81,9 @@ describe("shared command center components", () => {
   });
 
   it("announces successful form feedback without inventing a reference", () => {
-    render(<FormFeedback kind="success" message="Candidatura assumida com sucesso." />);
+    const view = render(<FormFeedback kind="success" message="Candidatura assumida com sucesso." />);
 
-    const feedback = screen.getByRole("status");
+    const feedback = within(view.container).getByRole("status");
     expect(feedback).toHaveAttribute("aria-atomic", "true");
     expect(feedback).toHaveTextContent("Candidatura assumida com sucesso.");
     expect(feedback).not.toHaveTextContent("Referência");
@@ -129,7 +129,7 @@ describe("shared command center components", () => {
   });
 
   it("explains operational states with an outcome and a next action", () => {
-    render(
+    const view = render(
       <CommandState
         code="SYS / FALHA"
         title="Comunicação interrompida"
@@ -140,7 +140,7 @@ describe("shared command center components", () => {
       />,
     );
 
-    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(within(view.container).getByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("O que aconteceu").closest("dt")).toBeInTheDocument();
     expect(screen.getByText("O serviço não respondeu.").closest("dd")).toBeInTheDocument();
     expect(screen.getByText("Próxima ação").closest("dt")).toBeInTheDocument();

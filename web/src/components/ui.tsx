@@ -122,6 +122,29 @@ export function EmptyState({ title, detail }: { title: string; detail: string })
   return <div className="empty-state" role="status"><span aria-hidden="true">—</span><div><strong>{title}</strong><p>{detail}</p></div></div>;
 }
 
+export function FormFeedback({
+  kind,
+  message,
+  reference,
+}: {
+  kind: "idle" | "success" | "error";
+  message: string;
+  reference?: string;
+}) {
+  if (!message) return null;
+  return (
+    <p
+      aria-atomic="true"
+      aria-live="polite"
+      className="candidate-notice form-feedback"
+      role={kind === "error" ? "alert" : "status"}
+    >
+      {message}
+      {reference ? ` Referência ${reference}.` : ""}
+    </p>
+  );
+}
+
 export function FilterBar({
   children,
   label,

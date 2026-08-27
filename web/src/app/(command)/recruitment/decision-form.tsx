@@ -2,6 +2,8 @@
 
 import { useActionState } from "react";
 
+import { FormFeedback } from "@/components/ui";
+
 import {
   decideRecruitmentApplication,
   type RecruitmentActionState,
@@ -28,16 +30,7 @@ export function RecruitmentDecisionForm({
     <form action={formAction} className="dossier-form decision-form">
       <input name="applicationId" type="hidden" value={String(applicationId)} />
       <input name="expectedVersion" type="hidden" value={String(expectedVersion)} />
-      {state.message && (
-        <p
-          aria-live="polite"
-          className="candidate-notice"
-          role={state.kind === "error" ? "alert" : "status"}
-        >
-          {state.message}
-          {state.reference ? ` Referência ${state.reference}.` : ""}
-        </p>
-      )}
+      <FormFeedback kind={state.kind} message={state.message} reference={state.reference} />
       <label>
         Motivo interno
         <textarea maxLength={2000} minLength={3} name="internalReason" required rows={3} />

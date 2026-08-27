@@ -268,6 +268,9 @@ isolado.
   dispositivos pela mesma conta OAuth, com recovery/loading específicos. A matriz pública cobre
   320/390/768/1024/1440/1920, viewport CSS equivalente a zoom 125%, teclado, nomes acessíveis e
   reduced motion. Zoom real e leitor de tela permanecem gates humanos antes de promoção.
+- O P2.1 registra em `docs/SITE_REFORMULATION_MAP.md` as 45 rotas de página, seis wireframes,
+  fronteiras dos componentes atuais, estratégia mobile, migração incremental e checklist de
+  regressão. O próximo corte substitui screenshots avulsos por baselines públicos comparáveis.
 
 ### Planejado
 

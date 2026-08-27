@@ -133,8 +133,8 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 
 - [ ] Consolidar primitives reutilizáveis de página, filtros, painel de decisão, timeline, cards,
   gráficos, feedback, toast e tooltip sem criar abstrações especulativas.
-- [ ] Registrar mapa de telas, wireframes, arquitetura de componentes, estratégia mobile, plano de
-  migração visual e checklist de regressão que faltaram antes do código inicial.
+- [x] Registrar mapa de telas, wireframes, arquitetura de componentes, estratégia mobile, plano de
+  migração visual e checklist de regressão em `docs/SITE_REFORMULATION_MAP.md`.
 - [ ] Adotar `toHaveScreenshot` com baselines estáveis, mascarando somente dados realmente
   dinâmicos; captura simples não conta como regressão visual.
 - [ ] Cobrir rotas públicas e administrativas autenticadas em desktop/mobile/tablet/ultrawide.
@@ -245,10 +245,12 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P1.10 automatiza a matriz pública em seis larguras, viewport CSS equivalente a 125%,
   landmarks, nomes acessíveis, teclado/foco visível e reduced motion. Zoom real e leitor de tela
   permanecem gates humanos pré-promoção.
+- [x] P2.1 registra o mapa executável de telas, seis wireframes, fronteiras de componentes,
+  estratégia mobile, migração incremental e checklist por corte.
 
 ## Próxima ação exata
 
-Iniciar P2 registrando mapa de telas, wireframes, arquitetura de componentes, estratégia mobile,
-plano de migração visual e checklist de regressão. Em seguida, extrair primitives somente onde a
-repetição atual comprovar valor e preparar `toHaveScreenshot` com baselines estáveis. Preservar
-zoom 125% real e leitor de tela como gates humanos obrigatórios antes de promoção.
+Executar P2.2 substituindo a captura pública simples por `toHaveScreenshot` com baselines estáveis
+e revisão explícita dos diffs. Começar por login, acesso negado, status e recrutamento em estados
+determinísticos; não mascarar blocos amplos nem usar produção. Depois preparar o harness autenticado
+local do P2.3. Preservar zoom 125% real e leitor de tela como gates humanos pré-promoção.

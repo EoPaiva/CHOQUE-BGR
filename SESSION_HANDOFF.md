@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P1.10 matriz pública automatizada
+## 0. Checkpoint mais recente — P2.1 mapa executável de telas
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -116,6 +116,15 @@ de tela continuam gates humanos externos. Commit de teste `5335a4d`; 4 E2E, 139 
 typecheck, build, auditoria sem vulnerabilidades e `SECRET_SCAN_OK` passaram. Não houve alteração
 funcional, backend/schema ou ação em produção.
 
+**Concluído P2.1:** `docs/SITE_REFORMULATION_MAP.md` inventaria as 45 rotas `page.tsx` sem tratar
+redirects como telas, organiza as superfícies por fase e pergunta operacional e define seis
+wireframes canônicos. O documento registra as fronteiras atuais de shell, páginas, Server Actions,
+API e componentes, além de critérios objetivos para `FilterBar`, `Timeline`, `DecisionPanel`,
+feedback, tooltip e gráficos sem abstrações especulativas. A estratégia mobile, a migração por
+cortes, o uso obrigatório de `toHaveScreenshot` e o checklist de contrato, semântica,
+responsividade e entrega também ficaram persistidos. Uma verificação derivada da árvore confirmou
+`PAGE_ROUTES=45` e `UNMAPPED=0`. Este corte é documental e não toca runtime ou produção.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -123,10 +132,10 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** iniciar P2 pelo mapa de telas, wireframes, arquitetura de componentes,
-estratégia mobile, plano de migração e checklist de regressão; depois consolidar primitives somente
-pelos padrões comprovadamente repetidos. Zoom 125% real e leitor de tela seguem pendentes antes de
-qualquer promoção, sem bloquear os próximos cortes locais de `Desenvolvimento`.
+**Próxima ação exata:** executar P2.2 substituindo a captura pública simples por baselines reais de
+`toHaveScreenshot` para login, acesso negado, status e recrutamento em estados determinísticos.
+Revisar os diffs iniciais, versionar somente imagens estáveis e não usar produção ou máscaras
+amplas. Depois preparar o harness autenticado local do P2.3.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

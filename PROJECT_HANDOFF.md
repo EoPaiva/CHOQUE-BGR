@@ -2356,3 +2356,18 @@ Programa Web. Tudo continua na ordem de
   segredo ou produção foi tocada.
 - Próximo corte: P2 começa pelo mapa de telas/wireframes/arquitetura e checklist de regressão antes
   de extrair primitives ou criar baselines visuais.
+
+# Checkpoint de desenvolvimento — mapa executável da reformulação — 2026-08-27
+
+- `docs/SITE_REFORMULATION_MAP.md` registra a arquitetura real da Web e mapeia as 45 rotas de
+  página, distinguindo telas de redirects/rotas técnicas.
+- Seis wireframes cobrem entrada, estado orientado a ação, leitura operacional, jornada editorial,
+  transação focada e fila/dossiê. O mapa vincula cada superfície às fases P3–P6 e à pergunta
+  operacional que ela deve responder.
+- O registro de componentes preserva primitives já comprovadas e exige consumidores reais antes
+  de extrair filtros, timeline, painel de decisão, cards ou feedback. Tooltip, charts e 3D continuam
+  condicionados a uso, DTO e orçamento reais.
+- Estratégia mobile, migração incremental, baseline via `toHaveScreenshot` e checklist por corte
+  ficaram definidos. Validação derivada da árvore: `PAGE_ROUTES=45`, `UNMAPPED=0`; diff check verde.
+- Nenhum runtime, schema, deploy, restart, merge, segredo ou produção foi alterado. Próximo corte:
+  baselines públicos determinísticos do P2.2.

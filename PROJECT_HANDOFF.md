@@ -2435,3 +2435,20 @@ Programa Web. Tudo continua na ordem de
 - Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
   Próximo corte: P2.4.3 audita recrutamento, oficialato e inbox para provar ou rejeitar a moldura
   mínima de `DecisionPanel`, preservando Server Actions, versão, confirmação e regras próprias.
+
+# Checkpoint de desenvolvimento — primitives administrativas comprovadas — 2026-08-27
+
+- P2.4.3 encerrou sem `DecisionPanel`: recrutamento, oficialato e inbox divergem em versão,
+  confirmação, feedback, decisões condicionais e ações por tipo; nenhum domínio foi forçado para
+  dentro de um painel genérico.
+- P2.4.4: RED `02a6ecd`; GREEN `f9d6294`. `DomainCard` compartilha código, status, título e slots
+  entre catálogo de cursos e prévia de questões, com conteúdo específico preservado nas páginas.
+- P2.4.5: RED `e5a1bab`; GREEN `b1882e1`. `FormFeedback` centraliza mensagem/referência e anúncio
+  acessível dos formulários de assumir/decidir candidatura sem mover Server Actions ou versão.
+- Tooltip/toast não possuem consumidor comprovado e não foram criados. `ChartFrame` continua
+  condicionado aos contratos e orçamento do P5.
+- Gates: **149 Vitest**, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e
+  matriz Chromium com 20 aprovações/oito skips visuais intencionais; baselines existentes estáveis.
+- Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+  Próximo corte: P3.1 audita DTO e composição do dashboard para implementar primeiro somente dados
+  factuais já suportados e registrar lacunas que exijam contrato novo.

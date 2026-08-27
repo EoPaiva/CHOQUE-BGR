@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P2.4.2 `Timeline` concluído localmente.
+**Atualizado:** 27/08/2026, P2.4 primitives comprovadas e P3.1 preparado.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -41,8 +41,10 @@ fixture HMAC somente locais, sem bypass no app, mais seis baselines para dashboa
 390/1440. O P2.4.1 extraiu somente a moldura GET acessível `FilterBar` entre recrutamento e oficialato,
 preservando os contratos de domínio nas páginas. O P2.4.2 extraiu `Timeline` entre candidatura
 pública e dossiê de recrutamento, mantendo a mensagem pública separada do tipo administrativo; o
-histórico de membros permaneceu próprio. A próxima frente é P2.4.3: auditar compatibilidade real de
-`DecisionPanel` antes de extrair qualquer componente.
+histórico de membros permaneceu próprio. O P2.4.3 rejeitou `DecisionPanel` por incompatibilidade
+entre domínios. P2.4.4 adicionou `DomainCard` ao catálogo de cursos e prévia de questões; P2.4.5
+adicionou `FormFeedback` aos dois formulários transacionais de recrutamento. Tooltip/toast não têm
+consumidor e `ChartFrame` aguarda P5. A próxima frente é P3.1: dashboard factual.
 
 Arquivos principais do corte concluído:
 
@@ -104,7 +106,7 @@ Arquivos principais do corte concluído:
 | --- | --- | --- | --- |
 | Tokens de cor/tipo/espaço | CONCLUÍDO | `globals.css` e fontes centralizadas | Remover duplicações conforme cortes reais |
 | Estados de controles | CONCLUÍDO | focus, disabled, loading, reduced motion | Preservar e expandir somente onde faltar |
-| Primitives de domínio | PARCIAL | `FilterBar` e `Timeline` comprovados em pares reais; UI genérica existente | Auditar decisão, cards, feedback, tooltip e charts condicionados |
+| Primitives de domínio | CONCLUÍDO no P2.4 | `FilterBar`, `Timeline`, `DomainCard` e `FormFeedback`; rejeições documentadas | Reauditar somente com novo consumidor; charts no P5 |
 | Mapa/wireframes/arquitetura | CONCLUÍDO | `docs/SITE_REFORMULATION_MAP.md`; 45/45 rotas mapeadas | Manter atualizado por corte de domínio |
 | Regressão visual por baseline | PARCIAL | 16 públicos + 6 administrativos; máscara só no relógio de status | Expandir demais rotas administrativas e viewports |
 | Rotas autenticadas no visual gate | PARCIAL | Dashboard, fila e dossiê em 390/1440 via Auth.js+BFF reais | Demais módulos, tablet e ultrawide |
@@ -130,7 +132,7 @@ Arquivos principais do corte concluído:
 | Recrutamento admin | PARCIAL | Fila e `FilterBar` acessível com contrato preservado | Sair do CRUD genérico, preservar filtros/RBAC |
 | Dossiê de recrutamento | CONCLUÍDO/PARCIAL | Identificação, respostas, integridade, histórico, ações e baseline 390/1440 | Expandir a11y, tablet e ultrawide |
 | ADV | PARCIAL | KPIs e tabelas disciplinares | Painel dedicado, gravidade, detalhe, timeline, expiração e ações |
-| Cursos | PARCIAL | Cards de catálogo | Descrição, requisitos, ações, progresso e histórico renderizado |
+| Cursos | PARCIAL | Catálogo em `DomainCard` e matriz | Descrição, requisitos, ações, progresso e histórico renderizado |
 | Transferências | PENDENTE | Fluxo aparece genericamente no inbox | Rota própria, TRF-ID, origem, patente, responsável, timeline e duas decisões |
 | Tickets | PARCIAL | Fila e configuração Discord | Detalhe, participantes, transcript/histórico, encerrar/reabrir |
 | Inbox | PARCIAL | Lista e decisão genérica | Links/ações especializadas por tipo |
@@ -151,10 +153,10 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P2.4.2 | RED `6d0bfc1`; GREEN `a8a5859`; contratos dos dois históricos |
-| Typecheck/lint/build Web | VERDE para o P2.4.2 | 145 testes Web; ESLint, typecheck e build válidos |
+| Testes focados | VERDE para o P2.4 | RED/GREEN separados para `Timeline`, `DomainCard` e `FormFeedback` |
+| Typecheck/lint/build Web | VERDE para o P2.4 | 149 testes Web; ESLint, typecheck e build válidos |
 | Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P2.4.2 | Sem mudança de auth/API; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
+| Segurança | VERDE local para o P2.4 | Sem mudança de auth/API; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
 | QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 22 baselines verdes | Demais rotas, Firefox e gates humanos pendentes |
 | Push de desenvolvimento | A CONFIRMAR após docs | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

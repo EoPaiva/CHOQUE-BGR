@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P2.4.2 primitive `Timeline`
+## 0. Checkpoint mais recente — P2.4 primitives comprovadas
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -170,6 +170,26 @@ vulnerabilidades, `SECRET_SCAN_OK`, quatro baselines autenticadas estáveis e ma
 aprovações/oito skips visuais intencionais. Nenhum backend/schema, deploy, restart, migration,
 merge, segredo, `main` ou produção foi tocado.
 
+**Concluído P2.4.3 sem extração:** recrutamento, oficialato e inbox não compartilham um
+`DecisionPanel` seguro. Recrutamento exige versão otimista, feedback assíncrono e mensagem pública;
+oficialato admite decisão condicional; inbox não exige versão/confirmação e varia por tipo. Os fluxos
+permanecem separados para não apagar garantias de domínio.
+
+**Concluído P2.4.4:** `DomainCard` compartilha somente código, status, título e slots semânticos entre
+catálogo de cursos e prévia administrativa de questões. Requisitos do curso, grupo, descrição e
+rodapé da questão continuam nos consumidores; fila operacional e requisitos públicos foram
+excluídos por não serem cards equivalentes. RED `02a6ecd`; GREEN `f9d6294`.
+
+**Concluído P2.4.5:** `FormFeedback` remove a duplicação entre assumir e decidir candidatura,
+preservando mensagem, referência operacional, `role=alert/status` e região viva, agora atômica. As
+Server Actions, versão, campos e loading continuam nos formulários. RED `e5a1bab`; GREEN `b1882e1`.
+Tooltip e toast não foram criados porque não existe consumidor que os justifique; o único botão
+icon-only já possui nome acessível explícito. `ChartFrame` permanece condicionado aos DTOs e ao
+orçamento do P5. Gates consolidados: 149 Vitest, ESLint, typecheck, build, audit sem
+vulnerabilidades, `SECRET_SCAN_OK` e matriz Chromium com 20 aprovações/oito skips visuais
+intencionais. Nenhum backend/schema, deploy, restart, migration, merge, segredo, `main` ou produção
+foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -177,11 +197,11 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P2.4.3 auditando os contratos de decisão em recrutamento,
-oficialato e inbox. Comparar contexto, versão otimista, confirmação, feedback assíncrono, decisões
-condicionais e ações por tipo; escrever RED e extrair `DecisionPanel` somente se ao menos dois
-consumidores compartilharem uma moldura sem mover suas Server Actions ou regras de domínio. O fluxo
-genérico de inbox não deve absorver recrutamento/oficialato. Firefox, zoom 125% real e leitor de
+**Próxima ação exata:** iniciar P3.1 auditando o DTO real de `/v1/dashboard` e a composição atual de
+`/dashboard`. Separar o que já possui dado factual — contexto, `generated_at`, pendências, patrulhas,
+fila, mudanças e capacidades — do que exige novo contrato — notificações, ações autorizadas, saúde
+Bot/DB/API/Web e série para gráfico. Escrever RED para o primeiro corte suportado sem inventar
+analytics nem ampliar o backend antes de comprovar a lacuna. Firefox, zoom 125% real e leitor de
 tela permanecem gates externos pré-promoção.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado

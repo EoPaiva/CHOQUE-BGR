@@ -131,8 +131,8 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 
 ### P2 — design system executável e regressão visual real
 
-- [ ] Consolidar primitives reutilizáveis de página, filtros, painel de decisão, timeline, cards,
-  gráficos, feedback, toast e tooltip sem criar abstrações especulativas.
+- [x] Consolidar primitives comprovadas de página, filtros, timeline, cards e feedback; rejeitar
+  painel de decisão, toast e tooltip sem contrato real e manter gráficos condicionados ao P5.
 - [x] Registrar mapa de telas, wireframes, arquitetura de componentes, estratégia mobile, plano de
   migração visual e checklist de regressão em `docs/SITE_REFORMULATION_MAP.md`.
 - [x] Adotar `toHaveScreenshot` com 16 baselines públicos estáveis; somente o relógio factual de
@@ -256,13 +256,20 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P2.4.2 extrai `Timeline` somente entre candidatura pública e dossiê de recrutamento, com lista
   nomeada, horário semântico, marcador e vazio; o histórico de membros permanece próprio. RED
   `6d0bfc1`, GREEN `a8a5859`.
+- [x] P2.4.3 rejeita `DecisionPanel`: recrutamento, oficialato e inbox divergem em versão,
+  confirmação, feedback e decisões possíveis; cada fluxo mantém sua Server Action.
+- [x] P2.4.4 extrai `DomainCard` entre catálogo de cursos e prévia de questões, preservando o
+  conteúdo do domínio; RED `02a6ecd`, GREEN `f9d6294`.
+- [x] P2.4.5 extrai `FormFeedback` entre assumir e decidir candidatura, com região viva, referência
+  e erro/sucesso sem mover estado ou ação; RED `e5a1bab`, GREEN `b1882e1`.
+- [x] Tooltip/toast ficam ausentes por falta de consumidor; `ChartFrame` permanece adiado ao P5.
 
 ## Próxima ação exata
 
-Executar P2.4.3 auditando recrutamento, oficialato e inbox para definir se existe uma moldura mínima
-real de `DecisionPanel`. Comparar contexto, versão otimista, confirmação, feedback assíncrono,
-decisões condicionais e ações específicas por tipo. Só escrever RED e extrair a primitive se ao
-menos dois consumidores forem compatíveis sem mover Server Actions ou regras do domínio; caso
-contrário, registrar a decisão e avançar ao próximo candidato. Reexecutar baselines e gates Web. O
-Firefox deste PC permanece pendente por erro SideBySide do loader do Windows; preservar zoom 125%
-real e leitor de tela como gates humanos pré-promoção.
+Executar P3.1 auditando o DTO real de `/v1/dashboard`, a fixture autenticada e a composição atual de
+`/dashboard`. Separar dados já suportados — contexto, `generated_at`, pendências, patrulhas, fila,
+mudanças e capacidades — de lacunas contratuais — notificações, ações autorizadas, saúde
+Bot/DB/API/Web e série para gráfico. Escrever RED para o primeiro corte factual sem inventar
+analytics; mudanças de backend somente após evidência de que o contrato atual é insuficiente.
+Reexecutar baselines e gates Web. Firefox continua bloqueado pelo SideBySide do Windows; zoom 125%
+real e leitor de tela permanecem gates humanos pré-promoção.

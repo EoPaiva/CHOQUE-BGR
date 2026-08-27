@@ -176,10 +176,10 @@ devem cobrir conteúdo nem depender de hover.
 | --- | --- | --- |
 | `FilterBar` | Recrutamento e oficialato compartilham moldura GET, status, responsável e envio; busca/opções são próprias | Primeiro par concluído; só adicionar consumidor após auditoria equivalente |
 | `Timeline` | Candidatura pública e dossiê de recrutamento compartilham evento/horário; membros têm motivo/detalhe/eixo próprios | Primeiro par concluído; auditar audit/changes antes de ampliar |
-| `DecisionPanel` | Recrutamento, oficialato, inbox e transferências exigem contexto/versão/confirmação | Extrair somente a moldura; cada Server Action continua no domínio |
-| `DomainCard` | Cards de curso, requisito e fila repetirem estrutura e interação | Evitar card universal com dezenas de props |
-| `FormFeedback` | Server Actions exibirem sucesso/erro recuperável em pelo menos dois fluxos | Usar região viva; toast não pode ser a única evidência |
-| `Tooltip` | Controle icon-only ainda precisar de explicação adicional ao nome acessível | Deve funcionar por foco e toque; não criar para texto já visível |
+| `DecisionPanel` | Recrutamento, oficialato e inbox divergem em versão, confirmação, feedback e decisões | Não extraído; reauditar somente após surgir outro contrato compatível |
+| `DomainCard` | Catálogo de cursos e prévia de questões compartilham código, status, título e corpo próprio | Primeiro par concluído; fila/requisitos públicos ficam fora |
+| `FormFeedback` | Assumir e decidir candidatura compartilham estado, mensagem e referência | Primeiro par concluído com região viva; toast não é necessário |
+| `Tooltip` | Único botão icon-only já possui nome acessível e contexto suficiente | Não criado sem consumidor que precise explicação adicional |
 | `ChartFrame` | P5 possuir DTO, série, tabela equivalente e orçamento | Gráfico nunca nasce no P2 sem dados reais |
 
 ## 6. Estratégia mobile e responsiva
@@ -212,10 +212,9 @@ Regras:
 3. **P2.3 — harness autenticado (concluído):** sessão Auth.js e API HMAC locais determinísticas,
    sem credenciais, dados de produção ou bypass no app; seis baselines cobrem `AppShell`, dashboard,
    fila e dossiê em 390/1440.
-4. **P2.4 — primitives comprovadas:** extrair um componente por corte junto de dois consumidores e
-   seus testes; não fazer migração global mecânica. Concluídos: `FilterBar` em
-   recrutamento/oficialato e `Timeline` na candidatura pública/dossiê de recrutamento. Próximo
-   candidato: auditar `DecisionPanel` antes de qualquer extração.
+4. **P2.4 — primitives comprovadas (concluído):** `FilterBar`, `Timeline`, `DomainCard` e
+   `FormFeedback` possuem pares reais e testes. `DecisionPanel`, tooltip e toast foram rejeitados
+   sem consumidor compatível; `ChartFrame` aguarda P5. Não houve migração global mecânica.
 5. **P3/P4 — por domínio:** redesenhar lista e detalhe juntos, preservando URL, query, RBAC,
    Server Actions, auditoria e estados.
 6. **P5/P6 — visualização:** só após DTO e orçamento; toda visualização possui tabela/2D acessível.

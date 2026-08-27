@@ -271,8 +271,10 @@ isolado.
 - O P2.1 registra em `docs/SITE_REFORMULATION_MAP.md` as 45 rotas de página, seis wireframes,
   fronteiras dos componentes atuais, estratégia mobile, migração incremental e checklist de
   regressão. O P2.2 substitui screenshots avulsos por 16 baselines comparáveis de login, acesso
-  negado, status e recrutamento em 390/768/1440/1920 px. A próxima lacuna é o harness autenticado
-  local; o Firefox deste PC não inicia por erro SideBySide do Windows, separado do gate Chromium.
+  negado, status e recrutamento em 390/768/1440/1920 px. O P2.3 acrescenta uma sessão Auth.js real,
+  API fixture local HMAC/fail-closed/read-only sem bypass em `web/src` e seis baselines para
+  dashboard, fila e dossiê em 390/1440. A próxima lacuna é P2.4, primeira primitive comprovada; o
+  Firefox deste PC não inicia por erro SideBySide do Windows, separado do gate Chromium.
 
 ### Planejado
 

@@ -209,8 +209,9 @@ Regras:
 1. **P2.1 — mapa:** versionar este documento e vinculá-lo ao ExecPlan.
 2. **P2.2 — baseline público:** substituir captura simples por `toHaveScreenshot` em estados
    determinísticos de login, acesso negado, status e recrutamento.
-3. **P2.3 — harness autenticado:** criar sessão e API locais determinísticas, sem credenciais ou
-   dados de produção, para capturar `AppShell`, dashboard, fila e dossiê.
+3. **P2.3 — harness autenticado (concluído):** sessão Auth.js e API HMAC locais determinísticas,
+   sem credenciais, dados de produção ou bypass no app; seis baselines cobrem `AppShell`, dashboard,
+   fila e dossiê em 390/1440.
 4. **P2.4 — primitives comprovadas:** extrair um componente por corte junto de dois consumidores e
    seus testes; não fazer migração global mecânica.
 5. **P3/P4 — por domínio:** redesenhar lista e detalhe juntos, preservando URL, query, RBAC,

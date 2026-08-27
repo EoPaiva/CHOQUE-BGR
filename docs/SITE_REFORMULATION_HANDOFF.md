@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P1.9 de recuperação e loading específicos concluído localmente.
+**Atualizado:** 27/08/2026, P2.3 de harness e baselines autenticados concluído localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -36,11 +36,16 @@ interno validado. O P1.9 entregou boundaries sanitizados e seis skeletons semân
 O P1.10 automatizado fechou a matriz pública de viewports, semântica, teclado e reduced motion;
 zoom real e leitor de tela permanecem validações humanas externas. O P2.1 mapeou todas as 45 rotas
 de página e fixou wireframes, arquitetura, mobile, migração e regressão. O P2.2 versionou 16
-baselines públicos reais com `toHaveScreenshot`. A próxima frente é P2.3: harness autenticado local
-e primeiros baselines administrativos.
+baselines públicos reais com `toHaveScreenshot`. O P2.3 adicionou uma sessão Auth.js real e API
+fixture HMAC somente locais, sem bypass no app, mais seis baselines para dashboard, fila e dossiê em
+390/1440. A próxima frente é P2.4: primeira extração comprovada de `FilterBar` entre recrutamento e
+oficialato.
 
 Arquivos principais do corte concluído:
 
+- `web/playwright.config.ts`;
+- `web/e2e/authenticated-visual.spec.ts` e suas seis baselines;
+- `web/e2e/fixtures/command-center-api.mjs`;
 - `choque/recruitment.py` e `command_center/app.py`;
 - `web/src/components/candidate-review.tsx`;
 - `web/src/components/candidate-confirmation.tsx`;
@@ -96,8 +101,8 @@ Arquivos principais do corte concluído:
 | Estados de controles | CONCLUÍDO | focus, disabled, loading, reduced motion | Preservar e expandir somente onde faltar |
 | Primitives de domínio | PARCIAL | Há UI genérica compartilhada | Filtros, decisão, timeline, charts, feedback, toast e tooltip |
 | Mapa/wireframes/arquitetura | CONCLUÍDO | `docs/SITE_REFORMULATION_MAP.md`; 45/45 rotas mapeadas | Manter atualizado por corte de domínio |
-| Regressão visual por baseline | PARCIAL | 16 baselines públicos; máscara só no relógio de status | Harness e rotas administrativas autenticadas |
-| Rotas autenticadas no visual gate | PENDENTE | Só login/recrutamento/acesso negado | Dashboard e todos os módulos administrativos |
+| Regressão visual por baseline | PARCIAL | 16 públicos + 6 administrativos; máscara só no relógio de status | Expandir demais rotas administrativas e viewports |
+| Rotas autenticadas no visual gate | PARCIAL | Dashboard, fila e dossiê em 390/1440 via Auth.js+BFF reais | Demais módulos, tablet e ultrawide |
 | Matriz de viewports | CONCLUÍDO local | 320, 390, 768, 1024, 1440, 1920 e viewport CSS 1152x720 | Confirmar zoom 125% real antes de promoção |
 | Auditoria a11y automática | PARCIAL | Landmarks, nomes, teclado/foco e reduced motion | axe/contraste no P2; leitor de tela é gate humano |
 | Orçamento de performance | PENDENTE | Sem limite comprovado | LCP, CLS, JS inicial, polling, charts e 3D |
@@ -118,7 +123,7 @@ Arquivos principais do corte concluído:
 | Fila de oficialato | PARCIAL | Filtros e tabela | Cards/estados/ações com arquitetura própria |
 | Dossiê de oficialato | CONCLUÍDO/PARCIAL | Respostas, notas, entrevista e decisão | Regressão visual/a11y autenticada |
 | Recrutamento admin | PARCIAL | Fila e filtros | Sair do CRUD genérico, preservar filtros/RBAC |
-| Dossiê de recrutamento | CONCLUÍDO/PARCIAL | Identificação, respostas, integridade, histórico e ações | Regressão visual/a11y autenticada |
+| Dossiê de recrutamento | CONCLUÍDO/PARCIAL | Identificação, respostas, integridade, histórico, ações e baseline 390/1440 | Expandir a11y, tablet e ultrawide |
 | ADV | PARCIAL | KPIs e tabelas disciplinares | Painel dedicado, gravidade, detalhe, timeline, expiração e ações |
 | Cursos | PARCIAL | Cards de catálogo | Descrição, requisitos, ações, progresso e histórico renderizado |
 | Transferências | PENDENTE | Fluxo aparece genericamente no inbox | Rota própria, TRF-ID, origem, patente, responsável, timeline e duas decisões |
@@ -141,11 +146,11 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P2.2 | RED `43cea89`, GREEN `dff4217`; 16 baselines públicos |
-| Typecheck/lint/build Web | VERDE para o P2.2 | 139 testes Web; ESLint, typecheck e build válidos |
+| Testes focados | VERDE para o P2.3 | RED `a0afa12`/`b7d3376`; GREEN `9d77ccf`/`b56e0a7`/`f9ecf42` |
+| Typecheck/lint/build Web | VERDE para o P2.3 | 139 testes Web; ESLint, typecheck e build válidos |
 | Python/Ruff/compileall | VERDE para o P1.8 | 630 completos; check em migration 55 |
-| Segurança | VERDE local para o P2.2 | `SECRET_SCAN_OK`; auditoria Web sem vulnerabilidades |
-| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 16 baselines verdes | Harness, Firefox e gates humanos pendentes |
+| Segurança | VERDE local para o P2.3 | Fixture fail-closed/HMAC/read-only; `SECRET_SCAN_OK`; audit sem vulnerabilidades |
+| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 22 baselines verdes | Demais rotas, Firefox e gates humanos pendentes |
 | Push de desenvolvimento | A CONFIRMAR após docs | Confirmar `Desenvolvimento` no SHA do checkpoint |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |
@@ -173,8 +178,8 @@ Depois, ler nesta ordem:
 4. `docs/SITE_REFORMULATION_HANDOFF.md`;
 5. a seção `Próxima ação exata` de `docs/SITE_REFORMULATION_EXECPLAN.md`.
 
-Não é necessário reler os prompts de 1.092/1.552 linhas para iniciar o P0; seus requisitos já estão
-decompostos nos dois documentos da reformulação.
+Não é necessário reler os prompts de 1.092/1.552 linhas para retomar o P2.4; seus requisitos já
+estão decompostos nos dois documentos da reformulação.
 
 ## Critério para atualizar este handoff
 

@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P2.2 baselines visuais públicos
+## 0. Checkpoint mais recente — P2.3 harness e baselines autenticados
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -136,6 +136,20 @@ Playwright foi instalado e reinstalado com `--force`, mas o loader do Windows fa
 com SideBySide ID 33 (`mozglue`, versão 1.0.0.0); portanto Firefox permanece gate ambiental
 pendente, não resultado aprovado. Nenhum runtime, schema ou produção foi alterado.
 
+**Concluído P2.3:** o Playwright agora inicia uma API fixture somente local em `127.0.0.1`,
+fail-closed e read-only, que valida HMAC, ator, guild e timestamp antes de responder com dados
+determinísticos. Os testes geram um JWT criptografado pelo próprio `next-auth/jwt`, usam o cookie
+Auth.js real e atravessam o BFF normal; não há flag ou bypass em `web/src`, e o cenário é ignorado
+quando `PLAYWRIGHT_BASE_URL` aponta para ambiente externo. Chamadas diretas sem assinatura recebem
+403. O probe do runner foi isolado em `/__fixture/health` para não falsificar a página pública de
+status. Os contratos RED são `a0afa12` e `b7d3376`; o harness GREEN é `9d77ccf`, as seis baselines
+administrativas inspecionadas estão em `b56e0a7` e o isolamento do probe em `f9ecf42`. Dashboard,
+fila de recrutamento e dossiê possuem referências sem máscaras em 390 e 1440 px. Gates: 139 Vitest,
+ESLint, typecheck, build, auditoria sem vulnerabilidades, `SECRET_SCAN_OK` e matriz Chromium com 20
+aprovações e oito skips visuais intencionais no projeto mobile. Firefox continua bloqueado pelo
+SideBySide ID 33 deste Windows. Nenhum segredo, backend/schema, deploy, restart, migration, merge ou
+produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -143,10 +157,12 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P2.3 criando um harness autenticado totalmente local, com sessão e
-respostas determinísticas sem credenciais nem dados de produção, para cobrir `AppShell`, dashboard,
-fila e dossiê. Antes do código, identificar a menor seam de teste em Auth.js/BFF sem abrir bypass
-em build normal. Depois adicionar os primeiros baselines administrativos.
+**Próxima ação exata:** executar P2.4 por uma extração comprovada e pequena de `FilterBar`. Primeiro
+registrar contratos RED que preservem os filtros e parâmetros atuais de `/recruitment` e
+`/officer-candidacies`; só extrair a moldura compartilhada se os dois consumidores continuarem com
+labels, nomes de query, opções e comportamento próprios. Não fazer migração global mecânica. Depois,
+reexecutar as baselines autenticadas e os gates Web. Firefox, zoom 125% real e leitor de tela
+permanecem gates externos pré-promoção.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

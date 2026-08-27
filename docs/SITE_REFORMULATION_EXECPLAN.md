@@ -249,11 +249,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   estratégia mobile, migração incremental e checklist por corte.
 - [x] P2.2 versiona baselines reais de login, acesso negado, status e recrutamento em
   390/768/1440/1920, com RED por snapshots ausentes e GREEN repetido sem update.
+- [x] P2.3 cria sessão Auth.js e API fixture HMAC somente locais, sem bypass no app, e versiona seis
+  baselines administrativas sem máscaras para dashboard, fila e dossiê em 390/1440.
 
 ## Próxima ação exata
 
-Executar P2.3 pelo menor harness autenticado local que permita renderizar `AppShell`, dashboard,
-fila e dossiê com sessão e API determinísticas, sem credenciais ou dados de produção e sem bypass
-ativo fora do modo E2E. Só então versionar os primeiros baselines administrativos. O Firefox deste
-PC permanece pendente por erro SideBySide do loader do Windows; preservar zoom 125% real e leitor
-de tela como gates humanos pré-promoção.
+Executar P2.4 pela primeira primitive comprovada: escrever contratos RED para preservar os filtros
+atuais de `/recruitment` e `/officer-candidacies`, então extrair somente a moldura `FilterBar` que os
+dois fluxos realmente compartilham. Cada consumidor continua dono de labels, parâmetros, opções e
+semântica; não fazer migração global mecânica. Reexecutar baselines autenticadas e gates Web. O
+Firefox deste PC permanece pendente por erro SideBySide do loader do Windows; preservar zoom 125%
+real e leitor de tela como gates humanos pré-promoção.

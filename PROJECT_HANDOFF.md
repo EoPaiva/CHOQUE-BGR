@@ -12,10 +12,11 @@
   autoridade do Discord ID autodeclarado, vinculou o candidato ao OAuth Discord e separou posse da
   conta de presença na guild por contrato e migration 55. O primeiro corte P1 removeu números não
   comprovados da landing e criou a etapa própria de requisitos da campanha; o segundo unificou o
-  stepper de cinco etapas e o progresso factual; o terceiro implementou a navegação anterior
-  controlada pelo snapshot `allow_back`, sem renovar prazo ou permitir duas questões ativas; o
-  quarto tornou o autosave observável e recuperável em debounce, blur e visibility, com retry e
-  dirty guard. A próxima frente é a revisão factual das respostas, ainda somente em
+  stepper de cinco etapas e o progresso factual; os cortes P1 restantes fecharam navegação anterior,
+  autosave, revisão, confirmação, sucesso, retomada e estados de recuperação. P2.1 mapeou 45/45
+  rotas; P2.2 versionou 16 baselines públicos; P2.3 adicionou harness Auth.js+BFF assinado somente
+  local e seis baselines administrativas para dashboard, fila e dossiê. A próxima frente é P2.4,
+  extraindo `FilterBar` apenas entre consumidores comprovadamente compatíveis. Tudo permanece em
   `Desenvolvimento`.
 - A branch operacional única desta fila é `Desenvolvimento` em `EoPaiva/CHOQUE-BGR`. Não criar
   branches por tarefa. A `main` permanece protegida e só recebe promoção após gates verdes e
@@ -2387,3 +2388,20 @@ Programa Web. Tudo continua na ordem de
   pendente e não foi chamado de teste aprovado.
 - Não houve alteração de runtime, backend/schema, deploy, restart, merge, segredos ou produção.
   Próximo corte: harness autenticado local e determinístico do P2.3.
+
+# Checkpoint de desenvolvimento — harness e baselines autenticados — 2026-08-27
+
+- RED `a0afa12` exige atravessar Auth.js e o BFF assinado; GREEN `9d77ccf` inicia uma API fixture
+  somente em `127.0.0.1`, fail-closed/read-only, valida HMAC, ator, guild e timestamp, e gera a sessão
+  com o próprio `next-auth/jwt`. Não existe bypass ou flag E2E em `web/src`, e ambiente externo ignora
+  o cenário autenticado local. Requisição direta sem assinatura recebe 403.
+- RED `b7d3376` exige seis referências; GREEN `b56e0a7` versiona dashboard, fila de recrutamento e
+  dossiê em 390 e 1440 px, sem máscaras. As imagens foram inspecionadas e repetidas sem update.
+- `f9ecf42` separa o readiness do runner em `/__fixture/health`, preservando a leitura factual de
+  `/status`. As quatro baselines públicas e as quatro verificações autenticadas passaram juntas.
+- Gates: **139 Vitest**, ESLint, typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e
+  matriz Chromium com 20 aprovações e oito skips visuais intencionais no projeto mobile. Firefox
+  continua bloqueado pelo SideBySide ID 33 do Windows.
+- Nenhum segredo, backend/schema, deploy, restart, migration, merge, `main` ou produção foi tocado.
+  Próximo corte: P2.4, contratos RED e extração mínima de `FilterBar` entre `/recruitment` e
+  `/officer-candidacies`, preservando parâmetros, labels, opções e semântica próprias.

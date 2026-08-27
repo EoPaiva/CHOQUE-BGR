@@ -776,6 +776,19 @@ def test_readiness_exposes_one_factual_weekly_snapshot(api_client) -> None:
     )
 
 
+def test_changes_accepts_only_the_supported_periods(api_client) -> None:
+    client, _, _ = api_client
+    headers = _headers(ADMIN_DISCORD_ID)
+
+    response = client.get("/v1/changes?days=30", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["period_days"] == 30
+
+    invalid = client.get("/v1/changes?days=90", headers=headers)
+    assert invalid.status_code == 422
+    assert invalid.json() == {"detail": "Período permitido: 1, 7 ou 30 dias."}
+
+
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:
     """URLs and API calls stay closed even when a caller bypasses the web menu."""
 

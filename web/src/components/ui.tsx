@@ -168,6 +168,7 @@ export function Timeline({
   emptyText: string;
   items: {
     dateTime?: string;
+    details?: React.ReactNode;
     key: string;
     marker?: React.ReactNode;
     time: React.ReactNode;
@@ -181,7 +182,11 @@ export function Timeline({
       {items.map((item) => (
         <li className="timeline-entry" key={item.key}>
           {item.marker && <span aria-hidden="true" className="timeline-marker">{item.marker}</span>}
-          <div><strong>{item.title}</strong><time dateTime={item.dateTime}>{item.time}</time></div>
+          <div>
+            <strong>{item.title}</strong>
+            {item.details && <div className="timeline-details">{item.details}</div>}
+            <time dateTime={item.dateTime}>{item.time}</time>
+          </div>
         </li>
       ))}
     </ol>

@@ -281,9 +281,10 @@ isolado.
   `changes.events`, filtrada pela capacidade já existente e sem renderizar payload interno. O P3.2
   entrega capacidades explícitas e ações rápidas de prontidão, patrulhas, inbox e mudanças sem
   inferir permissões entre rotas. O P3.3 entrega snapshot, resumo e alertas semanais factuais em
-  Readiness sem alegar tendência antes de existir comparação temporal. A próxima frente é P3.4:
-  filtro de período e timeline factual em Changes; o Firefox deste PC não inicia por erro
-  SideBySide do Windows, separado do gate Chromium.
+  Readiness sem alegar tendência antes de existir comparação temporal. O P3.4 entrega filtro
+  canônico 1/7/30 e timeline factual em Changes, sem renderizar payload interno nem alterar o
+  backend. A próxima frente é P3.5: filtro seguro e cronologia semântica em Audit, preservando todos
+  os campos atuais; o Firefox deste PC não inicia por erro SideBySide do Windows.
 
 ### Planejado
 

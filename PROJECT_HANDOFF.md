@@ -2497,3 +2497,17 @@ Programa Web. Tudo continua na ordem de
 - Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
   P3.4 adiciona filtro 1/7/30 e `Timeline` factual em Changes, mantendo busca/detalhe condicionados a
   contrato próprio.
+
+# Checkpoint de desenvolvimento — Changes factual — 2026-08-27
+
+- O contrato `614f12d` comprova `/v1/changes?days=30` e a rejeição 422 de período não suportado;
+  como a API já estava correta, não houve mudança funcional no backend ou no schema.
+- RED Web `299f52b` exige encaminhamento/fallback, formulário/lista nomeados, horário semântico e
+  ausência de payload interno. GREEN `43b614e` entrega `FilterBar`, período 1/7/30 e `Timeline`.
+- `1126d22` inclui Changes na fixture HMAC local read-only e adiciona duas baselines inspecionadas em
+  390/1440, repetidas sem update. Total atual: 16 públicas + 10 autenticadas = 26 baselines.
+- Gates: **633 pytest**, Ruff, compileall, `CHECK_OK` em migration local 55, **153 Vitest**, ESLint,
+  typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e matriz Chromium com 20
+  aprovações/oito skips intencionais.
+- Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
+  P3.5 valida e filtra `/audit` por limite seguro antes de compor sua cronologia factual.

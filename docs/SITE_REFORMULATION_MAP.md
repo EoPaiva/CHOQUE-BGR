@@ -82,7 +82,7 @@ redirect/compatibilidade, não telas. Rotas técnicas de OAuth e API também nã
 | Configuração do recrutamento | `/recruitment/campaign`, `/recruitment/form`, `/recruitment/form/preview`, `/recruitment/blocks`, `/recruitment/ai` | Qual contrato vale para novas candidaturas? | Editores versionados | P3/P4 |
 | Formação/carreira | `/recruits`, `/career`, `/officer-candidacies`, `/officer-candidacies/[id]`, `/qualifications`, `/trainings` | Quem pode progredir e com qual evidência? | Filas, matriz, cards e dossiês | P3/P4 |
 | Administração | `/inbox`, `/registration`, `/tickets`, `/discipline` | Qual processo precisa de decisão humana? | Workspace e tabelas | P4 |
-| Inteligência | `/changes`, `/reports`, `/audit`, `/identity` | O que mudou, por qual origem e quando? | Métricas e tabelas; filtro/timeline de Changes são o próximo corte | P3/P5 |
+| Inteligência | `/changes`, `/reports`, `/audit`, `/identity` | O que mudou, por qual origem e quando? | Changes possui filtro/timeline; Audit é o próximo corte cronológico | P3/P5 |
 | Discord/identidade | `/identity/discord` | Como recursos, permissões e reconciliação estão configurados? | Editor/matriz/job | P4 |
 | Sistema | `/settings`, `/maintenance`, `/security` | Qual configuração ou contenção está vigente? | Formulários, tabelas e estados | P4 |
 

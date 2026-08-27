@@ -269,12 +269,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   reduzido e impede links sem autorização; REDs `6eb3846`/`61ad650`, GREENs `9a00be3`/`b7ca051`.
 - [x] P3.3 expõe snapshot/resumo semanal factual em Readiness, reutiliza o mesmo período/membros e
   renderiza somente alertas `NEAR`/`NOT_MET`; REDs `019af5a`/`bcf9017`, GREENs `bc24b50`/`469d20f`.
+- [x] P3.4 filtra Changes por 1/7/30 e renderiza timeline factual sem payload interno; contrato
+  `614f12d`, RED Web `299f52b`, GREEN `43b614e` e visuais `1126d22`.
 
 ## Próxima ação exata
 
-Executar P3.4 em `/changes`: aceitar somente períodos 1/7/30 a partir de `searchParams`, reutilizar
-`FilterBar` e substituir a tabela por `Timeline` factual com horário, evento, domínio e referência,
-sem renderizar `payload_json`. Escrever RED Web para encaminhamento de 30 dias, fallback seguro para
-valor inválido e lista nomeada; validar também a API direta e alterar o backend apenas se a
-divergência for comprovada. Busca e detalhe aguardam contrato próprio. Firefox continua bloqueado
-pelo SideBySide do Windows; leitor de tela permanece gate humano.
+Executar P3.5 em `/audit`: validar o contrato direto de `/v1/audit?limit=` e a permissão
+`decisions.view`; aceitar no Web somente 50/100/150/250 por `searchParams`, com fallback 150, e
+reutilizar `FilterBar`. Escrever RED Web para encaminhamento, fallback e `time[dateTime]` antes de
+compor a cronologia factual, sem perder ação, responsável, alvo, motivo, entrega ou correlação da
+tabela atual. Busca/detalhe aguardam contrato de API; campos JSON internos não são apresentados.
+Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.

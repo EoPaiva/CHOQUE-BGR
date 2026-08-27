@@ -146,7 +146,8 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [ ] Dashboard: contexto da página, data real, notificações reais, ações rápidas autorizadas,
   gráfico operacional principal, atividade recente e estado Bot/DB/API/Web.
 - [ ] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
-- [ ] Changes e Audit: filtros, busca, detalhe e timeline factual.
+- [ ] Changes e Audit: filtros e timelines factuais concluídos; busca e detalhe aguardam contrato
+  próprio de API.
 - [ ] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
   timeline.
 - [ ] Membros/dossiê: roster pesquisável, hierarquia visual, avatar opcional, seções recolhíveis e
@@ -271,12 +272,16 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   renderiza somente alertas `NEAR`/`NOT_MET`; REDs `019af5a`/`bcf9017`, GREENs `bc24b50`/`469d20f`.
 - [x] P3.4 filtra Changes por 1/7/30 e renderiza timeline factual sem payload interno; contrato
   `614f12d`, RED Web `299f52b`, GREEN `43b614e` e visuais `1126d22`.
+- [x] P3.5 filtra Audit por 50/100/150/250 e renderiza cronologia factual sem JSON interno;
+  contrato `c3b9b8a`, REDs `5ccdf93`/`08c7128`, GREEN `32c296d`, correção visual do link ativo
+  `6dfbca1`/`dead313` e baselines `3a3cd7f`.
 
 ## Próxima ação exata
 
-Executar P3.5 em `/audit`: validar o contrato direto de `/v1/audit?limit=` e a permissão
-`decisions.view`; aceitar no Web somente 50/100/150/250 por `searchParams`, com fallback 150, e
-reutilizar `FilterBar`. Escrever RED Web para encaminhamento, fallback e `time[dateTime]` antes de
-compor a cronologia factual, sem perder ação, responsável, alvo, motivo, entrega ou correlação da
-tabela atual. Busca/detalhe aguardam contrato de API; campos JSON internos não são apresentados.
-Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.
+Executar P3.6 em `/profile`: validar por contrato que o membro autenticado pode consultar o próprio
+`/v1/members/{discord_id}` sem `dossier.view` e que outra identidade continua proibida. Obter o
+`discord_id` do contexto autenticado e escrever RED Web antes de compor identidade, funções/acesso,
+horas válidas, patrulhas, tempo de patente, qualificações e histórico autorizado com os DTOs já
+existentes de `identity`, `dossier` e `eligibility`. Não criar endpoint novo nem inventar avatar;
+campos sem fonte ou visibilidade comprovada permanecem adiados. Firefox continua bloqueado pelo
+SideBySide do Windows; leitor de tela permanece gate humano.

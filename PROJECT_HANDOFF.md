@@ -2511,3 +2511,21 @@ Programa Web. Tudo continua na ordem de
   aprovações/oito skips intencionais.
 - Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
   P3.5 valida e filtra `/audit` por limite seguro antes de compor sua cronologia factual.
+
+# Checkpoint de desenvolvimento — Audit factual — 2026-08-27
+
+- O contrato `c3b9b8a` comprova `/v1/audit?limit=250`, rejeição 422 de 251 e RBAC
+  `decisions.view`; como a API já estava correta, não houve mudança funcional no backend ou schema.
+- RED Web `5ccdf93` exige encaminhamento/fallback, formulário/lista nomeados, horário semântico,
+  todos os campos públicos e ausência de `before_json`/`after_json`. RED `08c7128` amplia
+  `Timeline` com detalhes; GREEN `32c296d` entrega a cronologia factual sem payload interno.
+- A inspeção visual revelou a rota ativa encoberta no menu lateral. RED `6dfbca1` e GREEN
+  `dead313` fazem o `AppShell` manter o link ativo visível. `3a3cd7f` inclui Audit na fixture HMAC
+  local read-only e adiciona duas baselines inspecionadas em 390/1440, repetidas sem update. Total:
+  16 públicas + 12 autenticadas = 28 baselines.
+- Gates: **634 pytest**, Ruff, compileall, `CHECK_OK` em migration local 55, **156 Vitest**, ESLint,
+  typecheck, build, audit sem vulnerabilidades, `SECRET_SCAN_OK` e matriz Chromium com 20
+  aprovações/oito skips intencionais.
+- Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
+  P3.6 amplia `/profile` usando somente o dossiê factual do próprio militar já autorizado pela API,
+  sem inventar avatar ou novo endpoint.

@@ -283,8 +283,11 @@ isolado.
   inferir permissões entre rotas. O P3.3 entrega snapshot, resumo e alertas semanais factuais em
   Readiness sem alegar tendência antes de existir comparação temporal. O P3.4 entrega filtro
   canônico 1/7/30 e timeline factual em Changes, sem renderizar payload interno nem alterar o
-  backend. A próxima frente é P3.5: filtro seguro e cronologia semântica em Audit, preservando todos
-  os campos atuais; o Firefox deste PC não inicia por erro SideBySide do Windows.
+  backend. O P3.5 entrega filtro 50/100/150/250 e cronologia semântica em Audit, preservando ação,
+  responsável, alvo, motivo, entrega e correlação, sem expor JSON interno; também mantém o link da
+  rota ativa visível no menu lateral. A próxima frente é P3.6: ampliar Perfil somente com o dossiê
+  factual do próprio militar já autorizado pelo backend, sem inventar avatar; o Firefox deste PC
+  não inicia por erro SideBySide do Windows.
 
 ### Planejado
 

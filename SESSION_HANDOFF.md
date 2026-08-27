@@ -3,7 +3,7 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P3.4 filtro e timeline factual de Changes
+## 0. Checkpoint mais recente — P3.5 filtro e cronologia factual de Audit
 
 **Branch operacional:** `Desenvolvimento`. **Base da branch:** `d12e5dd`. **Destino canônico:**
 `EoPaiva/CHOQUE-BGR:Desenvolvimento`. A `main` é protegida e só recebe promoção depois dos gates e
@@ -236,6 +236,21 @@ build, audit sem vulnerabilidades, `SECRET_SCAN_OK`, 26 baselines e matriz Chrom
 aprovações/oito skips intencionais. Nenhum deploy, restart, migration, merge, segredo, `main` ou
 produção foi tocado.
 
+**Concluído P3.5:** `/audit` aceita no Web somente os limites 50/100/150/250 vindos de
+`searchParams`, encaminha o valor canônico à API e recua com segurança para 150 diante de qualquer
+valor ou formato não suportado. A tabela fixa foi substituída por `FilterBar` e `Timeline` factual;
+cada evento preserva ação, responsável, alvo, motivo, entrega e correlação, com horário semântico,
+enquanto `before_json` e `after_json` permanecem fora da árvore React. O contrato direto confirmou
+que a API já aceitava 250, rejeitava 251 com 422 e exigia `decisions.view` para consultar auditoria,
+portanto backend e schema não receberam mudança funcional. Contrato `c3b9b8a`, RED Web
+`5ccdf93`, RED da primitive `08c7128` e GREEN `32c296d`. A inspeção visual revelou que a rota ativa
+ficava encoberta no menu lateral; RED `6dfbca1` e GREEN `dead313` mantêm o link ativo visível sem
+alterar RBAC. O commit visual `3a3cd7f` inclui Audit na fixture HMAC read-only, prova a ausência dos
+JSONs internos e adiciona baselines 390/1440 inspecionadas e repetidas sem update. Gates: 634
+pytest, Ruff, compileall, `CHECK_OK`, 156 Vitest, ESLint, typecheck, build, audit sem
+vulnerabilidades, `SECRET_SCAN_OK`, 28 baselines e matriz Chromium com 20 aprovações/oito skips
+intencionais. Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado.
+
 **Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
 `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
 blocos íntegros para `Desenvolvimento`. O mesmo vale quando restarem aproximadamente 10% da janela
@@ -243,12 +258,13 @@ de contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por
 conservadores. Código parcial não vai para `main` nem para produção; qualquer checkpoint necessário
 permanece em `Desenvolvimento`, com retomada exata documentada.
 
-**Próxima ação exata:** executar P3.5 em `/audit`: validar primeiro o contrato direto de
-`/v1/audit?limit=` e o RBAC `decisions.view`; aceitar no Web somente limites 50/100/150/250 vindos
-de `searchParams`, com fallback seguro para 150, e reutilizar `FilterBar`. Escrever RED Web para
-encaminhamento/fallback e horários semânticos antes de compor a cronologia, preservando ação,
-responsável, alvo, motivo, entrega e correlação já visíveis. Não criar busca nem detalhe sem contrato
-de API e não expor campos JSON internos. Firefox e leitor de tela permanecem gates externos.
+**Próxima ação exata:** executar P3.6 em `/profile`: travar primeiro o contrato de que o militar
+autenticado pode consultar o próprio `/v1/members/{discord_id}` sem `dossier.view`, enquanto outro
+militar continua proibido. No Web, obter o `discord_id` do contexto autenticado e compor o perfil
+somente com campos factuais já retornados por `identity`, `dossier` e `eligibility`: identidade,
+funções/acesso, horas válidas, patrulhas, tempo de patente, qualificações e histórico disciplinar ou
+funcional autorizado. Preservar as seções atuais, não inventar avatar e escrever REDs antes da
+composição. Firefox e leitor de tela permanecem gates externos.
 
 ## 0.1 Checkpoint anterior — corte 25 da Fase 57 publicado
 

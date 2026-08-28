@@ -1,5 +1,18 @@
 # SESSION_HANDOFF.md
 
+## Correção da fila vinculada — 2026-08-28
+
+PR 17 (`347c948`) foi mergeada em `main` como `02ba20f`. A fila administrativa agora consolida as
+72 candidaturas da guilda de origem e as 53 do REC vinculado, resolvendo a guilda real também para
+dossiês e ações. Não houve cópia, exclusão ou migração de dados; o cutover formal segue bloqueado
+por atividade ainda existente na origem.
+
+Backup pré-deploy: `C:\Users\mateu\discloud-backups\choque-bgr-v59-predeploy-20260828-174556\backup-choque-bgr-api.zip`,
+SHA-256 `EA44D962DEB9A9E451547601326061B77C8962D9045883017567A078D9301705`. A API foi publicada
+no app Discloud `choque-bgr-api`, está Online e `/health` respondeu HTTP 200. O frontend não foi
+alterado; `/recruitment` continua HTTP 200. CI Security/CodeQL passou e o teste específico da fila
+vinculada passou 2/2.
+
 ## Corte atual — Recrutamento e gráficos publicados — 2026-08-28
 
 PR 15 promoveu o head `578f126` para `main` no merge `450e782`, com Security gate e CodeQL verdes.

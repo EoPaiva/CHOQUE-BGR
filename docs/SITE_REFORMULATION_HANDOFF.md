@@ -187,7 +187,7 @@ Arquivos principais do corte concluído:
 | Testes focados e suites | VERDE local no P7 | 664 pytest completos; 221 testes Web em 52 arquivos; filtros, estados, histórico, exportação e erros cobertos |
 | Typecheck/lint/build Web | VERDE local no P7 | typecheck e build válidos; lint válido excluindo somente `.next-e2e*/**` temporários |
 | Python/Ruff/compileall | VERDE local no P7 | 664 completos; 21 avisos de depreciação preexistentes; Ruff e compileall verdes |
-| Segurança | VERDE local no P7 | `SECRET_SCAN_OK`, diff check, DTOs allowlisted, RBAC/guild e proteção contra CSV injection; `npm audit` não executável sem lockfile |
+| Segurança | VERDE local no P7 | `SECRET_SCAN_OK`, `npm audit --omit=dev --audit-level=high --package-lock=false` com 0 vulnerabilidades, diff check, DTOs allowlisted, RBAC/guild e proteção contra CSV injection |
 | QA/a11y/visual | PARCIAL | E2E Chromium autenticado e download CSV aprovados; baselines de Relatórios inspecionadas | Firefox, axe/contraste, leitor de tela, zoom real e smoke humano permanecem gates |
 | Push de desenvolvimento | NÃO EXECUTADO | Confirmar `Desenvolvimento` no SHA após autorização e push |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |

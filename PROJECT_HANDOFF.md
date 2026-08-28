@@ -10,8 +10,8 @@
   typecheck, build, lint com builds temporários excluídos, Ruff, compileall, `SECRET_SCAN_OK` e
   `git diff --check` verdes. O E2E Chromium autenticado confirmou o download CSV e as baselines de
   Relatórios em 390/1440 px foram inspecionadas.
-- `npm audit` não pôde executar porque o Web não possui `package-lock.json` (`ENOLOCK`); nenhum
-  lockfile incidental foi criado. Firefox continua bloqueado por `spawn UNKNOWN`/SideBySide externo;
+- `npm audit --omit=dev --audit-level=high --package-lock=false` encontrou **0 vulnerabilidades**
+  sem criar `package-lock.json` incidental. Firefox continua bloqueado por `spawn UNKNOWN`/SideBySide externo;
   leitor de tela, zoom 125%, axe/contraste e smoke humano permanecem pendentes.
 - Não houve push, merge, deploy, restart, migration oficial, produção ou acesso a segredos. A branch
   única segue `Desenvolvimento`; `main` permanece protegida. Próxima ação é obter esses gates humanos

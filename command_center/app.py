@@ -2941,18 +2941,45 @@ async def decide_inbox_item(
 @app.get("/v1/discipline")
 async def discipline(request: Request, actor: Actor) -> Any:
     require_permission(actor, "discipline.manage")
+    occurrence_limit, measure_limit = 25, 100
     occurrences, punishments = await asyncio.gather(
-        request.app.state.services.discipline.open_occurrences(actor.guild_id),
+        request.app.state.services.discipline.open_occurrences(
+            actor.guild_id, limit=occurrence_limit
+        ),
         request.app.state.services.database.fetchall(
             """
             SELECT p.*, m.mta_nick, r.name AS rank_name FROM punishments p
             JOIN members m ON m.id=p.member_id LEFT JOIN ranks r ON r.id=m.rank_id
-            WHERE p.guild_id=? ORDER BY p.created_at DESC LIMIT 100
+            WHERE p.guild_id=? ORDER BY p.created_at DESC, p.id DESC LIMIT ?
             """,
-            (actor.guild_id,),
+            (actor.guild_id, measure_limit),
         ),
     )
-    return plain({"occurrences": occurrences, "measures": punishments})
+
+    def project(rows: Any, fields: tuple[str, ...]) -> list[dict[str, object]]:
+        # Keep evidence, private notes, actor IDs and storage metadata server-side.
+        result: list[dict[str, object]] = []
+        for row in rows:
+            item = {field: row[field] for field in fields}
+            item["discord_id"] = str(int(row["discord_id"]))
+            result.append(item)
+        return result
+
+    return {
+        "generated_at": utc_now_ms(),
+        "limits": {"occurrences": occurrence_limit, "measures": measure_limit},
+        "occurrences": project(
+            occurrences, ("id", "discord_id", "mta_nick", "description", "status", "created_at")
+        ),
+        "measures": project(
+            punishments,
+            (
+                "id", "discord_id", "mta_nick", "rank_name", "punishment_type",
+                "warning_type", "severity", "reason", "starts_at", "ends_at", "status",
+                "created_at", "fulfilled_at", "fulfilled_reason", "revoked_at", "revoke_reason",
+            ),
+        ),
+    }
 
 
 @app.get("/v1/changes")

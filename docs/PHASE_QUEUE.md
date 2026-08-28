@@ -2,6 +2,10 @@
 
 Atualizada em 2026-08-28.
 
+Prioridade atual: `CONTINUATION_20260828.md`. Na lista de seis fases da conversa, F1 foi
+excluída, F2/F3 adiadas, F4/F5 autorizadas para implementação e F6 limitada à análise de
+gráfico avançado/heatmap. Os itens históricos abaixo não substituem essa decisão.
+
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 
@@ -936,7 +940,9 @@ e recua atrás dos trabalhos independentes. Ele nunca é descartado nem bloqueia
 ## Ordem operacional após os Prompts Masters
 
 Os itens abaixo foram reclassificados pelo proprietário em 2026-08-26. Os registros anteriores
-permanecem como histórico técnico; esta seção é a referência operacional de prioridade.
+permanecem como histórico técnico. A decisão de 28/08 em `CONTINUATION_20260828.md` substitui esta
+prioridade: a auditoria encontrou lacunas financeiras/de notificações, agora corrigidas localmente
+na v57, e não certificou os prompts mestres integralmente. As validações abaixo são históricas.
 
 ### Concluídos ou validados
 

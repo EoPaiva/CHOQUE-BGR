@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$App = 'choque-bgr-api',
-    [string]$StageRoot = (Join-Path $env:TEMP 'choque-discloud-staging')
+    [string]$StageRoot = (Join-Path $env:TEMP 'choque-discloud-staging'),
+    [switch]$StageOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,6 +16,17 @@ $rootFiles = @(
 )
 
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
+$stage = (Resolve-Path -LiteralPath $stage).Path
+$stagePrefix = $stage.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+
+function Assert-StageTarget {
+    param([Parameter(Mandatory)] [string]$Path)
+    $resolved = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).Path
+    if (-not $resolved.StartsWith($stagePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Limpeza recusada: destino fora do stage isolado.'
+    }
+    return $resolved
+}
 foreach ($directory in $sourceDirectories) {
     $source = Join-Path $projectRoot $directory
     if (-not (Test-Path -LiteralPath $source)) {
@@ -35,13 +47,19 @@ foreach ($file in $rootFiles) {
 Get-ChildItem -LiteralPath $stage -Recurse -Directory -Force -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -eq '__pycache__' } |
     Sort-Object { $_.FullName.Length } -Descending |
-    Remove-Item -Recurse -Force
+    ForEach-Object {
+        $target = Assert-StageTarget -Path $_.FullName
+        Remove-Item -LiteralPath $target -Recurse -Force
+    }
 Get-ChildItem -LiteralPath $stage -Recurse -File -Force -ErrorAction SilentlyContinue |
     Where-Object {
         $_.Extension -in @('.pyc', '.pyo', '.db', '.sqlite', '.sqlite3') -or
         $_.Name -match '^\.env'
     } |
-    Remove-Item -Force
+    ForEach-Object {
+        $target = Assert-StageTarget -Path $_.FullName
+        Remove-Item -LiteralPath $target -Force
+    }
 
 $required = @(
     (Join-Path $stage 'command_center\app.py'),
@@ -63,6 +81,11 @@ if (Get-ChildItem -LiteralPath $stage -Recurse -File |
         $_.Name -match '^\.env' -or $_.Extension -in @('.pyc', '.pyo')
     }) {
     throw 'O stage contém artefato proibido (backup, dados ou banco).'
+}
+
+if ($StageOnly) {
+    Write-Output "DISCLOUD_STAGE_READY app=$App stage=$stage"
+    return
 }
 
 Push-Location $stage

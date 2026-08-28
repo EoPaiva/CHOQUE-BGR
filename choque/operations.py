@@ -3464,10 +3464,9 @@ class OperationsService:
             (guild_id, discord_id, discord_id),
         )
 
-    async def administrative_inbox(
-        self, guild_id: int, *, item_type: str | None = None, limit: int = 100
-    ) -> list[dict[str, object]]:
-        sources = (
+    @staticmethod
+    def _administrative_inbox_sources() -> tuple[tuple[str, str, str, str], ...]:
+        return (
             (
                 "REGISTRATION_GATE",
                 "registration_gate_records",
@@ -3518,6 +3517,23 @@ class OperationsService:
                 "created_at",
             ),
         )
+    async def administrative_inbox_summary(self, guild_id: int) -> dict[str, object]:
+        """Count the same actionable records as Inbox without loading private rows."""
+        sources = self._administrative_inbox_sources()
+        query = " UNION ALL ".join(
+            f"SELECT '{kind}' AS item_type, COUNT(*) AS total FROM {table} "
+            f"WHERE guild_id=? AND ({where})"
+            for kind, table, where, _ in sources
+        )
+        rows = await self.database.fetchall(query, tuple(guild_id for _ in sources))
+        counts = {str(row["item_type"]): int(row["total"]) for row in rows}
+        return {"total": sum(counts.values()), "counts": counts, "generated_at": self.clock()}
+
+    async def administrative_inbox(
+        self, guild_id: int, *, item_type: str | None = None, limit: int = 100
+    ) -> list[dict[str, object]]:
+        sources = self._administrative_inbox_sources()
+        limit = max(1, min(int(limit), 251))
         requested_type = item_type.upper() if item_type else None
         items: list[dict[str, object]] = []
         private_fields = {
@@ -3546,8 +3562,9 @@ class OperationsService:
             if requested_type and requested_type != source_type:
                 continue
             rows = await self.database.fetchall(
-                f"SELECT *, {time_column} AS inbox_time FROM {table} WHERE guild_id=? AND ({where})",
-                (guild_id,),
+                f"SELECT *, {time_column} AS inbox_time FROM {table} WHERE guild_id=? AND ({where}) "
+                f"ORDER BY {time_column} DESC, id DESC LIMIT ?",
+                (guild_id, limit),
             )
             for row in rows:
                 data: dict[str, object] = {}

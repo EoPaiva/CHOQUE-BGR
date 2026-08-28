@@ -269,6 +269,12 @@ class CareerService:
             member = await cursor.fetchone()
             if not member:
                 raise NotFoundError("Membro ou patente atual não encontrados.")
+            latest_action = await (await connection.execute(
+                "SELECT movement_kind FROM personnel_actions WHERE guild_id=? AND member_id=? ORDER BY id DESC LIMIT 1",
+                (guild_id, member["id"]),
+            )).fetchone()
+            if latest_action and latest_action["movement_kind"] in {"CORRECTION", "REVERSAL"}:
+                return {"status": "BLOCKED_MANUAL_REVISION", "rank_name": member["rank_name"]}
             cursor = await connection.execute(
                 """
                 SELECT cpr.*, tr.name AS to_rank_name, tr.prefix AS to_prefix,

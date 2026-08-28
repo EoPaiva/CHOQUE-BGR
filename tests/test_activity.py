@@ -175,6 +175,7 @@ async def test_weekly_history_aggregates_closed_periods_and_respects_limit(servi
         (GUILD_ID, member["id"], DISCORD_ID, 100, 200, 60_000, 100, "FULFILLED", "ACTIVE", 1),
         (GUILD_ID, second["id"], 457, 100, 200, 30_000, 100, "NEAR", "ACTIVE", 1),
         (GUILD_ID, member["id"], DISCORD_ID, 300, 400, 10_000, 100, "NOT_MET", "ACTIVE", 2),
+        (GUILD_ID, member["id"], DISCORD_ID, activity.clock(), activity.clock() + 604800000, 999999, 100, "FULFILLED", "ACTIVE", 3),
     ]
     async with database.transaction() as connection:
         await connection.executemany(

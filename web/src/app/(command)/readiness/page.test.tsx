@@ -1,4 +1,4 @@
-import { render, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ commandCenterFetch: vi.fn() }));
@@ -44,6 +44,7 @@ describe("readiness factual weekly snapshot", () => {
     expect(alerts).toHaveTextContent("Sentinela");
     expect(alerts).not.toHaveTextContent("Escudeiro");
     expect(alerts).not.toHaveTextContent("Reserva");
-    expect(view.container).not.toHaveTextContent(/tendência/i);
+    expect(view.container).toHaveTextContent("Sem fechamentos semanais");
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 });

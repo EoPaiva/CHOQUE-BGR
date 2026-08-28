@@ -68,6 +68,34 @@ async function authenticate(context: BrowserContext) {
   }]);
 }
 
+test("phase 4 functional evidence renders on desktop and mobile", async ({ context, page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "Explicit two-viewport functional check.");
+  await authenticate(context);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/dashboard");
+    await expect(page.getByRole("link", { name: /124 pendências administrativas/ })).toBeVisible();
+    const chart = page.getByRole("region", { name: "Horas válidas por semana" });
+    await expect(chart.getByRole("img")).toBeVisible();
+    await chart.getByText("Consultar valores e composição semanal").click();
+    await expect(chart.getByRole("table")).toBeVisible();
+    await expect(chart.getByRole("table")).toContainText("11h 50m");
+    const health = page.getByRole("region", { name: "Saúde Bot, banco, API e Web" });
+    await expect(health).toContainText("Sem sinal recente confirmado");
+    await expect(health).toContainText("Renderização do servidor Web");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath(`phase4-dashboard-${width}.png`), fullPage: true });
+    await page.goto("/readiness");
+    await expect(page.getByRole("region", { name: "Tendência comparativa de prontidão" }).getByRole("img")).toBeVisible();
+    await page.goto(`/members/${actorId}`);
+    await page.getByRole("heading", { name: "Ausências", exact: true }).click();
+    await expect(page.getByRole("table", { name: "Histórico de ausências do membro" })).toContainText("Ausência aprovada de teste");
+    await page.getByRole("heading", { name: "Avaliações", exact: true }).click();
+    await expect(page.getByRole("table", { name: "Avaliações de treinamento" })).toContainText("Treino concluído de teste");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  }
+});
+
 test("authenticated visual harness crosses the real Auth.js and signed BFF boundaries", async ({
   context,
   page,

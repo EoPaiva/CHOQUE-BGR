@@ -17,9 +17,11 @@ continuam humanas; toda mutação relevante é autorizada no backend, persistida
 sincronizada com o Discord de forma recuperável.
 
 **Status geral:** sistema amplo já operado em produção, com evolução local incremental. O código
-local possui migrations até a versão 55. O último checkpoint operacional registra produção na
-migration 54; isso não foi revalidado ao vivo nesta sessão e a migration 55 permanece somente em
-`Desenvolvimento`.
+local possui migrations até a versão 57. O checkpoint anterior registra produção na migration 56;
+isso não foi revalidado ao vivo neste corte. A v57 (natureza das revisões de carreira, motivo público
+versionado e recovery de boletins) foi exercitada somente em bancos temporários, sem publicação.
+Fila vigente: `docs/CONTINUATION_20260828.md`; não confundir entrega funcional com encerramento
+integral dos prompts mestres.
 
 ## 2. Stack
 

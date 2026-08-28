@@ -1,5 +1,35 @@
 # PROJECT HANDOFF
 
+## Checkpoint vigente — publicação v57 autorizada — 2026-08-28
+
+Proprietário autorizou fechar commit/promoção/deploy. Plano operacional e evidências:
+`docs/RELEASE_V57_20260828.md`. Gates atuais: Python 700, Web 236, lint/typecheck/build,
+Ruff, scanner e auditorias de dependências aprovados. Backup oficial v56 íntegro,
+restore e migração em cópia v57 aprovados duas vezes, origem intacta. Produção ainda
+não atualizada neste checkpoint. Preservar exclusões/adiamentos; fonte mestre ausente.
+
+## Checkpoint anterior — fases selecionadas 4/5/6 locais — 2026-08-28
+
+Alterações **locais, não commitadas**, em `Desenvolvimento`, base `6786c69`. Nenhuma promoção,
+publicação ou acesso a segredos/produção neste corte. A fila vigente e o aceite estão em
+`docs/CONTINUATION_20260828.md`; os checkpoints abaixo são históricos.
+
+- Fase 1 excluída; fases 2/3 adiadas, por decisão do proprietário.
+- F4 entregue localmente: sino com contagem canônica, gráfico semanal em Dashboard/Readiness,
+  saúde Bot/DB/API/Web com limites de evidência e seções de ausências/avaliações no dossiê.
+- F5: metas financeiras com responsável/prazo/timeline/paginação; carreira com revisão vinculada,
+  motivo público versionado/RBAC, rebind e recovery da mensagem original. Migration 57 apenas
+  em DBs temporários. Reversões/correções bloqueiam progressão até nova movimentação humana.
+- F6: análise no `docs/adr/013-advanced-charts-heatmap-feasibility.md`: séries e heatmap temporal
+  são viáveis com contratos próprios; espacial não possui coordenadas. Nenhum heatmap/3D criado.
+- Gates: suíte Python 698 passou; último corte de carreira 12/12; Web 236/55 arquivos; lint,
+  typecheck, build local, E2E Chromium 1440/390, Ruff, compileall, scanner e startup v57 passaram.
+  Revisão independente sem bloqueador remanescente. Comandos/ressalvas no documento de continuidade.
+
+Não declarar os prompts mestres integralmente concluídos: QA/performance adiados e cobertura
+integral das 65 seções não certificada. Próximo passo operacional exige autorização de publicação
+e planejamento de backup/restauração. Preservar os dois diretórios de build `.next-e2e*` existentes.
+
 ## Reformulação visual administrativa — 2026-08-28
 
 ### Continuação funcional do Prompt Master

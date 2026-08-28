@@ -132,6 +132,26 @@ code { font-family: var(--font-mono), monospace; }
 .account-exit:hover { border-color: var(--khaki); color: var(--khaki); }
 .topbar-inbox { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); color: var(--text-muted); }
 .topbar-inbox:hover { border-color: var(--khaki); color: var(--khaki); }
+.inbox-indicator { display: flex; width: auto; min-width: 48px; gap: 5px; padding: 5px; }
+.inbox-indicator > span { font: 600 10px var(--font-mono); }
+.dashboard-evidence-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 22px; margin-bottom: 22px; }
+.dashboard-evidence-grid > :only-child { grid-column: 1 / -1; }
+.weekly-service-chart { min-width: 0; margin-bottom: 22px; }
+.dashboard-evidence-grid .weekly-service-chart { margin-bottom: 0; }
+.weekly-service-chart > .data-provenance { padding: 0 18px; margin: 12px 0; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+.weekly-service-chart svg { display: block; width: 100%; max-height: 330px; padding: 12px; }
+.weekly-service-chart svg text { fill: var(--text-muted); font: 10px var(--font-mono); }
+.chart-axis { stroke: var(--text-muted); }
+.chart-gridline { stroke: var(--line); }
+.chart-service-bar { fill: var(--success); }
+.chart-data summary { cursor: pointer; padding: 14px 18px; color: var(--text-muted); border-top: 1px solid var(--line); }
+.request-health-list { list-style: none; padding: 0; margin: 0; }
+.request-health-list li { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.request-health-list li:last-child { border-bottom: 0; }
+.request-health-list header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.request-health-list p { color: var(--text-muted); font-size: 12px; margin: 8px 0; }
+.request-health-list small, .request-health-list time { display: block; color: var(--text-muted); font-size: 11px; }
+@media (max-width: 1100px) { .dashboard-evidence-grid { grid-template-columns: 1fr; } }
 .menu-trigger, .drawer-close { display: none; border: 0; background: transparent; color: var(--text); }
 .command-content { width: min(100%, 1580px); margin: 0 auto; padding: 34px 38px 70px; }
 .page-header { display: flex; min-height: 83px; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line-strong); }

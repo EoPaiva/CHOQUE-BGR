@@ -80,6 +80,8 @@ describe("member dossier progressive disclosure", () => {
       "Carreira",
       "Qualificações",
       "Disciplina e integridade",
+      "Ausências",
+      "Avaliações",
       "Elegibilidade",
     ];
     for (const title of titles) {
@@ -103,5 +105,21 @@ describe("member dossier progressive disclosure", () => {
     expect(view.container).not.toHaveTextContent("internal-role-hash");
     expect(view.container).not.toHaveTextContent("avatar.png");
     expect(screen.queryByRole("button", { name: /registrar e sincronizar/i })).not.toBeInTheDocument();
+  });
+
+  it("renders only the supplied absence and evaluation histories", async () => {
+    api.commandCenterFetch.mockResolvedValue({ dossier: { ...dossier,
+      absences: [{ id: 8, start_at: 1000, end_at: 2000, status: "APPROVED", reason: "Motivo registrado" }],
+      training_evaluations: [{ id: 9, created_at: 1000, attendance: "PRESENT", result: "APPROVED", performance: "Boa execução", observation: "Treino concluído" }],
+      recruit_evaluations: [{ id: 10, created_at: 2000, outcome: "APPROVED", observation: "Recruta avaliado" }],
+    }, eligibility: { checks: {}, missing_courses: [] } });
+    const view = render(await MemberPage({ params: Promise.resolve({ id: "8790" }) }));
+    expect(view.container).toHaveTextContent("Motivo registrado");
+    expect(view.container).toHaveTextContent("Treino concluído");
+    expect(view.container).toHaveTextContent("Recruta avaliado");
+    const evaluations = screen.getByRole("heading", { name: "Avaliações" }).closest("details");
+    expect(evaluations).not.toHaveAttribute("open");
+    fireEvent.click(evaluations!.querySelector("summary")!);
+    expect(within(evaluations!).getAllByRole("table")).toHaveLength(2);
   });
 });

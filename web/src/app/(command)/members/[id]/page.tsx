@@ -20,6 +20,8 @@ type MemberData = {
     personnel_actions: Row[];
     punishments: Row[];
     absences: Row[];
+    training_evaluations?: Row[];
+    recruit_evaluations?: Row[];
     qualifications: Row[];
     flags: Row[];
   };
@@ -140,7 +142,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           </div>
         </DossierDisclosure>
         <DossierDisclosure index="03" title="Carreira">
-          <div className="timeline">{data.dossier.personnel_actions.length ? data.dossier.personnel_actions.map((row) => <div key={String(row.id)}><time>{dateTime(Number(row.created_at))}</time><span /><div><strong>{label(row.action_type)}</strong><p>{String(row.reason ?? "Sem observação")}</p></div></div>) : <p className="muted">Nenhuma movimentação registrada.</p>}</div>
+          <div className="timeline">{data.dossier.personnel_actions.length ? data.dossier.personnel_actions.map((row) => <div key={String(row.id)}><time>{dateTime(Number(row.created_at))}</time><span /><div><strong>{label(row.movement_kind ?? row.action_type)}</strong><p>{String(row.reason ?? "Sem observação")}</p>{row.related_action_id != null && <small>Ação original #{String(row.related_action_id)}</small>}</div></div>) : <p className="muted">Nenhuma movimentação registrada.</p>}</div>
         </DossierDisclosure>
         <DossierDisclosure index="04" title="Qualificações" open={false}>
           <DataTable caption="Qualificações do membro" rows={data.dossier.qualifications} columns={[
@@ -155,6 +157,29 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             { key: "punishment_type", label: "TIPO", render: (row) => label(row.punishment_type ?? row.flag_type) },
             { key: "status", label: "STATUS", render: (row) => <Status value={row.status} /> },
             { key: "reason", label: "MOTIVO" },
+          ]} />
+        </DossierDisclosure>
+        <DossierDisclosure index="06" title="Ausências" meta="Até 10 registros recentes" open={false}>
+          <DataTable caption="Histórico de ausências do membro" rows={data.dossier.absences ?? []} columns={[
+            { key: "id", label: "REGISTRO", render: (row) => <code>#{String(row.id)}</code> },
+            { key: "starts_at", label: "INÍCIO", render: (row) => dateTime(Number(row.starts_at)) },
+            { key: "ends_at", label: "FIM PREVISTO", render: (row) => dateTime(Number(row.ends_at)) },
+            { key: "status", label: "SITUAÇÃO", render: (row) => <Status value={row.status} /> },
+            { key: "reason", label: "MOTIVO" },
+          ]} />
+        </DossierDisclosure>
+        <DossierDisclosure index="07" title="Avaliações" meta="Até 10 registros por modalidade" open={false}>
+          <DataTable caption="Avaliações de treinamento" rows={data.dossier.training_evaluations ?? []} columns={[
+            { key: "created_at", label: "REGISTRO", render: (row) => dateTime(Number(row.created_at)) },
+            { key: "attendance", label: "PRESENÇA", render: (row) => label(row.attendance) },
+            { key: "result", label: "RESULTADO", render: (row) => <Status value={row.result} /> },
+            { key: "performance", label: "DESEMPENHO" },
+            { key: "observation", label: "OBSERVAÇÃO" },
+          ]} />
+          <DataTable caption="Avaliações de recruta" rows={data.dossier.recruit_evaluations ?? []} columns={[
+            { key: "created_at", label: "REGISTRO", render: (row) => dateTime(Number(row.created_at)) },
+            { key: "outcome", label: "RESULTADO", render: (row) => <Status value={row.outcome} /> },
+            { key: "observation", label: "OBSERVAÇÃO" },
           ]} />
         </DossierDisclosure>
       </div>

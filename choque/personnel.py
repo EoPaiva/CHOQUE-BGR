@@ -93,6 +93,8 @@ class PersonnelService:
         observations: str | None = None,
         article_code: str | None = None,
         correlation_id: str | None = None,
+        movement_kind: str | None = None,
+        related_action_id: int | None = None,
     ) -> dict[str, object]:
         movement_reason = reason.strip()
         if not movement_reason:
@@ -102,6 +104,10 @@ class PersonnelService:
         source = source.strip().upper()
         if source not in {"MANUAL", "OFFICER_DECISION", "DISCORD_SYNC"}:
             raise ValidationError("Origem da movimentação inválida.")
+        if movement_kind not in {None, "CORRECTION", "REVERSAL"}:
+            raise ValidationError("Natureza da movimentação inválida.")
+        if bool(movement_kind) != (related_action_id is not None) or (movement_kind and source != "MANUAL"):
+            raise ValidationError("Revisões exigem uma ação original e decisão humana.")
         action_correlation_id = correlation_id or str(uuid.uuid4())
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
@@ -119,6 +125,26 @@ class PersonnelService:
                 raise NotFoundError("Membro não cadastrado.")
             if member["status"] == MemberStatus.DISMISSED.value:
                 raise ConflictError("Membro desligado não pode ter a patente alterada.")
+            if movement_kind:
+                original = await (await connection.execute(
+                    "SELECT * FROM personnel_actions WHERE guild_id=? AND id=? AND discord_id=?",
+                    (guild_id, related_action_id, discord_id),
+                )).fetchone()
+                latest = await (await connection.execute(
+                    "SELECT MAX(id) AS id FROM personnel_actions WHERE guild_id=? AND discord_id=?",
+                    (guild_id, discord_id),
+                )).fetchone()
+                if not original or latest["id"] != related_action_id or original["to_rank_id"] != member["rank_id"]:
+                    raise ConflictError("A movimentação já mudou. Reabra o histórico antes de revisar.")
+                technical_change = await (await connection.execute(
+                    "SELECT 1 FROM rank_sync_events WHERE guild_id=? AND discord_id=? "
+                    "AND created_at>=? AND from_rank_id IS NOT to_rank_id LIMIT 1",
+                    (guild_id, discord_id, original["created_at"]),
+                )).fetchone()
+                if technical_change:
+                    raise ConflictError("Há alteração de cargos posterior; revisão exige nova conferência humana.")
+                if movement_kind == "REVERSAL" and target_rank_id != original["from_rank_id"]:
+                    raise ValidationError("A reversão deve restaurar a patente anterior da ação original.")
             cursor = await connection.execute(
                 """
                 SELECT id, level, name, prefix, discord_role_id
@@ -155,7 +181,8 @@ class PersonnelService:
                     guild_id, member_id, discord_id, action_type, from_rank_id,
                     to_rank_id, reason, actor_id, created_at, source,
                     evidence_locator, observations, article_code, correlation_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    , movement_kind, related_action_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     guild_id,
@@ -172,12 +199,14 @@ class PersonnelService:
                     observations.strip() if observations else None,
                     article_code.strip() if article_code else None,
                     action_correlation_id,
+                    movement_kind,
+                    related_action_id,
                 ),
             )
             action_id = int(cursor.lastrowid)
             await self.audit.record(
                 guild_id,
-                f"MEMBER_{action.value}",
+                f"MEMBER_{movement_kind or action.value}",
                 actor_id=actor_id,
                 target_id=discord_id,
                 before={"rank_id": member["rank_id"], "rank_name": member["rank_name"]},
@@ -188,6 +217,8 @@ class PersonnelService:
                     "evidence_locator": evidence_locator,
                     "observations": observations,
                     "article_code": article_code,
+                    "movement_kind": movement_kind,
+                    "related_action_id": related_action_id,
                 },
                 reason=movement_reason,
                 correlation_id=f"personnel-rank-{action_correlation_id}",
@@ -207,7 +238,7 @@ class PersonnelService:
                     guild_id, notification_type, subject_id, target_discord_id,
                     channel_setting_key, payload_json, status, attempts,
                     available_at, correlation_id, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?, ?)
+                ) SELECT ?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?, ? WHERE ?<>'DISCORD_SYNC'
                 """,
                 (
                     guild_id,
@@ -223,6 +254,9 @@ class PersonnelService:
                             "reason": movement_reason,
                             "source": source,
                             "actor_id": actor_id,
+                            "movement_kind": movement_kind or action.value,
+                            "related_action_id": related_action_id,
+                            "occurred_at": now,
                         },
                         ensure_ascii=False,
                     ),
@@ -230,6 +264,7 @@ class PersonnelService:
                     f"personnel-notification-{action_correlation_id}",
                     now,
                     now,
+                    source,
                 ),
             )
             sync_correlation_id = None
@@ -262,6 +297,7 @@ class PersonnelService:
         return {
             "action_id": action_id,
             "action": action.value,
+            "movement_kind": movement_kind or action.value,
             "discord_id": discord_id,
             "mta_nick": member["mta_nick"],
             "character_id": member["character_id"],
@@ -318,7 +354,7 @@ class PersonnelService:
         return await self.database.fetchall(
             """
             SELECT * FROM (
-                SELECT 'P-' || pa.id AS id, pa.action_type,
+                SELECT 'P-' || pa.id AS id, COALESCE(pa.movement_kind, pa.action_type) AS action_type,
                        pa.from_rank_id, pa.to_rank_id, pa.actor_id, pa.reason,
                        pa.created_at, pa.source,
                        pa.evidence_locator, pa.observations, pa.article_code,

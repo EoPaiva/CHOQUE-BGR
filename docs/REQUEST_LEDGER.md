@@ -48,7 +48,12 @@ Atualizado em 2026-08-27.
 | Prévia obrigatória ao proprietário | ENVIADA E VERIFICADA | O Discord ID `395061579101503491` recebeu primeiro a mensagem `1542302969305890930`, com o mesmo conteúdo, embed e link do lote. O envio usou REST sem segundo Gateway. `tag_outreach_rollout_approved=false` continua impedindo criar ou enviar o lote até nova autorização explícita. |
 | Gates | APROVADOS E ROLLOUT VERIFICADO | 595 testes Python passaram e 1 foi pulado; dependências de produção sem vulnerabilidades conhecidas, scanner de segredos e lint verdes. Backup frio v48, ensaio v48→v54, health 200, banco pós-v54 íntegro, hashes de fontes iguais e Gateway único confirmados. |
 
-## Notificação automática de promoções e rebaixamentos — futuro
+## Notificação automática de promoções e rebaixamentos — atualização local v57
+
+O plano histórico abaixo recebeu implementação local em 28/08: natureza CORRECTION/REVERSAL
+vinculada ao ledger direcional, motivo público separado/versionado, permissões específicas,
+edição/rebind da mesma mensagem e recovery público/DM. Fonte de estado e limites:
+`CONTINUATION_20260828.md`. Sem rollout; não apagar as decisões anteriores nem presumir produção.
 
 | Pedido | Estado | Garantia de escopo |
 |---|---|---|

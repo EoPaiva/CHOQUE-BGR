@@ -300,10 +300,28 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 
 ## Próxima ação exata
 
-Escrever contrato API P4.1 para `/v1/discipline` em `tests/test_command_center_api.py`: RBAC,
-isolamento por guild, payload mínimo, gravidade, expiração e snowflakes lossless. Só depois,
-escrever RED Web para `web/src/app/(command)/discipline/page.tsx` e compor os campos factuais.
-Não criar ações/endpoints sem contrato próprio. Preservar decisão humana e pendências P3.
+### Corte validado — P4.1 ADV/Disciplina read-only
+
+- Escopo: projeção read-only mínima em `/v1/discipline`, painel de gravidades, detalhe nativo,
+  histórico derivado apenas de timestamps persistidos e expiração referenciada ao snapshot.
+- Risco: dados disciplinares restritos. Preservar `discipline.manage`, guild, decisão humana e
+  contratos consumidos pela tela atual; remover somente campos internos sem consumidor Web.
+  Nenhuma escrita no domínio, migration ou operação externa neste corte.
+- DAG: contrato API RED → DTO GREEN → contrato Web RED → painel GREEN → visual/QA → checkpoint.
+  Escrita exclusiva: agente principal. Uma revisão independente read-only no candidato final;
+  ECONOMY, teto um worker, ciclo de reparo 0/3. API+domínio: 57 testes; Web: 185/44 arquivos;
+  lint/typecheck/build e quatro E2E autenticados verdes, repetidos sem update. Duas baselines
+  inspecionadas em 390/1440 (40 totais). Revisão independente sem achados; visual aceito localmente.
+- Aceite: 403 sem permissão, ausência de dados de outra guild/campos internos, IDs lossless,
+  limites explícitos 25/100; UI cobre quatro gravidades, nulos, estados, vencimento sem afirmar
+  baixa automática, detalhe/cronologia acessíveis em 390/1440. Decisões Web aguardam corte próprio.
+- Recuperação: diff/commits locais em `Desenvolvimento`; rollback por reversão do corte, sem
+  alterar dados. Builds temporários preexistentes ficam preservados fora do Git.
+
+P4.2 Cursos/Treinamentos: auditar `/v1/trainings`, preservar `training.view.self` e escopo da guild,
+definir payload mínimo e RED para descrição/requisitos, ocupação factual e histórico de turmas.
+Não inferir elegibilidade nem tratar capacidade como vagas restantes. Inscrições/decisões Web
+exigem contrato próprio; os fluxos Discord atuais permanecem. Preservar pendências P3/P4.
 Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.
 
 Nota operacional: builds isolados `.next-e2e/` e `.next-e2e-p39-final/` ficaram não versionados

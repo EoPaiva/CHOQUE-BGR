@@ -326,6 +326,41 @@ const recruitmentQueue = {
   },
 };
 
+const discipline = {
+  generated_at: generatedAt,
+  limits: { occurrences: 25, measures: 100 },
+  occurrences: [{
+    id: 3, discord_id: "5151002", mta_nick: "Aurora", status: "OPEN",
+    description: "Relato operacional aguardando apuração humana.", created_at: generatedAt - 86_400_000,
+  }],
+  measures: [
+    {
+      id: 11, discord_id: actorId, mta_nick: "Mateus E2E", rank_name: "Coronel",
+      punishment_type: "WARNING", warning_type: "GRAVE", severity: "GRAVE", status: "ACTIVE",
+      reason: "Conduta registrada em serviço; decisão confirmada pelo comando.",
+      starts_at: generatedAt - 86_400_000, ends_at: generatedAt + 86_400_000,
+      created_at: generatedAt - 86_400_000, fulfilled_at: null, fulfilled_reason: null,
+      revoked_at: null, revoke_reason: null,
+    },
+    {
+      id: 10, discord_id: "5151002", mta_nick: "Aurora", rank_name: "Major",
+      punishment_type: "WARNING", warning_type: "MODERADA", severity: "MODERADA", status: "ACTIVE",
+      reason: "Medida com prazo atingido aguardando atualização canônica.",
+      starts_at: generatedAt - 3 * 86_400_000, ends_at: generatedAt - 60_000,
+      created_at: generatedAt - 3 * 86_400_000, fulfilled_at: null, fulfilled_reason: null,
+      revoked_at: null, revoke_reason: null,
+    },
+    {
+      id: 9, discord_id: "5151003", mta_nick: "Sentinela", rank_name: "Cabo",
+      punishment_type: "WARNING", warning_type: "LEVE", severity: "LEVE", status: "FULFILLED",
+      reason: "Advertência de instrução.", starts_at: generatedAt - 7 * 86_400_000,
+      ends_at: null, created_at: generatedAt - 7 * 86_400_000,
+      fulfilled_at: generatedAt - 86_400_000, fulfilled_reason: "Medida cumprida e registrada.",
+      revoked_at: null, revoke_reason: null,
+    },
+  ],
+};
+
 const career = {
   generated_at: generatedAt,
   members: [
@@ -582,6 +617,7 @@ const server = createServer(async (request, response) => {
   }
   else if (path === `/v1/members/${actorId}`) send(response, 200, selfDossier);
   else if (path === "/v1/career") send(response, 200, career);
+  else if (path === "/v1/discipline") send(response, 200, discipline);
   else if (path === "/v1/officer-applications") {
     const status = requestUrl.searchParams.get("status");
     const assignedTo = requestUrl.searchParams.get("assigned_to");

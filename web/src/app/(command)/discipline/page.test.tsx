@@ -93,6 +93,21 @@ describe("discipline command surface", () => {
     expect(screen.getByRole("group", { name: "Detalhes de MED-0002" })).toHaveTextContent("Agendada");
   });
 
+  it("does not invent the processing time of an expired measure", async () => {
+    await show([{ ...measure, status: "EXPIRED", ends_at: observedAt - 1 }]);
+    const details = screen.getByRole("group", { name: "Detalhes de ADV-0001" });
+    expect(within(details).getByText("Expirada")).toBeInTheDocument();
+    expect(within(details).getByText(/horário de processamento não informado/i)).toBeInTheDocument();
+    expect(within(details).getByRole("list", { name: "Histórico de ADV-0001" }).querySelectorAll("li")).toHaveLength(1);
+  });
+
+  it("accepts the previous API response without fabricating a snapshot countdown", async () => {
+    api.commandCenterFetch.mockResolvedValue({ occurrences: [], measures: [measure] });
+    render(await DisciplinePage());
+    expect(screen.getByText("Contagem indisponível sem snapshot datado")).toBeInTheDocument();
+    expect(screen.getByText(/até 25 ocorrências abertas e 100 medidas/i)).toBeInTheDocument();
+  });
+
   it("distinguishes a factual empty snapshot from an unavailable request", async () => {
     api.commandCenterFetch.mockResolvedValue({ generated_at: observedAt,
       limits: { occurrences: 25, measures: 100 }, occurrences: [], measures: [] });

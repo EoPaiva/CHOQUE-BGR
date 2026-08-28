@@ -14,6 +14,7 @@ const authenticatedSurfaces = [
   { heading: "Coronel / Mateus E2E", path: "/members/4242001", slug: "member-dossier" },
   { heading: "Gestão de carreira", path: "/career", slug: "career" },
   { heading: "Candidaturas ao Oficialato", path: "/officer-candidacies", slug: "officer-candidacies" },
+  { heading: "Disciplina", path: "/discipline", slug: "discipline" },
   { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
   { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
 ] as const;
@@ -124,6 +125,14 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("form", { name: "Filtros das candidaturas ao Oficialato" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Estados da fila de oficialato" })).toBeVisible();
 
+  await page.goto("/discipline");
+  await expect(page.getByRole("list", { name: "ADVs ativas por gravidade neste recorte" })).toBeVisible();
+  const disciplineDetails = page.getByRole("group", { name: "Detalhes de ADV-0010" });
+  await disciplineDetails.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(disciplineDetails.getByText("Prazo atingido; aguardando atualização do status")).toBeVisible();
+  await expect(disciplineDetails.getByText("Ativa", { exact: true })).toBeVisible();
+
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();
   await expect(page.getByRole("link", { name: /REC-2026-0001/i })).toBeVisible();
@@ -156,6 +165,11 @@ for (const viewport of authenticatedViewports) {
       if (surface.slug === "officer-candidacies") {
         await expect(page.locator(".officer-queue-scope")).toBeVisible();
         await expect(page.locator(".officer-queue-scope")).toContainText("até 100 por consulta");
+      }
+      if (surface.slug === "discipline") {
+        await expect(page.locator(".discipline-scope")).toBeVisible();
+        await expect(page.locator(".discipline-scope")).toContainText("não representam totais globais");
+        await expect(page.getByRole("list", { name: "Histórico de ADV-0011" })).toBeVisible();
       }
 
       const horizontalOverflow = await page.evaluate(

@@ -6,8 +6,8 @@
 
 **Base funcional recebida:** `429e98c` (`docs: record phase 57 officer filter rollout`).
 
-**Base funcional deste checkpoint:** `8e73688` (`docs: gate neural core and qg3d by real data`); o
-presente corte adiciona somente o registro documental P7 aos handoffs.
+**Base funcional deste checkpoint:** `ea43d2a` (`feat: expand command center operations`); este corte
+adiciona observabilidade, atividade/ranking, detalhes allowlisted e ações Web versionadas.
 
 **Destino canônico de desenvolvimento:** `EoPaiva/CHOQUE-BGR:Desenvolvimento`.
 
@@ -21,6 +21,10 @@ oferecer, quando o estado permite, assumir/devolver, alterar prioridade, encerra
 versão otimista, justificativa e auditoria. Os dossiês `/changes/:id` e `/audit/:id` têm regras
 RBAC explícitas. Este corte permanece somente em `Desenvolvimento`; ainda não houve promoção para
 `main`, deploy ou smoke OAuth.
+
+Validação recente do corte: **671 pytest**, **222 Vitest em 52 arquivos**, typecheck, build, ESLint,
+Ruff, compileall e `git diff --check` verdes. O frontend ainda não foi publicado e os diretórios
+`.next-e2e/` e `.next-e2e-p39-final/` permanecem fora do Git.
 
 **Branch protegida:** `main`; não commitar, fazer push ou merge diretamente nela. A promoção exige
 gates verdes e autorização explícita do proprietário.

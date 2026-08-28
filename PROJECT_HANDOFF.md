@@ -11,8 +11,15 @@
 - Atendimentos agora oferecem ações Web versionadas para assumir/devolver, prioridade,
   encerramento e reabertura, com justificativa e auditoria; a mesma proteção otimista do Discord é
   preservada.
-- O corte está em `Desenvolvimento` no commit `a9d8de3` mais as alterações locais desta sessão;
-  ainda não foi promovido para `main`, publicado ou submetido a smoke OAuth humano.
+- O corte está em `Desenvolvimento` no commit `ea43d2a`; ainda não foi promovido para `main`,
+  publicado ou submetido a smoke OAuth humano.
+
+- O contrato de Auditoria agora aceita `decisions.view` ou `audit.read` e devolve somente campos
+  allowlisted, com busca bounded; Mudanças também não transporta mais JSON interno. Atividade e
+  Ranking têm rotas próprias e aparecem na navegação, e Atendimentos têm ações Web versionadas.
+- Evidência deste corte: **671 pytest**, **222 Vitest em 52 arquivos**, typecheck, build, ESLint,
+  Ruff, compileall e `git diff --check` verdes. Os diretórios `.next-e2e/` e `.next-e2e-p39-final/`
+  continuam não versionados e preservados.
 
 - O Centro de Comando e a Inbox administrativa receberam uma camada visual operacional nova,
   mantendo os contratos, filtros, RBAC e encaminhamentos existentes. O Recrutamento administrativo

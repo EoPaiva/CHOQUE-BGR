@@ -34,8 +34,12 @@ O backup oficial da Discloud foi salvo em `C:\Users\mateu\discloud-backups\choqu
 e validado com `quick_check=ok`, zero violações de FK e migration máxima 56. O stage sanitizado do
 backend foi publicado no app `choque-bgr-api`, que permaneceu Online com `/health` HTTP 200. O
 frontend foi publicado na Vercel em `dpl_4J1W5JWgTTjLxjLJ7v8j2Nrzv76N` (`READY`) e alias
-`https://choquebgr.online`; os smokes HTTP públicos passaram. A promoção para `main` e o smoke
-OAuth/Discord humano permanecem pendentes.
+`https://choquebgr.online`; os smokes HTTP públicos passaram antes da promoção protegida e do
+smoke OAuth/Discord humano.
+
+O proprietário confirmou o smoke OAuth/Discord humano. Em seguida, o corte foi promovido para
+`main` em `57edd0d`, mantendo `origin/main` e `origin/Desenvolvimento` sincronizadas. A checagem
+pós-promoção confirmou a aplicação Discloud Online, API `/health` HTTP 200 e site `/status` HTTP 200.
 
 **Branch protegida:** `main`; não commitar, fazer push ou merge diretamente nela. A promoção exige
 gates verdes e autorização explícita do proprietário.

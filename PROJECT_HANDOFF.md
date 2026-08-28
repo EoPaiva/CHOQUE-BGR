@@ -29,8 +29,11 @@
   e `/health` respondeu 200.
 - O frontend do mesmo corte foi publicado na Vercel como `dpl_4J1W5JWgTTjLxjLJ7v8j2Nrzv76N`,
   `READY`, alias `https://choquebgr.online`; smoke HTTP público passou em `/status`,
-  `/recrutamento`, `/login`, `/dashboard` e `/inbox`. `main` ainda não foi promovida: falta o
-  smoke humano OAuth/Discord e a validação final dos gates de produção.
+  `/recrutamento`, `/login`, `/dashboard` e `/inbox`; naquele momento ainda aguardava o smoke
+  humano OAuth/Discord e a promoção protegida.
+- O smoke OAuth humano foi confirmado pelo proprietário e o corte foi promovido para `main` em
+  `57edd0d`; `origin/main` e `origin/Desenvolvimento` estão sincronizadas. Pós-promoção: API
+  `/health` 200, aplicação Discloud Online e site `/status` 200.
 
 - O Centro de Comando e a Inbox administrativa receberam uma camada visual operacional nova,
   mantendo os contratos, filtros, RBAC e encaminhamentos existentes. O Recrutamento administrativo

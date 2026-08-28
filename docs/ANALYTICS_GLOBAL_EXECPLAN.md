@@ -41,6 +41,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
   factual (`at_least_one_valid_segment`) fica explícito na interface.
 - [x] §22: recordes globais do recorte (dia, semana, pico simultâneo, efetivo, sessões e sequência)
   derivados em memória dos segmentos válidos, sem IDs no DTO.
+- [x] §23: sinais informativos de queda de atividade e aumento de sessões acima de 8h, sempre com
+  comparação explícita e sem acionamento automático.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 

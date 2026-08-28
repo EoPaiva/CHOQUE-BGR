@@ -30,6 +30,11 @@
 .recordGrid span { font-size: 10px; letter-spacing: .1em; color: var(--muted); }
 .recordGrid strong { font-size: 22px; }
 .recordGrid small { color: var(--muted); }
+.alerts { padding: 20px; margin: 20px 0; border: 1px solid rgba(218, 166, 73, .5); background: rgba(67, 51, 23, .28); }
+.alertList { display: grid; gap: 8px; margin-top: 18px; }
+.alertList > div { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--surface-900); }
+.alertList span { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--warning); border-radius: 50%; color: var(--warning); font-weight: 700; }
+.alertList p { margin: 0; color: var(--text); }
 @media(max-width: 800px) { .distribution { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media(max-width: 800px) { .funnel { grid-template-columns: repeat(3, minmax(0, 1fr)); } .funnelArrow { display: none; } }
 @media(max-width: 560px) { .sessionsHeader { display: grid; } .sessionMetrics { grid-template-columns: 1fr; } .distribution { grid-template-columns: repeat(2, minmax(0, 1fr)); } .funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .retentionRow { grid-template-columns: 1fr auto; } .retentionRow small { grid-column: 1 / -1; text-align: left; } .recordGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

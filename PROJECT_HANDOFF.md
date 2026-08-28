@@ -2886,6 +2886,17 @@ Programa Web. Tudo continua na ordem de
 - O commit deste corte ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo
   gate de promoção.
 
+# Checkpoint de desenvolvimento — Sinais informativos — 2026-08-28
+
+- O Analytics Global agora inclui `anomalies` para queda de atividade ajustada de pelo menos 34% e
+  aumento significativo de sessões acima de 8h, somente quando existe comparação válida.
+- Cada sinal é marcado `informational=true`, não expõe pessoas e não aciona punição, promoção ou
+  classificação. O critério permanece conservador e explícito no painel.
+- Validação deste corte: 68 testes Python focados, Ruff, 5 testes Web de Analytics, typecheck, ESLint
+  e build. Nenhuma migration ou dependência nova foi adicionada.
+- O commit deste corte ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo
+  gate de promoção.
+
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
 
 - P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.

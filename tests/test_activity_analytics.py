@@ -91,6 +91,19 @@ def test_record_statistics_reports_hours_peaks_and_active_streak():
     assert result["max_sessions_day"] == 3
 
 
+def test_anomaly_statistics_is_informational_and_requires_comparison_base():
+    session = {"distribution": [{"count": 0}] * 5 + [{"count": 4}]}
+    previous_session = {"distribution": [{"count": 0}] * 5 + [{"count": 1}]}
+    result = analytics_module.anomaly_statistics(
+        {"total_ms": 60}, {"total_ms": 100}, session, previous_session
+    )
+    assert {item["code"] for item in result} == {"activity_below_expected", "long_sessions_increased"}
+    assert all(item["informational"] for item in result)
+    assert analytics_module.anomaly_statistics(
+        {"total_ms": 0}, {"total_ms": 0}, session, previous_session
+    ) == [{"code": "long_sessions_increased", "message": "Sessões acima de 8h aumentaram significativamente na comparação.", "informational": True}]
+
+
 def instant(value, zone="America/Sao_Paulo"):
     return int(datetime.fromisoformat(value).replace(tzinfo=ZoneInfo(zone)).timestamp() * 1000)
 

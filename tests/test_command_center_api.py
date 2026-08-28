@@ -833,6 +833,8 @@ def test_analytics_permission_scope_and_bounded_query(api_client) -> None:
     assert set(data["new_member_activity"]) == {
         "registered", "started_service", "reached_5h", "reached_10h", "eligible_after_30d", "active_after_30d"
     }
+    assert isinstance(data["anomalies"], list)
+    assert all(item["informational"] is True for item in data["anomalies"])
     assert "discord_id" not in response.text and "member_id" not in response.text
     for query in ("period=bad", "granularity=bad", "period=custom&start=2026-02-30&end=2026-03-01", "period=365d&granularity=hour"):
         invalid = client.get(f"/v1/analytics/activity?{query}", headers=_headers(ADMIN_DISCORD_ID))

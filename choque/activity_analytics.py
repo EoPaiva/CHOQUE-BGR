@@ -221,6 +221,31 @@ def record_statistics(rows, start: int, end: int, zone: ZoneInfo) -> dict[str, o
     }
 
 
+def anomaly_statistics(
+    summary: dict[str, int], previous: dict[str, int],
+    sessions: dict[str, object], previous_sessions: dict[str, object],
+) -> list[dict[str, object]]:
+    """Return conservative, informational signals with an explicit comparison base."""
+    anomalies: list[dict[str, object]] = []
+    previous_total = int(previous["total_ms"])
+    current_total = int(summary["total_ms"])
+    if previous_total and current_total <= previous_total * 0.66:
+        anomalies.append({
+            "code": "activity_below_expected",
+            "message": "Atividade ajustada está pelo menos 34% abaixo da janela anterior.",
+            "informational": True,
+        })
+    current_long = int(sessions["distribution"][-1]["count"])
+    previous_long = int(previous_sessions["distribution"][-1]["count"])
+    if current_long >= 3 and current_long > previous_long and current_long >= max(3, previous_long * 1.5):
+        anomalies.append({
+            "code": "long_sessions_increased",
+            "message": "Sessões acima de 8h aumentaram significativamente na comparação.",
+            "informational": True,
+        })
+    return anomalies
+
+
 async def retention_analytics(
     database: Database,
     guild_id: int,
@@ -450,6 +475,8 @@ async def activity_analytics(
     )
     records = record_statistics(rows, start_at, end_at, zone)
     previous = summarize(rows, previous_start, start_at)
+    previous_session_stats = session_statistics(rows, previous_start, start_at)
+    anomalies = anomaly_statistics(summary, previous, session_stats, previous_session_stats)
     delta = summary["total_ms"] - previous["total_ms"]
     return {
         "generated_at": now,
@@ -469,6 +496,7 @@ async def activity_analytics(
         "new_member_activity": new_members,
         "retention": retention,
         "records": records,
+        "anomalies": anomalies,
         "periods": periods,
         "comparison": None
         if period == "all"

@@ -25,6 +25,8 @@ RBAC explícitas. Este corte permanece somente em `Desenvolvimento`; ainda não 
 Validação recente do corte: **671 pytest**, **222 Vitest em 52 arquivos**, typecheck, build, ESLint,
 Ruff, compileall e `git diff --check` verdes. O frontend ainda não foi publicado e os diretórios
 `.next-e2e/` e `.next-e2e-p39-final/` permanecem fora do Git.
+O commit seguinte `8fff2a2` complementa o topbar com contexto da rota, relógio local e atalho para a
+Caixa de Entrada, sem fabricar contagens de notificações.
 
 **Branch protegida:** `main`; não commitar, fazer push ou merge diretamente nela. A promoção exige
 gates verdes e autorização explícita do proprietário.

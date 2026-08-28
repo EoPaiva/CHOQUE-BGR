@@ -545,9 +545,24 @@ indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de 
 - [x] Sem código de placeholder, migration, deploy, push, merge ou segredo. P5.4 mantém os únicos
   dados avançados ativos: agregados de Relatórios com filtro e CSV bounded.
 
-### Próxima fase — P7 Gates finais e rollout autorizado
+### Corte validado — P7 Gates locais e checklist de rollout
 
-Consolidar revisão independente, QA de segurança/acessibilidade/performance, matriz visual completa
-e checklist operacional. Revalidar todos os gates sobre HEAD, atualizar handoff e só então preparar
-eventual push para `Desenvolvimento`; promoção para `main`, deploy Vercel, restart Discloud e smoke
-humano continuam ações separadas e exigem autorização explícita.
+- [x] Revalidação sobre o HEAD: **664 pytest completos**, **221 testes Web/52 arquivos**,
+  typecheck, build, lint (excluindo somente os builds temporários), Ruff, compileall, scanner de
+  segredos e `git diff --check` verdes. Os avisos Python são as 21 depreciações preexistentes.
+- [x] QA factual do recorte de Relatórios: filtro bounded, estados vazio/parcial, histórico semanal,
+  CSV allowlisted e proteção contra fórmula cobertos por testes; E2E Chromium autenticado confirmou
+  o download e as baselines mobile/desktop foram inspecionadas.
+- [x] Revisão local do diff confirmou que o browser continua sem acesso direto ao banco/Discord,
+  a exportação permanece atrás do BFF autenticado e Neural Core/QG 3D não possuem superfície de
+  produção ou placeholder. O ADR 012 continua sendo o gate de entrada para qualquer contrato futuro.
+- [ ] Auditoria de dependências via `npm audit` permanece pendente porque o repositório Web não
+  possui `package-lock.json`; a tentativa termina com `ENOLOCK` e não deve criar lockfile incidental.
+- [ ] QA humano de leitor de tela, zoom 125%, axe/contraste e matriz Firefox. Firefox está bloqueado
+  por `spawn UNKNOWN`/SideBySide externo do Windows; registrar o desbloqueio antes da promoção.
+- [ ] Push para `Desenvolvimento`, promoção para `main`, deploy Vercel, restart Discloud e smoke
+  humano: ações externas separadas, ainda sem autorização. Nenhuma foi executada neste corte.
+
+O trabalho local está pronto para revisão/autorização de publicação. Até que os gates humanos e a
+autorização externa existam, manter a branch `Desenvolvimento` sem push e não declarar produção
+publicada.

@@ -3,10 +3,10 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P6 Limite Neural Core e QG 3D
+## 0. Checkpoint mais recente — P7 gates locais e checklist de rollout
 
-**Branch operacional:** `Desenvolvimento`. P6 está documentada e encerrada como gate; sem push, merge,
-deploy, migration oficial, restart ou acesso a segredos/produção.
+**Branch operacional:** `Desenvolvimento`. P7 local está validada e o checklist de rollout está
+registrado; sem push, merge, deploy, migration oficial, restart ou acesso a segredos/produção.
 
 **Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
 com whitelist de formulário, sala, participantes ativos, transcript metadata, timeline e protocolo
@@ -64,6 +64,13 @@ contrato canônico de grafo, dimensão espacial ou finalidade aprovada para Neur
 Nenhuma superfície avançada ou placeholder entrou em produção; fallback 2D, feature flag,
 reduced motion e orçamento medido permanecem critérios obrigatórios para futuro corte.
 
+**P7 local entregue:** a suíte completa foi revalidada sobre o HEAD com **664 pytest** e **221
+Vitest em 52 arquivos**, além de typecheck, build, lint com os dois builds temporários excluídos,
+Ruff, compileall, `SECRET_SCAN_OK` e `git diff --check`. O E2E Chromium autenticado confirmou o
+download CSV bounded de Relatórios e as baselines mobile/desktop foram inspecionadas. `npm audit`
+continua não executável sem `package-lock.json` (`ENOLOCK`); não foi criado lockfile incidental.
+Firefox segue bloqueado por `spawn UNKNOWN`/SideBySide externo do Windows.
+
 **Gates:** **664 pytest completos**, **221 Vitest/52 arquivos**, typecheck, build, lint (com builds
 temporários excluídos), Ruff,
 compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**
@@ -74,9 +81,9 @@ Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam for
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** consolidar P7 com revisão independente, QA final e checklist de rollout.
-Preparar somente eventual push para `Desenvolvimento`; `main`, deploy, restart e smoke humano
-continuam separados e não autorizados.
+**Próxima ação exata:** obter os gates humanos e autorização explícita de publicação. Só então
+preparar eventual push para `Desenvolvimento`; `main`, deploy, restart e smoke humano continuam
+separados e não autorizados.
 
 ## Histórico — P3.9 carreira e fila de oficialato
 

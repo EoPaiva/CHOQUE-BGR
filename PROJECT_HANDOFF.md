@@ -1,5 +1,22 @@
 # PROJECT HANDOFF
 
+## Checkpoint P7 — gates locais e rollout condicionado — 2026-08-28
+
+- P5.4 fechou o recorte de Relatórios com histórico semanal bounded e exportação CSV autenticada
+  pelo BFF; P6 registrou no ADR 012 o limite factual para Neural Core/QG 3D, sem UI ou placeholder
+  de produção enquanto não existir contrato canônico de grafo, dimensão espacial e finalidade
+  operacional aprovada.
+- P7 local foi revalidado sobre o corte funcional `8e73688`: **664 pytest**, **221 Vitest em 52 arquivos**,
+  typecheck, build, lint com builds temporários excluídos, Ruff, compileall, `SECRET_SCAN_OK` e
+  `git diff --check` verdes. O E2E Chromium autenticado confirmou o download CSV e as baselines de
+  Relatórios em 390/1440 px foram inspecionadas.
+- `npm audit` não pôde executar porque o Web não possui `package-lock.json` (`ENOLOCK`); nenhum
+  lockfile incidental foi criado. Firefox continua bloqueado por `spawn UNKNOWN`/SideBySide externo;
+  leitor de tela, zoom 125%, axe/contraste e smoke humano permanecem pendentes.
+- Não houve push, merge, deploy, restart, migration oficial, produção ou acesso a segredos. A branch
+  única segue `Desenvolvimento`; `main` permanece protegida. Próxima ação é obter esses gates humanos
+  e autorização explícita antes de qualquer publicação.
+
 ## Checkpoint P4.3 — Transferências — 2026-08-27
 
 - Entregue localmente em `Desenvolvimento`: `/v1/transfers`, `/v1/transfers/{ticket_id}` e as

@@ -1,13 +1,13 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P4.3 Transferências validado localmente.
+**Atualizado:** 28/08/2026, P7 gates locais validados.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
 **Base funcional recebida:** `429e98c` (`docs: record phase 57 officer filter rollout`).
 
-**Commit deste checkpoint:** será registrado após os gates finais com `git log -1 --oneline`; ele
-contém o contrato, dossiê, testes, baselines e estes handoffs.
+**Base funcional deste checkpoint:** `8e73688` (`docs: gate neural core and qg3d by real data`); o
+presente corte adiciona somente o registro documental P7 aos handoffs.
 
 **Destino canônico de desenvolvimento:** `EoPaiva/CHOQUE-BGR:Desenvolvimento`.
 
@@ -67,6 +67,15 @@ filtrado, DTO sem JSON interno, teto de patente e duas decisões separadas. A de
 é versionada e autorizada por `ticket.review`; o cadastro posterior exige `recruitment.review`, usa
 o vínculo canônico do caso e fixa a patente aprovada. O Inbox genérico encaminha ambos os tipos.
 Nenhuma migração/schema foi adicionada; a proteção de versão do modal Discord legado segue pendente.
+
+P5.4 entregou o filtro semanal bounded e a exportação CSV autenticada por BFF, com colunas allowlisted
+e proteção contra fórmula CSV. P6 documentou o limite de entrada do Neural Core/QG 3D no ADR 012:
+sem contrato canônico de grafo, dimensão espacial ou finalidade operacional aprovada, nenhuma UI ou
+placeholder avançado entra em produção. O P7 local foi revalidado sobre o HEAD: 664 testes Python,
+221 testes Web em 52 arquivos, typecheck, build, lint, Ruff, compileall, scanner de segredos e
+`git diff --check` passaram; o E2E Chromium autenticado confirmou o download CSV. Firefox continua
+bloqueado pelo `spawn UNKNOWN` do binário SideBySide do Windows e leitor de tela/zoom real continuam
+gates humanos. Não houve push, deploy, restart, migration oficial ou acesso a segredos.
 
 Arquivos principais do corte concluído:
 
@@ -175,11 +184,11 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para P4.3 | 14 API direcionados + 30 Web direcionados; revisão independente backend confirmou 97 testes/probes |
-| Typecheck/lint/build Web | VERDE para P4.3 | 207 testes Web/47 arquivos; typecheck/build válidos; ESLint excluindo builds temporários `.next-e2e*/**` |
-| Python/Ruff/compileall | VERDE para P4.3 | 649 completos; 21 avisos preexistentes; sem mudança de schema |
-| Segurança | VERDE local para P4.3 | DTOs mínimos, RBAC/guild, versão transacional, replay/concorrência e Inbox protegidos; sem dependências novas |
-| QA/a11y/visual | PARCIAL | 48 baselines; E2E autenticado atualizado aprovado, seis baselines novas inspecionadas e revisões independentes sem achados acionáveis | Firefox e leitor de tela permanecem gates humanos |
+| Testes focados e suites | VERDE local no P7 | 664 pytest completos; 221 testes Web em 52 arquivos; filtros, estados, histórico, exportação e erros cobertos |
+| Typecheck/lint/build Web | VERDE local no P7 | typecheck e build válidos; lint válido excluindo somente `.next-e2e*/**` temporários |
+| Python/Ruff/compileall | VERDE local no P7 | 664 completos; 21 avisos de depreciação preexistentes; Ruff e compileall verdes |
+| Segurança | VERDE local no P7 | `SECRET_SCAN_OK`, diff check, DTOs allowlisted, RBAC/guild e proteção contra CSV injection; `npm audit` não executável sem lockfile |
+| QA/a11y/visual | PARCIAL | E2E Chromium autenticado e download CSV aprovados; baselines de Relatórios inspecionadas | Firefox, axe/contraste, leitor de tela, zoom real e smoke humano permanecem gates |
 | Push de desenvolvimento | NÃO EXECUTADO | Confirmar `Desenvolvimento` no SHA após autorização e push |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |

@@ -1,12 +1,15 @@
 # PROJECT HANDOFF
 
-## Checkpoint vigente — publicação v57 autorizada — 2026-08-28
+## Checkpoint vigente — v57 publicada — 2026-08-28
 
-Proprietário autorizou fechar commit/promoção/deploy. Plano operacional e evidências:
-`docs/RELEASE_V57_20260828.md`. Gates atuais: Python 700, Web 236, lint/typecheck/build,
-Ruff, scanner e auditorias de dependências aprovados. Backup oficial v56 íntegro,
-restore e migração em cópia v57 aprovados duas vezes, origem intacta. Produção ainda
-não atualizada neste checkpoint. Preservar exclusões/adiamentos; fonte mestre ausente.
+Código `f3cd9e3` promovido por PR13 para main `08104d7`, após CI Security/CodeQL aprovados.
+API/bot na Discloud com v57, integridade ok, FK zero, um processo de cada e sinal Gateway
+recente. Web `dpl_7QoeFGWRzRhfEcMSWM3RcZv6TgC5` READY em `https://choquebgr.online`.
+Backup frio v56 e restore aprovados antes do rollout; ensaio v57 em cópia repetido e seguro.
+Gates locais: Python 700, Web 236, lint/typecheck/build, Ruff, scanner e auditorias aprovados.
+Evidências e recuperação: `docs/RELEASE_V57_20260828.md`. Nenhuma pendência operacional do
+corte conhecido. Fases 2/3 adiadas, fase 1 excluída, heatmap só analisado. Fonte mestre 65
+ausente: não certificar cobertura integral sem reenvio. Não fazer rollback cego após revisões.
 
 ## Checkpoint anterior — fases selecionadas 4/5/6 locais — 2026-08-28
 

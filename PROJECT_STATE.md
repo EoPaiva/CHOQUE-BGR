@@ -16,12 +16,13 @@ Discord, com Centro de Comando Web sobre as mesmas regras de domínio.
 continuam humanas; toda mutação relevante é autorizada no backend, persistida com auditoria e
 sincronizada com o Discord de forma recuperável.
 
-**Status geral:** sistema amplo já operado em produção, com evolução local incremental. O código
-local possui migrations até a versão 57. O checkpoint anterior registra produção na migration 56;
-isso não foi revalidado ao vivo neste corte. A v57 (natureza das revisões de carreira, motivo público
-versionado e recovery de boletins) foi exercitada somente em bancos temporários, sem publicação.
-Fila vigente: `docs/CONTINUATION_20260828.md`; não confundir entrega funcional com encerramento
-integral dos prompts mestres.
+**Status geral:** sistema em produção, atualizado para migration **57** em 28/08/2026.
+Revisões de carreira, motivo público versionado e recovery de boletins publicados após backup
+frio, restore drill e ensaio de migração em cópia. Integridade/FK, processos e HTTP verificados.
+Código `f3cd9e3` promovido por PR13 (`08104d7`); Web READY no domínio principal.
+Evidências: `docs/RELEASE_V57_20260828.md`; fila: `docs/CONTINUATION_20260828.md`.
+Entrega do recorte não equivale ao encerramento integral dos prompts mestres: QA/performance
+adiados, mestre 65 sem fonte original para certificação.
 
 ## 2. Stack
 

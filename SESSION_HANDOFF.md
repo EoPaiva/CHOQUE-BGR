@@ -1,5 +1,14 @@
 # SESSION_HANDOFF.md
 
+## Corte atual — Recrutamento liberado pela origem e gráficos locais — 2026-08-28
+
+Web produção foi redeployada com fallback explícito para a guilda de origem, corrigindo a rota de
+autorização enquanto o cutover formal aguarda reconciliação. Deploy está `READY`; banco e Discord não
+foram alterados. Relatórios ganharam série diária canônica mensal e gráfico SVG interativo; o
+gráfico semanal do Centro de Comando usa o mesmo componente. 701 testes Python, 238 testes Web,
+typecheck, build e Ruff passaram. Código do gráfico permanece local em `Desenvolvimento`, sem
+promoção para `main`.
+
 ## Checkpoint vigente — v57 publicada — 2026-08-28
 
 Código `f3cd9e3` promovido para main `08104d7` via PR13, CI completo aprovado.

@@ -201,6 +201,25 @@ async def test_weekly_history_aggregates_closed_periods_and_respects_limit(servi
 
 
 @pytest.mark.asyncio
+async def test_daily_history_buckets_current_month_from_canonical_segments(service_bundle):
+    activity = service_bundle["activity"]
+    clock = service_bundle["clock"]
+    now = clock.value
+    today_start, _ = period_bounds_at("today", "America/Sao_Paulo", now)
+    yesterday_start = today_start - DAY_MS
+    await seed_closed_shift(service_bundle, started_at=yesterday_start + MINUTE_MS, duration_minutes=20)
+    await seed_closed_shift(service_bundle, started_at=today_start + MINUTE_MS, duration_minutes=35)
+
+    history = await activity.daily_history(GUILD_ID)
+
+    assert history
+    by_start = {int(row["start_at"]): row for row in history}
+    assert by_start[yesterday_start]["total_ms"] == 20 * MINUTE_MS
+    assert by_start[today_start]["total_ms"] == 35 * MINUTE_MS
+    assert by_start[today_start]["member_count"] == 1
+
+
+@pytest.mark.asyncio
 async def test_approved_absence_exempts_closed_week(service_bundle):
     activity = service_bundle["activity"]
     database = service_bundle["database"]

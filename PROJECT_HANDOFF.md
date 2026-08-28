@@ -1,5 +1,18 @@
 # PROJECT HANDOFF
 
+## Correção de Recrutamento e gráficos operacionais — 2026-08-28
+
+- Produção Web recebeu configuração reversível para usar a guilda de origem enquanto o cutover
+  DC1/DC2 permanece bloqueado por trabalho ativo. Deploy Vercel ficou `READY`; nenhum dado, canal
+  ou configuração do banco foi alterado.
+- Relatórios agora entregam série diária canônica do mês atual, com gráfico interativo em SVG:
+  filtros por dia/semana/mês/período completo e horário, tooltip no cursor, linha-guia, fixação por
+  clique/toque e fallback tabular acessível. O gráfico semanal do Centro de Comando reutiliza o
+  mesmo componente visual.
+- Gates deste corte: 701 testes Python, 238 testes Web, typecheck, build e Ruff aprovados.
+  Código ainda local em `Desenvolvimento`; não promover para `main` nem publicar o gráfico sem
+  autorização específica. O cutover segue pendente até reconciliação dos itens ativos da origem.
+
 ## Checkpoint vigente — v57 publicada — 2026-08-28
 
 Código `f3cd9e3` promovido por PR13 para main `08104d7`, após CI Security/CodeQL aprovados.

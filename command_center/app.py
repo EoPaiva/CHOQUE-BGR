@@ -4184,10 +4184,10 @@ async def recruitment_admin_applications(
 ) -> Any:
     require_permission(actor, "recruitment.view")
     applications, statistics = await asyncio.gather(
-        request.app.state.services.recruitment.list_applications(
+        request.app.state.services.recruitment.list_administrative_applications(
             actor.guild_id, status=status_filter, search=search, assigned_to=assigned_to
         ),
-        request.app.state.services.recruitment.statistics(actor.guild_id),
+        request.app.state.services.recruitment.administrative_statistics(actor.guild_id),
     )
     return plain({"applications": applications, "statistics": statistics})
 
@@ -4195,8 +4195,11 @@ async def recruitment_admin_applications(
 @app.get("/v1/admin/recruitment/applications/{application_id}")
 async def recruitment_admin_dossier(request: Request, application_id: int, actor: Actor) -> Any:
     require_permission(actor, "recruitment.read")
-    dossier = await request.app.state.services.recruitment.application_dossier(
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
         actor.guild_id, application_id
+    )
+    dossier = await request.app.state.services.recruitment.application_dossier(
+        data_guild_id, application_id
     )
     if not actor.can("recruitment.integrity.read"):
         dossier.pop("integrity", None)
@@ -4206,7 +4209,7 @@ async def recruitment_admin_dossier(request: Request, application_id: int, actor
         dossier[
             "automated_analysis"
         ] = await request.app.state.services.recruitment_analysis.dossier(
-            actor.guild_id, application_id
+            data_guild_id, application_id
         )
     return plain(dossier)
 
@@ -4219,9 +4222,12 @@ async def recruitment_admin_assign(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.assign")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
     return plain(
         await request.app.state.services.recruitment.assign(
-            actor.guild_id, application_id, actor.discord_id, body.expected_version
+            data_guild_id, application_id, actor.discord_id, body.expected_version
         )
     )
 
@@ -4254,9 +4260,12 @@ async def recruitment_admin_interview(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.interview")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
     return plain(
         await request.app.state.services.recruitment.schedule_interview(
-            actor.guild_id,
+            data_guild_id,
             application_id,
             actor.discord_id,
             body.expected_version,
@@ -4275,9 +4284,12 @@ async def recruitment_admin_evaluate(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.evaluate")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
     return plain(
         await request.app.state.services.recruitment.evaluate_interview(
-            actor.guild_id,
+            data_guild_id,
             application_id,
             body.interview_id,
             actor.discord_id,
@@ -4325,9 +4337,12 @@ async def recruitment_admin_approve(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.approve")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
     return plain(
         await request.app.state.services.recruitment.decide(
-            actor.guild_id,
+            data_guild_id,
             application_id,
             actor.discord_id,
             body.expected_version,
@@ -4400,9 +4415,12 @@ async def recruitment_admin_reject(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.reject")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
     return plain(
         await request.app.state.services.recruitment.decide(
-            actor.guild_id,
+            data_guild_id,
             application_id,
             actor.discord_id,
             body.expected_version,
@@ -4421,8 +4439,11 @@ async def recruitment_admin_note(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.notes.create")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
     note_id = await request.app.state.services.recruitment.add_note(
-        actor.guild_id, application_id, actor.discord_id, body.note
+        data_guild_id, application_id, actor.discord_id, body.note
     )
     return {"id": note_id}
 
@@ -4455,8 +4476,11 @@ async def recruitment_admin_adaptation(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.adaptation.manage")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
     adaptation_id = await request.app.state.services.recruitment.add_adaptation(
-        actor.guild_id,
+        data_guild_id,
         application_id,
         actor.discord_id,
         extra_time_percent=body.extra_time_percent,
@@ -4837,8 +4861,11 @@ async def recruitment_ai_reanalyze(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.ai.reanalyze")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
     job_id = await request.app.state.services.recruitment_analysis.enqueue(
-        actor.guild_id,
+        data_guild_id,
         application_id,
         requested_by=actor.discord_id,
         request_reason="MANUAL",
@@ -4855,8 +4882,11 @@ async def recruitment_ai_feedback(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.ai.read")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_analysis_guild(
+        actor.guild_id, result_id
+    )
     feedback_id = await request.app.state.services.recruitment_analysis.record_feedback(
-        actor.guild_id,
+        data_guild_id,
         result_id,
         actor.discord_id,
         body.usefulness,

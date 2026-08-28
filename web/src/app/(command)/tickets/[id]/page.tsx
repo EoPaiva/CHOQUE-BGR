@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { DomainCard, EmptyState, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
+import { EmptyState, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, isoDateTime, label } from "@/lib/format";
 

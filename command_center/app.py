@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -2488,11 +2488,43 @@ async def trainings(request: Request, actor: Actor) -> Any:
     }
 
 
+InboxItemType = Literal[
+    "ALL",
+    "REGISTRATION_GATE",
+    "REGISTRATION_ACCESS",
+    "MEMBER_APPLICATION",
+    "SERVICE_TICKET",
+    "RECRUITMENT_APPLICATION",
+    "ADMIN_REQUEST",
+    "ABSENCE",
+    "COURSE_APPLICATION",
+    "ACTIVITY_SWAP",
+    "SHIFT_REVIEW",
+    "INTEGRITY",
+    "OPERATIONAL_FLAG",
+    "PATROL_COMMANDER_FLAG",
+]
+
+
 @app.get("/v1/inbox")
-async def inbox(request: Request, actor: Actor) -> Any:
+async def inbox(
+    request: Request,
+    actor: Actor,
+    item_type: Annotated[InboxItemType | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> Any:
     require_permission(actor, "admin.inbox.view")
-    result = await request.app.state.services.operations.administrative_inbox(actor.guild_id)
-    return plain(result)
+    items, has_more = await request.app.state.services.operations.administrative_inbox_page(
+        actor.guild_id, item_type=None if item_type in {None, "ALL"} else item_type, limit=limit
+    )
+    return plain(
+        {
+            "items": items,
+            "limit": limit,
+            "has_more": has_more,
+            "filter": {"item_type": item_type},
+        }
+    )
 
 
 @app.get("/v1/registration-gate")
@@ -2910,16 +2942,7 @@ async def decide_inbox_item(
         )
     elif normalized == "SERVICE_TICKET":
         require_permission(actor, "ticket.review")
-        ticket = await services.tickets.get(actor.guild_id, item_id)
-        if ticket["ticket_type"] == "TRANSFER":
-            raise HTTPException(422, "Decida pelo dossiê de transferência com a versão atual.")
-        result = await services.tickets.decide(
-            actor.guild_id,
-            item_id,
-            actor.discord_id,
-            approved=body.approved,
-            reason=body.reason,
-        )
+        raise HTTPException(422, "Decida pelo controle privado do ticket com a versão atual.")
     elif normalized == "COURSE_APPLICATION":
         require_permission(actor, "training.manage")
         result = await services.training.decide_course_application(

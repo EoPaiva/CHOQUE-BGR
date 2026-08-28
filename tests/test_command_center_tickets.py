@@ -14,11 +14,17 @@ REQUESTER = 9_007_199_254_740_993
 PARTICIPANT = 9_007_199_254_740_994
 
 
-def create_ticket(client, *, guild_id: int = GUILD_ID, ticket_type: str = "OTHER") -> int:
+def create_ticket(
+    client,
+    *,
+    guild_id: int = GUILD_ID,
+    ticket_type: str = "OTHER",
+    requester: int = REQUESTER,
+) -> int:
     async def seed() -> int:
         return await app.state.services.tickets.create(
             guild_id,
-            REQUESTER,
+            requester,
             ticket_type,
             (
                 {"subject": "Acesso", "details": "Detalhes privados", "evidence": "evidencia"}
@@ -109,6 +115,33 @@ def test_ticket_queue_rejects_unauthorized_and_operations_resources_are_lossless
     )
     assert resource["resource_id"] == "9007199254740995"
     assert "payload_json" not in operations.text
+
+
+def test_inbox_page_is_bounded_typed_and_does_not_duplicate_ticket_decisions(api_client):
+    client, _, _ = api_client
+    first = create_ticket(client)
+    second = create_ticket(client, requester=REQUESTER + 1)
+    headers = _headers(ADMIN_DISCORD_ID)
+
+    page = client.get("/v1/inbox?item_type=SERVICE_TICKET&limit=1", headers=headers)
+    assert page.status_code == 200, page.text
+    body = page.json()
+    assert body["limit"] == 1
+    assert body["has_more"] is True
+    assert body["filter"] == {"item_type": "SERVICE_TICKET"}
+    assert len(body["items"]) == 1
+    assert body["items"][0]["id"] in {first, second}
+    assert body["items"][0]["data"]["discord_id"] in {str(REQUESTER), str(REQUESTER + 1)}
+    assert "payload_json" not in page.text
+
+    decision = client.post(
+        f"/v1/inbox/SERVICE_TICKET/{first}/decision",
+        headers=headers,
+        json={"approved": True, "reason": "Não duplicar"},
+    )
+    assert decision.status_code == 422
+    assert client.get("/v1/inbox?item_type=UNKNOWN", headers=headers).status_code == 422
+    assert client.get("/v1/inbox?limit=101", headers=headers).status_code == 422
 
 
 def test_generic_ticket_decision_obeys_expected_version_and_reopen_state(service_bundle):

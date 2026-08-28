@@ -3568,8 +3568,15 @@ class OperationsService:
         transfer_tickets = {row["member_application_id"]: row["ticket_id"] for row in transfers}
         for item in items:
             if item["type"] == "MEMBER_APPLICATION" and item["id"] in transfer_tickets:
-                item["data"]["transfer_ticket_id"] = transfer_tickets[item["id"]]
+                item["data"]["transfer_ticket_id"] = str(int(transfer_tickets[item["id"]]))
         return items
+
+    async def administrative_inbox_page(
+        self, guild_id: int, *, item_type: str | None = None, limit: int = 100
+    ) -> tuple[list[dict[str, object]], bool]:
+        """Return the bounded Inbox page and whether more work is waiting."""
+        rows = await self.administrative_inbox(guild_id, item_type=item_type, limit=limit + 1)
+        return rows[:limit], len(rows) > limit
 
     async def decision_history(
         self, guild_id: int, *, actor_id: int | None = None, limit: int = 50

@@ -79,9 +79,11 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
         ? <section className="command-section"><SectionHeader index="03" title="Evolução de desempenho operacional" /><p className="data-provenance" role="status">Histórico semanal parcial: contrato não informa fechamentos anteriores.</p></section>
         : <>
           <span className="visually-hidden">Tendência semanal</span><span className="visually-hidden">Fechamentos canônicos · até {weeks} semanas</span>
-          <FilterBar label="Filtros do histórico semanal"><label>Semanas<select aria-label="Selecionar semanas" defaultValue={weeks} name="weeks"><option value="4">4 semanas</option><option value="8">8 semanas</option><option value="12">12 semanas</option></select></label></FilterBar>
-          <progress className="visually-hidden" aria-label={`Total semanal ${performanceHistory.length ? "disponível" : "indisponível"}`} max={1} value={performanceHistory.length ? 1 : 0} />
-          <OperationalPerformanceChart title="Evolução de desempenho operacional" timezone={data.timezone} periods={(performanceHistory ?? []).map((period) => ({ start_at: Number(period.start_at), end_at: Number(period.end_at), total_ms: Number(period.total_ms ?? 0), member_count: period.member_count, statuses: period.statuses }))} defaultRange="month" maxPeriods={31} />
+          <div className="reports-performance-block">
+            <FilterBar label="Filtros do histórico semanal"><label>Semanas<select aria-label="Selecionar semanas" defaultValue={weeks} name="weeks"><option value="4">4 semanas</option><option value="8">8 semanas</option><option value="12">12 semanas</option></select></label></FilterBar>
+            <progress className="visually-hidden" aria-label={`Total semanal ${performanceHistory.length ? "disponível" : "indisponível"}`} max={1} value={performanceHistory.length ? 1 : 0} />
+            <OperationalPerformanceChart title="Evolução de desempenho operacional" timezone={data.timezone} periods={(performanceHistory ?? []).map((period) => ({ start_at: Number(period.start_at), end_at: Number(period.end_at), total_ms: Number(period.total_ms ?? 0), member_count: period.member_count, statuses: period.statuses }))} defaultRange="month" maxPeriods={31} />
+          </div>
         </>}
     </div>
   </>;

@@ -556,9 +556,8 @@ indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de 
 - [x] Revisão local do diff confirmou que o browser continua sem acesso direto ao banco/Discord,
   a exportação permanece atrás do BFF autenticado e Neural Core/QG 3D não possuem superfície de
   produção ou placeholder. O ADR 012 continua sendo o gate de entrada para qualquer contrato futuro.
-- [x] Auditoria de dependências executada com `npm audit --omit=dev --audit-level=high
-  --package-lock=false`: **0 vulnerabilidades**; o repositório Web continua sem `package-lock.json`
-  e nenhum lockfile incidental foi criado.
+- [x] Auditoria de dependências executada com `npm audit --omit=dev --audit-level=high`: **0
+  vulnerabilidades**; `web/package-lock.json` permanece versionado e sem alterações.
 - [ ] QA humano de leitor de tela, zoom 125%, axe/contraste e matriz Firefox. Firefox está bloqueado
   por `spawn UNKNOWN`/SideBySide externo do Windows; registrar o desbloqueio antes da promoção.
 - [ ] Push para `Desenvolvimento`, promoção para `main`, deploy Vercel, restart Discloud e smoke

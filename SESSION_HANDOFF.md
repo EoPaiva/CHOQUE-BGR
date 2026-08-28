@@ -68,8 +68,8 @@ reduced motion e orçamento medido permanecem critérios obrigatórios para futu
 Vitest em 52 arquivos**, além de typecheck, build, lint com os dois builds temporários excluídos,
 Ruff, compileall, `SECRET_SCAN_OK` e `git diff --check`. O E2E Chromium autenticado confirmou o
 download CSV bounded de Relatórios e as baselines mobile/desktop foram inspecionadas. A auditoria de
-dependências `npm audit --omit=dev --audit-level=high --package-lock=false` encontrou **0
-vulnerabilidades**, sem criar `package-lock.json` incidental. Firefox segue bloqueado por
+dependências `npm audit --omit=dev --audit-level=high` encontrou **0 vulnerabilidades**; o
+`web/package-lock.json` versionado permaneceu sem alterações. Firefox segue bloqueado por
 `spawn UNKNOWN`/SideBySide externo do Windows.
 
 **Gates:** **664 pytest completos**, **221 Vitest/52 arquivos**, typecheck, build, lint (com builds

@@ -8,6 +8,7 @@ declare module "next-auth" {
       accountVerified: boolean;
       sessionIssuedAt: number;
       guildVerified: boolean;
+      guildAdministrator: boolean;
       name?: string | null;
       image?: string | null;
     };
@@ -20,5 +21,6 @@ declare module "next-auth/jwt" {
     accountVerified?: boolean;
     sessionIssuedAt?: number;
     guildVerified?: boolean;
+    guildAdministrator?: boolean;
   }
 }

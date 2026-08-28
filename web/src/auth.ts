@@ -1,6 +1,23 @@
 import NextAuth from "next-auth";
 import Discord from "next-auth/providers/discord";
 
+type DiscordGuild = {
+  id?: string;
+  owner?: boolean;
+  permissions?: string | number;
+};
+
+function hasAdministratorPermission(guild: DiscordGuild): boolean {
+  if (guild.owner === true) return true;
+  if (guild.permissions == null) return false;
+  try {
+    const administrator = BigInt(8);
+    return (BigInt(String(guild.permissions)) & administrator) === administrator;
+  } catch {
+    return false;
+  }
+}
+
 const discordConfigured = Boolean(
   process.env.AUTH_DISCORD_ID && process.env.AUTH_DISCORD_SECRET,
 );
@@ -30,6 +47,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // refreshes from extending it indefinitely.
         token.sessionIssuedAt = Math.floor(Date.now() / 1000);
         token.guildVerified = false;
+        token.guildAdministrator = false;
         const guildId = process.env.DEFAULT_GUILD_ID;
         if (guildId) {
           try {
@@ -39,8 +57,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               signal: AbortSignal.timeout(8_000),
             });
             if (response.ok) {
-              const guilds = await response.json() as { id?: string }[];
-              token.guildVerified = guilds.some((guild) => guild.id === guildId);
+              const guilds = await response.json() as DiscordGuild[];
+              const officialGuild = guilds.find((guild) => guild.id === guildId.trim());
+              token.guildVerified = Boolean(officialGuild);
+              token.guildAdministrator = Boolean(
+                officialGuild && hasAdministratorPermission(officialGuild),
+              );
             }
           } catch {
             token.guildVerified = false;
@@ -56,6 +78,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.accountVerified = token.accountVerified === true;
         session.user.sessionIssuedAt = Number(token.sessionIssuedAt ?? token.iat ?? 0);
         session.user.guildVerified = token.guildVerified === true;
+        session.user.guildAdministrator = token.guildAdministrator === true;
       }
       return session;
     },

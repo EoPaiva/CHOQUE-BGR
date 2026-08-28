@@ -293,6 +293,7 @@ def _signed_headers(
     nonce: str | None = None,
     issued_at: int | None = None,
     guild_verified: bool = True,
+    guild_administrator: bool = False,
     guild_id: int = GUILD_ID,
     authorization_guild_id: int | None = None,
 ) -> dict[str, str]:
@@ -320,6 +321,8 @@ def _signed_headers(
             "true" if discord_id and guild_verified else "false",
         ]
     )
+    if discord_id and guild_administrator:
+        canonical_fields.append("true")
     canonical = "\n".join(canonical_fields)
     signature = hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     headers = {
@@ -331,6 +334,8 @@ def _signed_headers(
         "X-Session-Issued-At": str(session_issued_at if discord_id else 0),
         "X-Discord-Guild-Verified": "true" if discord_id and guild_verified else "false",
     }
+    if discord_id and guild_administrator:
+        headers["X-Discord-Guild-Administrator"] = "true"
     if discord_id:
         headers.update(
             {
@@ -1061,6 +1066,33 @@ def test_command_center_access_matrix_is_server_authoritative(api_client) -> Non
     removed = client.get("/v1/me", headers=_headers(ADMIN_DISCORD_ID))
     assert removed.status_code == 403
     assert "vínculo atual" in removed.json()["detail"].lower()
+
+
+def test_discord_administrator_claim_can_enter_an_active_member(api_client, monkeypatch) -> None:
+    """A guild Administrator can enter without an internal profile bootstrap entry."""
+
+    client, _, _ = api_client
+    monkeypatch.delenv("WEB_ADMIN_DISCORD_IDS")
+    response = client.get(
+        "/v1/me",
+        headers=_signed_headers(
+            "GET",
+            "/v1/me",
+            discord_id=MEMBER_DISCORD_ID,
+            guild_administrator=True,
+        ),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["access"]["profile"] == "ADMINISTRADOR"
+    assert response.json()["access"]["permissions"] == ["*"]
+
+
+def test_discord_administrator_claim_is_signed(api_client) -> None:
+    client, _, _ = api_client
+    headers = _signed_headers("GET", "/v1/me", discord_id=MEMBER_DISCORD_ID)
+    headers["X-Discord-Guild-Administrator"] = "true"
+    response = client.get("/v1/me", headers=headers)
+    assert response.status_code == 401
 
 
 def test_command_can_view_inbox_and_rank_change_creates_outbox_atomically(api_client) -> None:

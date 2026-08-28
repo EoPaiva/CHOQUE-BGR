@@ -1,5 +1,15 @@
 # PROJECT HANDOFF
 
+## Correção de acesso administrativo via Discord — incremento local — 2026-08-28
+
+- O login do Centro de Comando agora preserva, no JWT OAuth, a permissão `Administrator` (ou
+  propriedade da guilda) retornada pelo Discord para a guilda oficial.
+- A informação segue somente em header HMAC assinado até a API. Ela pode elevar um membro ativo e
+  presente a `ADMINISTRADOR`, mas não cria cadastro, não ignora ausência na guilda e não libera
+  contas suspensas/demitidas.
+- Validação local: 3 testes de autorização da API, 243 testes Web, typecheck, lint, Ruff,
+  compileall e `git diff --check` verdes. Ainda não houve commit, promoção ou deploy deste ajuste.
+
 ## Analytics Global — incremento local validado — 2026-08-28
 
 - Mestre original recuperado e confrontado com código/decisões. Matriz de todas as 65 seções:

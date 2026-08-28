@@ -24,6 +24,7 @@ type SignedIdentity = {
   accountVerified?: boolean;
   sessionIssuedAt?: number;
   guildVerified?: boolean;
+  guildAdministrator?: boolean;
   username?: string;
   globalName?: string | null;
   avatar?: string | null;
@@ -82,6 +83,7 @@ function signedRequestHeaders(
   const globalName = identity.globalName ? encodeURIComponent(identity.globalName) : "";
   const avatar = identity.avatar ?? "";
   const guildVerified = identity.guildVerified ? "true" : "false";
+  const guildAdministrator = identity.guildAdministrator ? "true" : "";
   const bodyHash = createHash("sha256").update(body, "utf8").digest("hex");
   const canonicalFields = [
     "choque-v1",
@@ -104,6 +106,7 @@ function signedRequestHeaders(
     avatar,
     guildVerified,
   );
+  if (guildAdministrator) canonicalFields.push(guildAdministrator);
   const canonical = canonicalFields.join("\n");
   const signature = createHmac("sha256", configuration.internalSecret)
     .update(canonical, "utf8")
@@ -122,6 +125,8 @@ function signedRequestHeaders(
   headers.set("X-Request-Signature", signature);
   headers.set("X-Session-Issued-At", sessionIssuedAt);
   headers.set("X-Discord-Guild-Verified", guildVerified);
+  if (guildAdministrator) headers.set("X-Discord-Guild-Administrator", guildAdministrator);
+  else headers.delete("X-Discord-Guild-Administrator");
   if (actorId) headers.set("X-Actor-Discord-ID", actorId);
   if (username) headers.set("X-Discord-Username", username);
   if (globalName) headers.set("X-Discord-Global-Name", globalName);

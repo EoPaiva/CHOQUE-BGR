@@ -7,6 +7,7 @@ import {
   BriefcaseBusiness,
   ChevronDown,
   ClipboardCheck,
+  ClipboardList,
   FileClock,
   Fingerprint,
   Gauge,
@@ -84,6 +85,7 @@ const groups: { label: string; items: NavigationItem[] }[] = [
     label: "ADMINISTRAÇÃO",
     items: [
       { href: "/inbox", label: "Caixa de entrada", icon: Inbox, permission: "admin.inbox.view" },
+      { href: "/requests", label: "Solicitações", icon: ClipboardList, permission: "admin.inbox.view" },
       { href: "/registration", label: "Portaria Digital", icon: ShieldCheck, permission: "registration.view" },
       { href: "/tickets", label: "Atendimentos", icon: TicketCheck, permission: "ticket.view" },
       { href: "/discipline", label: "Disciplina", icon: Siren, permission: "discipline.manage" },

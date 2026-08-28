@@ -304,6 +304,39 @@ async def retention_analytics(
     }
 
 
+async def administrative_activity(
+    database: Database, guild_id: int, *, start: int, end: int
+) -> dict[str, object]:
+    """Expose audit delivery health without leaking actors, reasons or payloads."""
+    summary = await database.fetchone(
+        """
+        SELECT COUNT(*) AS total,
+               SUM(delivery_status='DELIVERED') AS delivered,
+               SUM(delivery_status='PENDING') AS pending,
+               SUM(delivery_status='FAILED') AS failed
+        FROM audit_logs
+        WHERE guild_id=? AND created_at>=? AND created_at<?
+        """,
+        (guild_id, start, end),
+    )
+    actions = await database.fetchall(
+        """
+        SELECT action, COUNT(*) AS count
+        FROM audit_logs
+        WHERE guild_id=? AND created_at>=? AND created_at<?
+        GROUP BY action ORDER BY count DESC, action LIMIT 20
+        """,
+        (guild_id, start, end),
+    )
+    return {
+        "total": int(summary["total"] or 0),
+        "delivered": int(summary["delivered"] or 0),
+        "pending": int(summary["pending"] or 0),
+        "failed": int(summary["failed"] or 0),
+        "actions": [{"action": str(row["action"]), "count": int(row["count"])} for row in actions],
+    }
+
+
 async def new_member_activity(
     database: Database, guild_id: int, *, start: int, end: int, now: int
 ) -> dict[str, object]:
@@ -477,6 +510,9 @@ async def activity_analytics(
     previous = summarize(rows, previous_start, start_at)
     previous_session_stats = session_statistics(rows, previous_start, start_at)
     anomalies = anomaly_statistics(summary, previous, session_stats, previous_session_stats)
+    admin_activity = await administrative_activity(
+        database, guild_id, start=start_at, end=end_at
+    )
     delta = summary["total_ms"] - previous["total_ms"]
     return {
         "generated_at": now,
@@ -497,6 +533,7 @@ async def activity_analytics(
         "retention": retention,
         "records": records,
         "anomalies": anomalies,
+        "administrative_activity": admin_activity,
         "periods": periods,
         "comparison": None
         if period == "all"

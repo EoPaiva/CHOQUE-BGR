@@ -35,6 +35,11 @@
 .alertList > div { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--surface-900); }
 .alertList span { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--warning); border-radius: 50%; color: var(--warning); font-weight: 700; }
 .alertList p { margin: 0; color: var(--text); }
+.auditMetrics { display: flex; flex-wrap: wrap; gap: 20px; margin: 18px 0; color: var(--muted); font-size: 11px; letter-spacing: .08em; }
+.auditMetrics strong { margin-left: 5px; color: var(--text); font-size: 18px; letter-spacing: 0; }
+.actionList { display: grid; gap: 1px; padding: 0; margin: 14px 0 0; list-style: none; background: var(--line); border: 1px solid var(--line); }
+.actionList li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--surface-900); font-size: 12px; }
+.actionList strong { color: var(--success); }
 @media(max-width: 800px) { .distribution { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media(max-width: 800px) { .funnel { grid-template-columns: repeat(3, minmax(0, 1fr)); } .funnelArrow { display: none; } }
 @media(max-width: 560px) { .sessionsHeader { display: grid; } .sessionMetrics { grid-template-columns: 1fr; } .distribution { grid-template-columns: repeat(2, minmax(0, 1fr)); } .funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .retentionRow { grid-template-columns: 1fr auto; } .retentionRow small { grid-column: 1 / -1; text-align: left; } .recordGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

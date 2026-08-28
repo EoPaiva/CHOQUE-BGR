@@ -43,6 +43,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
   derivados em memória dos segmentos válidos, sem IDs no DTO.
 - [x] §23: sinais informativos de queda de atividade e aumento de sessões acima de 8h, sempre com
   comparação explícita e sem acionamento automático.
+- [x] §24: atividade administrativa agregada a partir de `audit_logs`, com saúde de entrega e ações
+  frequentes, sem expor atores, motivos ou payloads.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 

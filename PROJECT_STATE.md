@@ -292,9 +292,10 @@ isolado.
   factual com navegação para o dossiê, preservando `member.view`, escopo da guild e limite 250. P3.8
   audita o RBAC/contrato real de `/members/[id]`, aplica DTO server-side sem campos internos,
   preserva Discord snowflakes como texto e reorganiza o dossiê em seções progressivas/recolhíveis;
-  avatar permanece condicionado a campo factual autorizado. A próxima frente é P3.9: auditar
-  Carreira/Oficialato pelos contratos reais antes de escrever REDs. O Firefox deste PC não inicia por
-  erro SideBySide do Windows.
+  avatar permanece condicionado a campo factual autorizado. P3.9 já auditou os contratos reais de
+  Carreira/Oficialato e corrigiu a serialização lossless de snowflakes em `/v1/career`, com RED/GREEN
+  cobrindo um ID acima de `Number.MAX_SAFE_INTEGER`; o corte visual de composição própria e estados
+  derivados permanece na fila. O Firefox deste PC não inicia por erro SideBySide do Windows.
 
 ### Planejado
 

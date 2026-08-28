@@ -140,8 +140,8 @@ Arquivos principais do corte concluído:
 | Perfil | CONCLUÍDO/PARCIAL | Identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações e históricos funcional/disciplinar | Avatar somente quando surgir campo factual autorizado no DTO |
 | Membros | CONCLUÍDO/PARCIAL | Busca/status canônicos, hierarquia por patente, funções, situação, atividade, tabela e links de dossiê | Paginação somente quando existir contrato factual acima do limite 250 |
 | Dossiê de membro | CONCLUÍDO/PARCIAL | DTO seguro, identidade, timeline, cursos, disciplina, elegibilidade e seções progressivas/recolhíveis | Histórico de ausências/avaliações ainda não renderizado; avatar somente com campo factual autorizado |
-| Carreira | PARCIAL | Quadro, elegibilidade e movimentações | Auditoria P3.9 e composição menos tabular/progressão mais clara |
-| Fila de oficialato | PARCIAL | `FilterBar` acessível e tabela | Cards/estados/ações com arquitetura própria |
+| Carreira | PARCIAL | Quadro, elegibilidade e movimentações; snowflakes lossless no contrato `/v1/career` | RED Web e composição menos tabular/progressão mais clara |
+| Fila de oficialato | PARCIAL | Contrato/RBAC auditado, `FilterBar` acessível e tabela | Cards/estados/ações com arquitetura própria |
 | Dossiê de oficialato | CONCLUÍDO/PARCIAL | Respostas, notas, entrevista e decisão | Regressão visual/a11y autenticada |
 | Recrutamento admin | PARCIAL | Fila e `FilterBar` acessível com contrato preservado | Sair do CRUD genérico, preservar filtros/RBAC |
 | Dossiê de recrutamento | CONCLUÍDO/PARCIAL | Identificação, respostas, integridade, histórico, ações e baseline 390/1440 | Expandir a11y, tablet e ultrawide |
@@ -167,12 +167,12 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para o P3.7 | Contrato API e RED/GREEN Web cobrem RBAC, guild, filtros, limite, hierarquia e campos factuais |
-| Typecheck/lint/build Web | VERDE para o P3.7 | 159 testes Web; ESLint, typecheck e build válidos |
-| Python/Ruff/compileall | VERDE para o P3.7 | 636 completos; `CHECK_OK` em migration 55 |
-| Segurança | VERDE local para o P3.7 | Backend/schema inalterados; `SECRET_SCAN_OK`; audit sem vulnerabilidades; diff scan completo sem achados |
+| Testes focados | VERDE para o P3.9 API | Contratos API cobrem RBAC, guild, filtros, limite, hierarquia e snowflakes lossless; RED/GREEN Web de Carreira/Oficialato ainda pendente |
+| Typecheck/lint/build Web | VERDE para o P3.8 | 161 testes Web; ESLint, typecheck e build válidos |
+| Python/Ruff/compileall | VERDE para o P3.9 API | 637 completos; `CHECK_OK` em migration 55 |
+| Segurança | VERDE local para o P3.9 API | Boundary lossless sem mudança de schema; `SECRET_SCAN_OK`; audit sem vulnerabilidades; diff scan completo sem achados |
 | QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 34 baselines verdes; Dashboard, Readiness, Changes, Audit, Perfil, Membros e dossiê em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
-| Push de desenvolvimento | PRONTO para o checkpoint P3.7 | Confirmar `Desenvolvimento` no SHA após o push |
+| Push de desenvolvimento | PRONTO para o checkpoint P3.9 | Confirmar `Desenvolvimento` no SHA após autorização e push |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |
 | Restart Discloud | NÃO APLICÁVEL ao checkpoint documental | Só se backend/bot mudar |

@@ -101,7 +101,12 @@ def qualification_matrix_payload(value: Any) -> dict[str, object]:
 
 
 def officer_payload(value: Any) -> Any:
-    """Keep Discord snowflakes lossless at the browser boundary."""
+    """Keep Discord snowflakes lossless at the browser boundary.
+
+    The helper is shared by the officer and career command contracts; database
+    services retain native integers for Discord operations, while browser
+    consumers receive decimal strings that cannot be rounded by JavaScript.
+    """
 
     snowflake_keys = {
         "discord_id",
@@ -1214,7 +1219,9 @@ async def member_detail(request: Request, discord_id: int, actor: Actor) -> Any:
 @app.get("/v1/career")
 async def career_overview(request: Request, actor: Actor) -> Any:
     require_permission(actor, "career.manage")
-    return plain(await request.app.state.services.operations.career_overview(actor.guild_id))
+    return officer_payload(
+        await request.app.state.services.operations.career_overview(actor.guild_id)
+    )
 
 
 async def _require_officer_candidate(request: Request, candidate: CandidateIdentity):

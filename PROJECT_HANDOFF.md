@@ -2565,6 +2565,18 @@ Programa Web. Tudo continua na ordem de
   P3.8 audita o contrato/RBAC de `/members/[id]` e reorganiza somente seus dados factuais em seções
   progressivas/recolhíveis; avatar continua condicionado a campo autorizado no DTO.
 
+# Checkpoint de desenvolvimento — P3.9 contrato de carreira — 2026-08-27
+
+- A auditoria dos contratos reais confirmou `career.manage` em `/v1/career` e `officer.review` em
+  `/v1/officer-applications`; a fila de oficialato já usava `officer_payload` e preservava snowflakes.
+- RED `test_career_overview_is_real_and_command_only` passou a exigir Discord IDs como texto e cobre
+  `9_007_199_254_740_993`; GREEN aplica o mesmo boundary lossless ao `/v1/career`, incluindo
+  `discord_id` e `actor_id` das movimentações, sem alterar decisões ou schema.
+- O P3.9 visual permanece parcial: a fila e carreira ainda precisam de composição própria, estados e
+  progressão mais claros; nenhuma ação humana foi automatizada.
+- Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
+  escrever RED Web para Carreira/Oficialato somente após fixar os estados/ações derivados dos contratos.
+
 # Checkpoint de desenvolvimento — P3.8 dossiê seguro e progressivo — 2026-08-27
 
 - `e8cd0b0` entrega o P3.8 em `/members/[id]`: contrato/RBAC auditado, DTO server-side com

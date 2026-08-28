@@ -1092,7 +1092,14 @@ def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> 
 
 
 def test_career_overview_is_real_and_command_only(api_client) -> None:
-    client, _database_path, _seeded = api_client
+    client, database_path, _seeded = api_client
+    high_snowflake = 9_007_199_254_740_993
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE members SET discord_id=? WHERE discord_id=?",
+            (high_snowflake, INSTRUCTOR_DISCORD_ID),
+        )
+        connection.commit()
 
     denied = client.get("/v1/career", headers=_headers(MEMBER_DISCORD_ID))
     allowed = client.get("/v1/career", headers=_headers(ADMIN_DISCORD_ID))
@@ -1101,10 +1108,11 @@ def test_career_overview_is_real_and_command_only(api_client) -> None:
     assert allowed.status_code == 200
     payload = allowed.json()
     assert {row["discord_id"] for row in payload["members"]} == {
-        MEMBER_DISCORD_ID,
-        ADMIN_DISCORD_ID,
-        INSTRUCTOR_DISCORD_ID,
+        str(MEMBER_DISCORD_ID),
+        str(ADMIN_DISCORD_ID),
+        str(high_snowflake),
     }
+    assert all(isinstance(row["discord_id"], str) for row in payload["members"])
     assert payload["movements"] == []
 
 

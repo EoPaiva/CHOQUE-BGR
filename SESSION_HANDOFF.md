@@ -3,31 +3,28 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P3.8 dossiê de membro seguro e progressivo
+## 0. Checkpoint mais recente — P3.9 contrato de carreira e oficialato
 
-**Branch operacional:** `Desenvolvimento`. Commits locais: `e8cd0b0` (implementação) e
-`5c389f6` (baselines visuais). A `main` permanece protegida; não houve push, merge, deploy,
-migration oficial ou acesso a segredos.
+**Branch operacional:** `Desenvolvimento`. Commits locais: `e8cd0b0`, `5c389f6` e o checkpoint
+documental desta retomada. A `main` permanece protegida; não houve push, merge, deploy, migration
+oficial ou acesso a segredos.
 
-**Entregue:** `/members/[id]` foi auditado contra o endpoint real: o próprio membro pode consultar
-somente seu dossiê e outro alvo continua exigindo `dossier.view`. A API deixou de repassar `SELECT *`
-do dossiê e agora aplica DTO/whitelist server-side para membro, histórico, cursos, disciplina,
-flags, avaliações e métricas; campos internos como notas técnicas, hashes, evidências e IDs de
-atores não atravessam o contrato. `/v1/members` e o dossiê emitem Discord snowflakes como texto,
-evitando arredondamento no JavaScript.
+**Entregue:** a auditoria confirmou `career.manage` em `/v1/career` e `officer.review` em
+`/v1/officer-applications`. A fila de oficialato já emitia snowflakes lossless; o mesmo boundary foi
+aplicado à carreira, incluindo `discord_id` dos membros e `actor_id` das movimentações. O RED API
+cobre o snowflake `9_007_199_254_740_993`, acima de `Number.MAX_SAFE_INTEGER`, sem arredondamento.
+Nenhuma decisão humana, ação ou schema foi alterado.
 
-O frontend organiza identificação, identidade funcional, carreira, qualificações, disciplina e
-elegibilidade em `details/summary` progressivos, com heading ARIA válido, foco visível e estado
-aberto/fechado nativo. Não foi inventado avatar, ação, endpoint ou dado.
+O P3.8 anterior permanece entregue: `/members/[id]` usa DTO/whitelist server-side, sem notas técnicas,
+hashes, evidências ou IDs internos de atores, e o frontend organiza o dossiê em seções progressivas.
 
-**Gates locais:** 637 testes Python, 161 testes Vitest, 4 E2E Chromium autenticados, lint,
-typecheck, build, `npm audit` sem vulnerabilidades, Ruff, compileall, `CHECK_OK`,
-`SECRET_SCAN_OK` e `git diff --check`. O E2E foi repetido sem atualização de snapshot; Firefox segue
+**Gates locais:** auditoria API focada verde; os gates completos anteriores permanecem em 637 testes
+Python, 161 Vitest, 4 E2E Chromium autenticados, lint, typecheck, build, `npm audit` sem
+vulnerabilidades, Ruff, compileall, `CHECK_OK`, `SECRET_SCAN_OK` e `git diff --check`. Firefox segue
 bloqueado pelo erro SideBySide do Windows e leitor de tela continua gate humano.
 
-**Próxima ação exata:** iniciar a auditoria P3.9 de Carreira/Oficialato, começando pelos contratos
-reais de `/v1/career` e `/v1/officer-applications`; preservar decisão humana, RBAC e snowflakes
-lossless antes de qualquer RED Web.
+**Próxima ação exata:** escrever RED Web para Carreira/Oficialato usando apenas estados, campos e
+ações derivados dos contratos reais; preservar decisão humana, RBAC e snowflakes lossless.
 
 ## 0. Checkpoint mais recente — P3.7 roster factual de Membros
 

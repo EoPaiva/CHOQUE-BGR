@@ -286,10 +286,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   DTO server-side, preserva snowflakes Discord como texto e reorganiza identidade, carreira,
   qualificações, disciplina e elegibilidade em seções progressivas/recolhíveis; implementação
   `e8cd0b0`, baselines `5c389f6`. Histórico de ausências/avaliações ainda aguarda consumidor visual.
+- [x] P3.9 audita os contratos reais de Carreira/Oficialato, confirma `career.manage` e
+  `officer.review`, mantém a fila lossless e aplica o mesmo boundary de snowflakes ao `/v1/career`;
+  o RED API cobre `9_007_199_254_740_993` sem arredondamento. O visual continua pendente até fixar
+  estados e ações derivados dos contratos, preservando decisão humana.
 
 ## Próxima ação exata
 
-Executar P3.9 em Carreira/Oficialato: auditar por contrato os endpoints reais `/v1/career` e
-`/v1/officer-applications`, seus RBACs, campos opcionais e snowflakes antes de escrever RED Web.
-Preservar decisão humana e não inventar cards, dados, ações ou endpoints. Firefox continua bloqueado
-pelo SideBySide do Windows; leitor de tela permanece gate humano.
+Escrever RED Web para Carreira/Oficialato: usar apenas os estados, campos opcionais e ações já
+expostos por `/v1/career` e `/v1/officer-applications`, com composição própria e sem inventar
+cards, dados, ações ou endpoints. Preservar decisão humana. Firefox continua bloqueado pelo
+SideBySide do Windows; leitor de tela permanece gate humano.

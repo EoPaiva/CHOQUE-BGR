@@ -3,7 +3,39 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P3.9 carreira e fila de oficialato
+## 0. Checkpoint mais recente — P4.1/P4.2 painéis factuais
+
+**Branch operacional:** `Desenvolvimento`. ADV/Disciplina em `215803e`; Cursos/Treinamentos em
+`5da9b60`; APIs mínimas em `4950f32`/`0b66de1`. Tudo local: sem push, merge, deploy, migration,
+restart ou acesso a segredos/produção. Confirmar o checkpoint documental com `git log -1 --oneline`.
+
+**Entregue:** ADV mostra as quatro gravidades, ocorrências, detalhes nativos e histórico datado;
+prazo vencido não muda `ACTIVE` no frontend. API remove campos internos e preserva IDs lossless,
+guild, `discipline.manage`, limites 25/100 e ordem estável. Cursos mostra descrição/requisitos,
+cargos exigidos, inscritos/capacidade e histórico de turmas concluídas/canceladas. API preserva
+o gate administrativo + `training.view.self`, guild e limites 25/25, sem notas/fonte/avaliações
+individuais. UI não afirma elegibilidade nem confunde ocupação com progresso individual.
+
+**Gates desta retomada:** 73 testes API/domínios; **641 pytest completos** (21 avisos de depreciação
+preexistentes), **190 Vitest/44 arquivos**, typecheck/build, lint excluindo `.next-e2e*/**`,
+Ruff/compileall, `SECRET_SCAN_OK` (builds temporários excluídos) e diff check verdes. Quatro E2E
+autenticados repetidos sem update; quatro baselines novas 390/1440 inspecionadas, **42 no total**.
+Revisões independentes dos dois cortes sem achados acionáveis. Firefox SideBySide e leitor de tela
+seguem gates externos; `CHECK_OK`/audit de dependências pertencem ao corte anterior, sem mudança
+de schema/dependências nesta retomada.
+
+**Pendências preservadas:** ações Web próprias de ADV e de inscrição/decisão de Cursos, progresso
+individual e lacunas P3/P4 continuam na fila; fluxos Discord existentes não foram alterados.
+Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam fora do Git. Os builds
+desta retomada ficaram em `.next/p41`/`.next/p42` (ignorados); configurações temporárias restauradas.
+
+**Próxima ação exata:** P4.3 contrato de Transferências. Usar `TicketService.transfer_case_for_ticket`,
+`transfer_history`, `transfer_rank_options` e `decide_transfer` em `choque/tickets.py`. O Inbox
+genérico não pode aprovar transferência sem patente autorizada. Projetar fila/dossiê mínimo com
+TRF-ID e preservar as duas decisões: transferência (`ticket.review`) e cadastro posterior
+(`recruitment.review`). Testar guild, teto de patente e concorrência antes de ações Web.
+
+## Histórico — P3.9 carreira e fila de oficialato
 
 **Branch operacional:** `Desenvolvimento`. API P3.9 em `eb1884d`; confirmar o checkpoint Web/documental
 com `git log -1 --oneline`. A `main` permanece protegida; não houve push, merge, deploy, migration

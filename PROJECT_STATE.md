@@ -297,7 +297,11 @@ isolado.
   cobrindo um ID acima de `Number.MAX_SAFE_INTEGER`. O corte visual P3.9 entrega progresso factual
   de horas sem afirmar elegibilidade, timeline de movimentações e estados reais da fila de
   oficialato, com contagens explicitamente limitadas ao recorte de até 100 registros. Decisões
-  permanecem humanas no dossiê. Próximo: contrato API de ADV/Disciplina antes da composição visual.
+  permanecem humanas no dossiê. P4.1 projeta DTO disciplinar mínimo e entrega gravidades, prazos,
+  detalhes nativos e histórico factual, sem mudar o status por cálculo de frontend. P4.2 minimiza
+  o payload de Cursos/Treinamentos e renderiza descrição/regras, requisitos de cargo, ocupação e
+  histórico agregado. Ambos preservam o acesso existente e as decisões no Discord; ações Web
+  próprias continuam pendentes. Próximo: contrato de Transferências com duas decisões separadas.
   O Firefox deste PC não inicia por erro SideBySide do Windows.
 
 ### Planejado

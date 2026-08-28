@@ -297,6 +297,16 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   Revisão independente fechou os achados; dossiê de oficialato e demais lacunas P3 seguem parciais.
 - [x] P4.1 auditoria read-only inicial: `/v1/discipline` exige `discipline.manage`, consulta a guild
   e limita medidas a 100. Gravidade/expiração existem no domínio, mas ainda não são exibidas.
+- [x] P4.1 painel read-only: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca` e
+  implementação/baselines `215803e`. Quatro gravidades, nulos honestos, limites 25/100, detalhes
+  nativos, histórico persistido e prazo referenciado ao snapshot; não dar baixa a ACTIVE vencida.
+- [x] P4.2 contrato Cursos/Treinamentos `c8b8eb7`/`0b66de1`, RED Web `80d761d`, descrição/regras,
+  cargos exigidos reais, ocupação inscritos/capacidade e histórico concluído/cancelado renderizado.
+  Gate administrativo + `training.view.self` preservado; 73 testes API/domínios, 641 Python
+  completos e 190 Web verdes; implementação `5da9b60`.
+  Duas baselines novas inspecionadas e repetidas sem update, elevando o total a 42.
+- [ ] Ações Web de ADV e de inscrição/decisão de Cursos ainda exigem contratos próprios; progresso
+  individual de Cursos não foi inferido a partir da ocupação. Estes itens do P4 permanecem parciais.
 
 ## Próxima ação exata
 
@@ -318,10 +328,29 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - Recuperação: diff/commits locais em `Desenvolvimento`; rollback por reversão do corte, sem
   alterar dados. Builds temporários preexistentes ficam preservados fora do Git.
 
-P4.2 Cursos/Treinamentos: auditar `/v1/trainings`, preservar `training.view.self` e escopo da guild,
-definir payload mínimo e RED para descrição/requisitos, ocupação factual e histórico de turmas.
-Não inferir elegibilidade nem tratar capacidade como vagas restantes. Inscrições/decisões Web
-exigem contrato próprio; os fluxos Discord atuais permanecem. Preservar pendências P3/P4.
+### Corte validado — P4.2 Cursos/Treinamentos read-only
+
+- Principal é único escritor; ECONOMY, um revisor independente reutilizado, reparo 0/3.
+- Whitelist preserva campos consumidos e remove notas/fonte/IDs administrativos; requisitos de
+  cargo vêm de uma consulta agregada com guild/active/ordem, sem N+1. Limites 25/25 preservados.
+- UI não deduz elegibilidade individual, não confunde capacidade com vagas nem ocupação com
+  progresso. Datas ausentes de encerramento não são substituídas pela programação da turma.
+- 190 Vitest, lint/typecheck/build e quatro E2E autenticados verdes (repetição 27.0 s); inspeção
+  390/1440 e revisão independente sem achados. Suíte Python completa: 641 aprovados, 21 avisos
+  de depreciação preexistentes; Ruff/compileall, scanner e diff check verdes. Hardness PASS.
+
+### Próximo corte — P4.3 Transferências
+
+Auditoria read-only identificou `TicketService.transfer_case_for_ticket`, `transfer_history`,
+`transfer_rank_options` e `decide_transfer` em `choque/tickets.py`. O Inbox ainda encaminha
+`SERVICE_TICKET` ao formulário genérico: a aprovação de transferência nesse caminho é rejeitada
+pelo domínio porque exige seleção de patente autorizada. Não remover essa proteção.
+
+Próxima ação: contrato API de fila/dossiê mínimo com TRF-ID, origem, patente anterior, responsável,
+timeline e estados. Preservar `ticket.review` na decisão de transferência e `recruitment.review`
+na aprovação posterior do cadastro (`MEMBER_APPLICATION`), mantendo duas decisões separadas.
+Antes de mutações Web, testar teto de patente, guild, concorrência/replay e a aplicação do cadastro.
+Não transformar snapshots/JSON internos em campos públicos. Preservar pendências P3/P4.
 Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.
 
 Nota operacional: builds isolados `.next-e2e/` e `.next-e2e-p39-final/` ficaram não versionados

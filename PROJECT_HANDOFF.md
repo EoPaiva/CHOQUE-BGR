@@ -2612,3 +2612,23 @@ Programa Web. Tudo continua na ordem de
   corte P4.1: contrato API de ADV/Disciplina (RBAC/guild, payload mínimo, gravidade, expiração e
   IDs lossless), antes do RED Web. Auditoria read-only inicial já localizou os dados reais.
 - Pendências anteriores permanecem: lacunas parciais do P3, Firefox SideBySide e gates humanos.
+
+# Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
+
+- P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.
+  Quatro gravidades, detalhes nativos, histórico persistido e prazo relativo ao snapshot; status
+  não é alterado pelo frontend. IDs lossless, RBAC/guild, limites 25/100 e ordenação preservados.
+- P4.2: contrato `c8b8eb7`, DTO `0b66de1`, RED Web `80d761d`, painel/baselines `5da9b60`.
+  Descrição, requisitos/cargos reais, ocupação e histórico de turmas renderizados. Acesso permanece
+  administrativo com `training.view.self`; nenhuma elegibilidade ou progresso individual inferido.
+- Gates: **641 pytest** (21 avisos preexistentes), **190 Vitest/44 arquivos**, typecheck/build,
+  ESLint com exclusão dos builds preexistentes, Ruff/compileall, scanner de segredos e diff check.
+  Quatro E2E autenticados repetidos sem update; quatro baselines novas 390/1440, **42 totais**.
+  Um revisor independente reutilizado entre os cortes, sem achados restantes; aceitação visual local.
+- Ações Web próprias de ADV e inscrições/decisões de Cursos permanecem pendentes; não confundir
+  esses painéis read-only com a conclusão integral do P4. Fluxos Discord existentes preservados.
+- Nenhum push, deploy, restart, migration, merge, segredo ou produção foi tocado. As duas pastas
+  `.next-e2e*` preexistentes seguem fora do Git; novos builds em `.next/p41`/`.next/p42` ignorados.
+- Próximo: contrato P4.3 de Transferências, TRF-ID e dossiê mínimo, separando a decisão com patente
+  autorizada (`ticket.review`) da aprovação do cadastro (`recruitment.review`). O Inbox genérico
+  continua protegido contra aprovação de transferência sem seleção de patente.

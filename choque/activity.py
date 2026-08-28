@@ -345,6 +345,79 @@ class ActivityService:
             for row in rows
         ]
 
+    async def daily_history(
+        self, guild_id: int, *, days: int = 31
+    ) -> list[dict[str, object]]:
+        """Return factual day buckets for the current month from canonical shifts."""
+        rules = await self._rules(guild_id)
+        now = self.clock()
+        zone = ZoneInfo(str(rules["timezone"]))
+        current = datetime.fromtimestamp(now / 1000, zone)
+        first_local = current.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        first_ms = int(first_local.timestamp() * 1000)
+        bucket_starts: list[tuple[int, int]] = []
+        cursor = first_local
+        bounded_days = max(1, min(int(days), 31))
+        while len(bucket_starts) < bounded_days:
+            start_ms = int(cursor.timestamp() * 1000)
+            if start_ms >= now:
+                break
+            next_cursor = cursor + timedelta(days=1)
+            end_ms = min(now, int(next_cursor.timestamp() * 1000))
+            bucket_starts.append((start_ms, end_ms))
+            cursor = next_cursor
+        if not bucket_starts:
+            return []
+        month_end = bucket_starts[-1][1]
+        countable = countable_shift_clause()
+        segments = await self.database.fetchall(
+            f"""
+            SELECT ss.started_at, COALESCE(ss.ended_at, ?) AS ended_at, m.discord_id
+            FROM shift_segments ss
+            JOIN shifts s ON s.id=ss.shift_id
+            JOIN members m ON m.id=s.member_id
+            WHERE s.guild_id=? AND ss.started_at < ?
+              AND COALESCE(ss.ended_at, ?) > ? AND {countable}
+            """,
+            (now, guild_id, month_end, now, first_ms, now),
+        )
+        totals: list[dict[int, int]] = [dict() for _ in bucket_starts]
+        for row in segments:
+            started = int(row["started_at"])
+            ended = min(now, int(row["ended_at"]))
+            discord_id = int(row["discord_id"])
+            for index, (bucket_start, bucket_end) in enumerate(bucket_starts):
+                overlap = max(0, min(ended, bucket_end) - max(started, bucket_start))
+                if overlap:
+                    totals[index][discord_id] = totals[index].get(discord_id, 0) + overlap
+        adjustments = await self.database.fetchall(
+            f"""
+            SELECT s.started_at, sa.delta_ms, m.discord_id
+            FROM shift_adjustments sa
+            JOIN shifts s ON s.id=sa.shift_id
+            JOIN members m ON m.id=s.member_id
+            WHERE s.guild_id=? AND s.started_at >= ? AND s.started_at < ?
+              AND {countable}
+            """,
+            (guild_id, first_ms, month_end, now),
+        )
+        for row in adjustments:
+            started = int(row["started_at"])
+            discord_id = int(row["discord_id"])
+            for index, (bucket_start, bucket_end) in enumerate(bucket_starts):
+                if bucket_start <= started < bucket_end:
+                    totals[index][discord_id] = totals[index].get(discord_id, 0) + int(row["delta_ms"] or 0)
+                    break
+        return [
+            {
+                "start_at": start,
+                "end_at": end,
+                "total_ms": sum(max(0, value) for value in bucket.values()),
+                "member_count": sum(value > 0 for value in bucket.values()),
+            }
+            for (start, end), bucket in zip(bucket_starts, totals, strict=True)
+        ]
+
     async def _total_in_tx(
         self,
         connection: aiosqlite.Connection,

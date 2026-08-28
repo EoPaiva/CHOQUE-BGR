@@ -3247,12 +3247,13 @@ async def reports(
 ) -> Any:
     require_permission(actor, "reports.view")
     generated_at = int(time.time() * 1000)
-    daily, weekly, monthly, points, weekly_history = await asyncio.gather(
+    daily, weekly, monthly, points, weekly_history, daily_history = await asyncio.gather(
         request.app.state.services.activity.daily_report(actor.guild_id),
         request.app.state.services.activity.weekly_report(actor.guild_id),
         request.app.state.services.activity.monthly_report(actor.guild_id),
         request.app.state.services.activity.points_report(actor.guild_id),
         request.app.state.services.activity.weekly_history(actor.guild_id, limit=weeks),
+        request.app.state.services.activity.daily_history(actor.guild_id, days=31),
     )
     timezone = str(await request.app.state.services.settings.get(actor.guild_id, "timezone"))
     return plain(
@@ -3265,6 +3266,7 @@ async def reports(
             "monthly": monthly,
             "points": points,
             "weekly_history": weekly_history,
+            "daily_history": daily_history,
         }
     )
 

@@ -3,6 +3,14 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
+## Rollout parcial confirmado — 2026-08-28
+
+- `Desenvolvimento` está sincronizada no remoto em `27fda74`.
+- Vercel publicou `dpl_3Pv16oP29uEUQERPPk8P5iYdmcvL` como `READY` e atualizou o alias
+  `https://choquebgr.online`; `/status`, `/recrutamento` e `/login` responderam 200.
+- Discloud permanece bloqueado por autenticação ausente (`Missing Discloud token`); não houve
+  backup oficial, migration 56, restart ou smoke Discord.
+
 ## 0. Checkpoint mais recente — P8 backlog local e gates de rollout
 
 ### P8 — backlog implementado localmente em 2026-08-28

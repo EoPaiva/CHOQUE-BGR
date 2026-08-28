@@ -1,5 +1,16 @@
 # PROJECT HANDOFF
 
+## Rollout parcial confirmado — 2026-08-28
+
+- A branch `Desenvolvimento` foi publicada no remoto em `27fda74` (inclui o gate de commit
+  confirmado do Discloud e `.vercelignore` para excluir artefatos locais).
+- O frontend foi publicado em produção na Vercel com deployment `dpl_3Pv16oP29uEUQERPPk8P5iYdmcvL`,
+  estado `READY`, alias `https://choquebgr.online`. As rotas `/status`, `/recrutamento` e `/login`
+  responderam HTTP 200; as variáveis de produção foram apenas enumeradas, sem leitura de valores.
+- O backend Discloud ainda não foi publicado nem migrado: o CLI continua retornando
+  `Missing Discloud token`. Backup íntegro, migration 56 oficial, restart e smoke Discord permanecem
+  condicionados à conclusão desse login.
+
 ## Checkpoint P8 — backlog de atividade, ranking, ADVs, saídas e convites — 2026-08-28
 
 - Implementação local concluída no branch `Desenvolvimento`: ranking de ponto pagina 20 itens,

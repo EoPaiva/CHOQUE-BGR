@@ -1,14 +1,15 @@
 # PROJECT HANDOFF
 
-## Refinamento visual do gráfico de relatórios — local em Desenvolvimento — 2026-08-28
+## Refinamento visual do gráfico de relatórios — publicado em 2026-08-28
 
 - O bloco de filtros e o gráfico foi retirado do auto-layout em colunas e passou a ocupar a largura
   completa da área de relatórios, evitando o gráfico comprimido no painel lateral.
 - O componente recebeu acabamento visual de painel operacional: cabeçalho com hierarquia, filtros
   alinhados, área de plotagem ampliada, contraste/gradientes discretos e estados de interação
   preservados.
-- Commit `d0e6f6c` em `Desenvolvimento`; produção ainda está no corte anterior até autorização de
-  promoção. Testes Web 238/238, lint, typecheck e build passaram.
+- Commit `d0e6f6c` foi promovido pela PR 19 para `main` no merge `450329d`. A Vercel publicou o
+  deployment `dpl_AtWTw9XghiWW93yCcmzKywwRVDL8` como `READY` e atualizou o alias
+  `https://choquebgr.online`. Testes Web 238/238, lint, typecheck e build passaram.
 
 ## Correção da fila vinculada — publicada em 2026-08-28
 

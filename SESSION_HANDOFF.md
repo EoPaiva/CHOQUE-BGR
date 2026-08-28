@@ -1,10 +1,12 @@
 # SESSION_HANDOFF.md
 
-## Refinamento visual do gráfico de relatórios — 2026-08-28
+## Refinamento visual do gráfico de relatórios — publicado em 2026-08-28
 
-Commit `d0e6f6c` em `Desenvolvimento`: filtro e gráfico agora são um bloco de largura total, com
-plotagem ampliada e acabamento visual mais legível. Interatividade, filtros e fallback tabular
-foram preservados. Web 238/238, lint, typecheck e build passaram. Ainda não promovido para produção.
+Commit `d0e6f6c` foi promovido pela PR 19 para `main` (`450329d`). O deployment Vercel
+`dpl_AtWTw9XghiWW93yCcmzKywwRVDL8` está `READY` no alias `https://choquebgr.online`. Filtro e
+gráfico agora são um bloco de largura total, com plotagem ampliada e acabamento visual mais
+legível. Interatividade, filtros e fallback tabular foram preservados. Web 238/238, lint,
+typecheck e build passaram.
 
 ## Correção da fila vinculada — 2026-08-28
 

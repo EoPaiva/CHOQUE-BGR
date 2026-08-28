@@ -1091,6 +1091,131 @@ def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> 
         connection.close()
 
 
+def test_training_overview_is_instructor_visible_scoped_and_minimal(api_client) -> None:
+    client, database_path, seeded = api_client
+    now = 1_700_000_000_000
+    with sqlite3.connect(database_path) as connection:
+        for guild_id, active, code in (
+            (GUILD_ID, 1, "COE"), (GUILD_ID, 0, "INATIVO"), (GUILD_ID + 1, 1, "EXTERNO"),
+        ):
+            course_id = connection.execute(
+                """
+                INSERT INTO course_catalog(
+                    guild_id, internal_code, name, description, course_role_id, course_role_name,
+                    passing_score, source_channel_id, source_message_id, source_content_sha256,
+                    created_at, updated_at, active, notes, minimum_rank_level,
+                    minimum_valid_hours_ms, minimum_tenure_days, require_no_active_adv
+                ) VALUES (?, ?, ?, 'Formação institucional', ?, 'Curso', 80, 11, ?,
+                          'hash-interno-nao-exibivel', ?, ?, ?, 'nota-privada', 2, 3600000, 7, 1)
+                """,
+                (guild_id, code, code, active + 1, active + 1, now, now, active),
+            ).lastrowid
+            for name, enabled, order in (("Praças", 1, 1), ("Efetivo", 1, 0), ("Legado", 0, 2)):
+                connection.execute(
+                    """
+                    INSERT INTO course_requirements(
+                        guild_id, course_id, required_role_id, required_role_name,
+                        active, sort_order, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (guild_id, course_id, order + 1, name, enabled, order, now, now),
+                )
+        for guild_id, status in ((GUILD_ID, "OPEN"), (GUILD_ID, "COMPLETED"),
+                                  (GUILD_ID, "CANCELLED"), (GUILD_ID + 1, "OPEN"),
+                                  (GUILD_ID + 1, "COMPLETED")):
+            event_id = connection.execute(
+                """
+                INSERT INTO training_events(
+                    guild_id, name, description, scheduled_at, responsible_id, capacity,
+                    course_name, status, channel_id, message_id, created_by, created_at,
+                    completed_at, cancelled_at, cancel_reason
+                ) VALUES (?, ?, 'Descrição da turma', ?, ?, 10, 'COE', ?, 33, 44, ?, ?, ?, ?, ?)
+                """,
+                (guild_id, f"Turma {status}", now, ADMIN_DISCORD_ID, status, ADMIN_DISCORD_ID,
+                 now - 1, now + 1 if status == "COMPLETED" else None,
+                 now + 2 if status == "CANCELLED" else None, "Motivo interno de cancelamento"),
+            ).lastrowid
+            if guild_id == GUILD_ID and status != "CANCELLED":
+                for member_id, discord_id, result in (
+                    (seeded["member_id"], MEMBER_DISCORD_ID, "APPROVED"),
+                    (seeded["instructor_id"], INSTRUCTOR_DISCORD_ID, "FAILED"),
+                ):
+                    connection.execute(
+                        """
+                        INSERT INTO training_enrollments(
+                            guild_id, training_id, member_id, discord_id, enrolled_at,
+                            result_status, decision_notes
+                        ) VALUES (?, ?, ?, ?, ?, ?, 'avaliação-privada')
+                        """,
+                        (guild_id, event_id, member_id, discord_id, now, result),
+                    )
+        connection.commit()
+
+    assert client.get("/v1/trainings").status_code == 401
+    assert client.get("/v1/trainings", headers=_headers(CANDIDATE_DISCORD_ID)).status_code == 403
+    assert client.get("/v1/trainings", headers=_headers(MEMBER_DISCORD_ID)).status_code == 403
+    response = client.get(
+        "/v1/trainings",
+        headers=_signed_headers("GET", "/v1/trainings", discord_id=INSTRUCTOR_DISCORD_ID),
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["limits"] == {"active": 25, "history": 25}
+    assert isinstance(payload["generated_at"], int)
+    assert len(payload["catalog"]) == 1
+    course = payload["catalog"][0]
+    assert set(course) == {
+        "id", "internal_code", "name", "description", "active", "enrollment_status",
+        "minimum_rank_level", "minimum_valid_hours_ms", "minimum_tenure_days",
+        "require_no_active_suspension", "require_no_active_adv", "prerequisite_course_name",
+        "passing_score", "cooldown_days", "required_roles",
+    }
+    assert course["required_roles"] == ["Efetivo", "Praças"]
+    assert course["description"] == "Formação institucional"
+    assert course["require_no_active_adv"] == 1
+    assert len(payload["active"]) == 1
+    active = payload["active"][0]
+    assert set(active) == {
+        "id", "name", "description", "scheduled_at", "capacity", "course_name",
+        "status", "enrolled_count",
+    }
+    assert (active["capacity"], active["enrolled_count"]) == (10, 2)
+    assert [row["status"] for row in payload["history"]] == ["CANCELLED", "COMPLETED"]
+    for row in payload["history"]:
+        assert set(row) == {
+            "id", "name", "description", "scheduled_at", "course_name", "status",
+            "participants", "approved", "failed", "completed_at", "cancelled_at",
+        }
+    completed = payload["history"][1]
+    assert (completed["participants"], completed["approved"], completed["failed"]) == (2, 1, 1)
+    for private in ("hash-interno-nao-exibivel", "nota-privada", "avaliação-privada",
+                    "Motivo interno de cancelamento", "responsible_id", "source_message_id"):
+        assert private not in response.text
+
+
+def test_training_overview_keeps_active_and_history_limits(api_client) -> None:
+    client, database_path, _ = api_client
+    now = 1_700_000_000_000
+    with sqlite3.connect(database_path) as connection:
+        connection.executemany(
+            """
+            INSERT INTO training_events(
+                guild_id, name, description, scheduled_at, responsible_id, capacity,
+                status, created_by, created_at, completed_at
+            ) VALUES (?, ?, 'Turma', ?, ?, 10, ?, ?, ?, ?)
+            """,
+            [(GUILD_ID, f"Turma {status}-{i}", now + i, ADMIN_DISCORD_ID, status,
+              ADMIN_DISCORD_ID, now, now + i if status == "COMPLETED" else None)
+             for status in ("OPEN", "COMPLETED") for i in range(26)],
+        )
+        connection.commit()
+    response = client.get("/v1/trainings", headers=_headers(INSTRUCTOR_DISCORD_ID))
+    assert response.status_code == 200
+    payload = response.json()
+    assert [row["scheduled_at"] for row in payload["active"]] == [now + i for i in range(25)]
+    assert [row["completed_at"] for row in payload["history"]] == [now + i for i in range(25, 0, -1)]
+
+
 def test_discipline_overview_is_scoped_minimal_and_lossless(api_client) -> None:
     client, database_path, seeded = api_client
     high_snowflake = 9_007_199_254_740_993

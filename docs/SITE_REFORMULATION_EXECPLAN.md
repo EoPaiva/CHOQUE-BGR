@@ -489,8 +489,24 @@ indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de 
 - [x] Sem migration, deploy, push, merge ou segredo. Firefox continua bloqueado por `spawn UNKNOWN`
   externo; leitor de tela e zoom real permanecem gates humanos.
 
-### Próxima fase — P5.2 Estados e visualização acessível
+### Corte validado — P5.2 Estados e visualização acessível
 
-Adicionar estados explícitos vazio/parcial/indisponível no contrato e na tela de Relatórios, mantendo
-progress bars como visualização 2D acessível enquanto não houver dados/granularidade que justifiquem
-charts, heatmap ou exportação.
+- [x] Relatórios distinguem snapshot vazio e válido de snapshot parcial, com indicação explícita de
+  metadados de período/origem ausentes; períodos e pontos ausentes recebem fallback seguro sem quebrar
+  a renderização.
+- [x] Falha de carregamento tem boundary próprio com retry e retorno ao Centro de Comando; nenhuma
+  resposta parcial é apresentada como disponibilidade plena.
+- [x] A visualização permanece limitada às barras `progress` 2D acessíveis e aos agregados canônicos;
+  não foram inventados charts, heatmap, exportações ou séries sem fonte.
+- [x] RED/GREEN Web cobre snapshot vazio válido e contrato parcial; **663 pytest completos**, **218
+  Vitest/51 arquivos**, typecheck, build, lint (com builds temporários excluídos), Ruff, compileall,
+  scanner de segredos e diff check verdes.
+- [x] Sem migration, deploy, push, merge ou segredo. Firefox continua bloqueado pelo SideBySide do
+  Windows (`spawn UNKNOWN`); leitor de tela e zoom real continuam gates humanos.
+
+### Próxima fase — P5.3 Tendências comparáveis
+
+Auditar se o serviço de atividade já sustenta períodos anteriores com limites e timezone canônicos.
+Só adicionar comparação temporal se a origem, janela e cardinalidade puderem ser provadas no backend;
+caso contrário, registrar a pendência e manter os relatórios atuais sem série inventada. Preservar
+RBAC, IDs lossless, estados vazio/parcial/indisponível e a fronteira sem deploy, push ou migração.

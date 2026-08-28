@@ -3,9 +3,9 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P5.1 Contrato de Analytics factual
+## 0. Checkpoint mais recente — P5.2 Estados de Relatórios
 
-**Branch operacional:** `Desenvolvimento`. P5.1 está implementada localmente; sem push, merge,
+**Branch operacional:** `Desenvolvimento`. P5.2 está implementada localmente; sem push, merge,
 deploy, migration oficial, restart ou acesso a segredos/produção.
 
 **Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
@@ -43,7 +43,14 @@ leitura factual; nenhum dado novo foi inferido.
 exibem essa proveniência antes das métricas, sem gráfico ou dimensão inventada; contrato legado foi
 preservado. Testes cobrem metadados, períodos e autorização existente.
 
-**Gates:** **663 pytest completos**, **217 Vitest/51 arquivos**, typecheck, build, lint, Ruff,
+**P5.2 entregue:** Relatórios distinguem snapshot vazio e válido de snapshot parcial, preservando
+`progress` 2D acessível somente sobre os agregados canônicos. Falha de carregamento agora tem
+boundary explícito com retry e retorno ao Centro de Comando; períodos/pontos ausentes são tratados
+como contrato parcial sem quebrar a tela. Nenhuma série, gráfico, heatmap ou exportação foi
+inventada.
+
+**Gates:** **663 pytest completos**, **218 Vitest/51 arquivos**, typecheck, build, lint (com builds
+temporários excluídos), Ruff,
 compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**
 (incluindo as baselines novas de Disciplina e Cursos). A matriz completa mantém Firefox bloqueado
 por `spawn UNKNOWN` do binário SideBySide do Windows; esse bloqueio é externo. Avisos de
@@ -52,9 +59,9 @@ Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam for
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** registrar o commit P5.1 local. Em seguida continuar direto na P5.2:
-estado vazio/parcial/indisponível e visualização acessível somente sobre esses agregados factuais.
-Não iniciar deploy, push ou migração.
+**Próxima ação exata:** registrar o commit P5.2 local. Em seguida auditar a P5.3 de tendências
+comparáveis somente se houver períodos canônicos anteriores sustentados pelo serviço de atividade.
+Não inventar série, não iniciar deploy, push ou migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato
 

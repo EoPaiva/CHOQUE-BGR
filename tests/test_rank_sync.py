@@ -11,7 +11,7 @@ import discord
 import pytest
 
 from choque.rank_sync import format_member_nickname
-from cogs.member_sync import sync_member_status_roles
+from cogs.member_sync import sync_member_status_roles, sync_warning_roles
 from cogs.rank_sync_system import RankSyncSystem
 
 from .conftest import DISCORD_ID, GUILD_ID
@@ -678,3 +678,33 @@ async def test_canonical_join_imports_previously_approved_satellite_identity(
         member.id,
         actor_id=123_456,
     )
+
+
+@pytest.mark.asyncio
+async def test_warning_roles_follow_active_count_without_creating_roles(service_bundle):
+    role_one = FakeRole(81_001, "ADV 1")
+    role_two = FakeRole(81_002, "ADV 2")
+    role_three = FakeRole(81_003, "ADV 3")
+    guild = FakeGuild([role_one, role_two, role_three])
+    member = FakeMember(guild, DISCORD_ID, [role_one])
+    settings = service_bundle["settings"]
+    database = service_bundle["database"]
+    for index, role in enumerate((role_one, role_two, role_three), start=1):
+        await settings.set(GUILD_ID, f"discipline_adv_role_{index}_id", role.id, DISCORD_ID)
+    await service_bundle["discipline"].apply_warning(
+        GUILD_ID, DISCORD_ID, DISCORD_ID, "LEVE", "Primeira", duration_days=30
+    )
+    await service_bundle["discipline"].apply_warning(
+        GUILD_ID, DISCORD_ID, DISCORD_ID, "MODERADA", "Segunda", duration_days=30
+    )
+    bot = SimpleNamespace(services=SimpleNamespace(**service_bundle))
+    assert await sync_warning_roles(bot, guild, member) is None
+    assert member.get_role(role_one.id) is None
+    assert member.get_role(role_two.id) is role_two
+    await database.execute(
+        "UPDATE punishments SET status='FULFILLED' WHERE guild_id=? AND discord_id=? AND id=(SELECT MIN(id) FROM punishments WHERE guild_id=? AND discord_id=?)",
+        (GUILD_ID, DISCORD_ID, GUILD_ID, DISCORD_ID),
+    )
+    assert await sync_warning_roles(bot, guild, member) is None
+    assert member.get_role(role_two.id) is None
+    assert member.get_role(role_one.id) is role_one

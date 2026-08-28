@@ -158,6 +158,21 @@ describe("command dashboard snapshot", () => {
     expect(patrol.querySelector(".patrol-time time")).toHaveTextContent("1m");
   });
 
+  it("renders separate configured Discord invites", async () => {
+    api.commandCenterFetch.mockResolvedValue({
+      generated_at: Date.parse("2026-08-26T15:30:00.000Z"),
+      readiness: { counts: {} }, patrols: [], queue: [], inbox: [], changes: { counts: {}, events: [] },
+      discord_links: {
+        primary: "https://discord.gg/principal",
+        recruitment: "https://discord.gg/recrutamento",
+      },
+      capabilities: { view_inbox: false, view_changes: false, view_all_operations: false },
+    });
+    render(await DashboardPage());
+    expect(screen.getByRole("link", { name: "Servidor principal" })).toHaveAttribute("href", "https://discord.gg/principal");
+    expect(screen.getByRole("link", { name: "Servidor de recrutamento" })).toHaveAttribute("href", "https://discord.gg/recrutamento");
+  });
+
   it("renders authorized recent activity from the factual change events", async () => {
     const generatedAt = Date.parse("2026-08-26T15:30:00.000Z");
     api.commandCenterFetch.mockResolvedValue({

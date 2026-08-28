@@ -8,8 +8,10 @@
 - `Desenvolvimento` está sincronizada no remoto em `27fda74`.
 - Vercel publicou `dpl_3Pv16oP29uEUQERPPk8P5iYdmcvL` como `READY` e atualizou o alias
   `https://choquebgr.online`; `/status`, `/recrutamento` e `/login` responderam 200.
-- Discloud permanece bloqueado por autenticação ausente (`Missing Discloud token`); não houve
-  backup oficial, migration 56, restart ou smoke Discord.
+- Discloud foi autenticado e publicado após backup oficial; o container está `Online`, com
+  `CHECK_OK`, `migration=56`, Gateway conectado e `/health` 200. O startup ainda registra a
+  recusa segura do cargo `COMANDO • ROCAM` por permissões globais indevidas; remover essas
+  permissões no Discord e reiniciar encerra a pendência de provisão.
 
 ## 0. Checkpoint mais recente — P8 backlog local e gates de rollout
 

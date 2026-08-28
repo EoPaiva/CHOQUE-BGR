@@ -7,9 +7,13 @@
 - O frontend foi publicado em produção na Vercel com deployment `dpl_3Pv16oP29uEUQERPPk8P5iYdmcvL`,
   estado `READY`, alias `https://choquebgr.online`. As rotas `/status`, `/recrutamento` e `/login`
   responderam HTTP 200; as variáveis de produção foram apenas enumeradas, sem leitura de valores.
-- O backend Discloud ainda não foi publicado nem migrado: o CLI continua retornando
-  `Missing Discloud token`. Backup íntegro, migration 56 oficial, restart e smoke Discord permanecem
-  condicionados à conclusão desse login.
+- O backend foi publicado na Discloud após backup oficial validado (`quick_check=ok`, zero foreign
+  keys, migration 54 pré-corte). O restart confirmou `CHECK_OK`, `migration=56`, Gateway conectado,
+  `/health` HTTP 200 e container `Online`.
+- O smoke de startup encontrou uma pendência operacional segura: o cargo Discord existente
+  `COMANDO • ROCAM` tem permissões globais indevidas; a provisão é recusada sem alterar o cargo.
+  Remover manualmente essas permissões no Discord e reiniciar o app é necessário para concluir a
+  provisão das Unidades Especiais.
 
 ## Checkpoint P8 — backlog de atividade, ranking, ADVs, saídas e convites — 2026-08-28
 

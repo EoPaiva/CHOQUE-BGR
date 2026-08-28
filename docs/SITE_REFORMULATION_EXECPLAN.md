@@ -532,10 +532,22 @@ indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de 
 - [x] Sem migration, deploy, push, merge ou segredo. Firefox continua bloqueado por `spawn UNKNOWN`
   externo; leitor de tela e zoom real permanecem gates humanos.
 
-### Próxima fase — P6 Neural Core e QG 3D condicionados
+### Corte validado — P6 Limite Neural Core e QG 3D
 
-Auditar contratos e finalidade operacional antes de criar qualquer superfície de inteligência visual.
-Representar somente relações comprovadas; sem inferência psicológica, decisão automática ou
-topologia inventada. QG 3D só pode nascer após fallback 2D funcional, orçamento medido, reduced
-motion, pausa fora da viewport e limite de memória/GPU. Se dados reais não existirem, registrar
-contrato e manter a superfície fora de produção.
+- [x] ADR `012-neural-core-qg3d-data-boundary.md` registra finalidade, origem, cardinalidade,
+  sensibilidade e critérios de entrada antes de qualquer UI avançada.
+- [x] Auditoria confirmou que os contratos existentes são fatos separados de membros, carreira,
+  cursos, atividade, transferências e disciplina; não há DTO de grafo nem dimensão espacial canônica.
+  Nenhuma aresta, ranking, inferência psicológica ou decisão automática foi inventada.
+- [x] Neural Core e QG 3D permanecem fora de produção. Entrada futura exige fallback 2D com paridade,
+  feature flag reversível, reduced motion, pausa fora da viewport, limite de memória/GPU e bundle
+  medido.
+- [x] Sem código de placeholder, migration, deploy, push, merge ou segredo. P5.4 mantém os únicos
+  dados avançados ativos: agregados de Relatórios com filtro e CSV bounded.
+
+### Próxima fase — P7 Gates finais e rollout autorizado
+
+Consolidar revisão independente, QA de segurança/acessibilidade/performance, matriz visual completa
+e checklist operacional. Revalidar todos os gates sobre HEAD, atualizar handoff e só então preparar
+eventual push para `Desenvolvimento`; promoção para `main`, deploy Vercel, restart Discloud e smoke
+humano continuam ações separadas e exigem autorização explícita.

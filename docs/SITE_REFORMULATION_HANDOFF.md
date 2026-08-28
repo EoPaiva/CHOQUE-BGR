@@ -168,8 +168,8 @@ Arquivos principais do corte concluído:
 | Gráfico principal | PENDENTE | Analytics | Biblioteca/primitive escolhida com a11y e bundle medido |
 | Heatmap | PENDENTE | Dimensões canônicas | Não criar se o banco não possuir dimensão espacial/temporal válida |
 | Exportação | CONCLUÍDO/PARCIAL | CSV semanal autenticado pelo BFF, colunas allowlisted, limite 4/8/12 e proteção contra CSV injection | Auditoria de formato/uso e novos formatos somente com contrato explícito |
-| Neural Core | CONDICIONADO | Contrato de relações reais | Finalidade operacional e dados comprovados |
-| QG 3D | CONDICIONADO | Mesmo contrato do fallback 2D | Paridade 2D, orçamento GPU/JS, reduced motion e fallback |
+| Neural Core | CONDICIONADO/DOCUMENTADO | ADR 012; contrato de relações reais ainda inexistente | Finalidade operacional e dados comprovados antes de qualquer UI |
+| QG 3D | CONDICIONADO/DOCUMENTADO | ADR 012; mesmo contrato do fallback 2D ainda inexistente | Paridade 2D, orçamento GPU/JS, reduced motion e fallback |
 
 ## Fila integral — revisão, publicação e produção
 

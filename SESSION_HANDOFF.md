@@ -3,9 +3,9 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P5.4 Filtros e exportação factual
+## 0. Checkpoint mais recente — P6 Limite Neural Core e QG 3D
 
-**Branch operacional:** `Desenvolvimento`. P5.4 está implementada localmente; sem push, merge,
+**Branch operacional:** `Desenvolvimento`. P6 está documentada e encerrada como gate; sem push, merge,
 deploy, migration oficial, restart ou acesso a segredos/produção.
 
 **Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
@@ -59,6 +59,11 @@ comparação ou tendência inferida fora dos fechamentos canônicos.
 `/api/reports/export` gera CSV autenticado pelo BFF, somente com colunas allowlisted dos snapshots
 canônicos, origem/fuso/snapshot e proteção contra fórmula CSV. Download E2E validado.
 
+**P6 entregue:** ADR `docs/adr/012-neural-core-qg3d-data-boundary.md` registra que não existe
+contrato canônico de grafo, dimensão espacial ou finalidade aprovada para Neural Core/QG 3D.
+Nenhuma superfície avançada ou placeholder entrou em produção; fallback 2D, feature flag,
+reduced motion e orçamento medido permanecem critérios obrigatórios para futuro corte.
+
 **Gates:** **664 pytest completos**, **221 Vitest/52 arquivos**, typecheck, build, lint (com builds
 temporários excluídos), Ruff,
 compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**
@@ -69,9 +74,9 @@ Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam for
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** iniciar P6 somente como auditoria de contrato Neural Core/QG 3D. Sem dados
-relacionais comprovados, manter qualquer superfície avançada fora de produção e preservar fallback
-2D. Não iniciar deploy, push ou migração.
+**Próxima ação exata:** consolidar P7 com revisão independente, QA final e checklist de rollout.
+Preparar somente eventual push para `Desenvolvimento`; `main`, deploy, restart e smoke humano
+continuam separados e não autorizados.
 
 ## Histórico — P3.9 carreira e fila de oficialato
 

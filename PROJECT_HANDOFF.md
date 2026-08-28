@@ -1,5 +1,23 @@
 # PROJECT HANDOFF
 
+## Correção da fila vinculada — publicada em 2026-08-28
+
+- PR 17 (`347c948`) foi promovida para `main` no merge `02ba20f`; Security gate e CodeQL
+  concluíram com sucesso.
+- A causa do salto aparente de AL-00071 para AL-00125 era a divisão legítima dos registros entre
+  a guilda de origem (72 candidaturas) e o REC vinculado (53). Nenhum registro foi copiado,
+  apagado ou migrado.
+- A fila administrativa agora agrega origem + guildas vinculadas por `identity_source_guild_id`,
+  e cada dossiê/ação resolve a guilda real do registro antes de operar. O cutover formal continua
+  pendente enquanto houver trabalho ativo na origem.
+- Backup pré-publicação: `C:\Users\mateu\discloud-backups\choque-bgr-v59-predeploy-20260828-174556\backup-choque-bgr-api.zip`
+  (250681104 bytes; SHA-256 `EA44D962DEB9A9E451547601326061B77C8962D9045883017567A078D9301705`).
+  O stage sanitizado foi publicado na Discloud `choque-bgr-api`; o container está Online e
+  `https://choque-bgr-api.discloud.app/health` responde HTTP 200.
+- O frontend não mudou neste corte; `/recruitment` na Vercel continua respondendo HTTP 200.
+- Validação: teste de regressão da fila vinculada 2/2, Ruff e `git diff --check` verdes; CI
+  protegido confirmou a suíte completa, auditorias e CodeQL.
+
 ## Correção de Recrutamento e gráficos operacionais — publicado em 2026-08-28
 
 - O corte foi promovido pela PR 15 para `main` no merge `450e782` (head validado

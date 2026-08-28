@@ -326,6 +326,40 @@ const recruitmentQueue = {
   },
 };
 
+const trainings = {
+  generated_at: generatedAt,
+  limits: { active: 25, history: 25 },
+  catalog: [
+    {
+      id: 1, internal_code: "ABO", name: "Abordagem Operacional", active: 1,
+      description: "Fundamentos de abordagem e atuação conjunta em patrulha.",
+      enrollment_status: "OPEN", minimum_rank_level: 2, minimum_valid_hours_ms: 36_000_000,
+      minimum_tenure_days: 7, require_no_active_suspension: 1, require_no_active_adv: 0,
+      prerequisite_course_name: null, passing_score: 80, cooldown_days: 14,
+      required_roles: ["Efetivo", "Praças"],
+    },
+    {
+      id: 2, internal_code: "COE", name: "Operações Especiais", active: 1,
+      description: "Formação avançada com pré-requisito de abordagem aprovado.",
+      enrollment_status: "CLOSED", minimum_rank_level: 4, minimum_valid_hours_ms: 72_000_000,
+      minimum_tenure_days: 30, require_no_active_suspension: 1, require_no_active_adv: 1,
+      prerequisite_course_name: "Abordagem Operacional", passing_score: 90, cooldown_days: 30,
+      required_roles: ["Graduados"],
+    },
+  ],
+  active: [{
+    id: 4, name: "Patrulha integrada", description: "Prática orientada de abordagem em equipe.",
+    scheduled_at: generatedAt + 86_400_000, capacity: 20, enrolled_count: 12,
+    course_name: "Abordagem Operacional", status: "OPEN",
+  }],
+  history: [{
+    id: 3, name: "Formação Alfa", description: "Turma encerrada após avaliação humana.",
+    scheduled_at: generatedAt - 2 * 86_400_000, course_name: "Abordagem Operacional",
+    status: "COMPLETED", participants: 10, approved: 8, failed: 2,
+    completed_at: generatedAt - 86_400_000, cancelled_at: null,
+  }],
+};
+
 const discipline = {
   generated_at: generatedAt,
   limits: { occurrences: 25, measures: 100 },
@@ -618,6 +652,7 @@ const server = createServer(async (request, response) => {
   else if (path === `/v1/members/${actorId}`) send(response, 200, selfDossier);
   else if (path === "/v1/career") send(response, 200, career);
   else if (path === "/v1/discipline") send(response, 200, discipline);
+  else if (path === "/v1/trainings") send(response, 200, trainings);
   else if (path === "/v1/officer-applications") {
     const status = requestUrl.searchParams.get("status");
     const assignedTo = requestUrl.searchParams.get("assigned_to");

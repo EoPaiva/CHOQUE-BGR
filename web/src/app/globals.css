@@ -476,8 +476,8 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; opacit
 .officer-queue-state strong { color: var(--khaki); font: 600 27px var(--font-title); }
 .officer-queue-state code { color: var(--text-dim); font-size: 9px; overflow-wrap: anywhere; }
 .officer-queue-state .status-label { width: fit-content; }
-.discipline-scope { display: grid; gap: 6px; margin-bottom: 22px; padding: 14px 17px; border-left: 2px solid var(--khaki); background: var(--surface-800); color: var(--text-muted); font-size: 12px; }
-.discipline-scope p { margin: 0; }
+.discipline-scope,.training-scope { display: grid; gap: 6px; margin-bottom: 22px; padding: 14px 17px; border-left: 2px solid var(--khaki); background: var(--surface-800); color: var(--text-muted); font-size: 12px; }
+.discipline-scope p,.training-scope p { margin: 0; }
 .discipline-severities { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1px; margin: 0; padding: 0; background: var(--line); list-style: none; }
 .discipline-severities li { display: grid; gap: 10px; padding: 18px; background: var(--surface-800); }
 .discipline-severities strong { font: 600 30px var(--font-title); }
@@ -508,6 +508,27 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; opacit
 .discipline-detail .timeline-entry strong,.discipline-occurrences .timeline-entry strong { font-size: 12px; }
 .discipline-detail .timeline-entry time,.discipline-occurrences .timeline-entry time { color: var(--text-dim); font: 9px var(--font-mono); }
 .discipline-detail .timeline-details,.discipline-occurrences .timeline-details { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.training-catalog .domain-card { min-width: 0; overflow-wrap: anywhere; }
+.training-description { margin: 0 0 16px; color: var(--text-muted); font-size: 13px; white-space: pre-wrap; }
+.training-note { margin: 0; padding: 12px 17px; color: var(--text-muted); font-size: 12px; }
+.training-catalog .training-note { padding: 12px 0 0; }
+.training-required-roles { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.training-required-roles li { padding: 5px 8px; border: 1px solid var(--line); color: var(--khaki); font-size: 11px; }
+.training-title,.training-occupancy { display: grid; gap: 6px; min-width: 0; }
+.training-title > span { max-width: 480px; color: var(--text-muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.training-occupancy progress { width: 100%; min-width: 110px; height: 5px; border: 0; appearance: none; background: var(--line); }
+.training-occupancy progress::-webkit-progress-bar { background: var(--line); }
+.training-occupancy progress::-webkit-progress-value { background: var(--olive-active); }
+.training-occupancy progress::-moz-progress-bar { background: var(--olive-active); }
+.training-occupancy small { color: var(--khaki); }
+.training-history .timeline-list { margin: 0; padding: 0; list-style: none; }
+.training-history .timeline-entry { display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 10px; padding: 16px 18px; border-top: 1px solid var(--line); }
+.training-history .timeline-marker { color: var(--khaki); font: 10px var(--font-mono); }
+.training-history .timeline-entry > div { display: grid; gap: 6px; }
+.training-history .timeline-entry strong { font: 600 17px var(--font-title); }
+.training-history .timeline-details { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.training-history .timeline-details p { margin: 4px 0 0; }
+.training-history .timeline-entry time { color: var(--text-dim); font: 9px var(--font-mono); }
 .profile-career-history .timeline-empty { padding: 18px; }
 .profile-discipline-history { grid-column: 1/-1; }
 .dossier-functions { padding: 14px 18px 18px; }

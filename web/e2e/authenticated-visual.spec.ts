@@ -15,6 +15,7 @@ const authenticatedSurfaces = [
   { heading: "Gestão de carreira", path: "/career", slug: "career" },
   { heading: "Candidaturas ao Oficialato", path: "/officer-candidacies", slug: "officer-candidacies" },
   { heading: "Disciplina", path: "/discipline", slug: "discipline" },
+  { heading: "Cursos e treinamentos", path: "/trainings", slug: "trainings" },
   { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
   { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
 ] as const;
@@ -133,6 +134,11 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(disciplineDetails.getByText("Prazo atingido; aguardando atualização do status")).toBeVisible();
   await expect(disciplineDetails.getByText("Ativa", { exact: true })).toBeVisible();
 
+  await page.goto("/trainings");
+  await expect(page.getByRole("article", { name: "Abordagem Operacional" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Ocupação de Patrulha integrada" })).toHaveAttribute("value", "12");
+  await expect(page.getByRole("list", { name: "Histórico de turmas" })).toContainText("10 participantes · 8 aprovados · 2 reprovados");
+
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();
   await expect(page.getByRole("link", { name: /REC-2026-0001/i })).toBeVisible();
@@ -170,6 +176,11 @@ for (const viewport of authenticatedViewports) {
         await expect(page.locator(".discipline-scope")).toBeVisible();
         await expect(page.locator(".discipline-scope")).toContainText("não representam totais globais");
         await expect(page.getByRole("list", { name: "Histórico de ADV-0011" })).toBeVisible();
+      }
+      if (surface.slug === "trainings") {
+        await expect(page.locator(".training-scope")).toBeVisible();
+        await expect(page.locator(".training-scope")).toContainText("Requisitos não comprovam elegibilidade individual");
+        await expect(page.getByRole("list", { name: "Cargos exigidos para Abordagem Operacional" })).toBeVisible();
       }
 
       const horizontalOverflow = await page.evaluate(

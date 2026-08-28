@@ -3239,6 +3239,21 @@ async def change_detail(request: Request, event_id: int, actor: Actor) -> Any:
     return plain(dict(row))
 
 
+@app.get("/v1/analytics/activity")
+async def activity_analytics(
+    request: Request,
+    actor: Actor,
+    period: Literal["24h", "7d", "30d", "90d", "180d", "365d", "all", "custom"] = "30d",
+    granularity: Literal["hour", "day", "week", "month"] = "day",
+    start: str | None = Query(None, max_length=10),
+    end: str | None = Query(None, max_length=10),
+) -> Any:
+    require_permission(actor, "reports.view")
+    return await request.app.state.services.activity.analytics(
+        actor.guild_id, period=period, granularity=granularity, start=start, end=end,
+    )
+
+
 @app.get("/v1/reports")
 async def reports(
     request: Request,

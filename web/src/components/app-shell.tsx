@@ -62,7 +62,7 @@ const PAGE_CONTEXT: Record<string, [string, string]> = {
   "/transfers": ["EFETIVO", "Transferências"], "/career": ["EFETIVO", "Carreira"],
   "/inbox": ["ADMINISTRAÇÃO", "Caixa de entrada"], "/requests": ["ADMINISTRAÇÃO", "Solicitações"],
   "/tickets": ["ADMINISTRAÇÃO", "Atendimentos"], "/discipline": ["ADMINISTRAÇÃO", "Disciplina"],
-  "/changes": ["INTELIGÊNCIA", "O que mudou"], "/reports": ["INTELIGÊNCIA", "Relatórios"],
+  "/changes": ["INTELIGÊNCIA", "O que mudou"], "/reports": ["INTELIGÊNCIA", "Relatórios"], "/analytics": ["INTELIGÊNCIA", "Analytics"],
   "/audit": ["INTELIGÊNCIA", "Auditoria"], "/identity": ["INTELIGÊNCIA", "Integridade"],
 };
 
@@ -117,6 +117,7 @@ const groups: { label: string; items: NavigationItem[] }[] = [
     items: [
       { href: "/changes", label: "O que mudou", icon: History, permission: "changes.view" },
       { href: "/reports", label: "Relatórios", icon: ClipboardCheck, permission: "reports.view" },
+      { href: "/analytics", label: "Analytics", icon: BarChart3, permission: "reports.view" },
       { href: "/audit", label: "Auditoria", icon: ScrollText, permission: "decisions.view" },
       { href: "/identity", label: "Integridade", icon: Fingerprint, permission: "integrity.view" },
     ],

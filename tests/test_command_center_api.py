@@ -811,6 +811,26 @@ def test_activity_and_ranking_expose_discord_features_through_canonical_contract
     assert isinstance(payload["items"][0]["discord_id"], str)
 
 
+def test_analytics_permission_scope_and_bounded_query(api_client) -> None:
+    client, _, _ = api_client
+    target = "/v1/analytics/activity?period=7d&granularity=day"
+    assert client.get(target).status_code in {401, 403}
+    assert client.get(target, headers=_signed_headers("GET", target, discord_id=MEMBER_DISCORD_ID)).status_code == 403
+    response = client.get(target, headers=_signed_headers("GET", target, discord_id=ADMIN_DISCORD_ID))
+    assert response.status_code == 200
+    data = response.json()
+    assert data["origin"] == "canonical.shift_segments"
+    assert data["coverage"] == "stored_records_only"
+    assert len(data["periods"]) <= 400
+    assert set(data["summary"]) == {"segment_ms", "adjustment_ms", "total_ms", "session_count", "member_count"}
+    assert "discord_id" not in response.text and "member_id" not in response.text
+    for query in ("period=bad", "granularity=bad", "period=custom&start=2026-02-30&end=2026-03-01", "period=365d&granularity=hour"):
+        invalid = client.get(f"/v1/analytics/activity?{query}", headers=_headers(ADMIN_DISCORD_ID))
+        assert invalid.status_code in {400, 422}
+    wrong_guild = client.get(target, headers=_signed_headers("GET", target, discord_id=MEMBER_DISCORD_ID, guild_id=GUILD_ID + 1))
+    assert wrong_guild.status_code == 403
+
+
 def test_reports_exposes_factual_provenance_and_snapshot_metadata(api_client) -> None:
     client, _, _ = api_client
 

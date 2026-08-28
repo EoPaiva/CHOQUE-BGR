@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import aiosqlite
 
+from .activity_analytics import activity_analytics
 from .audit import AuditService
 from .database import Database
 from .dismissals import enqueue_dismissal_notification
@@ -344,6 +345,16 @@ class ActivityService:
             }
             for row in rows
         ]
+
+    async def analytics(
+        self, guild_id: int, *, period: str = "30d", granularity: str = "day",
+        start: str | None = None, end: str | None = None,
+    ) -> dict[str, object]:
+        return await activity_analytics(
+            self.database, guild_id, now=self.clock(),
+            timezone=str(await self.settings.get(guild_id, "timezone")),
+            period=period, granularity=granularity, start=start, end=end,
+        )
 
     async def daily_history(
         self, guild_id: int, *, days: int = 31

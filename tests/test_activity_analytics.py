@@ -1,0 +1,156 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from choque import activity_analytics as analytics_module
+from choque.errors import ValidationError
+
+from .conftest import DISCORD_ID, GUILD_ID
+from .test_activity import seed_closed_shift
+
+HOUR = 3_600_000
+
+
+def test_hour_boundaries_advance_through_half_hour_dst_fold():
+    zone = "Australia/Lord_Howe"
+    start = instant("2026-04-05T00:00", zone)
+    end = instant("2026-04-06T00:00", zone)
+    edges = analytics_module.boundaries(start, end, ZoneInfo(zone), "hour")
+    assert edges[0] == start and edges[-1] == end
+    assert len(edges) == 26
+    assert all(a < b for a, b in zip(edges, edges[1:], strict=False))
+    assert end - start == 24 * HOUR + HOUR // 2
+
+
+def instant(value, zone="America/Sao_Paulo"):
+    return int(datetime.fromisoformat(value).replace(tzinfo=ZoneInfo(zone)).timestamp() * 1000)
+
+
+@pytest.mark.asyncio
+async def test_analytics_splits_midnight_and_keeps_adjustments_out_of_series(service_bundle):
+    bundle = service_bundle
+    bundle["clock"].value = instant("2026-08-03T12:00")
+    shift = await seed_closed_shift(
+        bundle, started_at=instant("2026-08-01T23:30"), duration_minutes=120
+    )
+    await bundle["database"].execute(
+        "INSERT INTO shift_adjustments(guild_id,shift_id,delta_ms,reason,actor_id,created_at) VALUES(?,?,?,?,?,?)",
+        (GUILD_ID, shift, HOUR, "test", DISCORD_ID, bundle["clock"].value),
+    )
+    result = await bundle["activity"].analytics(
+        GUILD_ID, period="custom", start="2026-08-01", end="2026-08-02", granularity="day"
+    )
+    assert [p["segment_ms"] for p in result["periods"]] == [HOUR // 2, HOUR * 3 // 2]
+    assert result["summary"] == {
+        "segment_ms": 2 * HOUR,
+        "adjustment_ms": HOUR,
+        "total_ms": 3 * HOUR,
+        "member_count": 1,
+        "session_count": 1,
+    }
+    assert result["comparison"]["change_percent"] is None
+    assert "discord_id" not in str(result) and "reason" not in str(result)
+
+
+@pytest.mark.asyncio
+async def test_analytics_comparison_distinct_members_pauses_and_invalid_shifts(service_bundle):
+    b = service_bundle
+    b["clock"].value = instant("2026-08-04T00:00")
+    await seed_closed_shift(b, started_at=instant("2026-08-02T10:00"), duration_minutes=60)
+    await seed_closed_shift(b, started_at=instant("2026-08-03T10:00"), duration_minutes=60)
+    shift = await seed_closed_shift(b, started_at=instant("2026-08-03T12:00"), duration_minutes=60)
+    # Extending the session envelope does not count the gap as service.
+    await b["database"].execute(
+        "UPDATE shifts SET ended_at=ended_at+? WHERE id=?", (3 * HOUR, shift)
+    )
+    invalid = await seed_closed_shift(
+        b, started_at=instant("2026-08-03T18:00"), duration_minutes=90
+    )
+    await b["database"].execute(
+        "UPDATE shifts SET validation_status='INVALIDATED' WHERE id=?", (invalid,)
+    )
+    result = await b["activity"].analytics(GUILD_ID, period="24h", granularity="hour")
+    assert result["summary"]["segment_ms"] == 2 * HOUR
+    assert result["summary"]["member_count"] == 1
+    assert result["summary"]["session_count"] == 2
+    assert result["comparison"]["previous"]["total_ms"] == HOUR
+    assert result["comparison"]["change_percent"] == 100
+    assert sum(p["segment_ms"] for p in result["periods"]) == 2 * HOUR
+
+
+@pytest.mark.asyncio
+async def test_analytics_empty_scope_limits_and_invalid_dates(service_bundle):
+    b = service_bundle
+    b["clock"].value = instant("2026-08-03T12:00")
+    await seed_closed_shift(b, started_at=instant("2026-08-02T10:00"), duration_minutes=60)
+    result = await b["activity"].analytics(GUILD_ID + 1)
+    assert not result["has_records"]
+    assert result["summary"]["total_ms"] == 0
+    for args in (
+        {"period": "invalid"},
+        {"granularity": "invalid"},
+        {"period": "365d", "granularity": "hour"},
+        {"period": "custom", "start": "2026-02-30", "end": "2026-03-01"},
+        {"period": "custom", "start": "2026-08-04", "end": "2026-08-05"},
+        {"period": "custom", "start": "2026-08-02", "end": "2026-08-01"},
+    ):
+        with pytest.raises(ValidationError):
+            await b["activity"].analytics(GUILD_ID, **args)
+
+
+@pytest.mark.asyncio
+async def test_analytics_dst_and_all_history(service_bundle):
+    b = service_bundle
+    await b["settings"].set(GUILD_ID, "timezone", "America/New_York", DISCORD_ID)
+    b["clock"].value = instant("2026-03-10T00:00", "America/New_York")
+    await seed_closed_shift(
+        b, started_at=instant("2026-03-08T00:00", "America/New_York"), duration_minutes=23 * 60
+    )
+    result = await b["activity"].analytics(
+        GUILD_ID, period="custom", start="2026-03-08", end="2026-03-08", granularity="hour"
+    )
+    assert len(result["periods"]) == 23
+    assert result["summary"]["total_ms"] == 23 * HOUR
+    all_time = await b["activity"].analytics(GUILD_ID, period="all", granularity="month")
+    assert all_time["summary"]["total_ms"] == 23 * HOUR
+    assert all_time["comparison"] is None
+
+
+@pytest.mark.asyncio
+async def test_analytics_large_negative_adjustment_clamps_per_member_not_per_bucket(service_bundle):
+    b = service_bundle
+    b["clock"].value = instant("2026-08-04T00:00")
+    shift = await seed_closed_shift(b, started_at=instant("2026-08-02T23:00"), duration_minutes=120)
+    await b["database"].execute(
+        "INSERT INTO shift_adjustments(guild_id,shift_id,delta_ms,reason,actor_id,created_at) VALUES(?,?,?,?,?,?)",
+        (GUILD_ID, shift, -3 * HOUR, "test", DISCORD_ID, b["clock"].value),
+    )
+    result = await b["activity"].analytics(GUILD_ID, period="7d")
+    assert result["summary"]["total_ms"] == 0
+    assert sum(p["segment_ms"] for p in result["periods"]) == 2 * HOUR
+
+
+@pytest.mark.asyncio
+async def test_analytics_refuses_truncation_and_counts_live_only_after_minimum(
+    service_bundle, monkeypatch
+):
+    b = service_bundle
+    b["clock"].value = instant("2026-08-04T00:00")
+    shift = await seed_closed_shift(b, started_at=b["clock"].value - HOUR, duration_minutes=60)
+    await b["database"].execute(
+        "UPDATE shifts SET status='ACTIVE', ended_at=NULL, validation_status='PENDING', minimum_patrol_ms=? WHERE id=?",
+        (2 * HOUR, shift),
+    )
+    await b["database"].execute(
+        "UPDATE shift_segments SET ended_at=NULL, counts_toward_patrol_minimum=1 WHERE shift_id=?",
+        (shift,),
+    )
+    result = await b["activity"].analytics(GUILD_ID)
+    assert result["summary"]["total_ms"] == 0
+    b["clock"].value += HOUR
+    result = await b["activity"].analytics(GUILD_ID)
+    assert result["summary"]["total_ms"] == 2 * HOUR
+    monkeypatch.setattr(analytics_module, "MAX_RECORDS", 0)
+    with pytest.raises(ValidationError, match="não foram truncados"):
+        await b["activity"].analytics(GUILD_ID)

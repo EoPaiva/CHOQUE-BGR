@@ -1,5 +1,22 @@
 # PROJECT HANDOFF
 
+## Analytics Global — incremento local validado — 2026-08-28
+
+- Mestre original recuperado e confrontado com código/decisões. Matriz de todas as 65 seções:
+  `docs/PROMPT_MASTER_COVERAGE_20260828.md`; auditoria em 20 pontos disponível ao lado.
+- Novo `/analytics` no menu Inteligência, protegido por `reports.view` na Web/API. Reutiliza
+  segmentos/ajustes canônicos; filtros e comparação anterior; horas, militares e sessões distintos.
+  Ajustes aparecem no resumo, não são distribuídos artificialmente pela série. Limites explícitos
+  de consulta, detalhe interativo e tabela, acessibilidade por teclado e layout responsivo.
+- 709 Python/242 Web na suíte ampla; regressões finais, Ruff, compileall, lint/typecheck/build,
+  npm audit, secret scan, startup sintético e E2E desktop/mobile. Evidências exatas e limitações:
+  `docs/ANALYTICS_GLOBAL_EXECPLAN.md`. Nenhum teste real de Discord/OAuth inferido dos mocks.
+- Sem commit/push/PR/deploy ou migration neste corte. Alterações locais em `Desenvolvimento`,
+  base `9c9025d`. Não afirmar que este Analytics já está no site publicado.
+- §§13/14 permanecem parciais; próximo recorte possível é Analytics de sessões (§19).
+  Transferências/S2 têm divergências documentadas; não reabrir exclusões/adiamentos automaticamente.
+  O mestre completo ainda não foi concluído. Estado operacional mais recente em `SESSION_HANDOFF.md`.
+
 ## Refinamento visual do gráfico de relatórios — publicado em 2026-08-28
 
 - O bloco de filtros e o gráfico foi retirado do auto-layout em colunas e passou a ocupar a largura

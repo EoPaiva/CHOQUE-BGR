@@ -22,7 +22,9 @@ frio, restore drill e ensaio de migração em cópia. Integridade/FK, processos 
 Código `f3cd9e3` promovido por PR13 (`08104d7`); Web READY no domínio principal.
 Evidências: `docs/RELEASE_V57_20260828.md`; fila: `docs/CONTINUATION_20260828.md`.
 Entrega do recorte não equivale ao encerramento integral dos prompts mestres: QA/performance
-adiados, mestre 65 sem fonte original para certificação.
+adiados. Fonte original do mestre 65 recuperada e conferida em 28/08/2026; cobertura integral
+auditada em `docs/PROMPT_MASTER_COVERAGE_20260828.md`. Novo Analytics validado somente localmente,
+sem alterar a versão publicada. Estado mais recente em `SESSION_HANDOFF.md`.
 
 ## 2. Stack
 

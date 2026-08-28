@@ -1091,6 +1091,125 @@ def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> 
         connection.close()
 
 
+def test_discipline_overview_is_scoped_minimal_and_lossless(api_client) -> None:
+    client, database_path, seeded = api_client
+    high_snowflake = 9_007_199_254_740_993
+    now = 1_700_000_000_000
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE members SET discord_id=? WHERE id=?",
+            (high_snowflake, seeded["member_id"]),
+        )
+        for guild_id, status, description in (
+            (GUILD_ID, "OPEN", "Relato para análise humana"),
+            (GUILD_ID, "ARCHIVED", "Ocorrência já arquivada"),
+            (GUILD_ID + 1, "OPEN", "Relato de outra guild"),
+        ):
+            connection.execute(
+                """
+                INSERT INTO disciplinary_occurrences(
+                    guild_id, member_id, discord_id, description, status,
+                    evidence_url, observation, created_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, 'https://example.com/private-evidence',
+                          'nota-interna-nao-exibivel', ?, ?)
+                """,
+                (guild_id, seeded["member_id"], high_snowflake, description,
+                 status, ADMIN_DISCORD_ID, now),
+            )
+        for guild_id, severity in ((GUILD_ID, "GRAVE"), (GUILD_ID, None),
+                                   (GUILD_ID + 1, "GRAVISSIMA")):
+            connection.execute(
+                """
+                INSERT INTO punishments(
+                    guild_id, member_id, discord_id, punishment_type, warning_type,
+                    severity, reason, starts_at, ends_at, status, created_by, created_at,
+                    evidence_url, observation, previous_member_status
+                ) VALUES (?, ?, ?, 'WARNING', ?, ?, 'Decisão humana registrada',
+                          ?, ?, 'ACTIVE', ?, ?, 'https://example.com/private-evidence',
+                          'nota-interna-nao-exibivel', 'ACTIVE')
+                """,
+                (guild_id, seeded["member_id"], high_snowflake, severity, severity,
+                 now, now + 86_400_000 if severity else None, ADMIN_DISCORD_ID, now),
+            )
+        connection.commit()
+
+    assert client.get("/v1/discipline").status_code == 401
+    denied = client.get("/v1/discipline", headers=_headers(INSTRUCTOR_DISCORD_ID))
+    assert denied.status_code == 403
+    before = int(time.time() * 1000)
+    allowed = client.get(
+        "/v1/discipline",
+        headers=_signed_headers("GET", "/v1/discipline", discord_id=ADMIN_DISCORD_ID),
+    )
+    assert allowed.status_code == 200, allowed.text
+    payload = allowed.json()
+    assert before <= payload["generated_at"] <= int(time.time() * 1000)
+    assert payload["limits"] == {"occurrences": 25, "measures": 100}
+    assert len(payload["occurrences"]) == 1
+    occurrence = payload["occurrences"][0]
+    assert set(occurrence) == {
+        "id", "discord_id", "mta_nick", "description", "status", "created_at",
+    }
+    assert occurrence["description"] == "Relato para análise humana"
+    assert occurrence["discord_id"] == str(high_snowflake)
+    assert len(payload["measures"]) == 2
+    assert {row["severity"] for row in payload["measures"]} == {"GRAVE", None}
+    assert {row["ends_at"] for row in payload["measures"]} == {now + 86_400_000, None}
+    for measure in payload["measures"]:
+        assert set(measure) == {
+            "id", "discord_id", "mta_nick", "rank_name", "punishment_type",
+            "warning_type", "severity", "reason", "starts_at", "ends_at", "status",
+            "created_at", "fulfilled_at", "fulfilled_reason", "revoked_at", "revoke_reason",
+        }
+        assert measure["discord_id"] == str(high_snowflake)
+    assert "nota-interna-nao-exibivel" not in allowed.text
+    assert "private-evidence" not in allowed.text
+
+
+def test_discipline_overview_preserves_limits_order_and_terminal_states(api_client) -> None:
+    client, database_path, seeded = api_client
+    now = 1_700_000_000_000
+    with sqlite3.connect(database_path) as connection:
+        connection.executemany(
+            """
+            INSERT INTO disciplinary_occurrences(
+                guild_id, member_id, discord_id, description, created_by, created_at
+            ) VALUES (?, ?, ?, 'Apuração', ?, ?)
+            """,
+            [(GUILD_ID, seeded["member_id"], MEMBER_DISCORD_ID, ADMIN_DISCORD_ID, now + i)
+             for i in range(26)],
+        )
+        connection.executemany(
+            """
+            INSERT INTO punishments(
+                guild_id, member_id, discord_id, punishment_type, reason,
+                starts_at, status, created_by, created_at, fulfilled_at, fulfilled_reason,
+                revoked_at, revoke_reason
+            ) VALUES (?, ?, ?, 'WARNING', 'Medida registrada', ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [(GUILD_ID, seeded["member_id"], MEMBER_DISCORD_ID, now,
+              ("ACTIVE", "FULFILLED", "REVOKED", "EXPIRED", "SCHEDULED")[i % 5],
+              ADMIN_DISCORD_ID, now,
+              now + 1 if i % 5 == 1 else None, "Cumprida" if i % 5 == 1 else None,
+              now + 2 if i % 5 == 2 else None, "Revogada" if i % 5 == 2 else None)
+             for i in range(101)],
+        )
+        connection.commit()
+    response = client.get("/v1/discipline", headers=_headers(ADMIN_DISCORD_ID))
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["occurrences"]) == 25
+    assert [row["created_at"] for row in payload["occurrences"]] == [now + i for i in range(25)]
+    assert [row["id"] for row in payload["measures"]] == list(range(101, 1, -1))
+    assert {row["status"] for row in payload["measures"]} == {
+        "ACTIVE", "FULFILLED", "REVOKED", "EXPIRED", "SCHEDULED",
+    }
+    fulfilled = next(row for row in payload["measures"] if row["status"] == "FULFILLED")
+    revoked = next(row for row in payload["measures"] if row["status"] == "REVOKED")
+    assert (fulfilled["fulfilled_at"], fulfilled["fulfilled_reason"]) == (now + 1, "Cumprida")
+    assert (revoked["revoked_at"], revoked["revoke_reason"]) == (now + 2, "Revogada")
+
+
 def test_career_overview_is_real_and_command_only(api_client) -> None:
     client, database_path, _seeded = api_client
     high_snowflake = 9_007_199_254_740_993

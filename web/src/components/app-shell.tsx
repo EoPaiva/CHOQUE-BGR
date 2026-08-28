@@ -19,6 +19,7 @@ import {
   Network,
   Radio,
   BarChart3,
+  Bell,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -52,6 +53,23 @@ type NavigationItem = {
   permission?: string;
   permissions?: readonly string[];
 };
+
+const PAGE_CONTEXT: Record<string, [string, string]> = {
+  "/dashboard": ["CENTRO", "Centro de comando"], "/readiness": ["OPERAÇÃO", "Prontidão"],
+  "/patrols": ["OPERAÇÃO", "Patrulhas"], "/shifts": ["OPERAÇÃO", "Controle de ponto"],
+  "/activity": ["OPERAÇÃO", "Minha atividade"], "/ranking": ["OPERAÇÃO", "Ranking"],
+  "/members": ["EFETIVO", "Efetivo"], "/recruitment": ["EFETIVO", "Recrutamento"],
+  "/transfers": ["EFETIVO", "Transferências"], "/career": ["EFETIVO", "Carreira"],
+  "/inbox": ["ADMINISTRAÇÃO", "Caixa de entrada"], "/requests": ["ADMINISTRAÇÃO", "Solicitações"],
+  "/tickets": ["ADMINISTRAÇÃO", "Atendimentos"], "/discipline": ["ADMINISTRAÇÃO", "Disciplina"],
+  "/changes": ["INTELIGÊNCIA", "O que mudou"], "/reports": ["INTELIGÊNCIA", "Relatórios"],
+  "/audit": ["INTELIGÊNCIA", "Auditoria"], "/identity": ["INTELIGÊNCIA", "Integridade"],
+};
+
+function pageContext(pathname: string): [string, string] {
+  const entry = Object.entries(PAGE_CONTEXT).find(([path]) => pathname === path || pathname.startsWith(`${path}/`));
+  return entry?.[1] ?? ["CENTRO", "Centro de comando"];
+}
 
 const groups: { label: string; items: NavigationItem[] }[] = [
   {
@@ -185,6 +203,14 @@ export function AppShell({ context, children }: { context: AccessContext; childr
   const drawerWasOpenRef = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const update = () => setNow(new Date());
+    update();
+    const interval = window.setInterval(update, 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (!open) {
@@ -304,6 +330,8 @@ export function AppShell({ context, children }: { context: AccessContext; childr
     liveContext.member.rank_name ?? "Sem patente",
     liveContext.member.primary_position?.name,
   ].filter(Boolean).join(" · ");
+  const [contextGroup, contextTitle] = pageContext(pathname);
+  const formattedNow = now?.toLocaleString("pt-BR", { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <div className="app-shell">
@@ -354,12 +382,17 @@ export function AppShell({ context, children }: { context: AccessContext; childr
               {revalidationState === "CURRENT" ? "IDENTIDADE SINCRONIZADA" : revalidationState === "CHECKING" ? "REVALIDANDO ACESSO" : "REVALIDAÇÃO PENDENTE"}
             </span>
           </div>
+          <div className="topbar-context" aria-label="Contexto da página">
+            <span>{contextGroup}</span><strong>{contextTitle}</strong>
+            {formattedNow && <time dateTime={now?.toISOString()}>{formattedNow}</time>}
+          </div>
           <p aria-atomic="true" aria-live="polite" className="visually-hidden">
             {revalidationState === "DEGRADED" ? "Revalidação de acesso pendente." : ""}
           </p>
           <div className="member-control">
             <div><strong>{liveContext.member.mta_nick}</strong><span>{identityLine}</span></div>
             <ChevronDown className="member-chevron" size={15} aria-hidden="true" />
+            <Link className="topbar-inbox" href="/inbox" aria-label="Abrir caixa de entrada"><Bell size={15} aria-hidden="true" /></Link>
             <form action={logout}>
               <button className="account-exit" type="submit" aria-label="Sair do Centro de Comando"><LogOut size={15} aria-hidden="true" /></button>
             </form>

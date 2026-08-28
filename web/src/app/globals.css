@@ -118,6 +118,10 @@ code { font-family: var(--font-mono), monospace; }
 .topbar { position: sticky; z-index: 20; top: 0; display: flex; height: var(--topbar-height); align-items: center; gap: 24px; padding: 0 30px; border-bottom: 1px solid var(--line-strong); background: rgba(11,14,12,.97); }
 .system-state { display: flex; gap: 22px; }
 .system-state span { display: flex; align-items: center; gap: 7px; color: var(--text-muted); font: 500 10px var(--font-mono); letter-spacing: .05em; }
+.topbar-context { display: grid; min-width: 0; align-content: center; gap: 2px; margin-left: auto; padding-left: 20px; border-left: 1px solid var(--line); }
+.topbar-context span { color: var(--khaki); font: 600 8px var(--font-mono); letter-spacing: .12em; }
+.topbar-context strong { overflow: hidden; color: var(--text-muted); font: 600 11px var(--font-title); letter-spacing: .04em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.topbar-context time { color: var(--text-dim); font: 9px var(--font-mono); }
 .state-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; }
 .state-dot.operational { background: var(--success); box-shadow: 0 0 0 3px rgba(113,144,109,.12); }
 .member-control { display: flex; align-items: center; gap: 14px; }
@@ -126,6 +130,8 @@ code { font-family: var(--font-mono), monospace; }
 .member-control span { color: var(--text-dim); font-size: 11px; }
 .account-exit { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); background: transparent; color: var(--text-muted); cursor: pointer; }
 .account-exit:hover { border-color: var(--khaki); color: var(--khaki); }
+.topbar-inbox { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); color: var(--text-muted); }
+.topbar-inbox:hover { border-color: var(--khaki); color: var(--khaki); }
 .menu-trigger, .drawer-close { display: none; border: 0; background: transparent; color: var(--text); }
 .command-content { width: min(100%, 1580px); margin: 0 auto; padding: 34px 38px 70px; }
 .page-header { display: flex; min-height: 83px; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line-strong); }

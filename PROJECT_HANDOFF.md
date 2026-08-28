@@ -13,7 +13,7 @@
 - O Centro de Comando permite configurar URLs de convite Principal/Recrutamento e exibe botões
   separados no dashboard; a landing pública aceita fallback por variáveis públicas sem embutir
   segredo. OAuth/Discord real permanece não configurado neste ambiente.
-- Evidência local: **666 pytest**, **221 Vitest/52 arquivos**, typecheck, build, ESLint em `src`,
+- Evidência local: **667 pytest**, **222 Vitest/52 arquivos**, typecheck, build, ESLint em `src`,
   Ruff, compileall e `git diff --check` verdes. Não houve push, merge, deploy, migration oficial,
   restart ou acesso a segredos. Pendências: smoke OAuth/Discord real, revisão humana de acessibilidade
   e autorização explícita de publicação.

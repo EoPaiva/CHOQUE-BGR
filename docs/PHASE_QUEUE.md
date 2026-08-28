@@ -47,7 +47,7 @@ oficial ou alteração da `main`.
 
 Implementação preserva IDs, registros, horas, pontos, ADVs e configurações existentes. A migration
 56 é aditiva (`member_activity_events`, `discipline_adv_messages`, `member_departure_alerts`).
-Validação local: **666 pytest**, **221 Vitest/52 arquivos**, typecheck, build, ESLint em `src`,
+Validação local: **667 pytest**, **222 Vitest/52 arquivos**, typecheck, build, ESLint em `src`,
 Ruff e compileall verdes. Permanecem pendentes os gates externos de OAuth real, Discord real,
 deploy/migration oficial e revisão humana de acessibilidade.
 

@@ -12,7 +12,7 @@ O backlog de atividade, ranking, ADVs, saída de membros e convites foi implemen
 registra call, ponto, mensagem, interação e relevância com classificação configurável; ADVs exibem
 nick/menção/ID, sincronizam cargos 1/2/3 sem bloquear a gravação e mantêm mensagens individuais
 atualizáveis; saídas geram ledger/auditoria sem apagar cadastro; dashboard e landing exibem convites
-configuráveis. **666 pytest**, **221 Vitest/52 arquivos**, typecheck, build, ESLint em `src`, Ruff,
+configuráveis. **667 pytest**, **222 Vitest/52 arquivos**, typecheck, build, ESLint em `src`, Ruff,
 compileall e diff check passaram. Não houve deploy, migration oficial, restart, push ou segredo.
 OAuth/Discord real, acessibilidade humana e autorização de publicação permanecem pendentes.
 

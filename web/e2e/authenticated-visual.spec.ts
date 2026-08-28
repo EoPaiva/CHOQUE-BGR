@@ -12,6 +12,8 @@ const authenticatedSurfaces = [
   { heading: "Minha identidade funcional", path: "/profile", slug: "profile" },
   { heading: "Efetivo", path: "/members?member_status=ACTIVE", slug: "members" },
   { heading: "Coronel / Mateus E2E", path: "/members/4242001", slug: "member-dossier" },
+  { heading: "Gestão de carreira", path: "/career", slug: "career" },
+  { heading: "Candidaturas ao Oficialato", path: "/officer-candidacies", slug: "officer-candidacies" },
   { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
   { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
 ] as const;
@@ -112,6 +114,16 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("heading", { level: 1, name: "Coronel / Mateus E2E" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Elegibilidade" })).toBeVisible();
 
+  await page.goto("/career");
+  await expect(page.getByRole("heading", { level: 1, name: "Gestão de carreira" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Progresso de Mateus E2E" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Movimentações recentes" })).toBeVisible();
+
+  await page.goto("/officer-candidacies");
+  await expect(page.getByRole("heading", { level: 1, name: "Candidaturas ao Oficialato" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Filtros das candidaturas ao Oficialato" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Estados da fila de oficialato" })).toBeVisible();
+
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();
   await expect(page.getByRole("link", { name: /REC-2026-0001/i })).toBeVisible();
@@ -138,6 +150,13 @@ for (const viewport of authenticatedViewports) {
       await page.goto(surface.path);
       await expect(page.getByRole("heading", { level: 1, name: surface.heading })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
+      if (surface.slug === "career") {
+        await expect(page.getByText("Progresso de horas não comprova elegibilidade; revise o dossiê.")).toBeVisible();
+      }
+      if (surface.slug === "officer-candidacies") {
+        await expect(page.locator(".officer-queue-scope")).toBeVisible();
+        await expect(page.locator(".officer-queue-scope")).toContainText("até 100 por consulta");
+      }
 
       const horizontalOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

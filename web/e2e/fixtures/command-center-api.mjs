@@ -326,6 +326,97 @@ const recruitmentQueue = {
   },
 };
 
+const career = {
+  generated_at: generatedAt,
+  members: [
+    {
+      active_warnings: 0,
+      character_id: "1001",
+      discord_id: actorId,
+      last_activity_at: generatedAt - 90_000,
+      merit_count: 3,
+      mta_nick: "Mateus E2E",
+      negative_merit_weight: 0,
+      patrols: 18,
+      positive_merit_weight: 5,
+      progression_next_rank_name: "General",
+      progression_target_ms: 72 * 60 * 60_000,
+      rank_name: "Coronel",
+      rank_prefix: "CEL",
+      rank_since: generatedAt - 44 * 24 * 60 * 60_000,
+      status: "ACTIVE",
+      valid_hours_ms: 47 * 60 * 60_000 + 35 * 60_000,
+    },
+    {
+      active_warnings: 1,
+      character_id: "1002",
+      discord_id: "4242002",
+      last_activity_at: generatedAt - 280_000,
+      merit_count: 1,
+      mta_nick: "Aurora",
+      negative_merit_weight: 1,
+      patrols: 14,
+      positive_merit_weight: 1,
+      progression_next_rank_name: "Tenente-Coronel",
+      progression_target_ms: 36 * 60 * 60_000,
+      rank_name: "Major",
+      rank_prefix: "MAJ",
+      rank_since: generatedAt - 12 * 24 * 60 * 60_000,
+      status: "ACTIVE",
+      valid_hours_ms: 39 * 60 * 60_000 + 10 * 60_000,
+    },
+  ],
+  movements: [
+    {
+      action_type: "PROMOTION",
+      created_at: generatedAt - 7 * 24 * 60 * 60_000,
+      discord_id: actorId,
+      from_rank_name: "Major",
+      id: "P-51",
+      mta_nick: "Mateus E2E",
+      reason: "Progressão funcional confirmada pelo comando.",
+      to_rank_name: "Coronel",
+    },
+  ],
+  officer_applications: { APPROVED: 1, IN_REVIEW: 1, SUBMITTED: 1 },
+};
+
+const officerApplications = [
+  {
+    assigned_to: null,
+    created_at: generatedAt - 4_200_000,
+    discord_id: "4242002",
+    id: 1,
+    mta_nick: "Aurora",
+    rank_name: "Major",
+    status: "SUBMITTED",
+    submitted_at: generatedAt - 3_600_000,
+    updated_at: generatedAt - 3_600_000,
+  },
+  {
+    assigned_to: actorId,
+    created_at: generatedAt - 86_400_000,
+    discord_id: actorId,
+    id: 2,
+    mta_nick: "Mateus E2E",
+    rank_name: "Coronel",
+    status: "IN_REVIEW",
+    submitted_at: generatedAt - 82_800_000,
+    updated_at: generatedAt - 3_000_000,
+  },
+  {
+    assigned_to: actorId,
+    created_at: generatedAt - 172_800_000,
+    discord_id: "4242003",
+    id: 3,
+    mta_nick: "Batedor",
+    rank_name: "Cabo",
+    status: "APPROVED",
+    submitted_at: generatedAt - 169_200_000,
+    updated_at: generatedAt - 86_400_000,
+  },
+];
+
 const recruitmentDossier = {
   adaptations: [],
   application,
@@ -490,6 +581,15 @@ const server = createServer(async (request, response) => {
     send(response, 200, filtered.slice(0, limit));
   }
   else if (path === `/v1/members/${actorId}`) send(response, 200, selfDossier);
+  else if (path === "/v1/career") send(response, 200, career);
+  else if (path === "/v1/officer-applications") {
+    const status = requestUrl.searchParams.get("status");
+    const assignedTo = requestUrl.searchParams.get("assigned_to");
+    send(response, 200, officerApplications.filter((item) =>
+      (!status || item.status === status)
+      && (!assignedTo || item.assigned_to === assignedTo),
+    ));
+  }
   else if (path === "/v1/admin/recruitment/applications") send(response, 200, recruitmentQueue);
   else if (path === "/v1/admin/recruitment/applications/1") send(response, 200, recruitmentDossier);
   else send(response, 404, { detail: "No deterministic fixture exists for this path." });

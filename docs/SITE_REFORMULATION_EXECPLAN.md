@@ -288,12 +288,24 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   `e8cd0b0`, baselines `5c389f6`. Histórico de ausências/avaliações ainda aguarda consumidor visual.
 - [x] P3.9 audita os contratos reais de Carreira/Oficialato, confirma `career.manage` e
   `officer.review`, mantém a fila lossless e aplica o mesmo boundary de snowflakes ao `/v1/career`;
-  o RED API cobre `9_007_199_254_740_993` sem arredondamento. O visual continua pendente até fixar
-  estados e ações derivados dos contratos, preservando decisão humana.
+  o RED API cobre `9_007_199_254_740_993` sem arredondamento; commit `eb1884d`.
+- [x] P3.9 Web entrega progresso factual de horas (100% somente ao atingir a meta), aviso de
+  elegibilidade persistente em mobile, timeline de movimentações e cinco grupos dos estados reais
+  da fila de oficialato. Contagens representam o recorte filtrado de até 100, não o total global;
+  decisão permanece humana no dossiê. 173 Vitest, typecheck/build/lint e quatro E2E autenticados
+  verdes; quatro novas baselines 390/1440 inspecionadas e repetidas sem update (38 no total).
+  Revisão independente fechou os achados; dossiê de oficialato e demais lacunas P3 seguem parciais.
+- [x] P4.1 auditoria read-only inicial: `/v1/discipline` exige `discipline.manage`, consulta a guild
+  e limita medidas a 100. Gravidade/expiração existem no domínio, mas ainda não são exibidas.
 
 ## Próxima ação exata
 
-Escrever RED Web para Carreira/Oficialato: usar apenas os estados, campos opcionais e ações já
-expostos por `/v1/career` e `/v1/officer-applications`, com composição própria e sem inventar
-cards, dados, ações ou endpoints. Preservar decisão humana. Firefox continua bloqueado pelo
-SideBySide do Windows; leitor de tela permanece gate humano.
+Escrever contrato API P4.1 para `/v1/discipline` em `tests/test_command_center_api.py`: RBAC,
+isolamento por guild, payload mínimo, gravidade, expiração e snowflakes lossless. Só depois,
+escrever RED Web para `web/src/app/(command)/discipline/page.tsx` e compor os campos factuais.
+Não criar ações/endpoints sem contrato próprio. Preservar decisão humana e pendências P3.
+Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.
+
+Nota operacional: builds isolados `.next-e2e/` e `.next-e2e-p39-final/` ficaram não versionados
+após bloqueio da limpeza. Excluí-los explicitamente do lint local (`--ignore-pattern
+'.next-e2e*/**'`); não versionar. Configurações temporárias de build foram restauradas.

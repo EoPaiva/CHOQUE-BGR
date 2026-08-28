@@ -1,11 +1,19 @@
 import Link from "next/link";
 
-import { DataTable, EmptyState, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
+import { DataTable, EmptyState, MetricStrip, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
-import { dateTime, duration, label } from "@/lib/format";
+import { dateTime, duration, isoDateTime, label } from "@/lib/format";
 
 type Row = Record<string, unknown>;
 type CareerData = { generated_at: number; members: Row[]; movements: Row[]; officer_applications: Record<string, number> };
+
+function progressionPercent(row: Row): number | null {
+  if (row.valid_hours_ms == null) return null;
+  const target = Number(row.progression_target_ms ?? 0);
+  const valid = Number(row.valid_hours_ms ?? 0);
+  if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(valid)) return null;
+  return Math.min(100, Math.max(0, Math.floor((valid / target) * 100)));
+}
 
 export default async function CareerPage() {
   const data = await commandCenterFetch<CareerData>("/v1/career");
@@ -25,29 +33,37 @@ export default async function CareerPage() {
     <section className="command-section"><SectionHeader index="01" title="Quadro por patente" meta={`${ranks.length} faixas ocupadas`} />
       {ranks.length ? <div className="rank-roster">{ranks.map(([rank, rows]) => <div key={rank}><span>{rank}</span><strong>{rows?.length ?? 0}</strong><p>{rows?.filter((row) => row.status === "ACTIVE").length ?? 0} ativos</p></div>)}</div> : <EmptyState title="Nenhum membro em carreira" detail="Cadastros aprovados com vínculo funcional aparecerão neste quadro." />}
     </section>
-    <section className="command-section"><SectionHeader index="02" title="Efetivo e elegibilidade" meta="Abra o dossiê para revisar e confirmar uma movimentação" />
+    <section className="command-section"><SectionHeader index="02" title="Efetivo e elegibilidade" />
+      <p className="career-scope">Progresso de horas não comprova elegibilidade; revise o dossiê.</p>
       {members.length ? <DataTable caption="Efetivo e elegibilidade" rows={members} rowKey="discord_id" columns={[
         { key: "mta_nick", label: "MILITAR", render: (row) => <Link className="member-link" href={`/members/${String(row.discord_id)}`}><strong>{String(row.rank_prefix ?? "")} {String(row.mta_nick)}</strong><code>ID {String(row.character_id ?? "—")}</code></Link> },
         { key: "rank_name", label: "PATENTE" },
         { key: "status", label: "STATUS", render: (row) => <Status value={row.status} /> },
         { key: "rank_since", label: "NA PATENTE DESDE", render: (row) => dateTime(Number(row.rank_since)) },
         { key: "valid_hours_ms", label: "HORAS VÁLIDAS", render: (row) => duration(Number(row.valid_hours_ms)) },
-        { key: "progression_next_rank_name", label: "PRÓXIMO OBJETIVO", render: (row) => row.progression_next_rank_name ? <span><strong>{String(row.progression_next_rank_name)}</strong><br /><code>{duration(Number(row.valid_hours_ms))} / {duration(Number(row.progression_target_ms))}</code></span> : "Carreira humana" },
+        { key: "progression_next_rank_name", label: "PRÓXIMO OBJETIVO", render: (row) => {
+          const percent = progressionPercent(row);
+          return row.progression_next_rank_name ? <span className="career-progression-cell"><strong>{String(row.progression_next_rank_name)}</strong>{percent != null && <progress aria-label={`Progresso de ${String(row.mta_nick)}`} className="career-progress" max={100} value={percent} />}{percent != null ? <code>{percent}% · {duration(Number(row.valid_hours_ms))} / {duration(Number(row.progression_target_ms))}</code> : <code>Progresso indisponível</code>}</span> : "Carreira humana";
+        } },
         { key: "merit_count", label: "MÉRITOS", render: (row) => <span>{String(row.merit_count)}<br /><code>+{String(row.positive_merit_weight)} / -{String(row.negative_merit_weight)}</code></span> },
         { key: "patrols", label: "PATRULHAS" },
-        { key: "active_warnings", label: "ADVERTÊNCIAS", render: (row) => <Status value={Number(row.active_warnings) ? `${String(row.active_warnings)} ATIVA(S)` : "REGULAR"} /> },
+        { key: "active_warnings", label: "ADVERTÊNCIAS", render: (row) => <Status tone={Number(row.active_warnings) ? "warning" : "neutral"} value={Number(row.active_warnings) ? `${String(row.active_warnings)} ATIVA(S)` : "REGULAR"} /> },
         { key: "discord_id", label: "AÇÃO", render: (row) => <Link className="text-link inline" href={`/members/${String(row.discord_id)}`}>Analisar dossiê</Link> },
       ]} /> : <EmptyState title="Quadro funcional vazio" detail="Não existe membro cadastrado elegível para gestão de carreira." />}
     </section>
-    <section className="command-section"><SectionHeader index="03" title="Movimentações recentes" meta={`${data.movements.length} registros`} />
-      {data.movements.length ? <DataTable caption="Movimentações recentes" rows={data.movements} columns={[
-        { key: "created_at", label: "DATA", render: (row) => dateTime(Number(row.created_at)) },
-        { key: "mta_nick", label: "MILITAR", render: (row) => <Link className="member-link" href={`/members/${String(row.discord_id)}`}><strong>{String(row.mta_nick)}</strong><code>{String(row.discord_id)}</code></Link> },
-        { key: "action_type", label: "MOVIMENTO", render: (row) => <strong>{label(row.action_type)}</strong> },
-        { key: "from_rank_name", label: "ORIGEM" },
-        { key: "to_rank_name", label: "DESTINO" },
-        { key: "reason", label: "MOTIVO" },
-      ]} /> : <EmptyState title="Nenhuma movimentação registrada" detail="O quadro está correto; promoções e rebaixamentos confirmados passarão a compor esta trilha." />}
+    <section className="command-section career-movements"><SectionHeader index="03" title="Movimentações recentes" meta={`${data.movements.length} registros`} />
+      <Timeline
+        emptyText="O quadro está correto; promoções e rebaixamentos confirmados passarão a compor esta trilha."
+        label="Movimentações recentes"
+        items={data.movements.map((row) => ({
+          dateTime: isoDateTime(row.created_at),
+          details: <span>{String(row.from_rank_name ?? "Sem origem")} → {String(row.to_rank_name ?? "Sem destino")} · {String(row.reason ?? "Sem motivo registrado")}</span>,
+          key: String(row.id),
+          marker: <span aria-hidden="true">{String(row.action_type ?? "MOV").slice(0, 3)}</span>,
+          time: dateTime(Number(row.created_at)),
+          title: <Link className="member-link" href={`/members/${String(row.discord_id)}`}><strong>{String(row.mta_nick)}</strong><code>{label(row.action_type)}</code></Link>,
+        }))}
+      />
     </section>
   </>;
 }

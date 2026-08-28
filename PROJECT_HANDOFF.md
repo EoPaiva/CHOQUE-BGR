@@ -2592,3 +2592,23 @@ Programa Web. Tudo continua na ordem de
   `git diff --check`. Firefox continua bloqueado por SideBySide e leitor de tela é gate humano.
 - Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
   P3.9 audita os contratos reais de `/v1/career` e `/v1/officer-applications` antes de escrever REDs.
+
+# Checkpoint de desenvolvimento — P3.9 carreira e fila de oficialato — 2026-08-27
+
+- API `eb1884d` preserva snowflakes em carreira; 45 testes API focados e 637 Python completos
+  passaram, além de Ruff/compileall. Sem alteração de schema ou autorização.
+- Web entrega progresso factual de horas, com truncamento antes da meta e aviso persistente de
+  que não comprova elegibilidade; movimentações usam timeline semântica com link lossless.
+- Oficialato agrupa estados reais, inclui aprovação condicional, devolução e cancelamento e
+  explica o recorte filtrado de até 100. A decisão continua no dossiê; nenhuma ação foi inventada.
+- Gates: **173 Vitest/43 arquivos**, typecheck, build e **4 E2E autenticados** repetidos sem update.
+  Quatro baselines novas inspecionadas em 390/1440 elevam o total a 38. Revisão independente
+  fechou arredondamento, legenda e aviso oculto no mobile; sem achados restantes. Scanner de
+  segredos passou no diff final (builds temporários excluídos); `git diff --check` verde.
+- Lint simples alcançou builds gerados; passou com `--ignore-pattern '.next-e2e*/**'`. Os builds
+  `web/.next-e2e/` e `web/.next-e2e-p39-final/` ficaram não versionados após bloqueio da limpeza.
+  Configurações temporárias foram restauradas; não incluir esses diretórios em commits.
+- Nenhum push, deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo
+  corte P4.1: contrato API de ADV/Disciplina (RBAC/guild, payload mínimo, gravidade, expiração e
+  IDs lossless), antes do RED Web. Auditoria read-only inicial já localizou os dados reais.
+- Pendências anteriores permanecem: lacunas parciais do P3, Firefox SideBySide e gates humanos.

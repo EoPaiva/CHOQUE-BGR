@@ -294,8 +294,11 @@ isolado.
   preserva Discord snowflakes como texto e reorganiza o dossiê em seções progressivas/recolhíveis;
   avatar permanece condicionado a campo factual autorizado. P3.9 já auditou os contratos reais de
   Carreira/Oficialato e corrigiu a serialização lossless de snowflakes em `/v1/career`, com RED/GREEN
-  cobrindo um ID acima de `Number.MAX_SAFE_INTEGER`; o corte visual de composição própria e estados
-  derivados permanece na fila. O Firefox deste PC não inicia por erro SideBySide do Windows.
+  cobrindo um ID acima de `Number.MAX_SAFE_INTEGER`. O corte visual P3.9 entrega progresso factual
+  de horas sem afirmar elegibilidade, timeline de movimentações e estados reais da fila de
+  oficialato, com contagens explicitamente limitadas ao recorte de até 100 registros. Decisões
+  permanecem humanas no dossiê. Próximo: contrato API de ADV/Disciplina antes da composição visual.
+  O Firefox deste PC não inicia por erro SideBySide do Windows.
 
 ### Planejado
 

@@ -3,10 +3,10 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P3.9 contrato de carreira e oficialato
+## 0. Checkpoint mais recente — P3.9 carreira e fila de oficialato
 
-**Branch operacional:** `Desenvolvimento`. Commits locais: `e8cd0b0`, `5c389f6` e o checkpoint
-documental desta retomada. A `main` permanece protegida; não houve push, merge, deploy, migration
+**Branch operacional:** `Desenvolvimento`. API P3.9 em `eb1884d`; confirmar o checkpoint Web/documental
+com `git log -1 --oneline`. A `main` permanece protegida; não houve push, merge, deploy, migration
 oficial ou acesso a segredos.
 
 **Entregue:** a auditoria confirmou `career.manage` em `/v1/career` e `officer.review` em
@@ -15,16 +15,33 @@ aplicado à carreira, incluindo `discord_id` dos membros e `actor_id` das movime
 cobre o snowflake `9_007_199_254_740_993`, acima de `Number.MAX_SAFE_INTEGER`, sem arredondamento.
 Nenhuma decisão humana, ação ou schema foi alterado.
 
+**Web entregue:** carreira mostra progresso factual de horas, sem arredondar para 100% antes da
+meta, aviso persistente de que horas não provam elegibilidade e timeline de movimentações. A fila
+de oficialato agrupa os estados reais, incluindo aprovação condicional, devolução e cancelamento;
+explicita filtros e limite 100, sem tratar o recorte como total global. Decisões continuam no dossiê.
+Revisão independente fechou os achados de arredondamento, legenda e aviso oculto no mobile.
+
 O P3.8 anterior permanece entregue: `/members/[id]` usa DTO/whitelist server-side, sem notas técnicas,
 hashes, evidências ou IDs internos de atores, e o frontend organiza o dossiê em seções progressivas.
 
-**Gates locais:** auditoria API focada verde; os gates completos anteriores permanecem em 637 testes
-Python, 161 Vitest, 4 E2E Chromium autenticados, lint, typecheck, build, `npm audit` sem
-vulnerabilidades, Ruff, compileall, `CHECK_OK`, `SECRET_SCAN_OK` e `git diff --check`. Firefox segue
-bloqueado pelo erro SideBySide do Windows e leitor de tela continua gate humano.
+**Gates locais:** 45 testes API focados e 637 Python completos; 173 Vitest em 43 arquivos; quatro
+E2E Chromium autenticados repetidos sem atualização das baselines em 390/1440; typecheck e build
+verdes. ESLint passou com `npm run lint -- --ignore-pattern '.next-e2e*/**'`: a execução simples
+incluía os artefatos gerados de builds isolados. As quatro novas baselines foram inspecionadas;
+o total versionado chega a 38. Scanner de segredos passou excluindo somente os builds temporários;
+Ruff/compileall e audit sem vulnerabilidades já passaram neste corte;
+`CHECK_OK` pertence ao gate anterior, sem alteração de schema. Firefox segue bloqueado por
+SideBySide do Windows e leitor de tela continua gate humano.
 
-**Próxima ação exata:** escrever RED Web para Carreira/Oficialato usando apenas estados, campos e
-ações derivados dos contratos reais; preservar decisão humana, RBAC e snowflakes lossless.
+**Estado local:** `web/.next-e2e/` e `web/.next-e2e-p39-final/` são builds temporários não versionados;
+a limpeza foi bloqueada pela ferramenta e não foi contornada. Configurações temporárias de
+Next/Playwright/TypeScript foram restauradas. Não incluir esses diretórios no próximo commit.
+
+**Próxima ação exata:** P4.1 ADV/Disciplina. Auditoria read-only localizou `/v1/discipline`, protegido
+por `discipline.manage`, com ocorrências abertas e até 100 medidas da guild. Antes da UI, escrever
+contrato API para RBAC/guild, payload mínimo, gravidade, expiração e IDs lossless; depois RED Web
+para os dados reais. A tela atual não mostra gravidade nem expiração. Nenhuma mutação nova está
+autorizada por esse corte; ações só entram após contrato próprio. Preservar os itens parciais do P3.
 
 ## 0. Checkpoint mais recente — P3.7 roster factual de Membros
 

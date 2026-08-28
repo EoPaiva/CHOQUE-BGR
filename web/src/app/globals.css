@@ -456,6 +456,26 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; opacit
 .profile-career-history .timeline-entry strong { font: 600 14px var(--font-title); letter-spacing: .04em; }
 .profile-career-history .timeline-entry time { color: var(--text-dim); font: 9px var(--font-mono); }
 .profile-career-history .timeline-details p { margin: 0; color: var(--text-muted); font-size: 12px; }
+.career-progression-cell { display: grid; min-width: 150px; gap: 4px; }
+.career-progress { display: block; width: 100%; height: 5px; border: 0; appearance: none; background: var(--line); }
+.career-progress::-webkit-progress-bar { background: var(--line); }
+.career-progress::-webkit-progress-value { background: var(--olive-active); }
+.career-progress::-moz-progress-bar { background: var(--olive-active); }
+.career-movements .timeline-list { margin: 0; padding: 0; list-style: none; }
+.career-movements .timeline-entry { display: grid; grid-template-columns: 40px minmax(0,1fr); gap: 12px; padding: 13px 17px; border-bottom: 1px solid var(--line); }
+.career-movements .timeline-marker { display: grid; width: 34px; height: 26px; place-items: center; border: 1px solid var(--line-strong); color: var(--khaki); font: 600 8px var(--font-mono); }
+.career-movements .timeline-entry > div { display: grid; gap: 5px; }
+.career-movements .timeline-entry strong { font: 600 14px var(--font-title); letter-spacing: .04em; }
+.career-movements .timeline-entry code { margin-left: 8px; color: var(--khaki); font-size: 9px; }
+.career-movements .timeline-entry time { color: var(--text-dim); font: 9px var(--font-mono); }
+.career-movements .timeline-details { color: var(--text-muted); font-size: 12px; }
+.career-movements .timeline-empty { padding: 18px; }
+.officer-queue-states { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); margin: 0; padding: 0; border: 1px solid var(--line); background: var(--line); list-style: none; gap: 1px; }
+.career-scope,.officer-queue-scope { margin: 0; padding: 12px 17px; color: var(--text-muted); font-size: 12px; }
+.officer-queue-state { display: grid; min-height: 100px; align-content: center; gap: 6px; padding: 15px 17px; background: var(--surface-800); }
+.officer-queue-state strong { color: var(--khaki); font: 600 27px var(--font-title); }
+.officer-queue-state code { color: var(--text-dim); font-size: 9px; overflow-wrap: anywhere; }
+.officer-queue-state .status-label { width: fit-content; }
 .profile-career-history .timeline-empty { padding: 18px; }
 .profile-discipline-history { grid-column: 1/-1; }
 .dossier-functions { padding: 14px 18px 18px; }
@@ -560,4 +580,10 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; opacit
   .discord-sync-controls .button,.discord-mapping-form .button,.reconciliation-apply .button { width: 100%; }
   .discord-mapping-list summary { grid-template-columns: 1fr; }
   .discord-mapping-list summary > span:nth-child(2),.discord-mapping-list summary > span:last-child { grid-row: auto; grid-column: 1; align-items: flex-start; justify-content: flex-start; flex-direction: row; }
+}
+
+@media (max-width: 720px) {
+  .officer-queue-states { grid-template-columns: 1fr; }
+  .career-movements .timeline-entry { grid-template-columns: 34px minmax(0,1fr); padding-inline: 13px; }
+  .career-movements .timeline-entry > div { gap: 4px; }
 }

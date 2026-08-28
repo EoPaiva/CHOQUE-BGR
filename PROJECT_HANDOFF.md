@@ -1,5 +1,15 @@
 # PROJECT HANDOFF
 
+## Refinamento visual do gráfico de relatórios — local em Desenvolvimento — 2026-08-28
+
+- O bloco de filtros e o gráfico foi retirado do auto-layout em colunas e passou a ocupar a largura
+  completa da área de relatórios, evitando o gráfico comprimido no painel lateral.
+- O componente recebeu acabamento visual de painel operacional: cabeçalho com hierarquia, filtros
+  alinhados, área de plotagem ampliada, contraste/gradientes discretos e estados de interação
+  preservados.
+- Commit `d0e6f6c` em `Desenvolvimento`; produção ainda está no corte anterior até autorização de
+  promoção. Testes Web 238/238, lint, typecheck e build passaram.
+
 ## Correção da fila vinculada — publicada em 2026-08-28
 
 - PR 17 (`347c948`) foi promovida para `main` no merge `02ba20f`; Security gate e CodeQL

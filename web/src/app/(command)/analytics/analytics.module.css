@@ -40,9 +40,14 @@
 .actionList { display: grid; gap: 1px; padding: 0; margin: 14px 0 0; list-style: none; background: var(--line); border: 1px solid var(--line); }
 .actionList li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--surface-900); font-size: 12px; }
 .actionList strong { color: var(--success); }
+.processorList { display: grid; gap: 1px; padding: 0; margin: 14px 0 0; list-style: none; background: var(--line); border: 1px solid var(--line); }
+.processorList li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 16px; padding: 11px 13px; background: var(--surface-900); }
+.processorList span { display: grid; gap: 3px; }
+.processorList small,.processorList em { color: var(--muted); font-size: 11px; font-style: normal; }
+.processorList strong { color: var(--success); }
 @media(max-width: 800px) { .distribution { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media(max-width: 800px) { .funnel { grid-template-columns: repeat(3, minmax(0, 1fr)); } .funnelArrow { display: none; } }
-@media(max-width: 560px) { .sessionsHeader { display: grid; } .sessionMetrics { grid-template-columns: 1fr; } .distribution { grid-template-columns: repeat(2, minmax(0, 1fr)); } .funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .retentionRow { grid-template-columns: 1fr auto; } .retentionRow small { grid-column: 1 / -1; text-align: left; } .recordGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media(max-width: 560px) { .sessionsHeader { display: grid; } .sessionMetrics { grid-template-columns: 1fr; } .distribution { grid-template-columns: repeat(2, minmax(0, 1fr)); } .funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .retentionRow { grid-template-columns: 1fr auto; } .retentionRow small { grid-column: 1 / -1; text-align: left; } .recordGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .processorList li { grid-template-columns: 1fr auto; } .processorList em { grid-column: 1 / -1; } }
 .filters { padding: 16px; margin-bottom: 20px; border: 1px solid var(--line-strong); background: var(--surface-800); }
 .filters form { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) auto; gap: 14px; align-items: end; margin: 0; }
 .filters label { display: grid; min-width: 0; gap: 8px; font-size: 12px; }

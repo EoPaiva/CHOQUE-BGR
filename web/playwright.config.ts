@@ -29,11 +29,15 @@ export default defineConfig({
       },
     },
     {
-      command: "npm run build && npm start -- --hostname 127.0.0.1",
+      // Opt in only when this exact local E2E build has already passed compilation.
+      command: process.env.CHOQUE_E2E_REUSE_BUILD === "1"
+        ? "npm start -- --hostname 127.0.0.1"
+        : "npm run build && npm start -- --hostname 127.0.0.1",
       url: "http://127.0.0.1:3000/login",
       reuseExistingServer: false,
       timeout: 180_000,
       env: {
+        CHOQUE_NEXT_DIST_DIR: process.env.CHOQUE_NEXT_DIST_DIR || ".next/analytics-e2e",
         AUTH_DISCORD_ID: "",
         AUTH_DISCORD_SECRET: "",
         AUTH_SECRET: "playwright-local-secret-not-for-production",

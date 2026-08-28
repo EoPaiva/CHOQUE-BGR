@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Isolate local E2E builds from a developer's running Next.js output.
+  distDir: process.env.CHOQUE_NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   allowedDevOrigins: ["127.0.0.1"],

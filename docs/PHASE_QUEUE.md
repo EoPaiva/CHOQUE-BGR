@@ -796,9 +796,13 @@ e recua atrás dos trabalhos independentes. Ele nunca é descartado nem bloqueia
     preservou os mesmos seis IDs de painéis e oito conjuntos de recursos, sem duplicação.
 
 56. 🟡 **Prompt Master — Evolução Completa do Ecossistema CHOQUE — registrado e em execução por fases.**
-    Fonte integral: `C:\Users\mpaii\.codex\attachments\2fa5a165-f89d-4795-a943-564a5d0b87c6\pasted-text.txt`,
-    SHA-256 `797967256032CBA953CC3493D745E4706AD5EDC506EAF2D2AE68444B170B44A6`. As 65 seções
-    permanecem obrigatórias, mas não autorizam recriar módulos já concluídos. A execução segue
+    Fonte integral: `docs/source-prompts/19-ecosystem-master-original.md`,
+    SHA-256 do anexo original `797967256032CBA953CC3493D745E4706AD5EDC506EAF2D2AE68444B170B44A6`
+    (hash da cópia no README das fontes). Cobertura reconciliada das 65 seções e decisões posteriores:
+    `docs/PROMPT_MASTER_COVERAGE_20260828.md`. Analytics incremental foi validado localmente, ainda
+    sem commit/publicação; evidências em `docs/ANALYTICS_GLOBAL_EXECPLAN.md`. Os registros de blocos
+    abaixo são históricos e não encerram lacunas apontadas na matriz. Exclusões e adiamentos explícitos
+    prevalecem; não recriar módulos já concluídos. A execução segue
     `mapear → reutilizar → corrigir → integrar → criar`, usando identidade, RBAC, auditoria, outbox,
     painéis persistentes, banco e sincronização multi-servidor existentes. O inventário e as decisões
     técnicas estão em `docs/ECOSYSTEM_SITE_AUDIT_20260826.md`. Os blocos restantes avançam por

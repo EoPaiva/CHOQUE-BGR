@@ -1,5 +1,43 @@
 # SESSION_HANDOFF.md
 
+## Promoção autorizada para main — 2026-08-28
+
+O proprietário pediu subir para `main` se não houver problemas. O corte de Analytics abaixo será
+commitado em `Desenvolvimento` e promovido por PR somente com Security gate e CodeQL aprovados.
+Não inclui publicação manual da API/bot, migration ou alterações Discord. A Web trata HTTP 404 da
+nova rota com aviso controlado e acesso aos relatórios existentes: suporta frontend publicado antes
+do backend. Para ativar Analytics em produção, a API ainda precisa receber o mesmo código validado.
+PR/SHA/resultados remotos serão registrados após a promoção, sem antecipar sucesso.
+
+## Retomada do mestre integral — Analytics Global local — 2026-08-28
+
+Branch `Desenvolvimento`, base `9c9025d`; este corte ainda sem commit, push, PR ou publicação.
+Fonte reanexada conferida pelo SHA original e preservada em
+`docs/source-prompts/19-ecosystem-master-original.md`. Diagnóstico de 20 pontos e matriz das
+65 seções em `docs/PROMPT_MASTER_AUDIT_20260828.md` e `docs/PROMPT_MASTER_COVERAGE_20260828.md`.
+O mestre integral **não está concluído**; não confundir módulos existentes com todos os requisitos.
+
+Analytics Global: `/analytics` no menu Inteligência, API read-only `/v1/analytics/activity`,
+permissão `reports.view`, filtros 24h/7d/30d/90d/180d/365d/tudo/personalizado, granularidade
+hora/dia/semana/mês e comparação anterior. Gráfico interativo de horas/contagens distintas,
+resumo com ajustes separados, tabela acessível e estados sem dados/erro. Sem migrations,
+novos pacotes, dados pessoais no DTO ou consultas a bases reais.
+
+Validação: suíte ampla 709 Python e 242 Web; regressões finais específicas após ajustes,
+Ruff, compileall, Web lint/typecheck/build, npm audit (0), secret scan e startup sintético
+aprovados. E2E autenticado local cobre 1440/390 px, menu móvel, filtros, teclado, hover/fixação
+e tabela. Revisão independente corrigiu DST de meia hora e rótulos grandes no celular.
+Comandos, fronteiras da evidência e recuperação: `docs/ANALYTICS_GLOBAL_EXECPLAN.md`.
+Os diretórios preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` foram preservados;
+builds deste corte estão sob `.next/`, ignorado. Não misturar build padrão com E2E isolado.
+
+Próximo recorte local possível: Analytics de sessões (§19), definindo antes como tratar sessões
+abertas, pausas e recorte. §§13/14 continuam parciais. Antes de transferência/S2, conciliar
+divergências de regra com decisões registradas. QA/performance globais adiados, heatmap só
+viabilidade, 3D/Neural condicionais e previsões/replay/DNA/capacidade excluídos conforme matriz.
+Nenhum token, banco real ou configuração Discord foi lido/alterado. Promoção e deploy precisam
+de autorização e gates próprios. As publicações abaixo são históricas, não deste novo Analytics.
+
 ## Refinamento visual do gráfico de relatórios — publicado em 2026-08-28
 
 Commit `d0e6f6c` foi promovido pela PR 19 para `main` (`450329d`). O deployment Vercel

@@ -68,6 +68,79 @@ async function authenticate(context: BrowserContext) {
   }]);
 }
 
+test("analytics global filters and interaction on desktop and mobile", async ({ context, page }, testInfo) => {
+  test.setTimeout(60_000);
+  test.skip(testInfo.project.name !== "desktop-chromium", "Explicit two-viewport functional check.");
+  await authenticate(context);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/dashboard");
+    if (width === 390) {
+      const menuTrigger = page.getByRole("button", { name: "Abrir menu", exact: true });
+      await menuTrigger.click();
+      await expect(menuTrigger).toHaveAttribute("aria-expanded", "true");
+      const drawer = page.getByRole("dialog", { name: "Menu de navegação", exact: true });
+      await expect(drawer).toBeVisible();
+      const analyticsLink = drawer.getByRole("link", { name: "Analytics", exact: true });
+      await expect(analyticsLink).toHaveAttribute("href", "/analytics");
+      await analyticsLink.click();
+      await expect(drawer).toBeHidden();
+      await expect(menuTrigger).toHaveAttribute("aria-expanded", "false");
+    } else {
+      const analyticsLink = page.getByRole("navigation", { name: "Navegação principal" })
+        .getByRole("link", { name: "Analytics", exact: true });
+      await expect(analyticsLink).toHaveAttribute("href", "/analytics");
+      await analyticsLink.click();
+    }
+    await expect(page).toHaveURL(/\/analytics$/);
+    await expect(page.getByRole("heading", { name: "Analytics Global" })).toBeVisible();
+    const summaryMetrics = page.locator("main .metric-strip");
+    await expect(summaryMetrics.getByText("MILITARES COM ATIVIDADE", { exact: true })).toBeVisible();
+    await expect(summaryMetrics.getByText("SESSÕES COM ATIVIDADE", { exact: true })).toBeVisible();
+    expect(await summaryMetrics.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const chart = page.getByRole("region", { name: "Evolução global da atividade" });
+    await expect(chart.getByRole("img")).toBeVisible();
+    // Check the mobile axis budget with a large, compact value, without changing API data.
+    const axisFits = await chart.getByRole("img").evaluate((svg) => {
+      const tick = svg.querySelector<SVGTextElement>('text[text-anchor="end"]');
+      if (!tick) return false;
+      const original = tick.textContent;
+      tick.textContent = "999,9 mil h";
+      const bounds = tick.getBBox();
+      tick.textContent = original;
+      return bounds.x >= 0;
+    });
+    expect(axisFits).toBe(true);
+    await chart.getByLabel("Intervalo detalhado").focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(chart.getByRole("status")).toContainText("militares");
+    await chart.getByRole("combobox", { name: "Métrica", exact: true }).selectOption("session_count");
+    await expect(chart.getByRole("img")).toHaveAttribute("aria-label", /Sessões com atividade/);
+    await chart.getByRole("button", { name: "Soltar detalhe" }).click();
+    await chart.getByRole("img").hover();
+    await expect(chart.getByRole("status")).toContainText("sessões");
+    await chart.getByRole("img").click();
+    await expect(chart.getByRole("button", { name: "Soltar detalhe" })).toBeEnabled();
+    await chart.getByText("Consultar tabela completa").click();
+    await expect(chart.getByRole("table")).toBeVisible();
+    await chart.getByText("Consultar tabela completa").click();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow).toBe(false);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: `test-results/analytics-${width}.png`, fullPage: true });
+    const filters = page.getByRole("form", { name: "Filtros de Analytics" });
+    await filters.getByRole("combobox", { name: "Período", exact: true }).selectOption("7d");
+    await filters.getByRole("button", { name: "Filtrar" }).click();
+    await expect(page).toHaveURL(/period=7d/);
+    await expect(chart).toContainText("7 intervalos");
+    await filters.getByRole("combobox", { name: "Período", exact: true }).selectOption("custom");
+    await filters.getByRole("button", { name: "Filtrar" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("Confira as datas");
+    await expect(chart).toHaveCount(0);
+  }
+});
+
 test("phase 4 functional evidence renders on desktop and mobile", async ({ context, page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Explicit two-viewport functional check.");
   await authenticate(context);

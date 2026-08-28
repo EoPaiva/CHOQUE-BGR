@@ -677,6 +677,28 @@ const server = createServer(async (request, response) => {
   else if (path === "/v1/dashboard") send(response, 200, dashboard);
   else if (path === "/v1/inbox/summary") send(response, 200, { total: 124, generated_at: Date.now() });
   else if (path === "/v1/readiness") send(response, 200, readiness);
+  else if (path === "/v1/analytics/activity") {
+    const period = requestUrl.searchParams.get("period") ?? "30d";
+    const granularity = requestUrl.searchParams.get("granularity") ?? "day";
+    if (period === "custom") { send(response, 422, { detail: "Local validation fixture" }); return; }
+    const days = period === "7d" ? 7 : 30;
+    const points = Array.from({ length: days }, (_, i) => ({
+      start_at: generatedAt - (days - i) * 86_400_000, end_at: generatedAt - (days - i - 1) * 86_400_000,
+      segment_ms: (i % 5 + 1) * 3_600_000, member_count: i % 4 + 1, session_count: i % 4 + 2,
+    }));
+    const total = points.reduce((sum, p) => sum + p.segment_ms, 0);
+    send(response, 200, {
+      generated_at: generatedAt, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments",
+      coverage: "stored_records_only", period, granularity, has_records: true,
+      start_at: points[0].start_at, end_at: points.at(-1).end_at,
+      summary: { segment_ms: total, adjustment_ms: 0, total_ms: total, member_count: 4, session_count: 40 },
+      periods: points, comparison: period === "all" ? null : {
+        start_at: generatedAt - 2 * days * 86_400_000, end_at: points[0].start_at,
+        previous: { segment_ms: total / 2, adjustment_ms: 0, total_ms: total / 2, member_count: 3, session_count: 20 },
+        delta_ms: total / 2, change_percent: 100,
+      },
+    });
+  }
   else if (path === "/v1/reports") {
     const requestedWeeks = Number(requestUrl.searchParams.get("weeks") ?? 8);
     const weeks = Number.isSafeInteger(requestedWeeks) && requestedWeeks >= 1 && requestedWeeks <= 12

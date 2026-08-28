@@ -34,6 +34,7 @@ describe("reports factual provenance", () => {
     expect(screen.getByText("HORAS HOJE")).toBeInTheDocument();
     expect(screen.getByText("Tendência semanal")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: /Total semanal/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Exportar CSV factual" })).toHaveAttribute("href", "/api/reports/export?weeks=8");
   });
 
   it("distinguishes an empty but valid snapshot from a partial contract", async () => {

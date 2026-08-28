@@ -518,9 +518,24 @@ indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de 
   metadados não sobrepõe barras em mobile. Firefox continua bloqueado por `spawn UNKNOWN` externo.
 - [x] Sem migration, deploy, push, merge ou segredo.
 
-### Próxima fase — P5.4 Filtros e exportação factual
+### Corte validado — P5.4 Filtros e exportação factual
 
-Auditar filtros de janela e exportação somente sobre os agregados já persistidos. Qualquer CSV/JSON
-deve manter autorização, limite, timezone, IDs lossless e estado parcial; sem incluir payloads,
-metadados internos ou dados não presentes no banco canônico. Se o contrato não for seguro, manter
-leitura 2D e registrar a pendência, sem série inventada.
+- [x] `/v1/reports` aceita somente janelas `weeks` 1–12, com opções Web 4/8/12 e default 8; o
+  histórico continua limitado no serviço e escopado por guild.
+- [x] `/api/reports/export` usa a sessão Discord/BFF assinado, exporta CSV somente dos fechamentos
+  semanais canônicos e inclui origem, fuso, snapshot, janela, totais, membros e estados allowlisted.
+  Não inclui `payload_json`, hashes, atores ou metadados internos; valores textuais têm escaping e
+  proteção contra fórmula CSV.
+- [x] RED/GREEN cobre filtro, headers de download, fallback bounded, erro de API e conteúdo sem
+  campos internos; **664 pytest completos**, **221 Vitest/52 arquivos**, typecheck, build, lint,
+  Ruff, compileall, scanner e diff check verdes. E2E Chromium autenticado validou download CSV.
+- [x] Sem migration, deploy, push, merge ou segredo. Firefox continua bloqueado por `spawn UNKNOWN`
+  externo; leitor de tela e zoom real permanecem gates humanos.
+
+### Próxima fase — P6 Neural Core e QG 3D condicionados
+
+Auditar contratos e finalidade operacional antes de criar qualquer superfície de inteligência visual.
+Representar somente relações comprovadas; sem inferência psicológica, decisão automática ou
+topologia inventada. QG 3D só pode nascer após fallback 2D funcional, orçamento medido, reduced
+motion, pausa fora da viewport e limite de memória/GPU. Se dados reais não existirem, registrar
+contrato e manter a superfície fora de produção.

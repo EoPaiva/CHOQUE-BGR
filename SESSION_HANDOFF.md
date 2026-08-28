@@ -3,9 +3,9 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P5.3 Tendência semanal factual
+## 0. Checkpoint mais recente — P5.4 Filtros e exportação factual
 
-**Branch operacional:** `Desenvolvimento`. P5.3 está implementada localmente; sem push, merge,
+**Branch operacional:** `Desenvolvimento`. P5.4 está implementada localmente; sem push, merge,
 deploy, migration oficial, restart ou acesso a segredos/produção.
 
 **Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
@@ -55,7 +55,11 @@ status preservados. `/v1/reports` entrega o histórico; Web mostra barras 2D ace
 legenda factual. Fixture autenticada e baselines Chromium cobrem desktop/mobile. Sem série,
 comparação ou tendência inferida fora dos fechamentos canônicos.
 
-**Gates:** **664 pytest completos**, **219 Vitest/51 arquivos**, typecheck, build, lint (com builds
+**P5.4 entregue:** o recorte semanal aceita somente janelas bounded 4/8/12 no Web e 1–12 na API.
+`/api/reports/export` gera CSV autenticado pelo BFF, somente com colunas allowlisted dos snapshots
+canônicos, origem/fuso/snapshot e proteção contra fórmula CSV. Download E2E validado.
+
+**Gates:** **664 pytest completos**, **221 Vitest/52 arquivos**, typecheck, build, lint (com builds
 temporários excluídos), Ruff,
 compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**
 (incluindo as baselines novas de Disciplina e Cursos). A matriz completa mantém Firefox bloqueado
@@ -65,9 +69,9 @@ Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam for
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** auditar P5.4 para filtros/exportação somente sobre os campos canônicos já
-expostos; se não houver contrato de exportação seguro, registrar a pendência e manter leitura 2D.
-Não iniciar deploy, push ou migração.
+**Próxima ação exata:** iniciar P6 somente como auditoria de contrato Neural Core/QG 3D. Sem dados
+relacionais comprovados, manter qualquer superfície avançada fora de produção e preservar fallback
+2D. Não iniciar deploy, push ou migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato
 

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { EmptyState, FilterBar, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { duration, label } from "@/lib/format";
@@ -47,7 +49,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
     return `${new Date(start).toLocaleDateString("pt-BR")} – ${new Date(end).toLocaleDateString("pt-BR")}`;
   };
   return <>
-    <PageHeader code="INT / 02" title="Relatórios operacionais" description="Indicadores essenciais; gráficos somente quando agregarem leitura." />
+    <PageHeader code="INT / 02" title="Relatórios operacionais" description="Indicadores essenciais; gráficos somente quando agregarem leitura." actions={<Link className="button button-secondary" download href={`/api/reports/export?weeks=${weeks}`}>Exportar CSV factual</Link>} />
     <p className="data-provenance" aria-label="Origem dos dados">
       Fonte: {origin} · período no fuso {data.timezone ?? "não informado"}
       {data.generated_at ? ` · snapshot ${new Date(data.generated_at).toLocaleString("pt-BR")}` : ""}

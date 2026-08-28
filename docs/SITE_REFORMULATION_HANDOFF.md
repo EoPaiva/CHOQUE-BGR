@@ -164,10 +164,10 @@ Arquivos principais do corte concluído:
 
 | Item | Estado | Dependência | Critério de entrada |
 | --- | --- | --- | --- |
-| Analytics | PENDENTE | DTOs agregados reais | Origem, período, timezone e `generated_at` definidos |
+| Analytics | CONCLUÍDO/PARCIAL | `/v1/reports` com origem, períodos, timezone, `generated_at`, estados e histórico semanal bounded | Expandir filtros somente com novas dimensões canônicas; manter 2D acessível |
 | Gráfico principal | PENDENTE | Analytics | Biblioteca/primitive escolhida com a11y e bundle medido |
 | Heatmap | PENDENTE | Dimensões canônicas | Não criar se o banco não possuir dimensão espacial/temporal válida |
-| Exportação | PENDENTE | Autorização e agregação | Formato, limite, auditoria e proteção contra CSV injection |
+| Exportação | CONCLUÍDO/PARCIAL | CSV semanal autenticado pelo BFF, colunas allowlisted, limite 4/8/12 e proteção contra CSV injection | Auditoria de formato/uso e novos formatos somente com contrato explícito |
 | Neural Core | CONDICIONADO | Contrato de relações reais | Finalidade operacional e dados comprovados |
 | QG 3D | CONDICIONADO | Mesmo contrato do fallback 2D | Paridade 2D, orçamento GPU/JS, reduced motion e fallback |
 

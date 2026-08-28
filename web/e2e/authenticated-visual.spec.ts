@@ -147,6 +147,11 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("heading", { level: 1, name: "Relatórios operacionais" })).toBeVisible();
   await expect(page.getByLabel("Origem dos dados")).toContainText("atividade canônica");
   await expect(page.getByLabel("Selecionar semanas")).toHaveValue("4");
+  const exportLink = page.getByRole("link", { name: "Exportar CSV factual" });
+  await expect(exportLink).toHaveAttribute("href", "/api/reports/export?weeks=4");
+  const downloadPromise = page.waitForEvent("download");
+  await exportLink.click();
+  expect((await downloadPromise).suggestedFilename()).toBe("relatorios-semanais-4.csv");
   await expect(page.getByRole("progressbar", { name: /Total semanal/ })).toHaveCount(3);
 
   await page.goto("/recruitment");

@@ -3,9 +3,9 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P4.7 Central administrativa
+## 0. Checkpoint mais recente — P4.8 Acessibilidade e escala Web autenticada
 
-**Branch operacional:** `Desenvolvimento`. P4.7 está implementada localmente; sem push, merge,
+**Branch operacional:** `Desenvolvimento`. P4.8 está implementada localmente; sem push, merge,
 deploy, migration oficial, restart ou acesso a segredos/produção.
 
 **Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
@@ -33,7 +33,12 @@ por nick/Discord (curso também por nome). Serviços aplicam `limit`/`offset` bo
 coleções inteiras; RBAC existente permanece nas operações. Nenhuma migration, endpoint novo, deploy
 ou segredo foi adicionado.
 
-**Gates:** **662 pytest completos**, **215 Vitest/49 arquivos**, typecheck, build, lint, Ruff,
+**P4.8 entregue:** controles administrativos Web da Portaria e Configurações receberam nomes
+acessíveis explícitos para teclado/leitor de tela, inclusive decisões em tabelas e valores de
+registry. A consulta de recrutas ganhou teto server-side de 100 registros, preservando o DTO e a
+leitura factual; nenhum dado novo foi inferido.
+
+**Gates:** **662 pytest completos**, **216 Vitest/50 arquivos**, typecheck, build, lint, Ruff,
 compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**
 (incluindo as baselines novas de Disciplina e Cursos). A matriz completa mantém Firefox bloqueado
 por `spawn UNKNOWN` do binário SideBySide do Windows; esse bloqueio é externo. Avisos de
@@ -42,8 +47,8 @@ Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam for
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** registrar o commit P4.7 local. Em seguida continuar direto na P4.8:
-auditoria de acessibilidade e escala das demais superfícies Web autenticadas, sem inventar DTOs.
+**Próxima ação exata:** registrar o commit P4.8 local. Em seguida continuar direto na P5.1:
+contrato de agregados factuais para Analytics, com origem, período, timezone e `generated_at`.
 Não iniciar deploy, push ou migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato

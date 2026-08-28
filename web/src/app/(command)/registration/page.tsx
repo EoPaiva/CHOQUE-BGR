@@ -30,7 +30,7 @@ function ResourceSetting({
     <div><strong>{title}</strong><span>Registry Discord</span></div>
     <input name="key" type="hidden" value={settingKey} />
     <input name="valueType" type="hidden" value="id" />
-    <select defaultValue={String(current ?? "")} name="value" required>
+    <select aria-label={`Selecionar ${title.toLowerCase()}`} defaultValue={String(current ?? "")} name="value" required>
       <option disabled value="">Selecione por ID</option>
       {resources.map((resource) => <option key={resource.resource_id} value={resource.resource_id}>{resource.name}</option>)}
     </select>
@@ -64,15 +64,15 @@ export default async function RegistrationGatePage() {
         { key: "conflict_code", label: "DIVERGÊNCIA", render: (row) => label(row.conflict_code ?? "NONE") },
         { key: "action", label: "DECISÃO", render: (row) => <form action={decideRegistrationGate} className="table-action-stack">
           <input name="registrationId" type="hidden" value={String(row.id)} />
-          <select defaultValue={row.conflict_member_id ? "LINK_EXISTING" : "APPROVE"} name="action">
+          <select aria-label={`Decisão do cadastro CAD-${String(row.id).padStart(4, "0")}`} defaultValue={row.conflict_member_id ? "LINK_EXISTING" : "APPROVE"} name="action">
             <option value="APPROVE">Aprovar novo membro</option>
             <option value="LINK_EXISTING">Vincular perfil existente</option>
             <option value="CORRECT_ID">Corrigir ID</option>
             <option value="DENY">Negar cadastro</option>
           </select>
-          <input name="memberId" placeholder="Member ID para vínculo" />
-          <input name="bgrId" placeholder="Novo ID para correção" />
-          <textarea minLength={3} name="reason" placeholder="Motivo obrigatório" required rows={2} />
+          <input aria-label="ID interno do membro para vínculo" name="memberId" placeholder="Member ID para vínculo" />
+          <input aria-label="Novo ID BGR para correção" name="bgrId" placeholder="Novo ID para correção" />
+          <textarea aria-label="Motivo obrigatório da decisão" minLength={3} name="reason" placeholder="Motivo obrigatório" required rows={2} />
           <button className="button button-primary compact" type="submit">Registrar decisão</button>
         </form> },
       ]} />
@@ -86,11 +86,11 @@ export default async function RegistrationGatePage() {
         <ResourceSetting title="Categoria de recepção" settingKey="registration_onboarding_category_id" current={config.registration_onboarding_category_id} resources={data.resources.categories} />
         <ResourceSetting title="Canal da Portaria" settingKey="registration_panel_channel_id" current={config.registration_panel_channel_id} resources={data.resources.channels} />
         <ResourceSetting title="Canal de suporte" settingKey="registration_support_channel_id" current={config.registration_support_channel_id} resources={data.resources.channels} />
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Cadastro obrigatório</strong><span>Ative apenas com zero achados bloqueadores</span></div><input name="key" type="hidden" value="registration_gate_enabled" /><input name="valueType" type="hidden" value="boolean" /><select defaultValue={String(Boolean(config.registration_gate_enabled))} name="value"><option value="true">Ativo</option><option value="false">Inativo</option></select><button className="button button-danger compact" type="submit">Aplicar</button></form>
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>DM de boas-vindas</strong><span>Falha de DM nunca bloqueia o fluxo</span></div><input name="key" type="hidden" value="registration_dm_enabled" /><input name="valueType" type="hidden" value="boolean" /><select defaultValue={String(Boolean(config.registration_dm_enabled))} name="value"><option value="true">Ativa</option><option value="false">Inativa</option></select><button className="button button-secondary compact" type="submit">Salvar</button></form>
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Canais adicionais de onboarding</strong><span>IDs separados por vírgula</span></div><input name="key" type="hidden" value="registration_onboarding_channel_ids" /><input name="valueType" type="hidden" value="id_list" /><input defaultValue={(config.registration_onboarding_channel_ids as number[] ?? []).join(",")} name="value" /><button className="button button-secondary compact" type="submit">Salvar</button></form>
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Cargos de bypass</strong><span>Alteração de alto privilégio</span></div><input name="key" type="hidden" value="registration_bypass_role_ids" /><input name="valueType" type="hidden" value="id_list" /><input defaultValue={(config.registration_bypass_role_ids as number[] ?? []).join(",")} name="value" /><button className="button button-danger compact" type="submit">Auditar e salvar</button></form>
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Contas de bypass</strong><span>Discord IDs separados por vírgula</span></div><input name="key" type="hidden" value="registration_bypass_user_ids" /><input name="valueType" type="hidden" value="id_list" /><input defaultValue={(config.registration_bypass_user_ids as number[] ?? []).join(",")} name="value" /><button className="button button-danger compact" type="submit">Auditar e salvar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Cadastro obrigatório</strong><span>Ative apenas com zero achados bloqueadores</span></div><input name="key" type="hidden" value="registration_gate_enabled" /><input name="valueType" type="hidden" value="boolean" /><select aria-label="Cadastro obrigatório" defaultValue={String(Boolean(config.registration_gate_enabled))} name="value"><option value="true">Ativo</option><option value="false">Inativo</option></select><button className="button button-danger compact" type="submit">Aplicar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>DM de boas-vindas</strong><span>Falha de DM nunca bloqueia o fluxo</span></div><input name="key" type="hidden" value="registration_dm_enabled" /><input name="valueType" type="hidden" value="boolean" /><select aria-label="DM de boas-vindas" defaultValue={String(Boolean(config.registration_dm_enabled))} name="value"><option value="true">Ativa</option><option value="false">Inativa</option></select><button className="button button-secondary compact" type="submit">Salvar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Canais adicionais de onboarding</strong><span>IDs separados por vírgula</span></div><input name="key" type="hidden" value="registration_onboarding_channel_ids" /><input name="valueType" type="hidden" value="id_list" /><input aria-label="Canais adicionais de onboarding" defaultValue={(config.registration_onboarding_channel_ids as number[] ?? []).join(",")} name="value" /><button className="button button-secondary compact" type="submit">Salvar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Cargos de bypass</strong><span>Alteração de alto privilégio</span></div><input name="key" type="hidden" value="registration_bypass_role_ids" /><input name="valueType" type="hidden" value="id_list" /><input aria-label="Cargos de bypass" defaultValue={(config.registration_bypass_role_ids as number[] ?? []).join(",")} name="value" /><button className="button button-danger compact" type="submit">Auditar e salvar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Contas de bypass</strong><span>Discord IDs separados por vírgula</span></div><input name="key" type="hidden" value="registration_bypass_user_ids" /><input name="valueType" type="hidden" value="id_list" /><input aria-label="Contas de bypass" defaultValue={(config.registration_bypass_user_ids as number[] ?? []).join(",")} name="value" /><button className="button button-danger compact" type="submit">Auditar e salvar</button></form>
       </div>
     </section>
 

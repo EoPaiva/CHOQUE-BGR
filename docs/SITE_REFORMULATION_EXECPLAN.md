@@ -459,8 +459,19 @@ após bloqueio da limpeza. Excluí-los explicitamente do lint local (`--ignore-p
   `.next-e2e-p39-final/` permanecem fora do Git. Firefox segue bloqueado por `spawn UNKNOWN` externo;
   leitor de tela continua gate humano.
 
-### Próxima fase — P4.8 Acessibilidade e escala Web autenticada
+### Corte validado — P4.8 Acessibilidade e escala Web autenticada
 
-Auditar as rotas autenticadas restantes para labels, teclado, foco, overflow e recortes bounded,
-reutilizando contratos existentes e sem criar analytics/3D. Qualquer nova ação ou DTO exige contrato
-próprio, RBAC e teste antes da UI.
+- [x] Portaria e Configurações Web passaram a nomear explicitamente selects, inputs e textareas que
+  antes dependiam só de contexto visual; decisões por linha mantêm nome único e foco nativo.
+- [x] Consulta de recrutas ganhou teto server-side de 100 registros, sem alterar o DTO factual nem
+  permitir coleção ilimitada no navegador. Nenhum endpoint, migration, ação ou dado inferido novo.
+- [x] RED/GREEN: teste Web de acessibilidade da Portaria; **662 pytest completos**, **216 Vitest/50
+  arquivos**, typecheck/build/lint, Ruff/compileall, scanner de segredos e diff check passaram.
+- [x] Sem migration, deploy, push, merge ou segredo. Firefox continua bloqueado pelo SideBySide do
+  Windows (`spawn UNKNOWN`); leitor de tela e zoom real continuam gates humanos.
+
+### Próxima fase — P5.1 Contrato de Analytics factual
+
+Definir primeiro DTO agregado somente sobre dimensões já persistidas, com origem, período, timezone,
+`generated_at`, cardinalidade e autorização. Implementar leitura server-side e estados vazio/parcial/
+indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de produção e sem 3D.

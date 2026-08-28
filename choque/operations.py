@@ -2989,7 +2989,8 @@ class OperationsService:
             "eligible_for_effective_review": all(requirements.values()),
         }
 
-    async def recruits(self, guild_id: int) -> list[dict[str, object]]:
+    async def recruits(self, guild_id: int, *, limit: int = 100) -> list[dict[str, object]]:
+        safe_limit = max(1, min(int(limit), 100))
         configured = {
             normalize_stylized_label(str(value))
             for value in await self.settings.get(guild_id, "recruit_rank_names", ["RECRUTA"])
@@ -2999,9 +3000,9 @@ class OperationsService:
             SELECT m.discord_id, r.name AS rank_name, r.prefix AS rank_prefix FROM members m
             LEFT JOIN ranks r ON r.id=m.rank_id
             WHERE m.guild_id=? AND m.status!='DISMISSED'
-            ORDER BY m.joined_at
+            ORDER BY m.joined_at LIMIT ?
             """,
-            (guild_id,),
+            (guild_id, safe_limit),
         )
         result: list[dict[str, object]] = []
         for row in rows:

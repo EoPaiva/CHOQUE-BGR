@@ -584,6 +584,8 @@ async def test_recruit_promotion_dossier_and_nonautomatic_decision(service_bundl
     assert profile["member"]["id"] == member_id
     recruits = await service_bundle["operations"].recruits(GUILD_ID)
     assert [row["member"]["discord_id"] for row in recruits] == [DISCORD_ID]
+    bounded_recruits = await service_bundle["operations"].recruits(GUILD_ID, limit=1)
+    assert [row["member"]["discord_id"] for row in bounded_recruits] == [DISCORD_ID]
     evaluation_id = await service_bundle["operations"].add_recruit_evaluation(
         GUILD_ID, DISCORD_ID, 900, "POSITIVE", "Boa evolução"
     )

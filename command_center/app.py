@@ -2438,7 +2438,7 @@ async def manage_qualification(
 @app.get("/v1/recruits")
 async def recruits(request: Request, actor: Actor) -> Any:
     require_permission(actor, "recruitment.review")
-    return plain(await request.app.state.services.operations.recruits(actor.guild_id))
+    return plain(await request.app.state.services.operations.recruits(actor.guild_id, limit=100))
 
 
 @app.get("/v1/trainings")

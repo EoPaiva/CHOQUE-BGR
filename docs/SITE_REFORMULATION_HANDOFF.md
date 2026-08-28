@@ -71,7 +71,8 @@ Nenhuma migração/schema foi adicionada; a proteção de versão do modal Disco
 P5.4 entregou o filtro semanal bounded e a exportação CSV autenticada por BFF, com colunas allowlisted
 e proteção contra fórmula CSV. P6 documentou o limite de entrada do Neural Core/QG 3D no ADR 012:
 sem contrato canônico de grafo, dimensão espacial ou finalidade operacional aprovada, nenhuma UI ou
-placeholder avançado entra em produção. O P7 local foi revalidado sobre o HEAD: 664 testes Python,
+placeholder avançado entra em produção. O P7 local foi revalidado sobre o corte funcional `8e73688`:
+664 testes Python,
 221 testes Web em 52 arquivos, typecheck, build, lint, Ruff, compileall, scanner de segredos e
 `git diff --check` passaram; o E2E Chromium autenticado confirmou o download CSV. Firefox continua
 bloqueado pelo `spawn UNKNOWN` do binário SideBySide do Windows e leitor de tela/zoom real continuam

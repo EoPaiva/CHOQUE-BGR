@@ -8,7 +8,8 @@ import { canAccessPath, normalizeAccessContext } from "@/lib/access";
 import AnalyticsPage from "./page";
 
 const summary = { segment_ms: 3_600_000, adjustment_ms: -600_000, total_ms: 3_000_000, member_count: 2, session_count: 3 };
-const payload = { generated_at: 1_700_000_000_000, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments", coverage: "stored_records_only", period: "30d", granularity: "day", start_at: 1_699_000_000_000, end_at: 1_700_000_000_000, has_records: true, summary, periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, ...summary }], comparison: { start_at: 1_698_000_000_000, end_at: 1_699_000_000_000, previous: { ...summary, total_ms: 0 }, delta_ms: 3_000_000, change_percent: null } };
+const session_stats = { count: 3, average_ms: 3_600_000, median_ms: 3_600_000, max_ms: 7_200_000, distribution: [{ key: "under_1h", label: "<1h", count: 1 }, { key: "1_2h", label: "1–2h", count: 1 }, { key: "2_4h", label: "2–4h", count: 1 }, { key: "4_6h", label: "4–6h", count: 0 }, { key: "6_8h", label: "6–8h", count: 0 }, { key: "over_8h", label: "8h+", count: 0 }] };
+const payload = { generated_at: 1_700_000_000_000, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments", coverage: "stored_records_only", period: "30d", granularity: "day", start_at: 1_699_000_000_000, end_at: 1_700_000_000_000, has_records: true, summary, session_stats, periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, ...summary }], comparison: { start_at: 1_698_000_000_000, end_at: 1_699_000_000_000, previous: { ...summary, total_ms: 0 }, delta_ms: 3_000_000, change_percent: null } };
 
 describe("Analytics Global", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -19,6 +20,8 @@ describe("Analytics Global", () => {
     expect(screen.getByRole("heading", { name: "Analytics Global" })).toBeInTheDocument();
     expect(screen.getByText("−10m")).toBeInTheDocument();
     expect(screen.getByText("Sem base")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Analytics de sessões" })).toBeInTheDocument();
+    expect(screen.getByText("MAIOR SESSÃO")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Horas em segmentos/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Intervalo detalhado"), { target: { value: "0" } });
     expect(screen.getByRole("status")).toHaveTextContent("1h 00m · 2 militares · 3 sessões");

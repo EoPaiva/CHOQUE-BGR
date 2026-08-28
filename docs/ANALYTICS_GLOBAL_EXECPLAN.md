@@ -33,6 +33,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
 - [x] Serviço, endpoint, navegação e UI.
 - [x] Testes focados, regressões Python/Web, lint/typecheck/build e smoke local.
 - [x] Revisão independente, correção DST e handoff; retoque visual final com novo build/E2E.
+- [x] §19: estatísticas de sessão calculadas a partir dos segmentos válidos, com média, mediana,
+  maior sessão e seis faixas de duração; painel visual integrado ao Analytics Global.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 
@@ -77,11 +79,12 @@ npm run test:e2e -- --project=desktop-chromium --grep 'analytics global'
 
 ## Limite e próxima dependência
 
-Este corte entrega horas medidas/ajustadas, contagens distintas de militares/sessões, filtros e
-comparação; não entrega todas as métricas do §14 nem encerra §§13/14. Próximo corte local possível:
-§19 (média/mediana/distribuição de sessões), com contrato de sessões abertas, pausas e recorte antes
-da implementação. Transferências/S2 exigem conciliação das regras registradas; heatmap/QA geral/
-performance geral e demais exclusões permanecem como na matriz. Promoção/deploy são outro gate.
+Este corte entrega horas medidas/ajustadas, contagens distintas de militares/sessões, filtros,
+comparação e as métricas do §19. A duração de uma sessão é a soma dos segmentos válidos intersectados
+com o recorte; pausas não contam, sessões abertas usam o instante do snapshot e faixas são semiabertas
+(<1h, 1–2h, 2–4h, 4–6h, 6–8h, 8h+). Não entrega todas as métricas do §14 nem encerra §§13/14.
+Transferências/S2 exigem conciliação das regras registradas; heatmap/QA geral/performance geral e
+demais exclusões permanecem como na matriz. Promoção/deploy são outro gate.
 
 ## Gate Hardness final do corte
 

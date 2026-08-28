@@ -13,6 +13,15 @@ DAY_MS = 86_400_000
 MAX_RECORDS = 50_000
 MAX_BUCKETS = 400
 PRESETS = {"24h": 1, "7d": 7, "30d": 30, "90d": 90, "180d": 180, "365d": 365}
+HOUR_MS = 3_600_000
+SESSION_BANDS = (
+    ("under_1h", "<1h", 0, HOUR_MS),
+    ("1_2h", "1–2h", HOUR_MS, 2 * HOUR_MS),
+    ("2_4h", "2–4h", 2 * HOUR_MS, 4 * HOUR_MS),
+    ("4_6h", "4–6h", 4 * HOUR_MS, 6 * HOUR_MS),
+    ("6_8h", "6–8h", 6 * HOUR_MS, 8 * HOUR_MS),
+    ("over_8h", "8h+", 8 * HOUR_MS, None),
+)
 
 
 def boundaries(start: int, end: int, zone: ZoneInfo, grain: str) -> list[int]:
@@ -67,6 +76,37 @@ def summarize(rows, start: int, end: int) -> dict[str, int]:
         "total_ms": sum(max(0, value) for value in totals.values()),
         "member_count": len(members),
         "session_count": len(sessions),
+    }
+
+
+def session_statistics(rows, start: int, end: int) -> dict[str, object]:
+    """Summarize valid session durations without counting pauses as service."""
+    durations: dict[int, int] = defaultdict(int)
+    for row in rows:
+        if row["kind"] != "segment":
+            continue
+        overlap = max(0, min(end, row["end_at"]) - max(start, row["start_at"]))
+        if overlap:
+            durations[row["shift_id"]] += overlap
+    values = sorted(duration for duration in durations.values() if duration > 0)
+    count = len(values)
+    if not count:
+        median = average = longest = 0
+    else:
+        average = round(sum(values) / count)
+        middle = count // 2
+        median = values[middle] if count % 2 else round((values[middle - 1] + values[middle]) / 2)
+        longest = values[-1]
+    distribution = [
+        {"key": key, "label": label, "count": sum(lower <= value < upper if upper else lower <= value for value in values)}
+        for key, label, lower, upper in SESSION_BANDS
+    ]
+    return {
+        "count": count,
+        "average_ms": average,
+        "median_ms": median,
+        "max_ms": longest,
+        "distribution": distribution,
     }
 
 
@@ -181,6 +221,7 @@ async def activity_analytics(
         bucket["member_count"] = len(member_sets[index])
         bucket["session_count"] = len(session_sets[index])
     summary = summarize(rows, start_at, end_at)
+    session_stats = session_statistics(rows, start_at, end_at)
     previous = summarize(rows, previous_start, start_at)
     delta = summary["total_ms"] - previous["total_ms"]
     return {
@@ -197,6 +238,7 @@ async def activity_analytics(
             for r in rows
         ),
         "summary": summary,
+        "session_stats": session_stats,
         "periods": periods,
         "comparison": None
         if period == "all"

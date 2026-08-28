@@ -2841,6 +2841,18 @@ Programa Web. Tudo continua na ordem de
   IDs lossless), antes do RED Web. Auditoria read-only inicial já localizou os dados reais.
 - Pendências anteriores permanecem: lacunas parciais do P3, Firefox SideBySide e gates humanos.
 
+# Checkpoint de desenvolvimento — Analytics de sessões — 2026-08-28
+
+- O endpoint `/v1/analytics/activity` agora expõe `session_stats` com quantidade, média, mediana,
+  maior sessão e distribuição em seis faixas (`<1h`, `1–2h`, `2–4h`, `4–6h`, `6–8h`, `8h+`).
+- A sessão é calculada somente pela soma dos segmentos válidos no recorte; pausas ficam fora,
+  segmentos abertos usam o snapshot e a janela é limitada pelos mesmos gates de Analytics Global.
+- O painel de Analytics Global exibe o resumo e barras proporcionais, preservando o gráfico interativo,
+  os filtros e a compatibilidade com APIs sem `session_stats`.
+- Validação deste corte: 64 testes Python focados, Ruff, 252 testes Web, typecheck, ESLint e build.
+- Ainda não houve promoção/deploy deste corte. Próximo gate: revisar diff, commitar em `Desenvolvimento`
+  e, com autorização de publicação, promover a `main` e atualizar API/Web.
+
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
 
 - P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.

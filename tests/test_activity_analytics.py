@@ -23,6 +23,21 @@ def test_hour_boundaries_advance_through_half_hour_dst_fold():
     assert end - start == 24 * HOUR + HOUR // 2
 
 
+def test_session_statistics_uses_segment_duration_and_six_bands():
+    rows = [
+        {"kind": "segment", "shift_id": 1, "start_at": 0, "end_at": HOUR},
+        {"kind": "segment", "shift_id": 1, "start_at": 2 * HOUR, "end_at": 3 * HOUR},
+        {"kind": "segment", "shift_id": 2, "start_at": 0, "end_at": 2 * HOUR},
+        {"kind": "segment", "shift_id": 3, "start_at": 0, "end_at": 9 * HOUR},
+    ]
+    result = analytics_module.session_statistics(rows, 0, 10 * HOUR)
+    assert result["count"] == 3
+    assert result["average_ms"] == round(13 * HOUR / 3)
+    assert result["median_ms"] == 2 * HOUR
+    assert result["max_ms"] == 9 * HOUR
+    assert [band["count"] for band in result["distribution"]] == [0, 0, 2, 0, 0, 1]
+
+
 def instant(value, zone="America/Sao_Paulo"):
     return int(datetime.fromisoformat(value).replace(tzinfo=ZoneInfo(zone)).timestamp() * 1000)
 

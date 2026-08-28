@@ -30,6 +30,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
     else if (error.status === 404) notice = "Analytics Global ainda não está disponível na API deste ambiente. Os relatórios operacionais continuam acessíveis pelo botão acima.";
     else throw error;
   }
+  const sessionStats = data?.session_stats;
   return <div className={styles.page}>
     <PageHeader code="INT / 03" title="Analytics Global" description="Atividade histórica da corporação. Dados medidos, contexto explícito." actions={<Link className="button button-secondary" href="/reports">Relatórios operacionais</Link>} />
     <div className={styles.filters}><FilterBar label="Filtros de Analytics">
@@ -49,6 +50,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
         { label: "MILITARES COM ATIVIDADE", value: data.summary.member_count },
         { label: "SESSÕES COM ATIVIDADE", value: data.summary.session_count },
       ]} />
+      {data.has_records && sessionStats && <section className={`command-section ${styles.sessions}`} aria-label="Analytics de sessões">
+        <div className={styles.sessionsHeader}><div><span className="technical-index">19 / SESSÕES</span><h2>Como as sessões se distribuem</h2><p>Duração medida pela soma dos segmentos válidos. Pausas e intervalos fora do ponto não entram no cálculo.</p></div><span className="data-provenance">{sessionStats.count.toLocaleString("pt-BR")} sessões no recorte</span></div>
+        <div className={styles.sessionMetrics}>
+          <div><span>MÉDIA</span><strong>{duration(sessionStats.average_ms)}</strong></div>
+          <div><span>MEDIANA</span><strong>{duration(sessionStats.median_ms)}</strong></div>
+          <div><span>MAIOR SESSÃO</span><strong>{duration(sessionStats.max_ms)}</strong></div>
+        </div>
+        <div className={styles.distribution} aria-label="Distribuição das durações das sessões">
+          {sessionStats.distribution.map((band) => <div className={styles.band} key={band.key}><div className={styles.bandLabel}><span>{band.label}</span><strong>{band.count.toLocaleString("pt-BR")}</strong></div><div className={styles.bandTrack}><span style={{ width: `${sessionStats.count ? Math.max(band.count / sessionStats.count * 100, band.count ? 2 : 0) : 0}%` }} /></div></div>)}
+        </div>
+      </section>}
       <section className="reports-command-deck" aria-label="Comparação de períodos">
         <div><span className="technical-index">CONTEXTO / HISTÓRICO</span><h2>{data.comparison ? "Atual × anterior" : "Todo o histórico armazenado"}</h2><p>{data.comparison ? `Janela anterior: ${analyticsTime(data.comparison.start_at, data.timezone)} até ${analyticsTime(data.comparison.end_at, data.timezone)}. Mesmo tempo decorrido, não necessariamente o mesmo efetivo.` : "Sem comparação artificial com um período anterior ao histórico consultado."}</p></div>
         <div className="reports-signal"><span>VARIAÇÃO DO TOTAL AJUSTADO</span><strong>{data.comparison?.change_percent != null ? `${data.comparison.change_percent > 0 ? "+" : ""}${data.comparison.change_percent.toLocaleString("pt-BR")}%` : "Sem base"}</strong><small>{data.comparison ? `${duration(data.comparison.previous.total_ms)} no período anterior` : "Comparação não aplicável"}</small></div>

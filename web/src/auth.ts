@@ -1,22 +1,13 @@
 import NextAuth from "next-auth";
 import Discord from "next-auth/providers/discord";
+import { hasDiscordAdministratorPermission } from "@/lib/discord-permissions";
 
 type DiscordGuild = {
   id?: string;
   owner?: boolean;
   permissions?: string | number;
+  permissions_new?: string | number;
 };
-
-function hasAdministratorPermission(guild: DiscordGuild): boolean {
-  if (guild.owner === true) return true;
-  if (guild.permissions == null) return false;
-  try {
-    const administrator = BigInt(8);
-    return (BigInt(String(guild.permissions)) & administrator) === administrator;
-  } catch {
-    return false;
-  }
-}
 
 const discordConfigured = Boolean(
   process.env.AUTH_DISCORD_ID && process.env.AUTH_DISCORD_SECRET,
@@ -61,7 +52,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               const officialGuild = guilds.find((guild) => guild.id === guildId.trim());
               token.guildVerified = Boolean(officialGuild);
               token.guildAdministrator = Boolean(
-                officialGuild && hasAdministratorPermission(officialGuild),
+                officialGuild && hasDiscordAdministratorPermission(officialGuild),
               );
             }
           } catch {
@@ -85,7 +76,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   cookies: {
     sessionToken: {
-      name: process.env.NODE_ENV === "production" ? "__Secure-choque.session" : "choque.session",
+      // Rotate cookie so JWTs issued before the Administrator claim cannot survive
+      // until their original eight-hour expiry.
+      name: process.env.NODE_ENV === "production"
+        ? "__Secure-choque.session.v2"
+        : "choque.session.v2",
       options: {
         httpOnly: true,
         sameSite: "lax",

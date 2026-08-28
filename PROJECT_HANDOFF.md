@@ -2,6 +2,10 @@
 
 ## Correção de acesso administrativo via Discord — incremento local — 2026-08-28
 
+- O cookie de sessão Web foi rotacionado para invalidar JWTs emitidos antes do claim de
+  administrador. A leitura do bitfield aceita `permissions`/`permissions_new` e propriedade da
+  guilda, cobrindo `Administrator` herdado por cargo; novos logins recalculam o sinal no OAuth.
+
 - O login do Centro de Comando agora preserva, no JWT OAuth, a permissão `Administrator` (ou
   propriedade da guilda) retornada pelo Discord para a guilda oficial.
 - A informação segue somente em header HMAC assinado até a API. Ela pode elevar um membro ativo e

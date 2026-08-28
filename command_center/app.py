@@ -478,6 +478,7 @@ app.add_middleware(
         "X-Request-Nonce",
         "X-Session-Issued-At",
         "X-Discord-Guild-Verified",
+        "X-Discord-Guild-Administrator",
         "X-Discord-Account-Ownership-Proof",
         "X-Actor-Discord-ID",
         "X-Guild-ID",

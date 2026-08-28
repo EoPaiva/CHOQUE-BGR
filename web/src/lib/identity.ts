@@ -7,6 +7,7 @@ export type CandidateIdentity = {
   accountVerified: true;
   sessionIssuedAt: number;
   guildVerified: boolean;
+  guildAdministrator: boolean;
   username: string;
   globalName: string | null;
   avatar: string | null;
@@ -28,6 +29,7 @@ export async function getDiscordSessionIdentity(
   accountVerified: true;
   sessionIssuedAt: number;
   guildVerified: boolean;
+  guildAdministrator: boolean;
   username: string;
   globalName: string | null;
   avatar: string | null;
@@ -39,6 +41,7 @@ export async function getDiscordSessionIdentity(
       accountVerified: true,
       sessionIssuedAt: session.user.sessionIssuedAt,
       guildVerified: session.user.guildVerified,
+      guildAdministrator: session.user.guildAdministrator,
       username: session.user.name ?? `discord-${session.user.discordId}`,
       globalName: session.user.name ?? null,
       avatar: session.user.image ?? null,
@@ -54,6 +57,7 @@ export async function getDiscordSessionIdentity(
       accountVerified: true,
       sessionIssuedAt: Math.floor(Date.now() / 1000),
       guildVerified: true,
+      guildAdministrator: false,
       username: process.env.WEB_DEV_DISCORD_USERNAME ?? "Candidato de desenvolvimento",
       globalName: process.env.WEB_DEV_DISCORD_USERNAME ?? null,
       avatar: null,

@@ -99,6 +99,7 @@ async def authenticate_request(
     x_request_nonce: str = Header(default=""),
     x_session_issued_at: str = Header(default=""),
     x_discord_guild_verified: str = Header(default=""),
+    x_discord_guild_administrator: str = Header(default=""),
     x_actor_discord_id: str = Header(default=""),
     x_guild_id: str = Header(default=""),
     x_authorization_guild_id: str = Header(default=""),
@@ -125,6 +126,7 @@ async def authenticate_request(
         x_discord_global_name=request.headers.get("x-discord-global-name", ""),
         x_discord_avatar=request.headers.get("x-discord-avatar", ""),
         x_discord_guild_verified=x_discord_guild_verified,
+        x_discord_guild_administrator=x_discord_guild_administrator,
     )
     if issued_at <= 0:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão web inválida.")
@@ -151,7 +153,8 @@ async def authenticate_request(
     access = await services.permissions.resolve_member_access(
         authorization_guild_id, discord_id
     )
-    technical_bootstrap = discord_id in _admin_ids()
+    discord_guild_administrator = x_discord_guild_administrator.lower() == "true"
+    technical_bootstrap = discord_id in _admin_ids() or discord_guild_administrator
     if not access or access.member_status in {"DISMISSED", "SUSPENDED"}:
         await _record_access(
             request, authorization_guild_id, discord_id, "AUTH", "DENIED"
@@ -322,6 +325,7 @@ async def _authenticate_internal(
     x_discord_global_name: str,
     x_discord_avatar: str,
     x_discord_guild_verified: str,
+    x_discord_guild_administrator: str = "",
 ) -> tuple[int, str, int]:
     expected = _configured_secret()
     if not x_guild_id.isdigit():
@@ -373,6 +377,8 @@ async def _authenticate_internal(
             x_discord_guild_verified.lower(),
         ]
     )
+    if x_discord_guild_administrator:
+        canonical_fields.append(x_discord_guild_administrator.lower())
     canonical = "\n".join(canonical_fields)
     calculated = hmac.new(expected.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(calculated, x_request_signature.lower()):
@@ -423,6 +429,7 @@ async def authenticate_internal_request(
         x_discord_global_name="",
         x_discord_avatar="",
         x_discord_guild_verified="false",
+        x_discord_guild_administrator="",
     )
     return InternalCaller(guild_id, correlation_id)
 
@@ -442,6 +449,7 @@ async def authenticate_candidate_request(
     x_discord_avatar: str = Header(default=""),
     x_discord_account_ownership_proof: str = Header(default=""),
     x_discord_guild_verified: str = Header(default=""),
+    x_discord_guild_administrator: str = Header(default=""),
 ) -> CandidateIdentity:
     if not x_actor_discord_id.isdigit():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identidade Discord inválida.")
@@ -460,6 +468,7 @@ async def authenticate_candidate_request(
         x_discord_global_name=x_discord_global_name,
         x_discord_avatar=x_discord_avatar,
         x_discord_guild_verified=x_discord_guild_verified,
+        x_discord_guild_administrator=x_discord_guild_administrator,
     )
     if issued_at <= 0 or not await request.app.state.services.security.session_allowed(
         guild_id, int(x_actor_discord_id), issued_at

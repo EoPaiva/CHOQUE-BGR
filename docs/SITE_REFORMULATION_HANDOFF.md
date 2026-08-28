@@ -28,6 +28,15 @@ Ruff, compileall e `git diff --check` verdes. O frontend ainda não foi publicad
 O commit seguinte `8fff2a2` complementa o topbar com contexto da rota, relógio local e atalho para a
 Caixa de Entrada, sem fabricar contagens de notificações.
 
+## Rollout autorizado — 2026-08-28
+
+O backup oficial da Discloud foi salvo em `C:\Users\mateu\discloud-backups\choque-bgr-api-20260828-100628`
+e validado com `quick_check=ok`, zero violações de FK e migration máxima 56. O stage sanitizado do
+backend foi publicado no app `choque-bgr-api`, que permaneceu Online com `/health` HTTP 200. O
+frontend foi publicado na Vercel em `dpl_4J1W5JWgTTjLxjLJ7v8j2Nrzv76N` (`READY`) e alias
+`https://choquebgr.online`; os smokes HTTP públicos passaram. A promoção para `main` e o smoke
+OAuth/Discord humano permanecem pendentes.
+
 **Branch protegida:** `main`; não commitar, fazer push ou merge diretamente nela. A promoção exige
 gates verdes e autorização explícita do proprietário.
 

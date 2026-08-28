@@ -23,6 +23,14 @@
 - O topbar agora exibe contexto factual da rota, relógio local atualizado e atalho persistente para
   a Caixa de Entrada (`8fff2a2`). Nenhuma contagem de notificação é inventada; o badge permanece
   condicionado a um contrato canônico de pendências.
+- Após autorização do proprietário, foi criado backup Discloud em
+  `C:\Users\mateu\discloud-backups\choque-bgr-api-20260828-100628` (quick_check `ok`, FK `0`,
+  migration `56`) e o stage sanitizado foi publicado em `choque-bgr-api`. O container ficou Online
+  e `/health` respondeu 200.
+- O frontend do mesmo corte foi publicado na Vercel como `dpl_4J1W5JWgTTjLxjLJ7v8j2Nrzv76N`,
+  `READY`, alias `https://choquebgr.online`; smoke HTTP público passou em `/status`,
+  `/recrutamento`, `/login`, `/dashboard` e `/inbox`. `main` ainda não foi promovida: falta o
+  smoke humano OAuth/Discord e a validação final dos gates de produção.
 
 - O Centro de Comando e a Inbox administrativa receberam uma camada visual operacional nova,
   mantendo os contratos, filtros, RBAC e encaminhamentos existentes. O Recrutamento administrativo

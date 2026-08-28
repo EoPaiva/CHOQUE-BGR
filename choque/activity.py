@@ -321,12 +321,12 @@ class ActivityService:
                 SUM(CASE WHEN status='NOT_MET' THEN 1 ELSE 0 END) AS not_met,
                 SUM(CASE WHEN status='EXEMPT' THEN 1 ELSE 0 END) AS exempt
             FROM weekly_activity_snapshots
-            WHERE guild_id=?
+            WHERE guild_id=? AND week_end_at<=?
             GROUP BY week_start_at, week_end_at
             ORDER BY week_start_at DESC, week_end_at DESC
             LIMIT ?
             """,
-            (guild_id, bounded_limit),
+            (guild_id, self.clock(), bounded_limit),
         )
         return [
             {

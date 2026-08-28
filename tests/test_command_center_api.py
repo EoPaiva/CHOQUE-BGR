@@ -716,6 +716,8 @@ def test_dashboard_exposes_route_specific_quick_action_capabilities(api_client) 
 
     command = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID))
     assert command.status_code == 200
+    assert command.json()["weekly_history"]["origin"] == "canonical.activity"
+    assert [row["key"] for row in command.json()["health"]["components"]] == ["BOT", "DB", "API"]
     assert command.json()["capabilities"] == {
         "view_readiness": True,
         "view_patrols": True,
@@ -727,6 +729,8 @@ def test_dashboard_exposes_route_specific_quick_action_capabilities(api_client) 
     instructor_headers = _headers(INSTRUCTOR_DISCORD_ID)
     reduced = client.get("/v1/dashboard", headers=instructor_headers)
     assert reduced.status_code == 200
+    assert reduced.json()["health"] is None
+    assert reduced.json()["weekly_history"] is None
     assert reduced.json()["capabilities"] == {
         "view_readiness": False,
         "view_patrols": False,
@@ -761,6 +765,7 @@ def test_dashboard_exposes_route_specific_quick_action_capabilities(api_client) 
     assert client.get("/v1/patrols", headers=instructor_headers).status_code == 200
     assert client.get("/v1/readiness", headers=instructor_headers).status_code == 403
     assert client.get("/v1/inbox", headers=instructor_headers).status_code == 403
+    assert client.get("/v1/inbox/summary", headers=instructor_headers).status_code == 403
     assert client.get("/v1/changes", headers=instructor_headers).status_code == 403
 
 
@@ -1044,6 +1049,11 @@ def test_command_can_view_inbox_and_rank_change_creates_outbox_atomically(api_cl
     assert dashboard.status_code == 200
     assert dashboard.json()["capabilities"]["view_inbox"] is True
     assert len(dashboard.json()["inbox"]) == 1
+    summary = client.get("/v1/inbox/summary", headers=_headers(ADMIN_DISCORD_ID))
+    assert summary.status_code == 200
+    assert summary.json()["total"] == 1
+    assert summary.json()["counts"]["MEMBER_APPLICATION"] == 1
+    assert set(summary.json()) == {"total", "counts", "generated_at"}
 
     response = client.post(
         f"/v1/members/{MEMBER_DISCORD_ID}/rank",

@@ -4623,6 +4623,42 @@ CREATE INDEX IF NOT EXISTS ix_member_departure_alerts_timeline
 ON member_departure_alerts(guild_id, left_at DESC, id DESC);
 """
 
+MIGRATION_057 = """
+-- Preserve the directional ledger and all delivered message IDs.
+ALTER TABLE personnel_actions ADD COLUMN movement_kind TEXT
+    CHECK (movement_kind IN ('CORRECTION','REVERSAL'));
+ALTER TABLE personnel_actions ADD COLUMN related_action_id INTEGER
+    REFERENCES personnel_actions(id) ON DELETE RESTRICT;
+CREATE UNIQUE INDEX ux_personnel_revision_source
+ON personnel_actions(guild_id, related_action_id) WHERE related_action_id IS NOT NULL;
+
+ALTER TABLE career_notifications ADD COLUMN channel_id INTEGER;
+ALTER TABLE career_notifications ADD COLUMN public_reason TEXT;
+ALTER TABLE career_notifications ADD COLUMN reason_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE career_notifications ADD COLUMN rendered_reason_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE career_notifications ADD COLUMN reason_editor_id INTEGER;
+ALTER TABLE career_notifications ADD COLUMN reason_edited_at INTEGER;
+ALTER TABLE career_notifications ADD COLUMN delivery_started_at INTEGER;
+ALTER TABLE career_notifications ADD COLUMN dm_delivery_started_at INTEGER;
+ALTER TABLE career_notifications ADD COLUMN dm_channel_id INTEGER;
+ALTER TABLE career_notifications ADD COLUMN publication_version INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE career_notification_reason_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    notification_id INTEGER NOT NULL REFERENCES career_notifications(id) ON DELETE RESTRICT,
+    version INTEGER NOT NULL,
+    public_reason TEXT NOT NULL,
+    actor_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE(notification_id, version)
+);
+CREATE TRIGGER career_reason_events_no_update BEFORE UPDATE ON career_notification_reason_events
+BEGIN SELECT RAISE(ABORT, 'career reason history is append-only'); END;
+CREATE TRIGGER career_reason_events_no_delete BEFORE DELETE ON career_notification_reason_events
+BEGIN SELECT RAISE(ABORT, 'career reason history is append-only'); END;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4680,6 +4716,7 @@ MIGRATIONS = (
     (54, MIGRATION_054),
     (55, MIGRATION_055),
     (56, MIGRATION_056),
+    (57, MIGRATION_057),
 )
 
 

@@ -23,7 +23,7 @@ async def seed_rank(bundle, name: str, level: int, role_id: int) -> int:
     )
 
 
-def test_rank_movement_announcement_identifies_responsible_and_reason() -> None:
+def test_rank_movement_announcement_identifies_responsible_without_private_reason() -> None:
     cog = object.__new__(CareerCommands)
     cog.bot = SimpleNamespace(config=SimpleNamespace(branding=Branding()))
 
@@ -44,7 +44,8 @@ def test_rank_movement_announcement_identifies_responsible_and_reason() -> None:
     assert embed.title == "⬆️ Promoção registrada"
     assert "<@456>" in embed.description
     assert "**Responsável:** <@999>" in embed.description
-    assert "**Motivo:** Promoção determinada pelo Comando" in embed.description
+    assert "Promoção determinada pelo Comando" not in embed.description
+    assert "**Motivo" not in embed.description
 
 
 async def seed_valid_hours(bundle, hours: int) -> None:

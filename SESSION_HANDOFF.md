@@ -1,6 +1,31 @@
 # SESSION_HANDOFF.md
 
-## Checkpoint atual — visual administrativo publicado — 2026-08-28
+## Checkpoint vigente — publicação v57 autorizada — 2026-08-28
+
+Fechamento operacional autorizado. Ver `docs/RELEASE_V57_20260828.md`: 700 Python,
+236 Web e gates aprovados; backup v56/restore/upgrade em cópia v57 validados.
+Próximo: commit/push Desenvolvimento, PR/main, checkpoint frio e rollout API/bot/Web.
+Não reabrir fases excluídas/adiadas nem certificar o mestre 65 ausente.
+
+## Checkpoint anterior — continuidade funcional local — 2026-08-28
+
+Branch `Desenvolvimento`, base `6786c69`; alterações ainda não commitadas. Sem push/merge/deploy,
+restart, dados reais ou migração oficial. Plano e evidências: `docs/CONTINUATION_20260828.md`.
+
+Fase 1 excluída; 2/3 adiadas. F4 implementada e validada (sino, gráficos semanais, saúde composta,
+ausências/avaliações). F5 com lacunas conhecidas corrigidas (metas financeiras e notificações/
+revisões de carreira); não certifica o prompt mestre integral. F6 analisada, sem implementação
+avançada: `docs/adr/013-advanced-charts-heatmap-feasibility.md`.
+
+Validação: 698 pytest da suíte ampla + 12 regressões finais de carreira; 236 Vitest/55 arquivos;
+lint/typecheck/build, E2E Chromium desktop/mobile, Ruff, compileall, secret scan e startup sintético
+v57 passaram. Revisão independente sem bloqueador. Os dois builds não versionados foram preservados.
+
+**Próximo limite:** revisão/commit local e autorização específica antes de promover/publicar v57.
+Rollout deve considerar rebind de boletins antigos, backup/restauração e bloqueio de progressão
+após correção/reversão. Não reabrir fases 1/2/3 nem declarar todas as 65 seções concluídas.
+
+## Checkpoint anterior — visual administrativo publicado — 2026-08-28
 
 - O dashboard `/dashboard` agora abre com um quadro operacional factual (snapshot, efetivo,
   patrulhas e pendências); `/inbox` ganhou resumo de triagem e sinalização do recorte. A fila

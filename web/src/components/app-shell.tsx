@@ -19,7 +19,6 @@ import {
   Network,
   Radio,
   BarChart3,
-  Bell,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -37,6 +36,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { logout } from "@/app/login/actions";
+import { InboxIndicator } from "@/components/inbox-indicator";
 import {
   accessFingerprint,
   can,
@@ -392,7 +392,7 @@ export function AppShell({ context, children }: { context: AccessContext; childr
           <div className="member-control">
             <div><strong>{liveContext.member.mta_nick}</strong><span>{identityLine}</span></div>
             <ChevronDown className="member-chevron" size={15} aria-hidden="true" />
-            <Link className="topbar-inbox" href="/inbox" aria-label="Abrir caixa de entrada"><Bell size={15} aria-hidden="true" /></Link>
+            {!accessRevoked && can(liveContext, "admin.inbox.view") && <InboxIndicator key={liveContext.authorization_version} pathname={pathname} />}
             <form action={logout}>
               <button className="account-exit" type="submit" aria-label="Sair do Centro de Comando"><LogOut size={15} aria-hidden="true" /></button>
             </form>

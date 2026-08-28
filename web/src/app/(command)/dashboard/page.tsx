@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { EmptyState, MetricStrip, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
 import { LiveDataRefresh } from "@/components/live-data-refresh";
+import { RequestHealth, type HealthComponent } from "@/components/request-health";
+import { WeeklyServiceChart, type ServiceWeek } from "@/components/weekly-service-chart";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, duration, isoDateTime, isoDuration, label } from "@/lib/format";
 
@@ -15,6 +17,8 @@ type DashboardData = {
   inbox: Row[];
   changes: { counts?: Record<string, number>; events?: Row[] };
   status?: { global_state?: string; updated_at?: number; components?: Row[] } | null;
+  weekly_history?: { periods: ServiceWeek[]; timezone: string } | null;
+  health?: { components: HealthComponent[] } | null;
   discord_links?: { primary?: string | null; recruitment?: string | null };
   capabilities: {
     view_readiness: boolean;
@@ -88,8 +92,13 @@ export default async function DashboardPage() {
         { label: "SUSPENSOS", value: counts.SUSPENDED ?? 0, tone: "danger" },
       ]} />
 
+      {(data.weekly_history || data.health) && <div className="dashboard-evidence-grid">
+        {data.weekly_history && <WeeklyServiceChart periods={data.weekly_history.periods} timezone={data.weekly_history.timezone} />}
+        {data.health && <RequestHealth components={data.health.components} />}
+      </div>}
+
       {data.status?.components?.length ? <section className="command-section system-health" aria-label="Saúde dos componentes do sistema">
-        <SectionHeader index="01" title="Saúde do sistema" meta={data.status.global_state ?? "Estado não informado"} />
+        <SectionHeader index="01" title="Estados declarados dos módulos" meta={data.status.updated_at ? `Registro: ${dateTime(data.status.updated_at)}` : "Instante não informado"} />
         <div className="system-health-grid">
           {data.status.components.map((component) => <div key={String(component.component_key)}>
             <span>{String(component.label ?? component.component_key)}</span>

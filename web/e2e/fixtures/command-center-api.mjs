@@ -178,6 +178,15 @@ const reports = {
   ],
 };
 
+dashboard.weekly_history = { periods: reports.weekly_history, timezone: reports.timezone };
+dashboard.health = { components: [
+  { key: "BOT", label: "Bot / Gateway", state: "UNKNOWN", observed_at: null, source: "Monitor do bot (fixture)", detail: "Sem sinal recente confirmado; não implica indisponibilidade." },
+  { key: "DB", label: "Banco de dados", state: "OPERACIONAL", observed_at: generatedAt, source: "Leituras do dashboard (fixture)", detail: "Consultas concluídas nesta requisição." },
+  { key: "API", label: "API", state: "OPERACIONAL", observed_at: generatedAt, source: "GET /v1/dashboard (fixture)", detail: "Resposta autenticada nesta requisição." },
+] };
+readiness.history = reports.weekly_history;
+readiness.timezone = reports.timezone;
+
 const changes = {
   counts: {
     MEMBER_PROMOTED: 2,
@@ -224,6 +233,9 @@ const auditRows = [
 
 const selfDossier = {
   dossier: {
+    absences: [{ id: 1, starts_at: generatedAt - 86400000, ends_at: generatedAt, status: "ENDED", reason: "Ausência aprovada de teste" }],
+    training_evaluations: [{ id: 1, created_at: generatedAt, attendance: "PRESENT", result: "APPROVED", performance: "Boa execução", observation: "Treino concluído de teste" }],
+    recruit_evaluations: [{ id: 1, created_at: generatedAt, outcome: "APPROVED", observation: "Avaliação de teste" }],
     flags: [],
     member: { ...accessContext.member, joined_at: Date.parse("2025-02-10T15:00:00.000Z") },
     patrol_statistics: { total: 18 },
@@ -663,6 +675,7 @@ const server = createServer(async (request, response) => {
   const path = requestUrl.pathname;
   if (path === "/v1/me" || path === "/v1/context") send(response, 200, accessContext);
   else if (path === "/v1/dashboard") send(response, 200, dashboard);
+  else if (path === "/v1/inbox/summary") send(response, 200, { total: 124, generated_at: Date.now() });
   else if (path === "/v1/readiness") send(response, 200, readiness);
   else if (path === "/v1/reports") {
     const requestedWeeks = Number(requestUrl.searchParams.get("weeks") ?? 8);

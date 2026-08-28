@@ -14,6 +14,8 @@ from choque.embeds import branded_embed
 from choque.errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from choque.models import PersonnelActionType
 from choque.time_utils import discord_timestamp, format_duration, period_bounds
+from cogs.career_publication_delivery import CareerPublicationDelivery
+from cogs.career_publication_ui import CareerPublicationView
 from cogs.config_ui import respond_error
 from cogs.member_sync import sync_rank_to_discord
 
@@ -594,6 +596,7 @@ class CareerCommands(commands.Cog):
         self._panel_lock = asyncio.Lock()
         self._initialized_guilds: set[int] = set()
         self.bot.add_view(CareerPanelView())
+        self.bot.add_view(CareerPublicationView())
         if not self.bot.check_mode:
             self.progression_loop.start()
             self.notification_loop.start()
@@ -634,6 +637,7 @@ class CareerCommands(commands.Cog):
             if notification is None:
                 break
             await self._deliver_notification(notification)
+        await CareerPublicationDelivery(self.bot, self._notification_embed).refresh_reasons()
 
     @notification_loop.before_loop
     async def before_notification_loop(self) -> None:
@@ -711,14 +715,26 @@ class CareerCommands(commands.Cog):
             "OFFICER_DECISION": "🛡️ Decisão da candidatura ao Oficialato",
         }
         if notification_type in {"PROMOTION", "DEMOTION"}:
+            kind = str(payload.get("movement_kind") or notification_type)
+            if kind == "CORRECTION":
+                titles[notification_type] = "📝 Correção de patente registrada"
+            elif kind == "REVERSAL":
+                titles[notification_type] = "↩️ Reversão de movimentação registrada"
             actor_id = payload.get("actor_id")
-            responsible = f"<@{actor_id}>" if actor_id else "Comando da CHOQUE"
+            responsible = f"<@{actor_id}>" if actor_id else "Sistema / autor humano não registrado"
             description = (
                 f"<@{payload['discord_id']}> • **{payload.get('from_rank_name') or 'Sem patente'}** "
                 f"→ **{payload.get('to_rank_name') or 'Sem patente'}**\n"
                 f"**Responsável:** {responsible}\n"
-                f"**Motivo:** {payload.get('reason') or 'Progressão automática por critérios válidos.'}"
+                f"**Origem:** {payload.get('source') or 'Não informada'}\n"
             )
+            if payload.get("occurred_at"):
+                description += f"**Data:** {discord_timestamp(int(payload['occurred_at']), 'F')}\n"
+            if payload.get("related_action_id"):
+                description += f"**Ação original:** #{payload['related_action_id']}\n"
+            if payload.get("public_reason"):
+                description += f"**Motivo público:** {discord.utils.escape_markdown(str(payload['public_reason']))}\n"
+                description += f"Inclusão v{payload.get('reason_version')} por <@{payload.get('reason_editor_id')}>."
         elif notification_type == "MERIT":
             description = (
                 f"**{payload.get('merit_type')} • {payload.get('category')}** "
@@ -815,6 +831,9 @@ class CareerCommands(commands.Cog):
             )
 
     async def _deliver_notification(self, row: dict[str, object]) -> None:
+        if row["notification_type"] in {"PROMOTION", "DEMOTION"}:
+            await CareerPublicationDelivery(self.bot, self._notification_embed).deliver(row)
+            return
         now = self.bot.services.career.clock()
         notification_id = int(row["id"])
         try:

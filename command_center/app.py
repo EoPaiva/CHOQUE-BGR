@@ -35,6 +35,7 @@ from choque.rbac import ALL_KNOWN_PERMISSIONS
 from choque.time_utils import period_bounds, utc_now_ms
 
 from .discipline import router as discipline_router
+from .health import request_health
 from .rate_limit import SlidingWindowRateLimiter
 from .security import (
     CandidateIdentity,
@@ -158,7 +159,7 @@ _DOSSIER_MEMBER_FIELDS = (
 )
 
 _DOSSIER_HISTORY_FIELDS: dict[str, tuple[str, ...]] = {
-    "personnel_actions": ("id", "action_type", "reason", "created_at"),
+    "personnel_actions": ("id", "action_type", "movement_kind", "related_action_id", "reason", "created_at"),
     "punishments": (
         "id",
         "punishment_type",
@@ -1063,8 +1064,17 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
     inbox = []
     changes: dict[str, object] = {"counts": {}, "events": []}
     status_snapshot: dict[str, object] | None = None
+    weekly_history = None
+    health_snapshot = None
+    if actor.can("reports.view"):
+        weekly_history = {
+            "periods": await services.activity.weekly_history(actor.guild_id, limit=8),
+            "timezone": str(await services.settings.get(actor.guild_id, "timezone")),
+            "origin": "canonical.activity",
+        }
     if actor.can("operations.view"):
         status_snapshot = plain(await services.status.snapshot(actor.guild_id))
+        health_snapshot = request_health(status_snapshot, utc_now_ms())
     if actor.can("admin.inbox.view"):
         inbox = (await services.operations.administrative_inbox(actor.guild_id))[:8]
     if actor.can("changes.view"):
@@ -1082,6 +1092,8 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
             "inbox": inbox,
             "changes": changes,
             "status": status_snapshot,
+            "weekly_history": weekly_history,
+            "health": health_snapshot,
             "discord_links": discord_links,
             "capabilities": {
                 "view_readiness": actor.can("operations.view"),
@@ -1112,6 +1124,7 @@ async def readiness(request: Request, actor: Actor) -> Any:
             "summary": summary,
             "weekly": weekly,
             "history": history,
+            "timezone": str(await services.settings.get(actor.guild_id, "timezone")),
             "members": dashboard_rows,
         }
     )
@@ -2596,6 +2609,12 @@ InboxItemType = Literal[
     "OPERATIONAL_FLAG",
     "PATROL_COMMANDER_FLAG",
 ]
+
+
+@app.get("/v1/inbox/summary")
+async def inbox_summary(request: Request, actor: Actor) -> Any:
+    require_permission(actor, "admin.inbox.view")
+    return await request.app.state.services.operations.administrative_inbox_summary(actor.guild_id)
 
 
 @app.get("/v1/inbox")

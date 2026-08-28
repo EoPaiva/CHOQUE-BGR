@@ -3,12 +3,12 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P4.4 Tickets
+## 0. Checkpoint mais recente — P4.5 Inbox
 
-**Branch operacional:** `Desenvolvimento`. P4.4 está implementada localmente; sem push, merge,
+**Branch operacional:** `Desenvolvimento`. P4.5 está implementada localmente; sem push, merge,
 deploy, migration oficial, restart ou acesso a segredos/produção.
 
-**Entregue:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
+**Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
 com whitelist de formulário, sala, participantes ativos, transcript metadata, timeline e protocolo
 de transferência. Discord IDs chegam como texto; payloads/JSON internos não chegam ao dashboard,
 Inbox ou dossiê. Ações de sala continuam no controle privado Discord, agora com `expected_version`
@@ -16,7 +16,12 @@ transacional em claim, release, prioridade, participantes, decisão, encerrament
 Reabertura de ticket aprovado foi bloqueada. Falha parcial de arquivamento ganha retry no restart;
 transcript só publica em canal registrado dentro da categoria privada de arquivo.
 
-**Gates focados:** 18 testes novos/afetados de Tickets; **652 pytest completos** nesta retomada,
+**P4.5 entregue:** `/v1/inbox` agora tem tipo, limite, `has_more` e envelope estável; IDs Discord
+chegam como texto, JSON interno fica fora do DTO e a fila encaminha tickets, transferências,
+recrutamento e cursos aos módulos corretos. Ticket não aceita mais decisão duplicada pela Inbox;
+decisão continua no controle privado Discord ou no dossiê especializado.
+
+**Gates focados:** **653 pytest completos**,
 **209 Vitest/48 arquivos**, typecheck, build, lint, Ruff, compileall, `SECRET_SCAN_OK` e `git diff
 --check` verdes. E2E local: **20 Chromium aprovados**, 9 cenários skip previstos e 13 Firefox sem
 execução por `spawn UNKNOWN` do binário SideBySide do Windows; o bloqueio Firefox é externo e já
@@ -25,8 +30,8 @@ Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam for
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** registrar o commit P4.4 local. Em seguida continuar direto na P4.5 Inbox:
-filtros/limites, roteamento especializado e redaction de DTOs, sem duplicar decisões. Não iniciar
+**Próxima ação exata:** registrar o commit P4.5 local. Em seguida continuar direto na P4.6:
+ações Web de ADV e Cursos com contratos próprios, expected_version e outbox/auditoria. Não iniciar
 deploy, push ou migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato

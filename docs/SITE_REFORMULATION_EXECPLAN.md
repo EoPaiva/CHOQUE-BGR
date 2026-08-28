@@ -393,6 +393,24 @@ allowlisted, limites explícitos e nenhuma decisão duplicada. Preservar `/v1/in
 adicionar testes de tipo, guild, redaction, limite, roteamento para Tickets/Transferências,
 Recrutamento e Cursos. Sem migração ou publicação.
 
+### Corte validado — P4.5 Inbox
+
+- [x] `/v1/inbox` mantém RBAC/guild e passa a aceitar `item_type` allowlisted e `limit` 1–100,
+  devolvendo `items`, `limit`, `has_more` e filtro aplicado. IDs Discord são strings e JSON/hash
+  internos não entram no envelope.
+- [x] A fila Web mostra o recorte e filtros nomeados, encaminha ticket comum ao dossiê de Tickets,
+  transferência ao protocolo TRF, candidatura ao dossiê de Recrutamento e curso ao módulo de
+  Treinamentos; tickets não duplicam decisão no formulário genérico.
+- [x] Testes: **653 pytest**, **213 Vitest/49 arquivos**, typecheck/build/lint, Ruff/compileall,
+  scanner e diff check verdes. Firefox continua bloqueado por `spawn UNKNOWN` externo já registrado.
+
+### Próxima fase — P4.6 Ações Web de ADV e Cursos
+
+Implementar somente contratos próprios para mutações autorizadas de ADV e Cursos, com
+`expected_version`, RBAC por operação, outbox quando houver efeito Discord e auditoria factual.
+Preservar o fluxo Discord, não inferir progresso individual de ocupação e não iniciar migração,
+deploy ou publicação.
+
 Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.
 
 Nota operacional: builds isolados `.next-e2e/` e `.next-e2e-p39-final/` ficaram não versionados

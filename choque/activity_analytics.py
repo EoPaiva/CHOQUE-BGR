@@ -143,6 +143,86 @@ def summarize_new_members(members, segments, now: int) -> dict[str, object]:
     }
 
 
+def retention_periods(edges: list[int], active_sets: list[set[int]]) -> list[dict[str, object]]:
+    """Compare each activity cohort with the immediately following period."""
+    periods = []
+    for index, (left, right) in enumerate(zip(edges, edges[1:], strict=False)):
+        current = active_sets[index]
+        following = active_sets[index + 1] if index + 1 < len(active_sets) else None
+        retained = None if following is None else len(current & following)
+        periods.append(
+            {
+                "start_at": left,
+                "end_at": right,
+                "active_count": len(current),
+                "next_active_count": None if following is None else len(following),
+                "retained_count": retained,
+                "retention_percent": round(retained / len(current) * 100, 2)
+                if retained is not None and current
+                else None,
+            }
+        )
+    return periods
+
+
+async def retention_analytics(
+    database: Database,
+    guild_id: int,
+    *,
+    start: int,
+    end: int,
+    now: int,
+    zone: ZoneInfo,
+) -> dict[str, object]:
+    """Measure month-to-month return using the explicit valid-segment criterion."""
+    period_edges = boundaries(start, end, zone, "month")
+    last_start = period_edges[-2]
+    local = datetime.fromtimestamp(last_start / 1000, zone)
+    following = local.replace(
+        day=1, hour=0, minute=0, second=0, microsecond=0,
+        year=local.year + (local.month == 12), month=local.month % 12 + 1,
+    )
+    next_edge = int(following.timestamp() * 1000)
+    query_edges = period_edges + [next_edge] if next_edge > period_edges[-1] else period_edges
+    query_end = min(now, next_edge)
+    active_sets = [set() for _ in query_edges[:-1]]
+    if query_end > start:
+        countable = countable_shift_clause()
+        rows = await database.fetchall(
+            f"""
+            SELECT s.member_id, ss.started_at AS start_at,
+                   MIN(COALESCE(ss.ended_at, ?), ?) AS end_at
+            FROM shift_segments ss
+            JOIN shifts s ON s.id=ss.shift_id AND s.guild_id=ss.guild_id
+            WHERE s.guild_id=? AND ss.started_at<? AND COALESCE(ss.ended_at, ?)>?
+              AND {countable}
+            ORDER BY ss.started_at, ss.id
+            LIMIT ?
+            """,
+            (now, query_end, guild_id, query_end, now, start, now, MAX_RECORDS + 1),
+        )
+        if len(rows) > MAX_RECORDS:
+            raise ValidationError(
+                "Mais de 50.000 segmentos no recorte de retenção. Reduza o período; os dados não foram truncados."
+            )
+        for row in rows:
+            index = max(0, bisect_right(query_edges, row["start_at"]) - 1)
+            while index < len(active_sets) and query_edges[index] < row["end_at"]:
+                overlap = max(
+                    0,
+                    min(query_edges[index + 1], row["end_at"])
+                    - max(query_edges[index], row["start_at"]),
+                )
+                if overlap:
+                    active_sets[index].add(int(row["member_id"]))
+                index += 1
+    return {
+        "grain": "month",
+        "criterion": "at_least_one_valid_segment",
+        "periods": retention_periods(period_edges, active_sets),
+    }
+
+
 async def new_member_activity(
     database: Database, guild_id: int, *, start: int, end: int, now: int
 ) -> dict[str, object]:
@@ -309,6 +389,9 @@ async def activity_analytics(
     new_members = await new_member_activity(
         database, guild_id, start=start_at, end=end_at, now=now
     )
+    retention = await retention_analytics(
+        database, guild_id, start=start_at, end=end_at, now=now, zone=zone
+    )
     previous = summarize(rows, previous_start, start_at)
     delta = summary["total_ms"] - previous["total_ms"]
     return {
@@ -327,6 +410,7 @@ async def activity_analytics(
         "summary": summary,
         "session_stats": session_stats,
         "new_member_activity": new_members,
+        "retention": retention,
         "periods": periods,
         "comparison": None
         if period == "all"

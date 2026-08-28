@@ -63,6 +63,16 @@ def test_new_member_funnel_counts_thresholds_and_thirty_day_continuation():
     }
 
 
+def test_retention_periods_compares_distinct_active_members_with_next_period():
+    result = analytics_module.retention_periods(
+        [0, 1, 2], [{1, 2, 3}, {2, 3, 4}, {4}]
+    )
+    assert result == [
+        {"start_at": 0, "end_at": 1, "active_count": 3, "next_active_count": 3, "retained_count": 2, "retention_percent": 66.67},
+        {"start_at": 1, "end_at": 2, "active_count": 3, "next_active_count": 1, "retained_count": 1, "retention_percent": 33.33},
+    ]
+
+
 def instant(value, zone="America/Sao_Paulo"):
     return int(datetime.fromisoformat(value).replace(tzinfo=ZoneInfo(zone)).timestamp() * 1000)
 

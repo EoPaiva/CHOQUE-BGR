@@ -3,10 +3,12 @@ export type AnalyticsSummary = { segment_ms: number; adjustment_ms: number; tota
 export type SessionBand = { key: string; label: string; count: number };
 export type SessionStats = { count: number; average_ms: number; median_ms: number; max_ms: number; distribution: SessionBand[] };
 export type NewMemberActivity = { registered: number; started_service: number; reached_5h: number; reached_10h: number; eligible_after_30d: number; active_after_30d: number };
+export type RetentionPeriod = { start_at: number; end_at: number; active_count: number; next_active_count: number | null; retained_count: number | null; retention_percent: number | null };
+export type RetentionData = { grain: string; criterion: string; periods: RetentionPeriod[] };
 export type AnalyticsData = {
   generated_at: number; timezone: string; origin: string; coverage: string;
   period: string; granularity: string; start_at: number; end_at: number; has_records: boolean;
-  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; periods: AnalyticsPeriod[];
+  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; periods: AnalyticsPeriod[];
   comparison: null | { start_at: number; end_at: number; previous: AnalyticsSummary; delta_ms: number; change_percent: number | null };
 };
 export function analyticsTime(value: number, timezone: string) {

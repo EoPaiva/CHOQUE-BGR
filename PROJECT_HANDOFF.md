@@ -2864,6 +2864,17 @@ Programa Web. Tudo continua na ordem de
   e build. O conjunto Python/Web completo anterior permanece verde; o conjunto Web focado foi repetido.
 - O commit ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo gate de promoção.
 
+# Checkpoint de desenvolvimento — Retenção mensal — 2026-08-28
+
+- O Analytics Global agora inclui `retention`, comparando conjuntos de militares com pelo menos um
+  segmento válido em meses consecutivos. O DTO não expõe IDs; entrega ativos, mantidos e percentual.
+- O último período fica sem base quando ainda não existe o mês seguinte. O critério é explícito como
+  `at_least_one_valid_segment`, sem inferir status histórico ou aplicar punição/classificação.
+- Validação deste corte: 66 testes Python focados, Ruff, 5 testes Web de Analytics, typecheck, ESLint
+  e build. Nenhuma migration ou dependência nova foi adicionada.
+- O commit deste corte ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo
+  gate de promoção.
+
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
 
 - P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.

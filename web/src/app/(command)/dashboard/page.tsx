@@ -45,6 +45,9 @@ export default async function DashboardPage() {
     { enabled: data.capabilities.view_inbox, href: "/inbox", label: "Inbox" },
     { enabled: data.capabilities.view_changes, href: "/changes", label: "Mudanças" },
   ].filter((action) => action.enabled);
+  const activePatrols = data.patrols.length;
+  const pendingItems = data.inbox.length;
+  const operationalTotal = Object.values(counts).reduce((total, value) => total + Number(value ?? 0), 0);
   return (
     <>
       <LiveDataRefresh intervalMs={10_000} />
@@ -56,6 +59,18 @@ export default async function DashboardPage() {
           {quickActions.map((action) => <Link className="button button-secondary compact" href={action.href} key={action.href}>{action.label}</Link>)}
         </nav> : undefined}
       />
+      <section className="dashboard-command-deck" aria-label="Leitura operacional do Centro de Comando">
+        <div className="dashboard-command-intro">
+          <span className="technical-index">VISÃO / OPERACIONAL</span>
+          <h2>Comando em leitura contínua.</h2>
+          <p>O quadro consolida o último snapshot recebido; decisões, registros e encaminhamentos continuam nos módulos responsáveis.</p>
+        </div>
+        <div className="dashboard-signal-grid">
+          <div><span>EFETIVO NO RECORTE</span><strong>{operationalTotal}</strong><small>Estados operacionais atuais</small></div>
+          <div className={activePatrols ? "active" : "neutral"}><span>PATRULHAS ATIVAS</span><strong>{activePatrols}</strong><small>{activePatrols ? "Operações acompanhadas agora" : "Nenhuma operação em andamento"}</small></div>
+          <div className={pendingItems ? "warning" : "active"}><span>PENDÊNCIAS NO RECORTE</span><strong>{pendingItems}</strong><small>{pendingItems ? "Encaminhar pela caixa administrativa" : "Sem itens recentes na caixa"}</small></div>
+        </div>
+      </section>
       {(data.discord_links?.primary || data.discord_links?.recruitment) && <section className="command-section" aria-label="Convites Discord">
         <SectionHeader index="01" title="Acesso ao Discord" meta="Links configurados pela Administração" />
         <div className="quick-action-nav">

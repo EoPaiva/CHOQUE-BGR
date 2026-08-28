@@ -3,37 +3,31 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P4.3 Transferências
+## 0. Checkpoint mais recente — P4.4 Tickets
 
-**Branch operacional:** `Desenvolvimento`. P4.3 está validado localmente e aguarda apenas o commit
-deste corte. Tudo permanece local: sem push, merge, deploy, migration, restart ou acesso a
-segredos/produção. Confirmar o SHA após o commit com `git log -1 --oneline`.
+**Branch operacional:** `Desenvolvimento`. P4.4 está implementada localmente; sem push, merge,
+deploy, migration oficial, restart ou acesso a segredos/produção.
 
-**Entregue:** P4.3 adiciona `/v1/transfers` e `/v1/transfers/{ticket_id}` com DTO mínimo, TRF-ID,
-origem, patente anterior, responsável, timeline filtrada e estados separados. A primeira decisão
-usa `ticket.review` e patente dentro do teto; a segunda usa `recruitment.review` e deriva o vínculo
-do `transfer_cases.member_application_id`. Versão, guild, concorrência e replay são verificados
-dentro das transações; snapshots/JSON internos e cargos Discord não chegam ao navegador. O Inbox
-genérico encaminha ambos os tipos ao dossiê e não pode contornar o protocolo. A interface tem fila,
-dossiê, confirmação, reauth, conflito/retry, mobile/desktop e histórico factual.
+**Entregue:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
+com whitelist de formulário, sala, participantes ativos, transcript metadata, timeline e protocolo
+de transferência. Discord IDs chegam como texto; payloads/JSON internos não chegam ao dashboard,
+Inbox ou dossiê. Ações de sala continuam no controle privado Discord, agora com `expected_version`
+transacional em claim, release, prioridade, participantes, decisão, encerramento e reabertura.
+Reabertura de ticket aprovado foi bloqueada. Falha parcial de arquivamento ganha retry no restart;
+transcript só publica em canal registrado dentro da categoria privada de arquivo.
 
-**Gates desta retomada:** **649 pytest completos** (21 avisos de depreciação preexistentes),
-**207 Vitest/47 arquivos**, typecheck/build e lint excluindo `.next-e2e*/**`, Ruff/compileall,
-diff check verdes e E2E autenticado atualizado aprovado. Seis baselines novas 390/1440 foram
-inspecionadas, **48 no total**. Revisão independente Web sem achados funcionais e revisão de
-segurança backend com **97 testes/probes aprovados**. Firefox SideBySide e leitor de tela seguem
-gates externos; não houve mudança de schema/dependências.
-
-**Pendências preservadas:** ações Web próprias de ADV e de inscrição/decisão de Cursos, progresso
-individual, suporte de `expected_version` no modal Discord e lacunas P3/P4 continuam na fila.
-Fluxos Discord existentes não foram alterados.
+**Gates focados:** 18 testes novos/afetados de Tickets; **652 pytest completos** nesta retomada,
+**209 Vitest/48 arquivos**, typecheck, build, lint, Ruff, compileall, `SECRET_SCAN_OK` e `git diff
+--check` verdes. E2E local: **20 Chromium aprovados**, 9 cenários skip previstos e 13 Firefox sem
+execução por `spawn UNKNOWN` do binário SideBySide do Windows; o bloqueio Firefox é externo e já
+documentado. Avisos de depreciação existentes permanecem.
 Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam fora do Git. Os builds
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** P4.4 Tickets: auditar fila, sala, participantes, transcript/histórico,
-encerramento e reabertura nos contratos existentes; depois separar a Inbox em fluxos especializados
-sem duplicar decisões nem expor payloads internos. Não iniciar deploy nem migração.
+**Próxima ação exata:** registrar o commit P4.4 local. Em seguida continuar direto na P4.5 Inbox:
+filtros/limites, roteamento especializado e redaction de DTOs, sem duplicar decisões. Não iniciar
+deploy, push ou migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato
 

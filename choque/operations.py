@@ -3519,6 +3519,28 @@ class OperationsService:
         )
         requested_type = item_type.upper() if item_type else None
         items: list[dict[str, object]] = []
+        private_fields = {
+            "payload_json",
+            "evidence_json",
+            "request_snapshot_json",
+            "metadata_json",
+            "content_sha256",
+            "integrity_hash",
+        }
+        discord_fields = {
+            "discord_id",
+            "subject_discord_id",
+            "requester_discord_id",
+            "target_discord_id",
+            "requester_id",
+            "claimed_by",
+            "reviewed_by",
+            "command_decided_by",
+            "member_decided_by",
+            "actor_id",
+            "channel_id",
+            "role_id",
+        }
         for source_type, table, where, time_column in sources:
             if requested_type and requested_type != source_type:
                 continue
@@ -3527,7 +3549,15 @@ class OperationsService:
                 (guild_id,),
             )
             for row in rows:
-                items.append({"type": source_type, "id": int(row["id"]), "data": dict(row)})
+                data: dict[str, object] = {}
+                for key in row.keys():
+                    if key in private_fields or key.endswith("_json"):
+                        continue
+                    value = row[key]
+                    if key in discord_fields and value is not None:
+                        value = str(int(value))
+                    data[key] = value
+                items.append({"type": source_type, "id": int(row["id"]), "data": data})
         items.sort(key=lambda item: int(item["data"]["inbox_time"]), reverse=True)
         items = items[:limit]
         transfers = await self.database.fetchall(

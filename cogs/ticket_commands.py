@@ -879,6 +879,11 @@ class TicketQueueSelect(discord.ui.Select):
                 ticket_type=str(ticket["ticket_type"]),
                 permission=self.permission,
                 module=self.module,
+                expected_version=int(
+                    ticket["transfer_version"]
+                    if ticket["ticket_type"] == "TRANSFER"
+                    else ticket["version"]
+                ),
             ),
         )
 
@@ -932,6 +937,7 @@ class TicketDecisionModal(ErrorModal, title="Decisão do atendimento"):
         permission: str,
         module: str,
         approved_rank_id: int | None = None,
+        expected_version: int | None = None,
     ) -> None:
         super().__init__()
         self.ticket_id = ticket_id
@@ -940,6 +946,7 @@ class TicketDecisionModal(ErrorModal, title="Decisão do atendimento"):
         self.permission = permission
         self.module = module
         self.approved_rank_id = approved_rank_id
+        self.expected_version = expected_version
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         actor = await require_reviewer(interaction, self.permission, self.module)
@@ -953,6 +960,7 @@ class TicketDecisionModal(ErrorModal, title="Decisão do atendimento"):
                 approved=self.approved,
                 reason=str(self.reason),
                 approved_rank_id=self.approved_rank_id,
+                expected_version=self.expected_version,
             )
         else:
             ticket = await bot.services.tickets.decide(
@@ -961,6 +969,7 @@ class TicketDecisionModal(ErrorModal, title="Decisão do atendimento"):
                 actor.id,
                 approved=self.approved,
                 reason=str(self.reason),
+                expected_version=self.expected_version,
             )
         cog = bot.get_cog("TicketCommands")
         if isinstance(cog, TicketCommands):
@@ -980,10 +989,12 @@ class TransferRankSelect(discord.ui.Select):
         *,
         permission: str,
         module: str,
+        expected_version: int,
     ) -> None:
         self.ticket_id = ticket_id
         self.permission = permission
         self.module = module
+        self.expected_version = expected_version
         super().__init__(
             placeholder="Selecione a patente autorizada",
             min_values=1,
@@ -1008,6 +1019,7 @@ class TransferRankSelect(discord.ui.Select):
                 permission=self.permission,
                 module=self.module,
                 approved_rank_id=int(self.values[0]),
+                expected_version=self.expected_version,
             )
         )
 
@@ -1020,6 +1032,7 @@ class TransferRankDecisionView(ErrorView):
         *,
         permission: str,
         module: str,
+        expected_version: int,
     ) -> None:
         super().__init__(timeout=300)
         self.permission = permission
@@ -1030,6 +1043,7 @@ class TransferRankDecisionView(ErrorView):
                 ranks,
                 permission=permission,
                 module=module,
+                expected_version=expected_version,
             )
         )
 
@@ -1050,12 +1064,14 @@ class TicketDecisionView(ErrorView):
         ticket_type: str,
         permission: str,
         module: str,
+        expected_version: int,
     ) -> None:
         super().__init__(timeout=300)
         self.ticket_id = ticket_id
         self.ticket_type = ticket_type
         self.permission = permission
         self.module = module
+        self.expected_version = expected_version
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         try:
@@ -1083,6 +1099,7 @@ class TicketDecisionView(ErrorView):
                     ranks,
                     permission=self.permission,
                     module=self.module,
+                    expected_version=self.expected_version,
                 ),
                 ephemeral=True,
             )
@@ -1094,6 +1111,7 @@ class TicketDecisionView(ErrorView):
                 ticket_type=self.ticket_type,
                 permission=self.permission,
                 module=self.module,
+                expected_version=self.expected_version,
             )
         )
 
@@ -1106,6 +1124,7 @@ class TicketDecisionView(ErrorView):
                 ticket_type=self.ticket_type,
                 permission=self.permission,
                 module=self.module,
+                expected_version=self.expected_version,
             )
         )
 
@@ -1641,6 +1660,10 @@ class CloseTicketModal(ErrorModal, title="Encerrar atendimento"):
         max_length=8,
     )
 
+    def __init__(self, expected_version: int | None = None) -> None:
+        super().__init__()
+        self.expected_version = expected_version
+
     async def on_submit(self, interaction: discord.Interaction) -> None:
         actor, bot, _, ticket = await ticket_room_context(interaction)
         is_operator = await bot.services.permissions.has(actor, "ticket.manage")
@@ -1661,6 +1684,7 @@ class CloseTicketModal(ErrorModal, title="Encerrar atendimento"):
             int(ticket["id"]),
             actor.id,
             str(self.reason),
+            expected_version=self.expected_version,
         )
         await interaction.followup.send(
             f"🔒 Atendimento **#{ticket['id']}** encerrado. O canal será arquivado.",
@@ -1685,11 +1709,19 @@ class ReopenTicketModal(ErrorModal, title="Reabrir atendimento"):
         max_length=500,
     )
 
+    def __init__(self, expected_version: int | None = None) -> None:
+        super().__init__()
+        self.expected_version = expected_version
+
     async def on_submit(self, interaction: discord.Interaction) -> None:
         actor, bot, room, _ = await require_ticket_operator(interaction, "ticket.reopen")
         await interaction.response.defer(ephemeral=True, thinking=True)
         ticket = await bot.services.tickets.reopen(
-            actor.guild.id, int(room["ticket_id"]), actor.id, str(self.reason)
+            actor.guild.id,
+            int(room["ticket_id"]),
+            actor.id,
+            str(self.reason),
+            expected_version=self.expected_version,
         )
         cog = bot.get_cog("TicketCommands")
         if not isinstance(cog, TicketCommands):
@@ -1728,7 +1760,8 @@ class TranscriptReasonModal(ErrorModal, title="Gerar transcrição"):
 
 
 class TicketPrioritySelect(discord.ui.Select):
-    def __init__(self) -> None:
+    def __init__(self, expected_version: int) -> None:
+        self.expected_version = expected_version
         super().__init__(
             placeholder="Defina a prioridade operacional",
             options=[
@@ -1742,7 +1775,11 @@ class TicketPrioritySelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction) -> None:
         actor, bot, room, _ = await require_ticket_operator(interaction, "ticket.priority.manage")
         ticket = await bot.services.tickets.set_priority(
-            actor.guild.id, int(room["ticket_id"]), actor.id, self.values[0]
+            actor.guild.id,
+            int(room["ticket_id"]),
+            actor.id,
+            self.values[0],
+            expected_version=self.expected_version,
         )
         cog = bot.get_cog("TicketCommands")
         if isinstance(cog, TicketCommands):
@@ -1754,14 +1791,15 @@ class TicketPrioritySelect(discord.ui.Select):
 
 
 class TicketPriorityView(ErrorView):
-    def __init__(self) -> None:
+    def __init__(self, expected_version: int) -> None:
         super().__init__(timeout=180)
-        self.add_item(TicketPrioritySelect())
+        self.add_item(TicketPrioritySelect(expected_version))
 
 
 class TicketParticipantSelect(discord.ui.UserSelect):
-    def __init__(self, *, remove: bool) -> None:
+    def __init__(self, *, remove: bool, expected_version: int) -> None:
         self.remove = remove
+        self.expected_version = expected_version
         super().__init__(
             placeholder="Remover participante" if remove else "Adicionar participante",
             min_values=1,
@@ -1777,13 +1815,21 @@ class TicketParticipantSelect(discord.ui.UserSelect):
             raise ValidationError("Bots não podem ser participantes do atendimento.")
         if self.remove:
             await bot.services.tickets.remove_participant(
-                actor.guild.id, int(room["ticket_id"]), member.id, actor.id
+                actor.guild.id,
+                int(room["ticket_id"]),
+                member.id,
+                actor.id,
+                expected_version=self.expected_version,
             )
             allow = False
             message = f"✅ {member.mention} removido do atendimento."
         else:
             await bot.services.tickets.add_participant(
-                actor.guild.id, int(room["ticket_id"]), member.id, actor.id
+                actor.guild.id,
+                int(room["ticket_id"]),
+                member.id,
+                actor.id,
+                expected_version=self.expected_version,
             )
             allow = True
             message = f"✅ {member.mention} adicionado ao atendimento."
@@ -1802,9 +1848,9 @@ class TicketParticipantSelect(discord.ui.UserSelect):
 
 
 class TicketParticipantView(ErrorView):
-    def __init__(self, *, remove: bool) -> None:
+    def __init__(self, *, remove: bool, expected_version: int) -> None:
         super().__init__(timeout=180)
-        self.add_item(TicketParticipantSelect(remove=remove))
+        self.add_item(TicketParticipantSelect(remove=remove, expected_version=expected_version))
 
 
 class TicketRoomView(ErrorView):
@@ -1822,12 +1868,18 @@ class TicketRoomView(ErrorView):
         actor, bot, room, ticket = await require_ticket_operator(interaction, "ticket.claim")
         if ticket["claimed_by"] is None:
             updated = await bot.services.tickets.claim(
-                actor.guild.id, int(room["ticket_id"]), actor.id
+                actor.guild.id,
+                int(room["ticket_id"]),
+                actor.id,
+                expected_version=int(ticket["version"]),
             )
             message = "✅ Você assumiu este atendimento."
         elif int(ticket["claimed_by"]) == actor.id:
             updated = await bot.services.tickets.release(
-                actor.guild.id, int(room["ticket_id"]), actor.id
+                actor.guild.id,
+                int(room["ticket_id"]),
+                actor.id,
+                expected_version=int(ticket["version"]),
             )
             message = "✅ Atendimento devolvido à fila."
         else:
@@ -1845,9 +1897,11 @@ class TicketRoomView(ErrorView):
         row=0,
     )
     async def priority(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_ticket_operator(interaction, "ticket.priority.manage")
+        _, _, _, ticket = await require_ticket_operator(interaction, "ticket.priority.manage")
         await interaction.response.send_message(
-            "Selecione a prioridade:", view=TicketPriorityView(), ephemeral=True
+            "Selecione a prioridade:",
+            view=TicketPriorityView(int(ticket["version"])),
+            ephemeral=True,
         )
 
     @discord.ui.button(
@@ -1858,10 +1912,10 @@ class TicketRoomView(ErrorView):
         row=0,
     )
     async def add(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_ticket_operator(interaction, "ticket.participants.manage")
+        _, _, _, ticket = await require_ticket_operator(interaction, "ticket.participants.manage")
         await interaction.response.send_message(
             "Selecione quem poderá acessar a sala:",
-            view=TicketParticipantView(remove=False),
+            view=TicketParticipantView(remove=False, expected_version=int(ticket["version"])),
             ephemeral=True,
         )
 
@@ -1873,10 +1927,10 @@ class TicketRoomView(ErrorView):
         row=0,
     )
     async def remove(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_ticket_operator(interaction, "ticket.participants.manage")
+        _, _, _, ticket = await require_ticket_operator(interaction, "ticket.participants.manage")
         await interaction.response.send_message(
             "Selecione quem perderá o acesso:",
-            view=TicketParticipantView(remove=True),
+            view=TicketParticipantView(remove=True, expected_version=int(ticket["version"])),
             ephemeral=True,
         )
 
@@ -1921,8 +1975,8 @@ class TicketRoomView(ErrorView):
         row=1,
     )
     async def reopen(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_ticket_operator(interaction, "ticket.reopen")
-        await interaction.response.send_modal(ReopenTicketModal())
+        _, _, _, ticket = await require_ticket_operator(interaction, "ticket.reopen")
+        await interaction.response.send_modal(ReopenTicketModal(int(ticket["version"])))
 
     @discord.ui.button(
         label="Encerrar",
@@ -1932,7 +1986,8 @@ class TicketRoomView(ErrorView):
         row=1,
     )
     async def close(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await interaction.response.send_modal(CloseTicketModal())
+        _, _, _, ticket = await require_ticket_operator(interaction, "ticket.manage")
+        await interaction.response.send_modal(CloseTicketModal(int(ticket["version"])))
 
 
 class TicketCommands(commands.Cog):
@@ -2234,17 +2289,33 @@ class TicketCommands(commands.Cog):
             guild.get_channel(int(transcript_channel_id)) if transcript_channel_id else None
         )
         if isinstance(transcript_channel, discord.TextChannel):
-            await transcript_channel.send(
-                content=(
-                    f"Transcrição auditada do ticket **#{ticket['id']}** • "
-                    f"SHA-256 `{metadata['content_sha256']}`"
-                ),
-                file=discord.File(
-                    io.BytesIO(content.encode("utf-8")),
-                    filename=f"ticket-{int(ticket['id']):04d}.txt",
-                ),
-                allowed_mentions=discord.AllowedMentions.none(),
+            archive_category_id = await self.services.settings.get(
+                guild.id, "ticket_archive_category_id"
             )
+            registry = await self.services.database.fetchone(
+                """
+                SELECT parent_id FROM discord_resource_registry
+                WHERE guild_id=? AND resource_id=? AND resource_type='TEXT_CHANNEL' AND active=1
+                """,
+                (guild.id, int(transcript_channel.id)),
+            )
+            if registry and archive_category_id and registry["parent_id"] == int(archive_category_id):
+                await transcript_channel.send(
+                    content=(
+                        f"Transcrição auditada do ticket **#{ticket['id']}** • "
+                        f"SHA-256 `{metadata['content_sha256']}`"
+                    ),
+                    file=discord.File(
+                        io.BytesIO(content.encode("utf-8")),
+                        filename=f"ticket-{int(ticket['id']):04d}.txt",
+                    ),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            else:
+                LOGGER.error(
+                    "Transcrição do ticket %s não publicada: canal sem vínculo privado validado",
+                    ticket["id"],
+                )
         return content, metadata
 
     async def restore_ticket_room(
@@ -2545,6 +2616,17 @@ class TicketCommands(commands.Cog):
                     await self.ensure_ticket_room(guild, int(ticket["id"]))
                 except Exception:
                     LOGGER.exception("Falha ao restaurar canal privado do ticket %s", ticket["id"])
+            archive_recovery = getattr(self.services.tickets, "rooms_requiring_archive", None)
+            if archive_recovery is not None:
+                for ticket in await archive_recovery(guild.id):
+                    try:
+                        await self.archive_ticket_room(
+                            guild, ticket, int(ticket["reviewed_by"] or 0)
+                        )
+                    except Exception:
+                        LOGGER.exception(
+                            "Falha ao concluir arquivamento do ticket %s", ticket["id"]
+                        )
             rooms = await self.services.database.fetchall(
                 "SELECT ticket_id FROM ticket_rooms WHERE guild_id=?",
                 (guild.id,),

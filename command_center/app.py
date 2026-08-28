@@ -45,6 +45,7 @@ from .security import (
     require_permission,
 )
 from .services import CommandCenterServices
+from .tickets import router as tickets_router
 from .transfers import router as transfers_router
 
 LOGGER = logging.getLogger(__name__)
@@ -2760,11 +2761,52 @@ async def ticket_operations_dashboard(request: Request, actor: Actor) -> Any:
     )
     if responsible_role_id and not hierarchy_valid:
         blockers.append("bot-role-hierarchy:not-validated")
+    resource_payload = {
+        key: [
+            {**dict(row), "resource_id": str(int(row["resource_id"]))}
+            for row in resource_rows
+        ]
+        for key, resource_rows in {
+            "roles": roles,
+            "channels": channels,
+            "categories": categories,
+        }.items()
+    }
+    ticket_fields = (
+        "id", "ticket_type", "status", "priority", "submitted_at", "updated_at",
+        "claimed_at", "reviewed_at", "room_status", "channel_id", "responsible_role_id",
+    )
+    ticket_rows = []
+    for row in dashboard["tickets"]:
+        item = {field: row[field] for field in ticket_fields}
+        for field in ("channel_id", "responsible_role_id"):
+            if item[field] is not None:
+                item[field] = str(int(item[field]))
+        if row["claimed_by"] is not None:
+            item["claimed_by"] = str(int(row["claimed_by"]))
+        ticket_rows.append(item)
+    room_fields = (
+        "id", "ticket_id", "status", "channel_id", "control_message_id",
+        "active_category_id", "archive_category_id", "responsible_role_id", "created_at",
+        "closed_at", "archived_at",
+    )
+    room_rows = []
+    for row in dashboard["rooms"]:
+        item = {field: row[field] for field in room_fields}
+        for field in (
+            "channel_id", "control_message_id", "active_category_id", "archive_category_id",
+            "responsible_role_id",
+        ):
+            if item[field] is not None:
+                item[field] = str(int(item[field]))
+        room_rows.append(item)
     return plain(
         {
-            **dashboard,
+            "tickets": ticket_rows,
+            "rooms": room_rows,
+            "counts": dashboard["counts"],
             "configuration": configuration,
-            "resources": {"roles": roles, "channels": channels, "categories": categories},
+            "resources": resource_payload,
             "validation": {
                 "ready": not blockers,
                 "hierarchy_valid": hierarchy_valid,
@@ -4301,3 +4343,8 @@ async def sync_status(request: Request, correlation_id: str, actor: Actor) -> An
     if int(row["requested_by"]) != actor.discord_id and not actor.can("identity.reconcile"):
         raise HTTPException(404, "Sincronização não encontrada.")
     return plain(row)
+
+
+# Keep legacy static ticket routes (operations/configuration) ahead of the
+# parameterized dossier/action routes registered by this router.
+app.include_router(tickets_router)

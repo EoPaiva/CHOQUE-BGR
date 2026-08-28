@@ -368,6 +368,31 @@ reabertura. Separar a Inbox por fluxo especializado sem duplicar decisões, pres
 guild/RBAC e evitar payloads internos. Manter ações Web de ADV/Cursos e suporte de versão no modal
 Discord como pendências explícitas; não iniciar deploy, push ou migração sem autorização.
 
+### Corte validado — P4.4 Tickets
+
+- [x] Contrato read-only `/v1/tickets` e `/v1/tickets/{id}` com fila filtrável, sala, participantes,
+  transcript metadata, histórico, formulário allowlisted e protocolo de transferência encaminhado
+  ao dossiê especializado.
+- [x] Segurança: guild/RBAC no backend, Discord IDs lossless, nenhum `payload_json`, `metadata_json`
+  ou hash interno nos DTOs; dashboard de operações e Inbox usam projeções limitadas.
+- [x] Concorrência: `expected_version` aplicado dentro das transações de claim/release, prioridade,
+  participantes, decisão, encerramento/reabertura; ticket aprovado não retorna a `IN_REVIEW`.
+  Modais Discord carregam a versão observada antes de abrir confirmação.
+- [x] Recuperação: arquivamento parcial é reenfileirado no restart; transcript só é publicado quando
+  canal está registrado e dentro da categoria privada de arquivo.
+- [x] Web: `/tickets` liga cada item ao dossiê/Transferências; `/tickets/[id]` mostra estado factual,
+  dados mínimos, sala, acessos, transcript metadata e timeline sem duplicar mutações Discord.
+- [x] Repetir E2E autenticado, scanner/segredos, diff check e suíte Python completa após o último
+  reparo: 652 pytest, 20 E2E Chromium aprovados, 9 skips previstos, 13 Firefox bloqueados por
+  `spawn UNKNOWN` externo do Windows; ações Web de ADV/Cursos continuam pendentes.
+
+### Próxima fase — P4.5 Inbox
+
+Separar visão unificada em filtros e encaminhamento por fluxo especializado, usando DTOs já
+allowlisted, limites explícitos e nenhuma decisão duplicada. Preservar `/v1/inbox` e cada RBAC;
+adicionar testes de tipo, guild, redaction, limite, roteamento para Tickets/Transferências,
+Recrutamento e Cursos. Sem migração ou publicação.
+
 Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.
 
 Nota operacional: builds isolados `.next-e2e/` e `.next-e2e-p39-final/` ficaram não versionados

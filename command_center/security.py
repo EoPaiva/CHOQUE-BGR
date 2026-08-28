@@ -275,6 +275,7 @@ def _is_sensitive_mutation(request: Request) -> bool:
             "/v1/discord/",
             "/v1/inbox/",
             "/v1/transfers/",
+            "/v1/tickets/",
             "/v1/requests/",
             "/v1/maintenance/",
             "/v1/officer-applications/",

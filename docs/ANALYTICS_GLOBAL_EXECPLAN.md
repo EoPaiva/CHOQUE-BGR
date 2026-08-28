@@ -35,6 +35,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
 - [x] Revisão independente, correção DST e handoff; retoque visual final com novo build/E2E.
 - [x] §19: estatísticas de sessão calculadas a partir dos segmentos válidos, com média, mediana,
   maior sessão e seis faixas de duração; painel visual integrado ao Analytics Global.
+- [x] §20: funil de novos membros no recorte (`registered`, primeiro ponto, 5h, 10h e atividade
+  após 30 dias), com teto de 50.000 cadastros/segmentos e critérios expostos na interface.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 
@@ -80,9 +82,11 @@ npm run test:e2e -- --project=desktop-chromium --grep 'analytics global'
 ## Limite e próxima dependência
 
 Este corte entrega horas medidas/ajustadas, contagens distintas de militares/sessões, filtros,
-comparação e as métricas do §19. A duração de uma sessão é a soma dos segmentos válidos intersectados
+comparação e as métricas dos §§19/20. A duração de uma sessão é a soma dos segmentos válidos intersectados
 com o recorte; pausas não contam, sessões abertas usam o instante do snapshot e faixas são semiabertas
-(<1h, 1–2h, 2–4h, 4–6h, 6–8h, 8h+). Não entrega todas as métricas do §14 nem encerra §§13/14.
+(<1h, 1–2h, 2–4h, 4–6h, 6–8h, 8h+). §20 usa `joined_at` como entrada do funil e soma segmentos
+válidos desde o cadastro; 5h/10h são marcos acumulados no recorte e “após 30 dias” exige atividade
+depois do aniversário de 30 dias. Não entrega todas as métricas do §14 nem encerra §§13/14.
 Transferências/S2 exigem conciliação das regras registradas; heatmap/QA geral/performance geral e
 demais exclusões permanecem como na matriz. Promoção/deploy são outro gate.
 

@@ -830,6 +830,9 @@ def test_analytics_permission_scope_and_bounded_query(api_client) -> None:
     assert set(data["summary"]) == {"segment_ms", "adjustment_ms", "total_ms", "session_count", "member_count"}
     assert set(data["session_stats"]) == {"count", "average_ms", "median_ms", "max_ms", "distribution"}
     assert len(data["session_stats"]["distribution"]) == 6
+    assert set(data["new_member_activity"]) == {
+        "registered", "started_service", "reached_5h", "reached_10h", "eligible_after_30d", "active_after_30d"
+    }
     assert "discord_id" not in response.text and "member_id" not in response.text
     for query in ("period=bad", "granularity=bad", "period=custom&start=2026-02-30&end=2026-03-01", "period=365d&granularity=hour"):
         invalid = client.get(f"/v1/analytics/activity?{query}", headers=_headers(ADMIN_DISCORD_ID))

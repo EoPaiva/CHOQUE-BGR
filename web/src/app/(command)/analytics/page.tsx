@@ -31,6 +31,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
     else throw error;
   }
   const sessionStats = data?.session_stats;
+  const newMemberActivity = data?.new_member_activity;
   return <div className={styles.page}>
     <PageHeader code="INT / 03" title="Analytics Global" description="Atividade histórica da corporação. Dados medidos, contexto explícito." actions={<Link className="button button-secondary" href="/reports">Relatórios operacionais</Link>} />
     <div className={styles.filters}><FilterBar label="Filtros de Analytics">
@@ -60,6 +61,19 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
         <div className={styles.distribution} aria-label="Distribuição das durações das sessões">
           {sessionStats.distribution.map((band) => <div className={styles.band} key={band.key}><div className={styles.bandLabel}><span>{band.label}</span><strong>{band.count.toLocaleString("pt-BR")}</strong></div><div className={styles.bandTrack}><span style={{ width: `${sessionStats.count ? Math.max(band.count / sessionStats.count * 100, band.count ? 2 : 0) : 0}%` }} /></div></div>)}
         </div>
+      </section>}
+      {newMemberActivity && <section className={`command-section ${styles.cohort}`} aria-label="Novos membros e atividade">
+        <div className={styles.sessionsHeader}><div><span className="technical-index">20 / CONVERSÃO</span><h2>Novos membros × atividade</h2><p>Funil factual do cadastro até o primeiro serviço e os marcos de horas. A continuidade considera atividade registrada após 30 dias.</p></div><span className="data-provenance">{newMemberActivity.registered.toLocaleString("pt-BR")} cadastrados</span></div>
+        <div className={styles.funnel}>
+          {[
+            ["CADASTRADOS", newMemberActivity.registered],
+            ["BATERAM PONTO", newMemberActivity.started_service],
+            ["ATINGIRAM 5H", newMemberActivity.reached_5h],
+            ["ATINGIRAM 10H", newMemberActivity.reached_10h],
+            ["ATIVOS APÓS 30 DIAS", newMemberActivity.active_after_30d],
+          ].map(([label, value], index) => <div className={styles.funnelItem} key={label}><span>{String(label)}</span><strong>{Number(value).toLocaleString("pt-BR")}</strong>{index < 4 && <span className={styles.funnelArrow} aria-hidden="true">→</span>}</div>)}
+        </div>
+        <p className="data-provenance">{newMemberActivity.eligible_after_30d.toLocaleString("pt-BR")} cadastros já completaram 30 dias de histórico; os demais ainda não entram nesse indicador.</p>
       </section>}
       <section className="reports-command-deck" aria-label="Comparação de períodos">
         <div><span className="technical-index">CONTEXTO / HISTÓRICO</span><h2>{data.comparison ? "Atual × anterior" : "Todo o histórico armazenado"}</h2><p>{data.comparison ? `Janela anterior: ${analyticsTime(data.comparison.start_at, data.timezone)} até ${analyticsTime(data.comparison.end_at, data.timezone)}. Mesmo tempo decorrido, não necessariamente o mesmo efetivo.` : "Sem comparação artificial com um período anterior ao histórico consultado."}</p></div>

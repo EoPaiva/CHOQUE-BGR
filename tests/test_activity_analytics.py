@@ -38,6 +38,31 @@ def test_session_statistics_uses_segment_duration_and_six_bands():
     assert [band["count"] for band in result["distribution"]] == [0, 0, 2, 0, 0, 1]
 
 
+def test_new_member_funnel_counts_thresholds_and_thirty_day_continuation():
+    day = 86_400_000
+    now = 40 * day
+    members = [
+        {"member_id": 1, "joined_at": 0},
+        {"member_id": 2, "joined_at": 2 * day},
+        {"member_id": 3, "joined_at": 20 * day},
+    ]
+    segments = [
+        {"member_id": 1, "start_at": 1 * day, "end_at": 12 * HOUR + day},
+        {"member_id": 1, "start_at": 31 * day, "end_at": 32 * day},
+        {"member_id": 2, "start_at": 3 * day, "end_at": 3 * day + 5 * HOUR},
+        {"member_id": 3, "start_at": 21 * day, "end_at": 21 * day + HOUR},
+    ]
+    result = analytics_module.summarize_new_members(members, segments, now)
+    assert result == {
+        "registered": 3,
+        "started_service": 3,
+        "reached_5h": 2,
+        "reached_10h": 1,
+        "eligible_after_30d": 2,
+        "active_after_30d": 1,
+    }
+
+
 def instant(value, zone="America/Sao_Paulo"):
     return int(datetime.fromisoformat(value).replace(tzinfo=ZoneInfo(zone)).timestamp() * 1000)
 

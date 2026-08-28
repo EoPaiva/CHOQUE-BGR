@@ -22,6 +22,9 @@ SESSION_BANDS = (
     ("6_8h", "6–8h", 6 * HOUR_MS, 8 * HOUR_MS),
     ("over_8h", "8h+", 8 * HOUR_MS, None),
 )
+COHORT_5H_MS = 5 * HOUR_MS
+COHORT_10H_MS = 10 * HOUR_MS
+COHORT_CONTINUATION_MS = 30 * DAY_MS
 
 
 def boundaries(start: int, end: int, zone: ZoneInfo, grain: str) -> list[int]:
@@ -108,6 +111,87 @@ def session_statistics(rows, start: int, end: int) -> dict[str, object]:
         "max_ms": longest,
         "distribution": distribution,
     }
+
+
+def summarize_new_members(members, segments, now: int) -> dict[str, object]:
+    """Build the factual registration-to-activity funnel for one cohort."""
+    durations: dict[int, int] = defaultdict(int)
+    continued: set[int] = set()
+    joined_at = {int(row["member_id"]): int(row["joined_at"]) for row in members}
+    for row in segments:
+        member_id = int(row["member_id"])
+        joined = joined_at.get(member_id)
+        if joined is None:
+            continue
+        started = int(row["start_at"])
+        ended = int(row["end_at"])
+        overlap = max(0, min(now, ended) - max(joined, started))
+        if overlap:
+            durations[member_id] += overlap
+        threshold = joined + COHORT_CONTINUATION_MS
+        if max(threshold, started) < min(now, ended):
+            continued.add(member_id)
+    values = [durations.get(member_id, 0) for member_id in joined_at]
+    eligible = {member_id for member_id, joined in joined_at.items() if joined + COHORT_CONTINUATION_MS <= now}
+    return {
+        "registered": len(joined_at),
+        "started_service": sum(value > 0 for value in values),
+        "reached_5h": sum(value >= COHORT_5H_MS for value in values),
+        "reached_10h": sum(value >= COHORT_10H_MS for value in values),
+        "eligible_after_30d": len(eligible),
+        "active_after_30d": len(continued & eligible),
+    }
+
+
+async def new_member_activity(
+    database: Database, guild_id: int, *, start: int, end: int, now: int
+) -> dict[str, object]:
+    """Return a bounded, read-only conversion funnel for members joining in a window."""
+    members = await database.fetchall(
+        """
+        SELECT id AS member_id, joined_at
+        FROM members
+        WHERE guild_id=? AND joined_at>=? AND joined_at<?
+        ORDER BY joined_at, id
+        LIMIT ?
+        """,
+        (guild_id, start, end, MAX_RECORDS + 1),
+    )
+    if len(members) > MAX_RECORDS:
+        raise ValidationError(
+            "Mais de 50.000 novos cadastros no recorte. Reduza o período; os dados não foram truncados."
+        )
+    if not members:
+        return {
+            "registered": 0,
+            "started_service": 0,
+            "reached_5h": 0,
+            "reached_10h": 0,
+            "eligible_after_30d": 0,
+            "active_after_30d": 0,
+        }
+    countable = countable_shift_clause()
+    segments = await database.fetchall(
+        f"""
+        SELECT m.id AS member_id, m.joined_at,
+               ss.started_at AS start_at,
+               MIN(COALESCE(ss.ended_at, ?), ?) AS end_at
+        FROM members m
+        JOIN shifts s ON s.member_id=m.id AND s.guild_id=m.guild_id
+        JOIN shift_segments ss ON ss.shift_id=s.id
+        WHERE m.guild_id=? AND m.joined_at>=? AND m.joined_at<?
+          AND ss.started_at<? AND COALESCE(ss.ended_at, ?)>m.joined_at
+          AND {countable}
+        ORDER BY m.id, ss.started_at, ss.id
+        LIMIT ?
+        """,
+        (now, now, guild_id, start, end, now, now, now, MAX_RECORDS + 1),
+    )
+    if len(segments) > MAX_RECORDS:
+        raise ValidationError(
+            "Mais de 50.000 segmentos no funil de novos cadastros. Reduza o período; os dados não foram truncados."
+        )
+    return summarize_new_members(members, segments, now)
 
 
 async def activity_analytics(
@@ -222,6 +306,9 @@ async def activity_analytics(
         bucket["session_count"] = len(session_sets[index])
     summary = summarize(rows, start_at, end_at)
     session_stats = session_statistics(rows, start_at, end_at)
+    new_members = await new_member_activity(
+        database, guild_id, start=start_at, end=end_at, now=now
+    )
     previous = summarize(rows, previous_start, start_at)
     delta = summary["total_ms"] - previous["total_ms"]
     return {
@@ -239,6 +326,7 @@ async def activity_analytics(
         ),
         "summary": summary,
         "session_stats": session_stats,
+        "new_member_activity": new_members,
         "periods": periods,
         "comparison": None
         if period == "all"

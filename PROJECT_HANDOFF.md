@@ -2853,6 +2853,17 @@ Programa Web. Tudo continua na ordem de
 - Ainda não houve promoção/deploy deste corte. Próximo gate: revisar diff, commitar em `Desenvolvimento`
   e, com autorização de publicação, promover a `main` e atualizar API/Web.
 
+# Checkpoint de desenvolvimento — Novos membros × atividade — 2026-08-28
+
+- O contrato do Analytics Global agora inclui `new_member_activity`: cadastros no recorte, primeiro
+  ponto, marcos acumulados de 5h/10h, elegibilidade após 30 dias e atividade registrada depois desse
+  marco. A origem é `members.joined_at` e segmentos válidos canônicos; nenhum status é inferido.
+- O funil é bounded em 50.000 membros e 50.000 segmentos, rejeitando excesso sem truncamento silencioso.
+  A interface explica que membros sem 30 dias não entram no indicador de continuidade.
+- Validação deste corte: 65 testes Python focados, Ruff, 5 testes Web de Analytics, typecheck, ESLint
+  e build. O conjunto Python/Web completo anterior permanece verde; o conjunto Web focado foi repetido.
+- O commit ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo gate de promoção.
+
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
 
 - P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.

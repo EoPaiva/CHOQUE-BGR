@@ -438,6 +438,40 @@ async def form_processing_analytics(
     }
 
 
+async def administrative_profiles(
+    database: Database, guild_id: int, *, start: int, end: int
+) -> list[dict[str, object]]:
+    """Group audited work by responsible and safe operational category."""
+    rows = await database.fetchall(
+        """
+        SELECT actor_id, action
+        FROM audit_logs
+        WHERE guild_id=? AND created_at>=? AND created_at<? AND actor_id IS NOT NULL
+        LIMIT ?
+        """,
+        (guild_id, start, end, MAX_RECORDS + 1),
+    )
+    if len(rows) > MAX_RECORDS:
+        raise ValidationError("Mais de 50.000 eventos para perfis administrativos. Reduza o período.")
+    profiles: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for row in rows:
+        action = str(row["action"]).upper()
+        category = (
+            "tags" if "TAG" in action else
+            "transferencias" if "TRANSFER" in action else
+            "cadastros" if "RECRUIT" in action or "REGISTRATION" in action else
+            "cursos" if "TRAIN" in action or "COURSE" in action else
+            "advs" if "PUNISH" in action or "ADV" in action else
+            "promocoes" if "PROMOT" in action or "DEMOT" in action else
+            "outros"
+        )
+        profiles[int(row["actor_id"])][category] += 1
+    result = []
+    for actor_id, counts in profiles.items():
+        result.append({"responsible_id": str(actor_id), "total": sum(counts.values()), "categories": dict(counts)})
+    return sorted(result, key=lambda item: (-int(item["total"]), str(item["responsible_id"])))[:20]
+
+
 async def new_member_activity(
     database: Database, guild_id: int, *, start: int, end: int, now: int
 ) -> dict[str, object]:
@@ -618,6 +652,7 @@ async def activity_analytics(
     forms = await form_processing_analytics(
         database, guild_id, start=start_at, end=end_at, now=now
     )
+    profiles = await administrative_profiles(database, guild_id, start=start_at, end=end_at)
     delta = summary["total_ms"] - previous["total_ms"]
     return {
         "generated_at": now,
@@ -641,6 +676,7 @@ async def activity_analytics(
         "administrative_activity": admin_activity,
         "tag_activity": tags,
         "form_processing": forms,
+        "administrative_profiles": profiles,
         "periods": periods,
         "comparison": None
         if period == "all"

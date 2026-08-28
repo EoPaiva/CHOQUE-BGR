@@ -49,6 +49,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
   mais ativos e sem expor os membros atendidos.
 - [x] §§26–28: processamento de formulários com aceitos/negados, taxa com amostra mínima, tempos
   médio/mediano/extremos, SLA explícito e concentração dos três maiores processadores.
+- [x] §29: perfil administrativo agregado por responsável e categorias auditadas, sem payloads,
+  motivos ou alvos pessoais.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 

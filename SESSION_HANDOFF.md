@@ -1,5 +1,19 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — visual administrativo publicado — 2026-08-28
+
+- O dashboard `/dashboard` agora abre com um quadro operacional factual (snapshot, efetivo,
+  patrulhas e pendências); `/inbox` ganhou resumo de triagem e sinalização do recorte. A fila
+  `/recruitment` já tinha sido reformulada no corte anterior.
+- Commits `d4790c3` e `0fe6752` foram publicados em `Desenvolvimento` e promovidos a `main`.
+- Deployment Vercel `https://web-lsukow54x-eopaivas-projects.vercel.app` está `READY`, com alias
+  `https://choquebgr.online`; build remoto e rotas principais passaram.
+- Testes específicos: dashboard 9/9, Inbox 2/2; typecheck e build remoto verdes. O build local
+  continua limitado pelo reparse point do OneDrive em `.next`, sem falha de compilação.
+
+**Próxima ação exata:** auditar e atualizar visualmente Efetivo/Readiness mantendo os DTOs atuais;
+não tocar no backend ou em dados até existir necessidade contratual.
+
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 

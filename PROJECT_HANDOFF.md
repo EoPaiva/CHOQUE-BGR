@@ -1,5 +1,18 @@
 # PROJECT HANDOFF
 
+## Reformulação visual administrativa — 2026-08-28
+
+- O Centro de Comando e a Inbox administrativa receberam uma camada visual operacional nova,
+  mantendo os contratos, filtros, RBAC e encaminhamentos existentes. O Recrutamento administrativo
+  já havia recebido o mesmo tratamento no corte anterior.
+- Commits `d4790c3` e `0fe6752`; `Desenvolvimento`, `main` e os remotos estão sincronizados em
+  `0fe6752`.
+- Vercel publicou `https://web-lsukow54x-eopaivas-projects.vercel.app` como `READY` e o alias
+  `https://choquebgr.online` permanece ativo. Build remoto passou com todas as rotas; smoke HTTP
+  de `/status`, `/recrutamento`, `/dashboard` e `/inbox` respondeu 200.
+- Próxima frente visual: revisar as superfícies de Efetivo/Readiness sem criar contratos novos.
+  QA autenticado, acessibilidade humana e Firefox continuam gates independentes.
+
 ## Rollout parcial confirmado — 2026-08-28
 
 - A branch `Desenvolvimento` foi publicada no remoto em `27fda74` (inclui o gate de commit

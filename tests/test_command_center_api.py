@@ -824,9 +824,22 @@ def test_member_detail_allows_only_the_actors_own_dossier_without_permission(
         f"/v1/members/{INSTRUCTOR_DISCORD_ID}", headers=instructor_headers
     )
     assert own.status_code == 200
-    assert own.json()["identity"]["discord_id"] == INSTRUCTOR_DISCORD_ID
-    assert own.json()["dossier"]["member"]["discord_id"] == INSTRUCTOR_DISCORD_ID
-    assert own.json()["eligibility"]["member"]["discord_id"] == INSTRUCTOR_DISCORD_ID
+    payload = own.json()
+    assert payload["identity"]["discord_id"] == str(INSTRUCTOR_DISCORD_ID)
+    assert payload["dossier"]["member"]["discord_id"] == str(INSTRUCTOR_DISCORD_ID)
+    assert payload["eligibility"]["member"]["discord_id"] == str(INSTRUCTOR_DISCORD_ID)
+    for sensitive_key in (
+        "notes",
+        "identity_sync_error",
+        "discord_roles_hash",
+        "original_discord_nickname",
+        "tag_status",
+        "evidence_json",
+        "fingerprint",
+        "actor_id",
+        "reviewed_by",
+    ):
+        assert sensitive_key not in json.dumps(payload)
 
     another_member = client.get(
         f"/v1/members/{MEMBER_DISCORD_ID}", headers=instructor_headers
@@ -835,7 +848,7 @@ def test_member_detail_allows_only_the_actors_own_dossier_without_permission(
 
 
 def test_members_list_exposes_search_status_and_factual_rank_hierarchy(api_client) -> None:
-    client, _, _ = api_client
+    client, database_path, _ = api_client
     headers = _headers(ADMIN_DISCORD_ID)
 
     filtered = client.get(
@@ -847,7 +860,7 @@ def test_members_list_exposes_search_status_and_factual_rank_hierarchy(api_clien
     assert filtered.status_code == 200, filtered.text
     assert len(filtered.json()) == 1
     instructor = filtered.json()[0]
-    assert instructor["discord_id"] == INSTRUCTOR_DISCORD_ID
+    assert instructor["discord_id"] == str(INSTRUCTOR_DISCORD_ID)
     assert instructor["mta_nick"] == "Instrutor_Teste"
     assert instructor["character_id"] == "12"
     assert instructor["status"] == "ACTIVE"
@@ -872,6 +885,31 @@ def test_members_list_exposes_search_status_and_factual_rank_hierarchy(api_clien
         "/v1/members", headers=headers, params={"limit": 251}
     )
     assert invalid_limit.status_code == 422
+
+    discord_snowflake = 395061579101503491
+    with sqlite3.connect(database_path) as connection:
+        rank_id = connection.execute(
+            "SELECT id FROM ranks WHERE guild_id=? AND name='Soldado'",
+            (GUILD_ID,),
+        ).fetchone()[0]
+        connection.execute(
+            """
+            INSERT INTO members(
+                guild_id, discord_id, mta_nick, character_id, rank_id, unit,
+                status, joined_at, created_at, updated_at
+            ) VALUES (?, ?, 'Snowflake_Teste', 'SNOW-1', ?, 'BGR', 'ACTIVE', ?, ?, ?)
+            """,
+            (GUILD_ID, discord_snowflake, rank_id, 1_700_000_000_000, 1_700_000_000_000, 1_700_000_000_000),
+        )
+        connection.commit()
+    lossless = client.get(
+        "/v1/members",
+        headers=headers,
+        params={"search": str(discord_snowflake), "limit": 250},
+    )
+    assert lossless.status_code == 200, lossless.text
+    assert len(lossless.json()) == 1
+    assert lossless.json()[0]["discord_id"] == str(discord_snowflake)
 
 
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:

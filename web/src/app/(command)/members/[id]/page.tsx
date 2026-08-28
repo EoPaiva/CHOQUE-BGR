@@ -1,7 +1,8 @@
 import { Check, X } from "lucide-react";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 
-import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
+import { DataTable, MetricStrip, PageHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, duration, label } from "@/lib/format";
 
@@ -40,6 +41,32 @@ function displayName(value: unknown, fallback?: unknown): string {
   if (typeof value === "string" && value.trim()) return value;
   const row = asRow(value);
   return String(row.name ?? row.display_name ?? fallback ?? "—");
+}
+
+function DossierDisclosure({
+  children,
+  index,
+  meta,
+  open = true,
+  title,
+}: {
+  children: ReactNode;
+  index: string;
+  meta?: string;
+  open?: boolean;
+  title: string;
+}) {
+  return (
+    <details className="command-section dossier-section dossier-disclosure" open={open}>
+      <summary className="section-header">
+        <span aria-hidden="true">{index}</span>
+        <span aria-level={2} className="dossier-summary-title" role="heading">{title}</span>
+        <p>{meta}</p>
+        <span aria-hidden="true" className="dossier-disclosure-icon" />
+      </summary>
+      <div className="dossier-section-content">{children}</div>
+    </details>
+  );
 }
 
 export default async function MemberPage({ params }: { params: Promise<{ id: string }> }) {
@@ -83,7 +110,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
     ]} />
     <div className="dossier-layout">
       <div className="dossier-main">
-        <section className="command-section dossier-section"><SectionHeader index="01" title="Identificação" />
+        <DossierDisclosure index="01" title="Identificação">
           <dl className="document-grid">
             <div><dt>Discord ID</dt><dd><code>{String(member.discord_id)}</code></dd></div>
             <div><dt>ID MTA</dt><dd>{String(member.character_id ?? "—")}</dd></div>
@@ -92,8 +119,8 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             <div><dt>Sincronização</dt><dd><Status value={member.rank_sync_status} /></dd></div>
             <div><dt>Última atividade</dt><dd>{dateTime(Number(member.last_activity_at))}</dd></div>
           </dl>
-        </section>
-        <section className="command-section dossier-section"><SectionHeader index="02" title="Identidade funcional Discord" meta={`Autorização v${String(identity.authorization_version ?? member.authorization_version ?? 1)}`} />
+        </DossierDisclosure>
+        <DossierDisclosure index="02" title="Identidade funcional Discord" meta={`Autorização v${String(identity.authorization_version ?? member.authorization_version ?? 1)}`}>
           <dl className="document-grid identity-dossier-grid">
             <div><dt>Patente</dt><dd>{String(member.rank_name ?? "—")}</dd></div>
             <div><dt>Cargo principal</dt><dd>{primaryPosition}</dd></div>
@@ -111,40 +138,46 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               </span>
             ))}</div> : <p className="muted">Nenhuma função secundária vinculada.</p>}
           </div>
-        </section>
-        <section className="command-section dossier-section"><SectionHeader index="03" title="Carreira" />
+        </DossierDisclosure>
+        <DossierDisclosure index="03" title="Carreira">
           <div className="timeline">{data.dossier.personnel_actions.length ? data.dossier.personnel_actions.map((row) => <div key={String(row.id)}><time>{dateTime(Number(row.created_at))}</time><span /><div><strong>{label(row.action_type)}</strong><p>{String(row.reason ?? "Sem observação")}</p></div></div>) : <p className="muted">Nenhuma movimentação registrada.</p>}</div>
-        </section>
-        <section className="command-section dossier-section"><SectionHeader index="04" title="Qualificações" />
+        </DossierDisclosure>
+        <DossierDisclosure index="04" title="Qualificações" open={false}>
           <DataTable caption="Qualificações do membro" rows={data.dossier.qualifications} columns={[
             { key: "course_name", label: "CURSO", render: (row) => <strong>{String(row.course_name)}</strong> },
             { key: "result", label: "RESULTADO", render: (row) => <Status value={row.result} /> },
             { key: "recorded_at", label: "REGISTRO", render: (row) => dateTime(Number(row.recorded_at)) },
           ]} />
-        </section>
-        <section className="command-section dossier-section"><SectionHeader index="05" title="Disciplina e integridade" />
+        </DossierDisclosure>
+        <DossierDisclosure index="05" title="Disciplina e integridade" open={false}>
           <DataTable caption="Disciplina e integridade do membro" rows={[...data.dossier.punishments, ...data.dossier.flags]} columns={[
             { key: "id", label: "REGISTRO", render: (row) => <code>#{String(row.id)}</code> },
             { key: "punishment_type", label: "TIPO", render: (row) => label(row.punishment_type ?? row.flag_type) },
             { key: "status", label: "STATUS", render: (row) => <Status value={row.status} /> },
             { key: "reason", label: "MOTIVO" },
           ]} />
-        </section>
+        </DossierDisclosure>
       </div>
-      <aside className="eligibility-panel">
-        <span className="technical-index">CAR / ANÁLISE</span><h2>Elegibilidade</h2>
-        <Status value={data.eligibility.eligible_for_human_review ? "ELIGIBLE" : "REVIEW_REQUIRED"} />
-        <div className="checklist">{Object.entries(data.eligibility.checks).map(([key, passed]) => <div key={key}>{passed ? <Check size={15} /> : <X size={15} />}<span>{label(key)}</span><strong>{passed ? "ATENDIDO" : "PENDENTE"}</strong></div>)}</div>
-        {data.eligibility.next_rank && <form action={changeRank} className="decision-form">
-          <h3>Propor movimentação</h3>
-          <div className="rank-transition"><span>{String(member.rank_name ?? "Sem patente")}</span><strong>→</strong><span>{String(data.eligibility.next_rank.name)}</span></div>
-          <input type="hidden" name="discordId" value={id} /><input type="hidden" name="targetRankId" value={String(data.eligibility.next_rank.id)} /><input type="hidden" name="action" value="PROMOTION" />
-          <label>Motivo<textarea name="reason" required minLength={3} /></label>
-          <label>Confirmação<input name="confirmation" required pattern="CONFIRMAR" placeholder="Digite CONFIRMAR" /></label>
-          <button className="button button-primary" type="submit" disabled={!data.eligibility.eligible_for_human_review}>Registrar e sincronizar</button>
-          <p>A promoção nunca é automática. O Discord será atualizado pelo outbox.</p>
-        </form>}
-      </aside>
+      <details className="eligibility-panel dossier-disclosure" open>
+        <summary className="eligibility-summary">
+          <span className="technical-index">CAR / ANÁLISE</span>
+          <span aria-level={2} className="dossier-summary-title" role="heading">Elegibilidade</span>
+          <span aria-hidden="true" className="dossier-disclosure-icon" />
+        </summary>
+        <div className="eligibility-content">
+          <Status value={data.eligibility.eligible_for_human_review ? "ELIGIBLE" : "REVIEW_REQUIRED"} />
+          <div className="checklist">{Object.entries(data.eligibility.checks).map(([key, passed]) => <div key={key}>{passed ? <Check size={15} /> : <X size={15} />}<span>{label(key)}</span><strong>{passed ? "ATENDIDO" : "PENDENTE"}</strong></div>)}</div>
+          {data.eligibility.next_rank && <form action={changeRank} className="decision-form">
+            <h3>Propor movimentação</h3>
+            <div className="rank-transition"><span>{String(member.rank_name ?? "Sem patente")}</span><strong>→</strong><span>{String(data.eligibility.next_rank.name)}</span></div>
+            <input type="hidden" name="discordId" value={id} /><input type="hidden" name="targetRankId" value={String(data.eligibility.next_rank.id)} /><input type="hidden" name="action" value="PROMOTION" />
+            <label>Motivo<textarea name="reason" required minLength={3} /></label>
+            <label>Confirmação<input name="confirmation" required pattern="CONFIRMAR" placeholder="Digite CONFIRMAR" /></label>
+            <button className="button button-primary" type="submit" disabled={!data.eligibility.eligible_for_human_review}>Registrar e sincronizar</button>
+            <p>A promoção nunca é automática. O Discord será atualizado pelo outbox.</p>
+          </form>}
+        </div>
+      </details>
     </div>
   </>;
 }

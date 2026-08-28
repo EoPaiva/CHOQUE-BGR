@@ -126,6 +126,145 @@ def officer_payload(value: Any) -> Any:
     return value
 
 
+_DOSSIER_MEMBER_FIELDS = (
+    "discord_id",
+    "mta_nick",
+    "character_id",
+    "rank_id",
+    "rank_name",
+    "rank_prefix",
+    "rank_level",
+    "unit",
+    "status",
+    "joined_at",
+    "last_activity_at",
+    "rank_sync_status",
+    "rank_sync_checked_at",
+    "primary_position_id",
+    "access_profile_id",
+    "discord_roles_synced_at",
+    "authorization_version",
+    "identity_sync_status",
+    "discord_present",
+)
+
+_DOSSIER_HISTORY_FIELDS: dict[str, tuple[str, ...]] = {
+    "personnel_actions": ("id", "action_type", "reason", "created_at"),
+    "punishments": (
+        "id",
+        "punishment_type",
+        "warning_type",
+        "reason",
+        "starts_at",
+        "ends_at",
+        "status",
+        "created_at",
+    ),
+    "absences": (
+        "id",
+        "starts_at",
+        "ends_at",
+        "reason",
+        "status",
+        "submitted_at",
+        "reviewed_at",
+        "ended_at",
+    ),
+    "training_evaluations": (
+        "id",
+        "attendance",
+        "result",
+        "performance",
+        "observation",
+        "created_at",
+    ),
+    "recruit_evaluations": ("id", "outcome", "observation", "created_at"),
+    "flags": ("id", "flag_type", "reason", "status", "created_at", "reviewed_at"),
+    "qualifications": (
+        "id",
+        "course_id",
+        "internal_code",
+        "course_name",
+        "result",
+        "recorded_at",
+    ),
+}
+
+
+def _project_dossier_row(value: Any, fields: tuple[str, ...]) -> dict[str, object]:
+    row = plain(value) if value is not None else {}
+    if not isinstance(row, dict):
+        return {}
+    return {field: row[field] for field in fields if field in row}
+
+
+def _public_dossier_payload(value: Any) -> dict[str, object]:
+    """Expose only browser-safe dossier fields at the API boundary.
+
+    The operations service intentionally works with richer database rows. A
+    dossier request can be self-service, so the HTTP contract must never pass
+    through ``SELECT *`` output (notes, hashes, evidence and actor IDs).
+    """
+
+    payload = plain(value)
+    if not isinstance(payload, dict):
+        return {}
+    member = _project_dossier_row(payload.get("member"), _DOSSIER_MEMBER_FIELDS)
+    if "discord_id" in member and member["discord_id"] is not None:
+        member["discord_id"] = str(int(member["discord_id"]))
+    result: dict[str, object] = {
+        "member": member,
+        "valid_hours_ms": int(payload.get("valid_hours_ms") or 0),
+    }
+    stats = payload.get("patrol_statistics")
+    if isinstance(stats, dict):
+        result["patrol_statistics"] = _project_dossier_row(
+            stats,
+            ("total", "total_ms", "average_ms", "longest_ms", "valid_shifts", "invalid_shifts"),
+        )
+    else:
+        result["patrol_statistics"] = {}
+    for key, fields in _DOSSIER_HISTORY_FIELDS.items():
+        rows = payload.get(key)
+        result[key] = (
+            [_project_dossier_row(row, fields) for row in rows]
+            if isinstance(rows, list)
+            else []
+        )
+    return result
+
+
+def _public_eligibility_payload(value: Any) -> dict[str, object]:
+    payload = plain(value)
+    if not isinstance(payload, dict):
+        return {}
+    result = {
+        key: payload[key]
+        for key in (
+            "rank_days",
+            "valid_hours_ms",
+            "missing_courses",
+            "checks",
+            "eligible_for_human_review",
+            "automatic_promotion",
+        )
+        if key in payload
+    }
+    member = _project_dossier_row(payload.get("member"), _DOSSIER_MEMBER_FIELDS)
+    if member.get("discord_id") is not None:
+        member["discord_id"] = str(int(member["discord_id"]))
+    result["member"] = member
+    next_rank = payload.get("next_rank")
+    result["next_rank"] = _project_dossier_row(
+        next_rank, ("id", "name", "prefix", "level")
+    ) if next_rank else None
+    automatic_rule = payload.get("automatic_rule")
+    result["automatic_rule"] = _project_dossier_row(
+        automatic_rule, ("target_total_ms", "minimum_tenure_ms", "to_rank_id", "to_rank_name")
+    ) if automatic_rule else None
+    return result
+
+
 def _job_with_observability(value: Any, *, observed_at: int) -> dict[str, object]:
     payload = plain(value) if value is not None else {}
     if not isinstance(payload, dict):
@@ -787,7 +926,7 @@ async def _member_identity_projection(
     )
     return {
         "id": int(row["id"]),
-        "discord_id": int(row["discord_id"]),
+        "discord_id": str(int(row["discord_id"])),
         "mta_nick": row["mta_nick"],
         "character_id": row["character_id"],
         "status": row["status"],
@@ -1049,6 +1188,7 @@ async def members(
             )
     for row in result:
         row["functions"] = positions_by_member[int(row["id"])]
+        row["discord_id"] = str(int(row["discord_id"]))
         row["discord_present"] = bool(row["discord_present"])
     return result
 
@@ -1064,7 +1204,11 @@ async def member_detail(request: Request, discord_id: int, actor: Actor) -> Any:
     )
     if identity is None:
         raise HTTPException(404, "Membro não encontrado.")
-    return plain({"dossier": dossier, "eligibility": eligibility, "identity": identity})
+    return {
+        "dossier": _public_dossier_payload(dossier),
+        "eligibility": _public_eligibility_payload(eligibility),
+        "identity": plain(identity),
+    }
 
 
 @app.get("/v1/career")

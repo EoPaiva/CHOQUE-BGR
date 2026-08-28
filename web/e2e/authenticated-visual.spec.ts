@@ -11,6 +11,7 @@ const authenticatedSurfaces = [
   { heading: "Auditoria do sistema", path: "/audit", slug: "audit" },
   { heading: "Minha identidade funcional", path: "/profile", slug: "profile" },
   { heading: "Efetivo", path: "/members?member_status=ACTIVE", slug: "members" },
+  { heading: "Coronel / Mateus E2E", path: "/members/4242001", slug: "member-dossier" },
   { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
   { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
 ] as const;
@@ -106,6 +107,10 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("combobox", { name: "Filtrar por situação" })).toHaveValue("ACTIVE");
   await expect(page.getByRole("list", { name: "Hierarquia do efetivo" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Relação pesquisável do efetivo" })).toBeVisible();
+
+  await page.goto("/members/4242001");
+  await expect(page.getByRole("heading", { level: 1, name: "Coronel / Mateus E2E" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Elegibilidade" })).toBeVisible();
 
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();

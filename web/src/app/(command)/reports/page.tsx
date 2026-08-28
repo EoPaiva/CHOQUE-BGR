@@ -1,8 +1,15 @@
-import { EmptyState, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
+import { EmptyState, FilterBar, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { duration, label } from "@/lib/format";
 
 type Period = Record<string, unknown>;
+type TrendPeriod = {
+  start_at?: number;
+  end_at?: number;
+  total_ms?: number;
+  member_count?: number;
+  statuses?: Record<string, number>;
+};
 type ReportsData = {
   generated_at?: number;
   timezone?: string;
@@ -11,14 +18,19 @@ type ReportsData = {
   weekly?: Period;
   monthly?: Period;
   points?: Record<string, number>;
+  weekly_history?: TrendPeriod[];
 };
 
-export default async function ReportsPage() {
-  const data = await commandCenterFetch<ReportsData>("/v1/reports");
+export default async function ReportsPage({ searchParams }: { searchParams?: Promise<{ weeks?: string }> } = {}) {
+  const query = await searchParams;
+  const requestedWeeks = typeof query?.weeks === "string" ? query.weeks : "8";
+  const weeks = ["4", "8", "12"].includes(requestedWeeks) ? requestedWeeks : "8";
+  const data = await commandCenterFetch<ReportsData>(`/v1/reports?weeks=${weeks}`);
   const daily = data.daily ?? {};
   const weekly = data.weekly ?? {};
   const monthly = data.monthly ?? {};
   const points = data.points ?? {};
+  const weeklyHistory = Array.isArray(data.weekly_history) ? data.weekly_history : null;
   const weeklyStatuses = (weekly.statuses ?? {}) as Record<string, number>;
   const origin = data.origin === "canonical.activity" ? "atividade canônica" : "origem não informada";
   const completePeriods = [daily, weekly, monthly].filter(
@@ -26,7 +38,14 @@ export default async function ReportsPage() {
   ).length;
   const hasData = [daily, weekly, monthly].some((period) => Number(period.total_ms ?? 0) > 0)
     || Object.values(points).some((value) => Number(value) > 0);
-  const isPartial = completePeriods < 3 || !data.timezone || data.origin !== "canonical.activity";
+  const isPartial = completePeriods < 3 || !data.timezone || data.origin !== "canonical.activity" || weeklyHistory === null;
+  const trendMax = Math.max(1, ...(weeklyHistory ?? []).map((period) => Number(period.total_ms ?? 0)));
+  const periodLabel = (period: TrendPeriod) => {
+    const start = Number(period.start_at);
+    const end = Number(period.end_at);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return "Período não informado";
+    return `${new Date(start).toLocaleDateString("pt-BR")} – ${new Date(end).toLocaleDateString("pt-BR")}`;
+  };
   return <>
     <PageHeader code="INT / 02" title="Relatórios operacionais" description="Indicadores essenciais; gráficos somente quando agregarem leitura." />
     <p className="data-provenance" aria-label="Origem dos dados">
@@ -51,6 +70,24 @@ export default async function ReportsPage() {
       </section>
       <section className="command-section"><SectionHeader index="02" title="Situação dos pontos" />
         <div className="status-register">{Object.entries(points).map(([key, value]) => <div key={key}><Status value={key} /><strong>{value}</strong></div>)}</div>
+      </section>
+      <section className="command-section"><SectionHeader index="03" title="Tendência semanal" meta={`Fechamentos canônicos · até ${weeks} semanas`} />
+        <FilterBar label="Filtros do histórico semanal"><label>Semanas<select aria-label="Selecionar semanas" defaultValue={weeks} name="weeks">
+          <option value="4">4 semanas</option><option value="8">8 semanas</option><option value="12">12 semanas</option>
+        </select></label></FilterBar>
+        {weeklyHistory === null
+          ? <p className="data-provenance" role="status">Histórico semanal parcial: contrato não informa fechamentos anteriores.</p>
+          : weeklyHistory.length
+            ? <div className="compliance-bars">{[...weeklyHistory].reverse().map((period) => {
+              const totalMs = Number(period.total_ms ?? 0);
+              const statuses = period.statuses ?? {};
+              return <div key={`${period.start_at ?? "unknown"}-${period.end_at ?? "unknown"}`}>
+                <header><span>{periodLabel(period)}</span><strong>{duration(totalMs)}</strong></header>
+                <progress aria-label={`Total semanal ${periodLabel(period)}: ${duration(totalMs)}`} className="compliance-progress" max={trendMax} value={Math.max(0, totalMs)} />
+                <p className="data-provenance">{Number(period.member_count ?? 0)} membros · {Number(statuses.FULFILLED ?? 0)} cumpriram · {Number(statuses.NOT_MET ?? 0)} não cumpriram</p>
+              </div>;
+            })}</div>
+            : <EmptyState title="Nenhum fechamento semanal" detail="Sem semanas encerradas no histórico canônico deste recorte." />}
       </section>
     </div>
   </>;

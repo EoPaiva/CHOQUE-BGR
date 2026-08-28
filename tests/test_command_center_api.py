@@ -802,6 +802,12 @@ def test_reports_exposes_factual_provenance_and_snapshot_metadata(api_client) ->
     assert data["weekly"]["start_at"] < data["weekly"]["end_at"]
     assert data["monthly"]["start_at"] < data["monthly"]["end_at"]
     assert set(data["points"]) >= {"active", "invalidated"}
+    assert isinstance(data["weekly_history"], list)
+
+    bounded = client.get("/v1/reports?weeks=1", headers=_headers(ADMIN_DISCORD_ID))
+    assert bounded.status_code == 200
+    assert len(bounded.json()["weekly_history"]) <= 1
+    assert client.get("/v1/reports?weeks=0", headers=_headers(ADMIN_DISCORD_ID)).status_code == 422
 
 
 def test_changes_accepts_only_the_supported_periods(api_client) -> None:

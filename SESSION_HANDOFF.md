@@ -3,9 +3,9 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P5.2 Estados de Relatórios
+## 0. Checkpoint mais recente — P5.3 Tendência semanal factual
 
-**Branch operacional:** `Desenvolvimento`. P5.2 está implementada localmente; sem push, merge,
+**Branch operacional:** `Desenvolvimento`. P5.3 está implementada localmente; sem push, merge,
 deploy, migration oficial, restart ou acesso a segredos/produção.
 
 **Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
@@ -49,7 +49,13 @@ boundary explícito com retry e retorno ao Centro de Comando; períodos/pontos a
 como contrato parcial sem quebrar a tela. Nenhuma série, gráfico, heatmap ou exportação foi
 inventada.
 
-**Gates:** **663 pytest completos**, **218 Vitest/51 arquivos**, typecheck, build, lint (com builds
+**P5.3 entregue:** o serviço de atividade agrega até oito semanas encerradas a partir de
+`weekly_activity_snapshots`, com limite server-side 1–12, janela, totais, contagem de membros e
+status preservados. `/v1/reports` entrega o histórico; Web mostra barras 2D acessíveis, datas e
+legenda factual. Fixture autenticada e baselines Chromium cobrem desktop/mobile. Sem série,
+comparação ou tendência inferida fora dos fechamentos canônicos.
+
+**Gates:** **664 pytest completos**, **219 Vitest/51 arquivos**, typecheck, build, lint (com builds
 temporários excluídos), Ruff,
 compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**
 (incluindo as baselines novas de Disciplina e Cursos). A matriz completa mantém Firefox bloqueado
@@ -59,9 +65,9 @@ Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam for
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** registrar o commit P5.2 local. Em seguida auditar a P5.3 de tendências
-comparáveis somente se houver períodos canônicos anteriores sustentados pelo serviço de atividade.
-Não inventar série, não iniciar deploy, push ou migração.
+**Próxima ação exata:** auditar P5.4 para filtros/exportação somente sobre os campos canônicos já
+expostos; se não houver contrato de exportação seguro, registrar a pendência e manter leitura 2D.
+Não iniciar deploy, push ou migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato
 

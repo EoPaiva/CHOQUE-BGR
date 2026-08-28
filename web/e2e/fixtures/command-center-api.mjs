@@ -158,6 +158,26 @@ const readiness = {
   ],
 };
 
+const reports = {
+  generated_at: generatedAt,
+  timezone: "America/Sao_Paulo",
+  origin: "canonical.activity",
+  daily: { start_at: generatedAt - 12 * 60 * 60_000, end_at: generatedAt, total_ms: 5 * 60 * 60_000 },
+  weekly: {
+    start_at: Date.parse("2026-08-24T03:00:00.000Z"),
+    end_at: generatedAt,
+    total_ms: 260 * 60_000,
+    statuses: { EXEMPT: 1, FULFILLED: 1, NEAR: 1, NOT_MET: 1 },
+  },
+  monthly: { start_at: Date.parse("2026-08-01T03:00:00.000Z"), end_at: generatedAt, total_ms: 960 * 60_000 },
+  points: { active: 2, grace: 1, review: 1, closed: 18, valid: 16, invalidated: 2 },
+  weekly_history: [
+    { start_at: Date.parse("2026-08-17T03:00:00.000Z"), end_at: Date.parse("2026-08-24T03:00:00.000Z"), total_ms: 710 * 60_000, member_count: 4, statuses: { EXEMPT: 0, FULFILLED: 3, NEAR: 0, NOT_MET: 1 } },
+    { start_at: Date.parse("2026-08-10T03:00:00.000Z"), end_at: Date.parse("2026-08-17T03:00:00.000Z"), total_ms: 640 * 60_000, member_count: 4, statuses: { EXEMPT: 1, FULFILLED: 2, NEAR: 1, NOT_MET: 0 } },
+    { start_at: Date.parse("2026-08-03T03:00:00.000Z"), end_at: Date.parse("2026-08-10T03:00:00.000Z"), total_ms: 590 * 60_000, member_count: 4, statuses: { EXEMPT: 0, FULFILLED: 2, NEAR: 1, NOT_MET: 1 } },
+  ],
+};
+
 const changes = {
   counts: {
     MEMBER_PROMOTED: 2,
@@ -644,6 +664,13 @@ const server = createServer(async (request, response) => {
   if (path === "/v1/me" || path === "/v1/context") send(response, 200, accessContext);
   else if (path === "/v1/dashboard") send(response, 200, dashboard);
   else if (path === "/v1/readiness") send(response, 200, readiness);
+  else if (path === "/v1/reports") {
+    const requestedWeeks = Number(requestUrl.searchParams.get("weeks") ?? 8);
+    const weeks = Number.isSafeInteger(requestedWeeks) && requestedWeeks >= 1 && requestedWeeks <= 12
+      ? requestedWeeks
+      : 8;
+    send(response, 200, { ...reports, weekly_history: reports.weekly_history.slice(0, weeks) });
+  }
   else if (path === "/v1/changes") {
     const requestedDays = Number(requestUrl.searchParams.get("days") ?? 7);
     const periodDays = [1, 7, 30].includes(requestedDays) ? requestedDays : 7;

@@ -16,6 +16,7 @@ const authenticatedSurfaces = [
   { heading: "Candidaturas ao Oficialato", path: "/officer-candidacies", slug: "officer-candidacies" },
   { heading: "Disciplina", path: "/discipline", slug: "discipline" },
   { heading: "Cursos e treinamentos", path: "/trainings", slug: "trainings" },
+  { heading: "Relatórios operacionais", path: "/reports", slug: "reports" },
   { heading: "Transferências", path: "/transfers", slug: "transfers" },
   { heading: "TRF-4242-000041", path: "/transfers/41", slug: "transfer-dossier" },
   { heading: "TRF-4242-000042", path: "/transfers/42", slug: "transfer-registration" },
@@ -141,6 +142,12 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("article", { name: "Abordagem Operacional" })).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Ocupação de Patrulha integrada" })).toHaveAttribute("value", "12");
   await expect(page.getByRole("list", { name: "Histórico de turmas" })).toContainText("10 participantes · 8 aprovados · 2 reprovados");
+
+  await page.goto("/reports?weeks=4");
+  await expect(page.getByRole("heading", { level: 1, name: "Relatórios operacionais" })).toBeVisible();
+  await expect(page.getByLabel("Origem dos dados")).toContainText("atividade canônica");
+  await expect(page.getByLabel("Selecionar semanas")).toHaveValue("4");
+  await expect(page.getByRole("progressbar", { name: /Total semanal/ })).toHaveCount(3);
 
   await page.goto("/recruitment");
   await expect(page.getByRole("heading", { level: 1, name: "Recrutamento" })).toBeVisible();

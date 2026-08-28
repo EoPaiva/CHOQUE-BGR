@@ -128,6 +128,57 @@ async def test_weekly_close_is_append_only_idempotent_and_restart_safe(service_b
 
 
 @pytest.mark.asyncio
+async def test_weekly_history_aggregates_closed_periods_and_respects_limit(service_bundle):
+    activity = service_bundle["activity"]
+    database = service_bundle["database"]
+    members = service_bundle["members"]
+    member = await database.fetchone(
+        "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    )
+    await members.create_or_update(
+        GUILD_ID,
+        457,
+        discord_nick="Second User",
+        mta_nick="Second_User",
+        character_id="78",
+        unit="BGR",
+        rank_id=None,
+        actor_id=DISCORD_ID,
+    )
+    second = await database.fetchone(
+        "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, 457),
+    )
+    rows = [
+        (GUILD_ID, member["id"], DISCORD_ID, 100, 200, 60_000, 100, "FULFILLED", "ACTIVE", 1),
+        (GUILD_ID, second["id"], 457, 100, 200, 30_000, 100, "NEAR", "ACTIVE", 1),
+        (GUILD_ID, member["id"], DISCORD_ID, 300, 400, 10_000, 100, "NOT_MET", "ACTIVE", 2),
+    ]
+    async with database.transaction() as connection:
+        await connection.executemany(
+            """
+            INSERT INTO weekly_activity_snapshots(
+                guild_id, member_id, discord_id, week_start_at, week_end_at,
+                total_ms, goal_minutes, status, member_status_at_close, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+
+    history = await activity.weekly_history(GUILD_ID, limit=2)
+
+    assert [row["start_at"] for row in history] == [300, 100]
+    assert history[0]["total_ms"] == 10_000
+    assert history[0]["member_count"] == 1
+    assert history[0]["statuses"] == {"FULFILLED": 0, "NEAR": 0, "NOT_MET": 1, "EXEMPT": 0}
+    assert history[1]["total_ms"] == 90_000
+    assert history[1]["member_count"] == 2
+    assert history[1]["statuses"] == {"FULFILLED": 1, "NEAR": 1, "NOT_MET": 0, "EXEMPT": 0}
+    assert len(await activity.weekly_history(GUILD_ID, limit=1)) == 1
+
+
+@pytest.mark.asyncio
 async def test_approved_absence_exempts_closed_week(service_bundle):
     activity = service_bundle["activity"]
     database = service_bundle["database"]

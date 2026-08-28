@@ -174,6 +174,48 @@ class ActivityService:
             (guild_id, discord_id, limit),
         )
 
+    async def weekly_history(
+        self, guild_id: int, *, limit: int = 8
+    ) -> list[dict[str, object]]:
+        """Return bounded aggregate history from closed canonical weeks."""
+        bounded_limit = max(1, min(int(limit), 12))
+        rows = await self.database.fetchall(
+            """
+            SELECT
+                week_start_at,
+                week_end_at,
+                SUM(total_ms) AS total_ms,
+                COUNT(*) AS member_count,
+                MAX(goal_minutes) AS goal_minutes,
+                SUM(CASE WHEN status='FULFILLED' THEN 1 ELSE 0 END) AS fulfilled,
+                SUM(CASE WHEN status='NEAR' THEN 1 ELSE 0 END) AS near,
+                SUM(CASE WHEN status='NOT_MET' THEN 1 ELSE 0 END) AS not_met,
+                SUM(CASE WHEN status='EXEMPT' THEN 1 ELSE 0 END) AS exempt
+            FROM weekly_activity_snapshots
+            WHERE guild_id=?
+            GROUP BY week_start_at, week_end_at
+            ORDER BY week_start_at DESC, week_end_at DESC
+            LIMIT ?
+            """,
+            (guild_id, bounded_limit),
+        )
+        return [
+            {
+                "start_at": int(row["week_start_at"]),
+                "end_at": int(row["week_end_at"]),
+                "total_ms": int(row["total_ms"] or 0),
+                "member_count": int(row["member_count"] or 0),
+                "goal_minutes": int(row["goal_minutes"] or 0),
+                "statuses": {
+                    "FULFILLED": int(row["fulfilled"] or 0),
+                    "NEAR": int(row["near"] or 0),
+                    "NOT_MET": int(row["not_met"] or 0),
+                    "EXEMPT": int(row["exempt"] or 0),
+                },
+            }
+            for row in rows
+        ]
+
     async def _total_in_tx(
         self,
         connection: aiosqlite.Connection,

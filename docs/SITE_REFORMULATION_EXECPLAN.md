@@ -504,9 +504,23 @@ indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de 
 - [x] Sem migration, deploy, push, merge ou segredo. Firefox continua bloqueado pelo SideBySide do
   Windows (`spawn UNKNOWN`); leitor de tela e zoom real continuam gates humanos.
 
-### Próxima fase — P5.3 Tendências comparáveis
+### Corte validado — P5.3 Tendência semanal factual
 
-Auditar se o serviço de atividade já sustenta períodos anteriores com limites e timezone canônicos.
-Só adicionar comparação temporal se a origem, janela e cardinalidade puderem ser provadas no backend;
-caso contrário, registrar a pendência e manter os relatórios atuais sem série inventada. Preservar
-RBAC, IDs lossless, estados vazio/parcial/indisponível e a fronteira sem deploy, push ou migração.
+- [x] `ActivityService.weekly_history` agrega somente `weekly_activity_snapshots` fechados, com limite
+  server-side 1–12, janela, totais, membros e estados canônicos preservados por semana.
+- [x] `/v1/reports` entrega oito fechamentos por padrão e aceita até doze via filtro bounded; Web
+  renderiza datas, totais e barras `progress` 2D acessíveis, sem comparação percentual ou tendência
+  inferida fora dos snapshots.
+- [x] RED/GREEN cobre agregação multi-membro, ordenação, limite, endpoint e visualização; **664
+  pytest completos**, **219 Vitest/51 arquivos**, typecheck, build, lint, Ruff, compileall, scanner,
+  diff check e E2E Chromium autenticado 4/4 verdes.
+- [x] Baselines novas `reports-mobile-390` e `reports-desktop-1440` foram inspecionadas; texto de
+  metadados não sobrepõe barras em mobile. Firefox continua bloqueado por `spawn UNKNOWN` externo.
+- [x] Sem migration, deploy, push, merge ou segredo.
+
+### Próxima fase — P5.4 Filtros e exportação factual
+
+Auditar filtros de janela e exportação somente sobre os agregados já persistidos. Qualquer CSV/JSON
+deve manter autorização, limite, timezone, IDs lossless e estado parcial; sem incluir payloads,
+metadados internos ou dados não presentes no banco canônico. Se o contrato não for seguro, manter
+leitura 2D e registrar a pendência, sem série inventada.

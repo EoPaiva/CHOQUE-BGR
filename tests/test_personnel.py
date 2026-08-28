@@ -261,3 +261,35 @@ async def test_ranking_uses_valid_segments(service_bundle):
     rows = await personnel.ranking(GUILD_ID, 0, clock.value)
     assert int(rows[0]["total_ms"]) == 7_200_000
     assert int(rows[0]["discord_id"]) == DISCORD_ID
+
+
+@pytest.mark.asyncio
+async def test_ranking_supports_bounded_pages_search_and_total(service_bundle):
+    personnel = service_bundle["personnel"]
+    members = service_bundle["members"]
+    for index in range(1, 26):
+        await members.create_or_update(
+            GUILD_ID,
+            10_000 + index,
+            discord_nick=f"Discord {index}",
+            mta_nick=f"Operador {index:02d}",
+            character_id=f"C-{index}",
+            unit="BGR",
+            rank_id=None,
+            actor_id=DISCORD_ID,
+        )
+
+    assert await personnel.ranking_count(GUILD_ID) == 26
+    first = await personnel.ranking(GUILD_ID, 0, 1_700_000_100_000, limit=20, offset=0)
+    second = await personnel.ranking(GUILD_ID, 0, 1_700_000_100_000, limit=20, offset=20)
+    assert len(first) == 20
+    assert len(second) == 6
+    assert {str(row["discord_id"]) for row in first}.isdisjoint(
+        str(row["discord_id"]) for row in second
+    )
+    filtered = await personnel.ranking(
+        GUILD_ID, 0, 1_700_000_100_000, limit=20, search="Operador 25"
+    )
+    assert len(filtered) == 1
+    assert int(filtered[0]["discord_id"]) == 10_025
+    assert await personnel.ranking_count(GUILD_ID, search="10025") == 1

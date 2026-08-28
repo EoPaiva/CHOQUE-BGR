@@ -1294,14 +1294,27 @@ def build_ranking_landing_embed(bot: ChoqueBot) -> discord.Embed:
     )
 
 
-async def build_ranking_embed(bot: ChoqueBot, guild: discord.Guild, period: str) -> discord.Embed:
+async def build_ranking_embed(
+    bot: ChoqueBot,
+    guild: discord.Guild,
+    period: str,
+    *,
+    page: int = 0,
+    search: str | None = None,
+) -> discord.Embed:
+    page_size = 20
     labels = {"today": "Hoje", "week": "Semana", "month": "Mês", "total": "Total"}
     timezone_name = await bot.services.settings.get(guild.id, "timezone")
     if period == "total":
         bounds = (0, utc_now_ms())
     else:
         bounds = period_bounds(period, timezone_name)
-    rows = await bot.services.personnel.ranking(guild.id, *bounds, limit=20)
+    total = await bot.services.personnel.ranking_count(guild.id, search=search)
+    page_count = max(1, (total + page_size - 1) // page_size)
+    page = min(max(0, page), page_count - 1)
+    rows = await bot.services.personnel.ranking(
+        guild.id, *bounds, limit=page_size, offset=page * page_size, search=search
+    )
     lines = []
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
     for position, row in enumerate(rows, start=1):
@@ -1320,7 +1333,78 @@ async def build_ranking_embed(bot: ChoqueBot, guild: discord.Guild, period: str)
         value=f"{discord_timestamp(bounds[0], 'd') if bounds[0] else 'Início'} → Agora",
         inline=False,
     )
+    embed.add_field(
+        name="Recorte",
+        value=f"{page * page_size + 1 if total else 0}–{min((page + 1) * page_size, total)} de {total}"
+        + (f" · busca: `{search}`" if search else ""),
+        inline=False,
+    )
     return embed
+
+
+class RankingSearchModal(ErrorModal):
+    query = discord.ui.TextInput(
+        label="Membro ou Discord ID",
+        placeholder="Nome ou parte do ID (vazio remove a busca)",
+        required=False,
+        max_length=80,
+    )
+
+    def __init__(self, view: RankingPageView) -> None:
+        super().__init__(title="Buscar no ranking")
+        self.view = view
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        self.view.page = 0
+        self.view.search = str(self.query.value).strip() or None
+        await interaction.response.edit_message(
+            embed=await self.view.embed(interaction), view=self.view
+        )
+
+
+class RankingPageView(ErrorView):
+    def __init__(self, period: str, *, page: int = 0, search: str | None = None) -> None:
+        super().__init__(timeout=300)
+        self.period = period
+        self.page = page
+        self.search = search
+
+    async def embed(self, interaction: discord.Interaction) -> discord.Embed:
+        if not interaction.guild:
+            raise ValidationError("Use este painel dentro do servidor.")
+        return await build_ranking_embed(
+            get_bot(interaction), interaction.guild, self.period,
+            page=self.page, search=self.search,
+        )
+
+    async def refresh(self, interaction: discord.Interaction) -> None:
+        await interaction.response.edit_message(embed=await self.embed(interaction), view=self)
+
+    @discord.ui.button(label="Anterior", emoji="⬅️", style=discord.ButtonStyle.secondary)
+    async def previous(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        if self.page <= 0:
+            await interaction.response.send_message("Você já está na primeira página.", ephemeral=True)
+            return
+        self.page -= 1
+        await self.refresh(interaction)
+
+    @discord.ui.button(label="Próxima", emoji="➡️", style=discord.ButtonStyle.primary)
+    async def next(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        bot = get_bot(interaction)
+        total = await bot.services.personnel.ranking_count(interaction.guild.id, search=self.search)
+        if (self.page + 1) * 20 >= total:
+            await interaction.response.send_message("Você já está na última página.", ephemeral=True)
+            return
+        self.page += 1
+        await self.refresh(interaction)
+
+    @discord.ui.button(label="Buscar", emoji="🔎", style=discord.ButtonStyle.secondary)
+    async def search_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.send_modal(RankingSearchModal(self))
+
+    @discord.ui.button(label="Fechar", emoji="✖️", style=discord.ButtonStyle.danger)
+    async def close(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.edit_message(view=None)
 
 
 def build_personnel_area_embed(
@@ -2242,6 +2326,7 @@ class RankingPeriodView(ErrorView):
         await get_bot(interaction).services.modules.require_enabled(interaction.guild.id, "RANKING")
         await interaction.response.send_message(
             embed=await build_ranking_embed(get_bot(interaction), interaction.guild, period),
+            view=RankingPageView(period),
             ephemeral=True,
         )
 

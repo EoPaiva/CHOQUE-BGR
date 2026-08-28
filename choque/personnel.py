@@ -867,9 +867,20 @@ class PersonnelService:
         start_ms: int,
         end_ms: int,
         limit: int = 20,
+        offset: int = 0,
+        search: str | None = None,
     ):
+        limit = max(1, min(int(limit), 100))
+        offset = max(0, int(offset))
         now = self.clock()
         countable = countable_shift_clause()
+        search_value = (search or "").strip()
+        search_clause = ""
+        search_params: list[object] = []
+        if search_value:
+            search_clause = " AND (m.mta_nick LIKE ? COLLATE NOCASE OR CAST(m.discord_id AS TEXT) LIKE ?)"
+            pattern = f"%{search_value}%"
+            search_params.extend((pattern, pattern))
         return await self.database.fetchall(
             f"""
             SELECT m.discord_id, m.mta_nick, m.status, r.name AS rank_name,
@@ -888,9 +899,9 @@ class PersonnelService:
                       AND s.started_at >= ? AND s.started_at < ?
                 ), 0) AS total_ms
             FROM members m LEFT JOIN ranks r ON r.id=m.rank_id
-            WHERE m.guild_id=? AND m.status != 'DISMISSED'
+            WHERE m.guild_id=? AND m.status != 'DISMISSED'{search_clause}
             ORDER BY total_ms DESC, m.mta_nick COLLATE NOCASE ASC
-            LIMIT ?
+            LIMIT ? OFFSET ?
             """,
             (
                 now,
@@ -904,9 +915,32 @@ class PersonnelService:
                 start_ms,
                 end_ms,
                 guild_id,
+                *search_params,
                 limit,
+                offset,
             ),
         )
+
+    async def ranking_count(
+        self, guild_id: int, *, search: str | None = None
+    ) -> int:
+        search_value = (search or "").strip()
+        if search_value:
+            pattern = f"%{search_value}%"
+            row = await self.database.fetchone(
+                """
+                SELECT COUNT(*) AS total FROM members
+                WHERE guild_id=? AND status != 'DISMISSED'
+                  AND (mta_nick LIKE ? COLLATE NOCASE OR CAST(discord_id AS TEXT) LIKE ?)
+                """,
+                (guild_id, pattern, pattern),
+            )
+        else:
+            row = await self.database.fetchone(
+                "SELECT COUNT(*) AS total FROM members WHERE guild_id=? AND status != 'DISMISSED'",
+                (guild_id,),
+            )
+        return int(row["total"] if row else 0)
 
     async def history(self, guild_id: int, discord_id: int, limit: int = 10) -> dict[str, list]:
         actions = await self.database.fetchall(

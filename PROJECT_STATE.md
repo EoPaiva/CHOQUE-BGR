@@ -300,8 +300,12 @@ isolado.
   permanecem humanas no dossiê. P4.1 projeta DTO disciplinar mínimo e entrega gravidades, prazos,
   detalhes nativos e histórico factual, sem mudar o status por cálculo de frontend. P4.2 minimiza
   o payload de Cursos/Treinamentos e renderiza descrição/regras, requisitos de cargo, ocupação e
-  histórico agregado. Ambos preservam o acesso existente e as decisões no Discord; ações Web
-  próprias continuam pendentes. Próximo: contrato de Transferências com duas decisões separadas.
+  histórico agregado. P4.3 adiciona fila/dossiê de Transferências em `/v1/transfers` e
+  `/transfers`, com TRF-ID, DTO mínimo, isolamento de guild, teto de patente, versão transacional,
+  concorrência/replay protegidos e duas decisões separadas (`ticket.review` e
+  `recruitment.review`). O vínculo de cadastro é derivado do protocolo e o Inbox genérico não
+  contorna o fluxo. Ações Web de ADV/Cursos e suporte de versão no modal Discord continuam
+  pendentes; próximo corte: Tickets.
   O Firefox deste PC não inicia por erro SideBySide do Windows.
 
 ### Planejado

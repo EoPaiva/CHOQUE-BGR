@@ -48,6 +48,31 @@ const accessContext = {
   },
 };
 
+const transferPending = {
+  ticket_id: 41, protocol: "TRF-4242-000041", requester_id: "1541908574463070311",
+  mta_nick: "Rafael Transferido", character_id: "812", origin_organization: "Polícia Militar",
+  origin_rank: "Cabo", motivation: "Mudança de unidade e continuidade da carreira operacional.",
+  status: "PENDING", ticket_status: "IN_REVIEW", assigned_to: actorId, version: 1,
+  created_at: generatedAt - 86_400_000, updated_at: generatedAt,
+  approved_rank: null, max_rank_level_snapshot: null, decided_by: null, decided_at: null,
+  decision_reason: null, applied_by: null, applied_at: null, registration: null,
+  rank_options: [{ id: 2, name: "Recruta", level: 1 }, { id: 3, name: "Soldado", level: 2 }],
+  history_has_more: false,
+  history: [{ id: 1, event_type: "SUBMITTED", actor_id: "1541908574463070311", created_at: generatedAt - 86_400_000, reason: null }],
+};
+const transferApproved = {
+  ...transferPending, ticket_id: 42, protocol: "TRF-4242-000042", mta_nick: "Luana Transferida",
+  requester_id: "1541908574463070312", status: "APPROVED", ticket_status: "APPROVED", version: 2,
+  approved_rank: { id: 3, name: "Soldado", level: 2 }, max_rank_level_snapshot: 2,
+  decided_by: actorId, decided_at: generatedAt - 3_600_000,
+  decision_reason: "Documentação de origem conferida. Patente autorizada dentro do teto.",
+  registration: { status: "PENDING", reason: null, reviewed_by: null, reviewed_at: null },
+  rank_options: [], history: [
+    { ...transferPending.history[0], actor_id: "1541908574463070312" },
+    { id: 2, event_type: "APPROVED", actor_id: actorId, created_at: generatedAt - 3_600_000, reason: null },
+  ],
+};
+
 const dashboard = {
   capabilities: {
     view_all_operations: true,
@@ -653,6 +678,13 @@ const server = createServer(async (request, response) => {
   else if (path === "/v1/career") send(response, 200, career);
   else if (path === "/v1/discipline") send(response, 200, discipline);
   else if (path === "/v1/trainings") send(response, 200, trainings);
+  else if (path === "/v1/transfers") {
+    const status = requestUrl.searchParams.get("status") ?? "ACTIVE";
+    const items = [transferApproved, transferPending].filter((row) => ["ALL", "ACTIVE", row.status].includes(status));
+    send(response, 200, { items, limit: 100, has_more: false, filter: status });
+  }
+  else if (path === "/v1/transfers/41") send(response, 200, transferPending);
+  else if (path === "/v1/transfers/42") send(response, 200, transferApproved);
   else if (path === "/v1/officer-applications") {
     const status = requestUrl.searchParams.get("status");
     const assignedTo = requestUrl.searchParams.get("assigned_to");

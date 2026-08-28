@@ -1,11 +1,21 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(command)/actions", () => ({ decideInboxItem: vi.fn() }));
 
 import { InboxWorkspace } from "./inbox-workspace";
 
 describe("administrative inbox workspace", () => {
+  afterEach(cleanup);
+  it.each([
+    { type: "SERVICE_TICKET", id: 7, data: { ticket_type: "TRANSFER", status: "PENDING" } },
+    { type: "MEMBER_APPLICATION", id: 8, data: { transfer_ticket_id: 7, status: "PENDING" } },
+  ])("routes $type transfer decisions to the versioned dossier", (item) => {
+    const view = render(<InboxWorkspace items={[item]} />);
+    expect(within(view.container).getByRole("link", { name: "Abrir dossiê de transferência" })).toHaveAttribute("href", "/transfers/7");
+    expect(within(view.container).queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
+  });
+
   it("exposes pending processes as a semantic list of selection buttons", () => {
     render(<InboxWorkspace items={[
       { type: "TRANSFER", id: 3, data: { mta_nick: "Sentinela", status: "PENDING" } },

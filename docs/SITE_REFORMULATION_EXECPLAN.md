@@ -339,18 +339,35 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   390/1440 e revisão independente sem achados. Suíte Python completa: 641 aprovados, 21 avisos
   de depreciação preexistentes; Ruff/compileall, scanner e diff check verdes. Hardness PASS.
 
-### Próximo corte — P4.3 Transferências
+### Corte validado — P4.3 Transferências
 
-Auditoria read-only identificou `TicketService.transfer_case_for_ticket`, `transfer_history`,
-`transfer_rank_options` e `decide_transfer` em `choque/tickets.py`. O Inbox ainda encaminha
-`SERVICE_TICKET` ao formulário genérico: a aprovação de transferência nesse caminho é rejeitada
-pelo domínio porque exige seleção de patente autorizada. Não remover essa proteção.
+- Escopo L3: fila/dossiê próprios e duas decisões explícitas, com `ticket.review` na
+  transferência e `recruitment.review` no cadastro. Sem push, deploy ou dados reais.
+- Base de recuperação: commit local `7d58a88`; alterações aditivas na branch
+  `Desenvolvimento`, transações existentes e nenhuma migração prevista. Não apagar
+  os builds não versionados já presentes. Um único responsável pelas escritas (agente principal).
+- [x] RED/GREEN: contrato mínimo, isolamento de guild, permissões, teto de patente, sessão
+  recente/replay, concorrência e formulário antigo após reabertura cobertos por testes.
+- [x] API: projeção limitada e decisões com versão validada dentro da transação; vínculo de
+  cadastro derivado do protocolo, nunca de IDs fornecidos pelo navegador. Sem migração/schema.
+- [x] Web: fila, dossiê, histórico factual, formulários separados com confirmação e atualização
+  explícita; navegação e Inbox encaminhados ao dossiê.
+- [x] Gates: **649 pytest**, **207 Vitest/47 arquivos**, typecheck/build/lint, Ruff/compileall,
+  diff check e E2E autenticado aprovados. Seis baselines novas 390/1440 inspecionadas (**48 total**).
+  Revisão Web independente sem achados e revisão de segurança backend com **97 testes/probes**.
+- Riscos: formulário obsoleto em protocolo reaberto; confundir aprovação da
+  transferência com ingresso; vazamento de snapshots; elevar patente na segunda
+  decisão. Verificação no domínio e DTOs por whitelist são critérios de aceite.
+- Revisores somente leitura, contexto delimitado; reparos 0/3. Falha de gate impede
+  conclusão, e publicação continua exigindo autorização separada.
 
-Próxima ação: contrato API de fila/dossiê mínimo com TRF-ID, origem, patente anterior, responsável,
-timeline e estados. Preservar `ticket.review` na decisão de transferência e `recruitment.review`
-na aprovação posterior do cadastro (`MEMBER_APPLICATION`), mantendo duas decisões separadas.
-Antes de mutações Web, testar teto de patente, guild, concorrência/replay e a aplicação do cadastro.
-Não transformar snapshots/JSON internos em campos públicos. Preservar pendências P3/P4.
+### Próximo corte — P4.4 Tickets
+
+Auditar os contratos existentes de fila, sala, participantes, transcript/histórico, encerramento e
+reabertura. Separar a Inbox por fluxo especializado sem duplicar decisões, preservar versionamento,
+guild/RBAC e evitar payloads internos. Manter ações Web de ADV/Cursos e suporte de versão no modal
+Discord como pendências explícitas; não iniciar deploy, push ou migração sem autorização.
+
 Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.
 
 Nota operacional: builds isolados `.next-e2e/` e `.next-e2e-p39-final/` ficaram não versionados

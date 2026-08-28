@@ -16,6 +16,9 @@ const authenticatedSurfaces = [
   { heading: "Candidaturas ao Oficialato", path: "/officer-candidacies", slug: "officer-candidacies" },
   { heading: "Disciplina", path: "/discipline", slug: "discipline" },
   { heading: "Cursos e treinamentos", path: "/trainings", slug: "trainings" },
+  { heading: "Transferências", path: "/transfers", slug: "transfers" },
+  { heading: "TRF-4242-000041", path: "/transfers/41", slug: "transfer-dossier" },
+  { heading: "TRF-4242-000042", path: "/transfers/42", slug: "transfer-registration" },
   { heading: "Recrutamento", path: "/recruitment", slug: "recruitment-queue" },
   { heading: "REC-2026-0001", path: "/recruitment/1", slug: "recruitment-dossier" },
 ] as const;
@@ -147,6 +150,21 @@ test("authenticated visual harness crosses the real Auth.js and signed BFF bound
   await expect(page.getByRole("heading", { level: 1, name: "REC-2026-0001" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Respostas" })).toBeVisible();
   await expect(page.getByText("Decisão final")).toBeVisible();
+
+  await page.goto("/transfers");
+  await page.getByRole("link", { name: "Abrir TRF-4242-000041" }).click();
+  await expect(page.getByRole("form", { name: "Decisão da transferência" })).toBeVisible();
+  await expect(page.getByText("1541908574463070311", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aprovar cadastro" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: /Patente autorizada/ }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Justificativa")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Confirmação")).toBeFocused();
+  await page.goto("/transfers/42");
+  await expect(page.getByRole("button", { name: "Aprovar cadastro" })).toBeVisible();
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Aprovar transferência" })).toHaveCount(0);
 });
 
 for (const viewport of authenticatedViewports) {

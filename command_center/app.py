@@ -45,6 +45,7 @@ from .security import (
     require_permission,
 )
 from .services import CommandCenterServices
+from .transfers import router as transfers_router
 
 LOGGER = logging.getLogger(__name__)
 MAX_REQUEST_BODY_BYTES = 256 * 1024
@@ -498,6 +499,7 @@ async def platform_healthcheck(request: Request, call_next):
     return await call_next(request)
 
 Actor = Annotated[WebActor, Depends(authenticate_request)]
+app.include_router(transfers_router)
 Candidate = Annotated[CandidateIdentity, Depends(authenticate_candidate_request)]
 Internal = Annotated[InternalCaller, Depends(authenticate_internal_request)]
 
@@ -2866,6 +2868,9 @@ async def decide_inbox_item(
         )
     elif normalized == "SERVICE_TICKET":
         require_permission(actor, "ticket.review")
+        ticket = await services.tickets.get(actor.guild_id, item_id)
+        if ticket["ticket_type"] == "TRANSFER":
+            raise HTTPException(422, "Decida pelo dossiê de transferência com a versão atual.")
         result = await services.tickets.decide(
             actor.guild_id,
             item_id,
@@ -2921,6 +2926,12 @@ async def decide_inbox_item(
         application = await services.members.get_application(item_id)
         if not application or int(application["guild_id"]) != actor.guild_id:
             raise HTTPException(404, "Solicitação de membro não encontrada.")
+        transfer = await services.database.fetchone(
+            "SELECT ticket_id FROM transfer_cases WHERE guild_id=? AND member_application_id=?",
+            (actor.guild_id, item_id),
+        )
+        if transfer:
+            raise HTTPException(422, "Decida pelo dossiê de transferência com a versão atual.")
         result = await services.members.review_application(
             item_id,
             actor.discord_id,

@@ -225,6 +225,7 @@ const ROUTE_RULES: RouteRule[] = [
   { path: "/shifts", permissions: ["shift.view.all"] },
   { path: "/tickets", permissions: ["ticket.view"] },
   { path: "/trainings", permissions: ["training.view.self"] },
+  { path: "/transfers", permissions: ["ticket.review", "recruitment.review"] },
 ];
 
 function normalizedPath(pathname: string): string {
@@ -242,6 +243,7 @@ export function canAccessPath(context: AccessContext, pathname: string): boolean
   }
   if (/^\/recruitment\/\d+$/.test(path)) return can(context, "recruitment.read");
   if (/^\/officer-candidacies\/\d+$/.test(path)) return can(context, "officer.review");
+  if (/^\/transfers\/\d+$/.test(path)) return canAny(context, ["ticket.review", "recruitment.review"]);
   if (/^\/settings\/[^/]+$/.test(path)) return can(context, "settings.manage");
 
   const rule = ROUTE_RULES.find((candidate) => path === candidate.path);

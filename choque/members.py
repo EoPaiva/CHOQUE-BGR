@@ -427,6 +427,9 @@ class MemberService:
         initial_rank_id: int | None = None,
         *,
         enqueue_discord_sync: bool = False,
+        transfer_ticket_id: int | None = None,
+        expected_transfer_version: int | None = None,
+        expected_guild_id: int | None = None,
     ):
         now = utc_now_ms()
         async with self.database.transaction() as connection:
@@ -435,6 +438,8 @@ class MemberService:
             )
             application = await cursor.fetchone()
             if not application:
+                raise NotFoundError("Solicitação não encontrada.")
+            if expected_guild_id is not None and application["guild_id"] != expected_guild_id:
                 raise NotFoundError("Solicitação não encontrada.")
             if application["status"] != "PENDING":
                 raise ConflictError("Essa solicitação já foi analisada.")
@@ -446,6 +451,19 @@ class MemberService:
                 (application["guild_id"], application_id),
             )
             transfer = await transfer_cursor.fetchone()
+            # Web transfer decisions bind the application to a specific, current
+            # protocol inside the same transaction that creates the membership.
+            if any(value is not None for value in (
+                transfer_ticket_id, expected_transfer_version, expected_guild_id
+            )):
+                if (
+                    not transfer
+                    or expected_guild_id is None
+                    or transfer["guild_id"] != expected_guild_id
+                    or transfer["ticket_id"] != transfer_ticket_id
+                    or transfer["version"] != expected_transfer_version
+                ):
+                    raise ConflictError("O protocolo mudou. Atualize o dossiê antes de decidir.")
             if transfer and transfer["status"] != "APPROVED":
                 raise ConflictError("O protocolo de transferência não está pronto para aplicação.")
             if approved and transfer:

@@ -3529,7 +3529,17 @@ class OperationsService:
             for row in rows:
                 items.append({"type": source_type, "id": int(row["id"]), "data": dict(row)})
         items.sort(key=lambda item: int(item["data"]["inbox_time"]), reverse=True)
-        return items[:limit]
+        items = items[:limit]
+        transfers = await self.database.fetchall(
+            """SELECT ticket_id, member_application_id FROM transfer_cases
+               WHERE guild_id=? AND member_application_id IS NOT NULL AND status='APPROVED'""",
+            (guild_id,),
+        )
+        transfer_tickets = {row["member_application_id"]: row["ticket_id"] for row in transfers}
+        for item in items:
+            if item["type"] == "MEMBER_APPLICATION" and item["id"] in transfer_tickets:
+                item["data"]["transfer_ticket_id"] = transfer_tickets[item["id"]]
+        return items
 
     async def decision_history(
         self, guild_id: int, *, actor_id: int | None = None, limit: int = 50

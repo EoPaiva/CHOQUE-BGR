@@ -3,37 +3,37 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P4.1/P4.2 painéis factuais
+## 0. Checkpoint mais recente — P4.3 Transferências
 
-**Branch operacional:** `Desenvolvimento`. ADV/Disciplina em `215803e`; Cursos/Treinamentos em
-`5da9b60`; APIs mínimas em `4950f32`/`0b66de1`. Tudo local: sem push, merge, deploy, migration,
-restart ou acesso a segredos/produção. Confirmar o checkpoint documental com `git log -1 --oneline`.
+**Branch operacional:** `Desenvolvimento`. P4.3 está validado localmente e aguarda apenas o commit
+deste corte. Tudo permanece local: sem push, merge, deploy, migration, restart ou acesso a
+segredos/produção. Confirmar o SHA após o commit com `git log -1 --oneline`.
 
-**Entregue:** ADV mostra as quatro gravidades, ocorrências, detalhes nativos e histórico datado;
-prazo vencido não muda `ACTIVE` no frontend. API remove campos internos e preserva IDs lossless,
-guild, `discipline.manage`, limites 25/100 e ordem estável. Cursos mostra descrição/requisitos,
-cargos exigidos, inscritos/capacidade e histórico de turmas concluídas/canceladas. API preserva
-o gate administrativo + `training.view.self`, guild e limites 25/25, sem notas/fonte/avaliações
-individuais. UI não afirma elegibilidade nem confunde ocupação com progresso individual.
+**Entregue:** P4.3 adiciona `/v1/transfers` e `/v1/transfers/{ticket_id}` com DTO mínimo, TRF-ID,
+origem, patente anterior, responsável, timeline filtrada e estados separados. A primeira decisão
+usa `ticket.review` e patente dentro do teto; a segunda usa `recruitment.review` e deriva o vínculo
+do `transfer_cases.member_application_id`. Versão, guild, concorrência e replay são verificados
+dentro das transações; snapshots/JSON internos e cargos Discord não chegam ao navegador. O Inbox
+genérico encaminha ambos os tipos ao dossiê e não pode contornar o protocolo. A interface tem fila,
+dossiê, confirmação, reauth, conflito/retry, mobile/desktop e histórico factual.
 
-**Gates desta retomada:** 73 testes API/domínios; **641 pytest completos** (21 avisos de depreciação
-preexistentes), **190 Vitest/44 arquivos**, typecheck/build, lint excluindo `.next-e2e*/**`,
-Ruff/compileall, `SECRET_SCAN_OK` (builds temporários excluídos) e diff check verdes. Quatro E2E
-autenticados repetidos sem update; quatro baselines novas 390/1440 inspecionadas, **42 no total**.
-Revisões independentes dos dois cortes sem achados acionáveis. Firefox SideBySide e leitor de tela
-seguem gates externos; `CHECK_OK`/audit de dependências pertencem ao corte anterior, sem mudança
-de schema/dependências nesta retomada.
+**Gates desta retomada:** **649 pytest completos** (21 avisos de depreciação preexistentes),
+**207 Vitest/47 arquivos**, typecheck/build e lint excluindo `.next-e2e*/**`, Ruff/compileall,
+diff check verdes e E2E autenticado atualizado aprovado. Seis baselines novas 390/1440 foram
+inspecionadas, **48 no total**. Revisão independente Web sem achados funcionais e revisão de
+segurança backend com **97 testes/probes aprovados**. Firefox SideBySide e leitor de tela seguem
+gates externos; não houve mudança de schema/dependências.
 
 **Pendências preservadas:** ações Web próprias de ADV e de inscrição/decisão de Cursos, progresso
-individual e lacunas P3/P4 continuam na fila; fluxos Discord existentes não foram alterados.
+individual, suporte de `expected_version` no modal Discord e lacunas P3/P4 continuam na fila.
+Fluxos Discord existentes não foram alterados.
 Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam fora do Git. Os builds
-desta retomada ficaram em `.next/p41`/`.next/p42` (ignorados); configurações temporárias restauradas.
+desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
+restauradas.
 
-**Próxima ação exata:** P4.3 contrato de Transferências. Usar `TicketService.transfer_case_for_ticket`,
-`transfer_history`, `transfer_rank_options` e `decide_transfer` em `choque/tickets.py`. O Inbox
-genérico não pode aprovar transferência sem patente autorizada. Projetar fila/dossiê mínimo com
-TRF-ID e preservar as duas decisões: transferência (`ticket.review`) e cadastro posterior
-(`recruitment.review`). Testar guild, teto de patente e concorrência antes de ações Web.
+**Próxima ação exata:** P4.4 Tickets: auditar fila, sala, participantes, transcript/histórico,
+encerramento e reabertura nos contratos existentes; depois separar a Inbox em fluxos especializados
+sem duplicar decisões nem expor payloads internos. Não iniciar deploy nem migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato
 

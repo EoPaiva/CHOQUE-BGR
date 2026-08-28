@@ -1,13 +1,13 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P4.1/P4.2 painéis read-only de ADV e Cursos/Treinamentos validados.
+**Atualizado:** 27/08/2026, P4.3 Transferências validado localmente.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
 **Base funcional recebida:** `429e98c` (`docs: record phase 57 officer filter rollout`).
 
-**Commit documental deste checkpoint:** confirmar com `git log -1 --oneline`; ele contém o
-ExecPlan, este handoff e a correção dos estados da fila.
+**Commit deste checkpoint:** será registrado após os gates finais com `git log -1 --oneline`; ele
+contém o contrato, dossiê, testes, baselines e estes handoffs.
 
 **Destino canônico de desenvolvimento:** `EoPaiva/CHOQUE-BGR:Desenvolvimento`.
 
@@ -62,8 +62,11 @@ progresso factual de horas, sem afirmar elegibilidade, timeline e estados reais 
 Contagens da fila explicitam o recorte filtrado/limite 100, inclusive no mobile. P4.1 (`215803e`)
 entrega DTO disciplinar mínimo, gravidades, prazo, detalhes nativos e histórico factual. P4.2
 (`5da9b60`) entrega DTO mínimo de Cursos/Treinamentos, descrição/regras/cargos, ocupação e histórico
-de turmas. Decisões próprias Web permanecem na fila; a próxima frente é o contrato de Transferências
-com TRF-ID, teto de patente e duas decisões separadas. Nenhuma mutação de domínio foi adicionada.
+de turmas. P4.3 adiciona o contrato de Transferências com TRF-ID, fila/dossiê mínimo, histórico
+filtrado, DTO sem JSON interno, teto de patente e duas decisões separadas. A decisão de transferência
+é versionada e autorizada por `ticket.review`; o cadastro posterior exige `recruitment.review`, usa
+o vínculo canônico do caso e fixa a patente aprovada. O Inbox genérico encaminha ambos os tipos.
+Nenhuma migração/schema foi adicionada; a proteção de versão do modal Discord legado segue pendente.
 
 Arquivos principais do corte concluído:
 
@@ -172,11 +175,11 @@ Arquivos principais do corte concluído:
 
 | Gate | Estado atual | Exigência por corte |
 | --- | --- | --- |
-| Testes focados | VERDE para P4.1/P4.2 | 73 API/domínios; 12 Web Disciplina + 6 Treinamentos |
-| Typecheck/lint/build Web | VERDE para P4.1/P4.2 | 190 testes Web/44 arquivos; typecheck/build válidos; ESLint excluindo builds temporários `.next-e2e*/**` |
-| Python/Ruff/compileall | VERDE para P4.1/P4.2 | 641 completos; 21 avisos preexistentes; `CHECK_OK` é gate anterior, sem mudança de schema |
-| Segurança | VERDE local para P4.1/P4.2 | DTOs mínimos, RBAC/guild preservados; scanner/diff check atuais; audit de dependências anterior, sem mudança de dependências |
-| QA/a11y/visual | PARCIAL | 42 baselines; quatro E2E autenticados repetidos sem update, inspeção visual e revisões independentes sem achados restantes | Demais rotas, Firefox e gates humanos pendentes |
+| Testes focados | VERDE para P4.3 | 14 API direcionados + 30 Web direcionados; revisão independente backend confirmou 97 testes/probes |
+| Typecheck/lint/build Web | VERDE para P4.3 | 207 testes Web/47 arquivos; typecheck/build válidos; ESLint excluindo builds temporários `.next-e2e*/**` |
+| Python/Ruff/compileall | VERDE para P4.3 | 649 completos; 21 avisos preexistentes; sem mudança de schema |
+| Segurança | VERDE local para P4.3 | DTOs mínimos, RBAC/guild, versão transacional, replay/concorrência e Inbox protegidos; sem dependências novas |
+| QA/a11y/visual | PARCIAL | 48 baselines; E2E autenticado atualizado aprovado, seis baselines novas inspecionadas e revisões independentes sem achados acionáveis | Firefox e leitor de tela permanecem gates humanos |
 | Push de desenvolvimento | NÃO EXECUTADO | Confirmar `Desenvolvimento` no SHA após autorização e push |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |

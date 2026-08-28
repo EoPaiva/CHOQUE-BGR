@@ -1,5 +1,25 @@
 # PROJECT HANDOFF
 
+## Checkpoint P4.3 — Transferências — 2026-08-27
+
+- Entregue localmente em `Desenvolvimento`: `/v1/transfers`, `/v1/transfers/{ticket_id}` e as
+  ações versionadas de decisão da transferência e do cadastro posterior; fila/dossiê Web em
+  `/transfers` e `/transfers/[id]`, navegação própria e encaminhamento do Inbox.
+- Contrato mínimo: TRF-ID, solicitante, origem, patente anterior, responsável, estados, timeline
+  filtrada e IDs Discord como texto. JSON interno, snapshots e `discord_role_id` não são públicos.
+- Segurança: `ticket.review` só decide a transferência e exige patente dentro do teto;
+  `recruitment.review` só decide o cadastro. A versão é validada dentro da transação, o vínculo
+  canônico vem de `transfer_cases`, a patente permanece fixada e replay/concorrência/guild cruzada
+  são rejeitados. Inbox genérico não contorna nenhuma etapa.
+- Validação: **649 pytest**, **207 Vitest/47 arquivos**, typecheck/build/lint, Ruff/compileall,
+  diff check e E2E autenticado aprovados. Seis baselines 390/1440 foram inspecionadas, totalizando
+  **48**; revisão Web independente sem achados e revisão de segurança backend com **97 testes/probes**.
+- Sem schema/dependências, push, deploy, restart, merge, segredo ou produção. Builds temporários
+  `web/.next-e2e/` e `web/.next-e2e-p39-final/` foram preservados fora do Git.
+- Próximo corte: P4.4 Tickets (fila, sala, participantes, transcript, encerramento/reabertura).
+  Ações Web próprias de ADV/Cursos, suporte de versão no modal Discord e gates humanos continuam
+  pendentes.
+
 ## Retomada integral dos Prompts Masters — 2026-08-27
 
 - A auditoria posterior à publicação da fundação visual comprovou que a reformulação não está

@@ -73,6 +73,7 @@ const groups: { label: string; items: NavigationItem[] }[] = [
       { href: "/members", label: "Efetivo", icon: Users, permission: "member.view" },
       { href: "/recruitment", label: "Recrutamento", icon: ClipboardCheck, permission: "recruitment.view" },
       { href: "/recruits", label: "Recrutas", icon: ShieldCheck, permission: "recruitment.review" },
+      { href: "/transfers", label: "Transferências", icon: TicketCheck, permissions: ["ticket.review", "recruitment.review"] },
       { href: "/career", label: "Carreira", icon: BriefcaseBusiness, permission: "career.manage" },
       { href: "/officer-candidacies", label: "Oficialato", icon: ShieldCheck, permission: "officer.review" },
       { href: "/qualifications", label: "Qualificações", icon: BookOpenCheck, permission: "qualification.view.all" },

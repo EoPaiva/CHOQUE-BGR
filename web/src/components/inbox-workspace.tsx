@@ -11,7 +11,7 @@ import { dateTime, isoDateTime, label } from "@/lib/format";
 export type InboxItem = { type: string; id: number; data: Record<string, unknown> };
 
 function visibleFields(data: Record<string, unknown>) {
-  const hidden = new Set(["payload_json", "evidence_json", "guild_id", "member_id"]);
+  const hidden = new Set(["payload_json", "evidence_json", "guild_id", "member_id", "transfer_ticket_id"]);
   return Object.entries(data).filter(([key, value]) => !hidden.has(key) && value != null).slice(0, 10);
 }
 
@@ -31,6 +31,9 @@ export function InboxWorkspace({ items }: { items: InboxItem[] }) {
   const decisionPanelId = useId();
   const decisionTitleId = useId();
   if (!selected) return <div className="empty-state"><span>—</span><div><strong>Caixa regular</strong><p>Nenhuma decisão aguarda análise.</p></div></div>;
+  const transferId = selected.type === "SERVICE_TICKET" && selected.data.ticket_type === "TRANSFER"
+    ? selected.id : selected.type === "MEMBER_APPLICATION" && typeof selected.data.transfer_ticket_id === "number"
+      ? selected.data.transfer_ticket_id : null;
   return (
     <div className="inbox-workspace">
       <ul className="inbox-list" aria-label="Pendências administrativas">
@@ -49,7 +52,7 @@ export function InboxWorkspace({ items }: { items: InboxItem[] }) {
       <article aria-labelledby={decisionTitleId} className="decision-panel" id={decisionPanelId}>
         <header><div><span className="technical-index">PROCESSO / {selected.id}</span><h2 id={decisionTitleId}>{label(selected.type)}</h2></div><Status value={selected.data.status ?? "PENDING"} /></header>
         <dl className="decision-fields">{visibleFields(selected.data).map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd>{fieldValue(key, value)}</dd></div>)}</dl>
-        {selected.type === "RECRUITMENT_APPLICATION" ? <div className="decision-form"><p>A candidatura exige leitura do dossiê, integridade, entrevista e confirmação humana separada.</p><Link className="button button-primary" href={`/recruitment/${selected.id}`}>Abrir dossiê de recrutamento</Link></div> : <form action={decideInboxItem} className="decision-form">
+        {transferId != null ? <div className="decision-form"><p>A transferência e o cadastro exigem decisões separadas no protocolo TRF.</p><Link className="button button-primary" href={`/transfers/${transferId}`}>Abrir dossiê de transferência</Link></div> : selected.type === "RECRUITMENT_APPLICATION" ? <div className="decision-form"><p>A candidatura exige leitura do dossiê, integridade, entrevista e confirmação humana separada.</p><Link className="button button-primary" href={`/recruitment/${selected.id}`}>Abrir dossiê de recrutamento</Link></div> : <form action={decideInboxItem} className="decision-form">
           <input type="hidden" name="itemId" value={selected.id} /><input type="hidden" name="itemType" value={selected.type} />
           <label>Fundamentação da decisão<textarea name="reason" minLength={3} maxLength={500} required placeholder="Registre uma justificativa objetiva e auditável." /></label>
           <div className="decision-actions">

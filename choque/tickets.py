@@ -1255,6 +1255,7 @@ class TicketService:
         approved: bool,
         reason: str,
         approved_rank_id: int | None = None,
+        expected_version: int | None = None,
     ):
         normalized_reason = reason.strip()
         if not normalized_reason:
@@ -1284,6 +1285,8 @@ class TicketService:
                 raise NotFoundError("Protocolo de transferência não encontrado.")
             if transfer["status"] != "PENDING":
                 raise ConflictError("Esta transferência já foi analisada.")
+            if expected_version is not None and transfer["version"] != expected_version:
+                raise ConflictError("O protocolo mudou. Atualize o dossiê antes de decidir.")
 
             application_id = None
             target_rank = None

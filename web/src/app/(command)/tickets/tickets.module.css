@@ -11,6 +11,13 @@
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .section { min-width: 0; }
 .note { padding: 0 18px 18px; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
+.actions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 16px 18px; }
+.actions form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.actions label { display: grid; gap: 5px; color: var(--text-dim); font: 9px var(--font-mono); text-transform: uppercase; }
+.actions textarea { min-width: 250px; border: 1px solid var(--line-strong); background: var(--surface-900); color: var(--text); padding: 8px; }
+.actions select { min-height: 35px; border: 1px solid var(--line-strong); background: var(--surface-900); color: var(--text); padding: 6px 8px; }
+.ticket-confirmation { display: flex !important; align-items: center; gap: 6px !important; min-height: 35px; }
+.ticket-action-form .form-feedback { flex-basis: 100%; margin: 0; }
 .list { display: grid; gap: 8px; margin: 0; padding: 0 18px 18px; list-style: none; }
 .list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--text-muted); font-size: 12px; }
 .list li span:last-child { text-align: right; overflow-wrap: anywhere; }

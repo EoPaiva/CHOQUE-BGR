@@ -32,7 +32,7 @@ from choque.identity_queue import (
 )
 from choque.models import PersonnelActionType, RbacProfile
 from choque.rbac import ALL_KNOWN_PERMISSIONS
-from choque.time_utils import utc_now_ms
+from choque.time_utils import period_bounds, utc_now_ms
 
 from .discipline import router as discipline_router
 from .rate_limit import SlidingWindowRateLimiter
@@ -1062,6 +1062,9 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
         readiness = {"counts": {}, "generated_at": int(time.time() * 1000)}
     inbox = []
     changes: dict[str, object] = {"counts": {}, "events": []}
+    status_snapshot: dict[str, object] | None = None
+    if actor.can("operations.view"):
+        status_snapshot = plain(await services.status.snapshot(actor.guild_id))
     if actor.can("admin.inbox.view"):
         inbox = (await services.operations.administrative_inbox(actor.guild_id))[:8]
     if actor.can("changes.view"):
@@ -1078,6 +1081,7 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
             "queue": queue,
             "inbox": inbox,
             "changes": changes,
+            "status": status_snapshot,
             "discord_links": discord_links,
             "capabilities": {
                 "view_readiness": actor.can("operations.view"),
@@ -1098,17 +1102,77 @@ async def readiness(request: Request, actor: Actor) -> Any:
         services.activity.current_dashboard(actor.guild_id),
         services.operations.readiness(actor.guild_id),
     )
-    weekly = await services.activity.weekly_report(actor.guild_id, dashboard=dashboard_rows)
+    weekly, history = await asyncio.gather(
+        services.activity.weekly_report(actor.guild_id, dashboard=dashboard_rows),
+        services.activity.weekly_history(actor.guild_id, limit=8),
+    )
     return plain(
         {
             "generated_at": int(time.time() * 1000),
             "summary": summary,
             "weekly": weekly,
+            "history": history,
             "members": dashboard_rows,
         }
     )
 
 
+@app.get("/v1/activity")
+async def activity(request: Request, actor: Actor) -> Any:
+    require_permission(actor, "activity.view.self")
+    services = request.app.state.services
+    current, history = await asyncio.gather(
+        services.activity.member_activity(actor.guild_id, actor.discord_id),
+        services.activity.snapshot_history(actor.guild_id, actor.discord_id, limit=12),
+    )
+    payload = plain({"generated_at": utc_now_ms(), "current": current, "history": history})
+    if isinstance(payload.get("current"), dict) and payload["current"].get("discord_id") is not None:
+        payload["current"]["discord_id"] = str(int(payload["current"]["discord_id"]))
+    return payload
+
+
+@app.get("/v1/ranking")
+async def ranking(
+    request: Request,
+    actor: Actor,
+    period: Literal["today", "week", "month", "total"] = "week",
+    search: str = Query("", max_length=100),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=10_000),
+) -> Any:
+    require_permission(actor, "activity.view.all")
+    services = request.app.state.services
+    timezone_name = str(await services.settings.get(actor.guild_id, "timezone"))
+    start_at, end_at = (0, utc_now_ms()) if period == "total" else period_bounds(period, timezone_name)
+    rows, total = await asyncio.gather(
+        services.personnel.ranking(
+            actor.guild_id, start_at, end_at, limit=limit, offset=offset, search=search
+        ),
+        services.personnel.ranking_count(actor.guild_id, search=search),
+    )
+    return plain(
+        {
+            "period": period,
+            "timezone": timezone_name,
+            "start_at": start_at,
+            "end_at": end_at,
+            "search": search.strip(),
+            "limit": limit,
+            "offset": offset,
+            "total": total,
+            "items": [
+                {
+                    "discord_id": str(int(row["discord_id"])),
+                    "mta_nick": row["mta_nick"],
+                    "rank_name": row["rank_name"],
+                    "status": row["status"],
+                    "total_ms": int(row["total_ms"] or 0),
+                    "position": offset + index + 1,
+                }
+                for index, row in enumerate(rows)
+            ],
+        }
+    )
 @app.get("/v1/patrols")
 async def patrols(request: Request, actor: Actor) -> Any:
     require_permission(actor, "patrol.view.all")
@@ -3132,12 +3196,28 @@ async def changes(
     request: Request,
     actor: Actor,
     days: int = Query(7, ge=1, le=90),
+    search: str = Query("", max_length=100),
 ) -> Any:
     require_permission(actor, "changes.view")
     result = await request.app.state.services.operations.changes_summary(
-        actor.guild_id, period_days=days
+        actor.guild_id, period_days=days, search=search
     )
     return plain(result)
+
+
+@app.get("/v1/changes/{event_id}")
+async def change_detail(request: Request, event_id: int, actor: Actor) -> Any:
+    require_permission(actor, "changes.view")
+    row = await request.app.state.services.database.fetchone(
+        """
+        SELECT id, event_type, aggregate_type, aggregate_id, event_key, created_at
+        FROM domain_events WHERE guild_id=? AND id=?
+        """,
+        (actor.guild_id, event_id),
+    )
+    if not row:
+        raise NotFoundError("Evento de mudança não encontrado.")
+    return plain(dict(row))
 
 
 @app.get("/v1/reports")
@@ -3175,13 +3255,45 @@ async def audit(
     request: Request,
     actor: Actor,
     limit: int = Query(100, ge=1, le=250),
+    search: str = Query("", max_length=100),
 ) -> Any:
-    require_permission(actor, "decisions.view")
+    if not (actor.can("decisions.view") or actor.can("audit.read")):
+        raise HTTPException(403, "Permissão insuficiente para consultar auditoria.")
+    normalized_search = search.strip()
+    params: list[object] = [actor.guild_id]
+    search_clause = ""
+    if normalized_search:
+        search_clause = " AND (action LIKE ? OR CAST(actor_id AS TEXT) LIKE ? OR CAST(target_id AS TEXT) LIKE ? OR reason LIKE ? OR correlation_id LIKE ?)"
+        pattern = f"%{normalized_search}%"
+        params.extend((pattern, pattern, pattern, pattern, pattern))
+    params.append(limit + 1)
     rows = await request.app.state.services.database.fetchall(
-        "SELECT * FROM audit_logs WHERE guild_id=? ORDER BY created_at DESC, id DESC LIMIT ?",
-        (actor.guild_id, limit),
+        f"""
+        SELECT id, correlation_id, action, actor_id, target_id, reason,
+               created_at, delivery_status, delivered_at
+        FROM audit_logs WHERE guild_id=?{search_clause}
+        ORDER BY created_at DESC, id DESC LIMIT ?
+        """,
+        tuple(params),
     )
-    return plain(rows)
+    return plain(rows[:limit])
+
+
+@app.get("/v1/audit/{audit_id}")
+async def audit_detail(request: Request, audit_id: int, actor: Actor) -> Any:
+    if not (actor.can("decisions.view") or actor.can("audit.read")):
+        raise HTTPException(403, "Permissão insuficiente para consultar auditoria.")
+    row = await request.app.state.services.database.fetchone(
+        """
+        SELECT id, correlation_id, action, actor_id, target_id, reason,
+               created_at, delivery_status, delivered_at
+        FROM audit_logs WHERE guild_id=? AND id=?
+        """,
+        (actor.guild_id, audit_id),
+    )
+    if not row:
+        raise NotFoundError("Registro de auditoria não encontrado.")
+    return plain(dict(row))
 
 
 @app.get("/v1/integrity")

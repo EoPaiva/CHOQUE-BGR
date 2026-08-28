@@ -6,6 +6,7 @@ import json
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from choque.tickets import sanitize_transcript_content
 
@@ -19,6 +20,19 @@ TicketStatus = Literal[
 ]
 TicketType = Literal["CANDIDACY", "TRANSFER", "REPORT", "OTHER"]
 TicketPriority = Literal["LOW", "NORMAL", "HIGH", "URGENT"]
+
+
+class TicketVersionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_version: int = Field(ge=1, strict=True)
+
+
+class TicketPriorityBody(TicketVersionBody):
+    priority: TicketPriority
+
+
+class TicketReasonBody(TicketVersionBody):
+    reason: str = Field(min_length=3, max_length=500)
 
 
 def snowflake(value: object) -> str | None:
@@ -244,3 +258,51 @@ async def dossier(request: Request, ticket_id: int, actor: Actor):
         "transcripts_has_more": len(transcripts) > 100,
         "transfer": transfer,
     }
+
+
+@router.post("/{ticket_id}/claim")
+async def claim(request: Request, ticket_id: int, body: TicketVersionBody, actor: Actor):
+    require_permission(actor, "ticket.review")
+    ticket = await request.app.state.services.tickets.claim(
+        actor.guild_id, ticket_id, actor.discord_id, expected_version=body.expected_version
+    )
+    return {"id": int(ticket["id"]), "status": ticket["status"], "version": int(ticket["version"])}
+
+
+@router.post("/{ticket_id}/release")
+async def release(request: Request, ticket_id: int, body: TicketVersionBody, actor: Actor):
+    require_permission(actor, "ticket.review")
+    ticket = await request.app.state.services.tickets.release(
+        actor.guild_id, ticket_id, actor.discord_id, expected_version=body.expected_version
+    )
+    return {"id": int(ticket["id"]), "status": ticket["status"], "version": int(ticket["version"])}
+
+
+@router.post("/{ticket_id}/priority")
+async def priority(request: Request, ticket_id: int, body: TicketPriorityBody, actor: Actor):
+    require_permission(actor, "ticket.review")
+    ticket = await request.app.state.services.tickets.set_priority(
+        actor.guild_id, ticket_id, actor.discord_id, body.priority,
+        expected_version=body.expected_version,
+    )
+    return {"id": int(ticket["id"]), "priority": ticket["priority"], "version": int(ticket["version"])}
+
+
+@router.post("/{ticket_id}/close")
+async def close(request: Request, ticket_id: int, body: TicketReasonBody, actor: Actor):
+    require_permission(actor, "ticket.review")
+    ticket = await request.app.state.services.tickets.close_by_request(
+        actor.guild_id, ticket_id, actor.discord_id, body.reason,
+        expected_version=body.expected_version,
+    )
+    return {"id": int(ticket["id"]), "status": ticket["status"], "version": int(ticket["version"])}
+
+
+@router.post("/{ticket_id}/reopen")
+async def reopen(request: Request, ticket_id: int, body: TicketReasonBody, actor: Actor):
+    require_permission(actor, "ticket.review")
+    ticket = await request.app.state.services.tickets.reopen(
+        actor.guild_id, ticket_id, actor.discord_id, body.reason,
+        expected_version=body.expected_version,
+    )
+    return {"id": int(ticket["id"]), "status": ticket["status"], "version": int(ticket["version"])}

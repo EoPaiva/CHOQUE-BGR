@@ -1,4 +1,5 @@
 import { ScrollText } from "lucide-react";
+import Link from "next/link";
 
 import { FilterBar, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
@@ -11,11 +12,14 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
   const query = await searchParams;
   const requestedLimit = typeof query.limit === "string" ? query.limit : "150";
   const limit = ALLOWED_LIMITS.has(requestedLimit) ? requestedLimit : "150";
-  const rows = await commandCenterFetch<Row[]>(`/v1/audit?limit=${limit}`);
+  const search = typeof query.search === "string" ? query.search.trim().slice(0, 100) : "";
+  const endpoint = `/v1/audit?limit=${limit}${search ? `&search=${encodeURIComponent(search)}` : ""}`;
+  const rows = await commandCenterFetch<Row[]>(endpoint);
   return <>
     <PageHeader code="INT / 03" title="Auditoria do sistema" description="Trilha cronológica de ações, decisões, automações e reconciliações." />
     <section className="command-section audit-history"><SectionHeader index="01" title="Registros recentes" meta={`${rows.length} eventos`} />
       <FilterBar label="Filtros da auditoria">
+        <label>Pesquisar<input aria-label="Pesquisar auditoria" defaultValue={search} maxLength={100} name="search" placeholder="Ação, responsável ou correlação" type="search" /></label>
         <select aria-label="Selecionar quantidade de registros" defaultValue={limit} name="limit">
           <option value="50">50 registros</option>
           <option value="100">100 registros</option>
@@ -37,7 +41,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
           key: String(row.id ?? `${row.created_at}-${index}`),
           marker: <ScrollText size={15} />,
           time: dateTime(Number(row.created_at)),
-          title: label(row.action),
+          title: <Link className="timeline-detail-link" href={`/audit/${String(row.id)}`}>{label(row.action)}</Link>,
         }))}
         label="Registros recentes de auditoria"
       />

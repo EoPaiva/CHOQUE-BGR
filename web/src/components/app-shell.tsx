@@ -18,6 +18,7 @@ import {
   Menu,
   Network,
   Radio,
+  BarChart3,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -66,6 +67,8 @@ const groups: { label: string; items: NavigationItem[] }[] = [
       { href: "/readiness", label: "Prontidão", icon: Activity, permission: "operations.view" },
       { href: "/patrols", label: "Patrulhas", icon: Radio, permission: "patrol.view.all" },
       { href: "/shifts", label: "Controle de ponto", icon: FileClock, permission: "shift.view.all" },
+      { href: "/activity", label: "Minha atividade", icon: BarChart3, permission: "activity.view.self" },
+      { href: "/ranking", label: "Ranking", icon: Activity, permission: "activity.view.all" },
     ],
   },
   {

@@ -11,6 +11,17 @@ presente corte adiciona somente o registro documental P7 aos handoffs.
 
 **Destino canônico de desenvolvimento:** `EoPaiva/CHOQUE-BGR:Desenvolvimento`.
 
+## Continuação do Prompt Master — corte funcional 2026-08-28
+
+Após o corte visual administrativo, o Centro de Comando ganhou uma nova camada de acesso e
+observabilidade. O dashboard agora recebe o snapshot factual de saúde dos componentes; Prontidão
+expõe histórico semanal comparável; Mudanças e Auditoria aceitam pesquisa bounded e links para
+dossiês detalhados com payloads internos mantidos no servidor. A fila de Atendimentos passou a
+oferecer, quando o estado permite, assumir/devolver, alterar prioridade, encerrar e reabrir com
+versão otimista, justificativa e auditoria. Os dossiês `/changes/:id` e `/audit/:id` têm regras
+RBAC explícitas. Este corte permanece somente em `Desenvolvimento`; ainda não houve promoção para
+`main`, deploy ou smoke OAuth.
+
 **Branch protegida:** `main`; não commitar, fazer push ou merge diretamente nela. A promoção exige
 gates verdes e autorização explícita do proprietário.
 

@@ -2,6 +2,18 @@
 
 ## Reformulação visual administrativa — 2026-08-28
 
+### Continuação funcional do Prompt Master
+
+- O dashboard passou a exibir o snapshot factual de saúde do sistema e Readiness passou a expor
+  histórico semanal comparável.
+- Mudanças e Auditoria agora têm pesquisa bounded, links de detalhe e contratos allowlisted sem
+  enviar `payload_json`, `before_json` ou `after_json` ao navegador.
+- Atendimentos agora oferecem ações Web versionadas para assumir/devolver, prioridade,
+  encerramento e reabertura, com justificativa e auditoria; a mesma proteção otimista do Discord é
+  preservada.
+- O corte está em `Desenvolvimento` no commit `a9d8de3` mais as alterações locais desta sessão;
+  ainda não foi promovido para `main`, publicado ou submetido a smoke OAuth humano.
+
 - O Centro de Comando e a Inbox administrativa receberam uma camada visual operacional nova,
   mantendo os contratos, filtros, RBAC e encaminhamentos existentes. O Recrutamento administrativo
   já havia recebido o mesmo tratamento no corte anterior.

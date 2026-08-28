@@ -45,6 +45,7 @@ describe("ticket operations and dossier", () => {
     expect(screen.getByText(/4 mensagens/)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Histórico do ticket" })).toBeInTheDocument();
     expect(screen.getByText(/controle privado do Discord/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /encerrar|reabrir|assumir/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Encerrar atendimento" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Devolver à fila" })).toBeInTheDocument();
   });
 });

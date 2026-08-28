@@ -787,6 +787,25 @@ def test_readiness_exposes_one_factual_weekly_snapshot(api_client) -> None:
     )
 
 
+def test_activity_and_ranking_expose_discord_features_through_canonical_contracts(api_client) -> None:
+    client, _, _ = api_client
+    headers = _headers(ADMIN_DISCORD_ID)
+
+    activity = client.get("/v1/activity", headers=headers)
+    assert activity.status_code == 200
+    assert activity.json()["current"]["discord_id"] == str(ADMIN_DISCORD_ID)
+    assert isinstance(activity.json()["history"], list)
+
+    ranking = client.get("/v1/ranking?period=week&limit=2&offset=0", headers=headers)
+    assert ranking.status_code == 200
+    payload = ranking.json()
+    assert payload["period"] == "week"
+    assert payload["limit"] == 2
+    assert payload["items"]
+    assert payload["items"][0]["position"] == 1
+    assert isinstance(payload["items"][0]["discord_id"], str)
+
+
 def test_reports_exposes_factual_provenance_and_snapshot_metadata(api_client) -> None:
     client, _, _ = api_client
 
@@ -821,6 +840,27 @@ def test_changes_accepts_only_the_supported_periods(api_client) -> None:
     invalid = client.get("/v1/changes?days=90", headers=headers)
     assert invalid.status_code == 422
     assert invalid.json() == {"detail": "Período permitido: 1, 7 ou 30 dias."}
+
+
+def test_changes_and_audit_details_keep_internal_payloads_server_side(api_client) -> None:
+    client, _, _ = api_client
+    headers = _headers(ADMIN_DISCORD_ID)
+
+    audit_rows = client.get("/v1/audit?limit=1", headers=headers).json()
+    if audit_rows:
+        detail = client.get(f"/v1/audit/{audit_rows[0]['id']}", headers=headers)
+        assert detail.status_code == 200
+        assert "before_json" not in detail.json()
+        assert "after_json" not in detail.json()
+
+    changes = client.get("/v1/changes?days=30&search=MEMBER", headers=headers)
+    assert changes.status_code == 200
+    assert changes.json()["search"] == "MEMBER"
+    if changes.json()["events"]:
+        event_id = changes.json()["events"][0]["id"]
+        detail = client.get(f"/v1/changes/{event_id}", headers=headers)
+        assert detail.status_code == 200
+        assert "payload_json" not in detail.json()
 
 
 def test_audit_enforces_its_limit_and_decision_permission(api_client) -> None:

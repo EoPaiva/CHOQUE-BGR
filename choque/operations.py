@@ -3595,16 +3595,32 @@ class OperationsService:
             params,
         )
 
-    async def changes_summary(self, guild_id: int, *, period_days: int = 7) -> dict[str, object]:
+    async def changes_summary(
+        self,
+        guild_id: int,
+        *,
+        period_days: int = 7,
+        search: str = "",
+    ) -> dict[str, object]:
         if period_days not in {1, 7, 30}:
             raise ValidationError("Período permitido: 1, 7 ou 30 dias.")
         since = self.clock() - period_days * DAY_MS
+        normalized_search = search.strip()[:100]
+        search_clause = ""
+        params: list[object] = [guild_id, since]
+        if normalized_search:
+            search_clause = " AND (event_type LIKE ? OR aggregate_type LIKE ? OR event_key LIKE ? OR CAST(aggregate_id AS TEXT) LIKE ?)"
+            pattern = f"%{normalized_search}%"
+            params.extend((pattern, pattern, pattern, pattern))
         events = await self.database.fetchall(
-            """
-            SELECT * FROM domain_events WHERE guild_id=? AND created_at>=?
-            ORDER BY created_at DESC, id DESC LIMIT 200
+            f"""
+            SELECT id, guild_id, event_type, aggregate_type, aggregate_id,
+                   event_key, created_at
+            FROM domain_events WHERE guild_id=? AND created_at>=?
+            {search_clause}
+            ORDER BY created_at DESC, id DESC LIMIT 201
             """,
-            (guild_id, since),
+            tuple(params),
         )
         counts: dict[str, int] = {}
         for event in events:
@@ -3613,6 +3629,8 @@ class OperationsService:
         return {
             "period_days": period_days,
             "since": since,
+            "search": normalized_search,
+            "has_more": len(events) > 200,
             "counts": counts,
-            "events": [dict(row) for row in events],
+            "events": [dict(row) for row in events[:200]],
         }

@@ -14,6 +14,7 @@ type DashboardData = {
   queue: Row[];
   inbox: Row[];
   changes: { counts?: Record<string, number>; events?: Row[] };
+  status?: { global_state?: string; updated_at?: number; components?: Row[] } | null;
   discord_links?: { primary?: string | null; recruitment?: string | null };
   capabilities: {
     view_readiness: boolean;
@@ -86,6 +87,17 @@ export default async function DashboardPage() {
         { label: "TREINAMENTO", value: counts.IN_TRAINING ?? 0 },
         { label: "SUSPENSOS", value: counts.SUSPENDED ?? 0, tone: "danger" },
       ]} />
+
+      {data.status?.components?.length ? <section className="command-section system-health" aria-label="Saúde dos componentes do sistema">
+        <SectionHeader index="01" title="Saúde do sistema" meta={data.status.global_state ?? "Estado não informado"} />
+        <div className="system-health-grid">
+          {data.status.components.map((component) => <div key={String(component.component_key)}>
+            <span>{String(component.label ?? component.component_key)}</span>
+            <Status value={component.state ?? "UNKNOWN"} />
+            <small>{String(component.summary ?? "Monitoramento sem resumo.")}</small>
+          </div>)}
+        </div>
+      </section> : null}
 
       <div className="dashboard-grid">
         <section className="command-section patrol-sector">

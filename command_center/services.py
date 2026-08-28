@@ -23,6 +23,7 @@ from choque.requests import RequestService
 from choque.security import SecurityService
 from choque.settings import SettingsService
 from choque.shifts import ShiftService
+from choque.status import StatusService
 from choque.tags import TagService
 from choque.tickets import TicketService
 from choque.training import TrainingService
@@ -51,6 +52,7 @@ class CommandCenterServices:
     registration_gate: RegistrationGateService
     tags: TagService
     security: SecurityService
+    status: StatusService
 
     @classmethod
     async def open(cls, database_path: Path) -> CommandCenterServices:
@@ -87,6 +89,7 @@ class CommandCenterServices:
         registration_gate = RegistrationGateService(database, settings, audit)
         tags = TagService(database, audit)
         security = SecurityService(database, settings, audit)
+        status = StatusService(database, audit)
         recruitment.analysis_service = recruitment_analysis
         return cls(
             database,
@@ -110,6 +113,7 @@ class CommandCenterServices:
             registration_gate,
             tags,
             security,
+            status,
         )
 
     async def close(self) -> None:

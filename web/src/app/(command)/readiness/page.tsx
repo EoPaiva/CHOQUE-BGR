@@ -7,6 +7,7 @@ type WeeklySummary = {
   average_ms: number;
   end_at: number;
   goal_minutes: number;
+  member_count?: number;
   start_at: number;
   statuses: Record<string, number>;
   total_ms: number;
@@ -15,6 +16,7 @@ type ReadinessData = {
   generated_at: number;
   summary: { counts: Record<string, number> };
   weekly: WeeklySummary;
+  history?: WeeklySummary[];
   members: Row[];
 };
 
@@ -31,6 +33,9 @@ export default async function ReadinessPage() {
     timeZone: "America/Sao_Paulo",
   }).format(generatedAt);
   const totalMembers = Object.values(counts).reduce((total, value) => total + Number(value ?? 0), 0);
+  const history = Array.isArray(data.history) ? data.history : [];
+  const trendMax = Math.max(1, ...history.map((period) => Number(period.total_ms ?? 0)));
+  const periodLabel = (period: WeeklySummary) => `${new Date(Number(period.start_at)).toLocaleDateString("pt-BR")} – ${new Date(Number(period.end_at)).toLocaleDateString("pt-BR")}`;
   return <>
     <PageHeader
       code="OP / 01"
@@ -62,8 +67,18 @@ export default async function ReadinessPage() {
         </li>)}
       </ul> : <EmptyState title="Sem alertas semanais" detail="Nenhum militar está próximo ou abaixo da meta neste recorte." />}
     </section>
+    {history.length ? <section className="command-section readiness-trend" aria-label="Tendência comparativa de prontidão">
+      <SectionHeader index="02" title="Tendência comparativa" meta={`Fechamentos canônicos · ${history.length} semanas`} />
+      <div className="compliance-bars">
+        {[...history].reverse().map((period) => <div key={`${period.start_at}-${period.end_at}`}>
+          <header><span>{periodLabel(period)}</span><strong>{duration(Number(period.total_ms ?? 0))}</strong></header>
+          <progress aria-label={`Atividade total ${periodLabel(period)}: ${duration(Number(period.total_ms ?? 0))}`} className="compliance-progress" max={trendMax} value={Math.max(0, Number(period.total_ms ?? 0))} />
+          <p className="data-provenance">{Number(period.member_count ?? 0)} membros · {Number(period.statuses?.FULFILLED ?? 0)} cumpriram · {Number(period.statuses?.NOT_MET ?? 0)} fora da meta</p>
+        </div>)}
+      </div>
+    </section> : null}
     <section className="command-section">
-      <SectionHeader index="02" title="Efetivo operacional" meta={`${data.members.length} registros`} />
+      <SectionHeader index={history.length ? "03" : "02"} title="Efetivo operacional" meta={`${data.members.length} registros`} />
       <DataTable caption="Efetivo operacional" rows={data.members} columns={[
         { key: "mta_nick", label: "IDENTIFICAÇÃO", render: (row) => <strong>{String(row.mta_nick ?? row.discord_id)}</strong> },
         { key: "rank_name", label: "PATENTE" },

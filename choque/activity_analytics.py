@@ -247,6 +247,25 @@ def anomaly_statistics(
     return anomalies
 
 
+def pulse_statistics(rows, now: int, zone: ZoneInfo) -> dict[str, object]:
+    """Produce a factual current pulse from rows already bounded by the query."""
+    current_members = {
+        int(row["member_id"])
+        for row in rows
+        if row["kind"] == "segment" and int(row["start_at"]) <= now < int(row["end_at"])
+    }
+    local = datetime.fromtimestamp(now / 1000, zone)
+    day_start = int(local.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+    today = summarize(rows, day_start, now)
+    return {
+        "active_now": len(current_members),
+        "today_total_ms": today["total_ms"],
+        "today_segment_ms": today["segment_ms"],
+        "as_of": now,
+        "basis": "canonical.valid_segments",
+    }
+
+
 async def retention_analytics(
     database: Database,
     guild_id: int,
@@ -642,6 +661,7 @@ async def activity_analytics(
         database, guild_id, start=start_at, end=end_at, now=now, zone=zone
     )
     records = record_statistics(rows, start_at, end_at, zone)
+    pulse = pulse_statistics(rows, now, zone)
     previous = summarize(rows, previous_start, start_at)
     previous_session_stats = session_statistics(rows, previous_start, start_at)
     anomalies = anomaly_statistics(summary, previous, session_stats, previous_session_stats)
@@ -672,6 +692,7 @@ async def activity_analytics(
         "new_member_activity": new_members,
         "retention": retention,
         "records": records,
+        "pulse": pulse,
         "anomalies": anomalies,
         "administrative_activity": admin_activity,
         "tag_activity": tags,

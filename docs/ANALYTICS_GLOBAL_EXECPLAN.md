@@ -51,6 +51,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
   médio/mediano/extremos, SLA explícito e concentração dos três maiores processadores.
 - [x] §29: perfil administrativo agregado por responsável e categorias auditadas, sem payloads,
   motivos ou alvos pessoais.
+- [x] §30: Pulso da Choque com efetivo atual e horas do dia, usando apenas o snapshot factual;
+  previsões e expectativas continuam fora deste corte.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 

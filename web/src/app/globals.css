@@ -129,6 +129,7 @@ code { font-family: var(--font-mono), monospace; }
 .menu-trigger, .drawer-close { display: none; border: 0; background: transparent; color: var(--text); }
 .command-content { width: min(100%, 1580px); margin: 0 auto; padding: 34px 38px 70px; }
 .page-header { display: flex; min-height: 83px; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line-strong); }
+.data-provenance { margin: -10px 0 20px; color: var(--text-dim); font: 600 10px var(--font-mono); letter-spacing: .04em; }
 .page-header h1 { margin: 5px 0 2px; font: 600 clamp(29px, 3vw, 39px)/.95 var(--font-title); letter-spacing: .025em; text-transform: uppercase; }
 .page-header p { margin: 8px 0 21px; color: var(--text-muted); }
 .page-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }

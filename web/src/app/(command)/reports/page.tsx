@@ -3,12 +3,26 @@ import { commandCenterFetch } from "@/lib/api";
 import { duration, label } from "@/lib/format";
 
 type Period = Record<string, unknown>;
+type ReportsData = {
+  generated_at?: number;
+  timezone?: string;
+  origin?: string;
+  daily: Period;
+  weekly: Period;
+  monthly: Period;
+  points: Record<string, number>;
+};
 
 export default async function ReportsPage() {
-  const data = await commandCenterFetch<{ daily: Period; weekly: Period; monthly: Period; points: Record<string, number> }>("/v1/reports");
+  const data = await commandCenterFetch<ReportsData>("/v1/reports");
   const weeklyStatuses = (data.weekly.statuses ?? {}) as Record<string, number>;
+  const origin = data.origin === "canonical.activity" ? "atividade canônica" : "origem não informada";
   return <>
     <PageHeader code="INT / 02" title="Relatórios operacionais" description="Indicadores essenciais; gráficos somente quando agregarem leitura." />
+    <p className="data-provenance" aria-label="Origem dos dados">
+      Fonte: {origin} · período no fuso {data.timezone ?? "não informado"}
+      {data.generated_at ? ` · snapshot ${new Date(data.generated_at).toLocaleString("pt-BR")}` : ""}
+    </p>
     <MetricStrip items={[
       { label: "HORAS HOJE", value: duration(Number(data.daily.total_ms)) },
       { label: "HORAS NA SEMANA", value: duration(Number(data.weekly.total_ms)) },

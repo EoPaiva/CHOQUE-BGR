@@ -787,6 +787,23 @@ def test_readiness_exposes_one_factual_weekly_snapshot(api_client) -> None:
     )
 
 
+def test_reports_exposes_factual_provenance_and_snapshot_metadata(api_client) -> None:
+    client, _, _ = api_client
+
+    response = client.get("/v1/reports", headers=_headers(ADMIN_DISCORD_ID))
+
+    assert response.status_code == 200
+    data = response.json()
+    assert isinstance(data["generated_at"], int)
+    assert data["generated_at"] > 0
+    assert data["timezone"] == "America/Sao_Paulo"
+    assert data["origin"] == "canonical.activity"
+    assert data["daily"]["start_at"] < data["daily"]["end_at"]
+    assert data["weekly"]["start_at"] < data["weekly"]["end_at"]
+    assert data["monthly"]["start_at"] < data["monthly"]["end_at"]
+    assert set(data["points"]) >= {"active", "invalidated"}
+
+
 def test_changes_accepts_only_the_supported_periods(api_client) -> None:
     client, _, _ = api_client
     headers = _headers(ADMIN_DISCORD_ID)

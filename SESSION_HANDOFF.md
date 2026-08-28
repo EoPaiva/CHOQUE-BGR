@@ -3,9 +3,9 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P4.8 Acessibilidade e escala Web autenticada
+## 0. Checkpoint mais recente — P5.1 Contrato de Analytics factual
 
-**Branch operacional:** `Desenvolvimento`. P4.8 está implementada localmente; sem push, merge,
+**Branch operacional:** `Desenvolvimento`. P5.1 está implementada localmente; sem push, merge,
 deploy, migration oficial, restart ou acesso a segredos/produção.
 
 **Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
@@ -38,7 +38,12 @@ acessíveis explícitos para teclado/leitor de tela, inclusive decisões em tabe
 registry. A consulta de recrutas ganhou teto server-side de 100 registros, preservando o DTO e a
 leitura factual; nenhum dado novo foi inferido.
 
-**Gates:** **662 pytest completos**, **216 Vitest/50 arquivos**, typecheck, build, lint, Ruff,
+**P5.1 entregue:** `/v1/reports` agora retorna `generated_at`, fuso persistido e origem
+`canonical.activity` junto dos agregados diário/semanal/mensal e pontos existentes. Relatórios Web
+exibem essa proveniência antes das métricas, sem gráfico ou dimensão inventada; contrato legado foi
+preservado. Testes cobrem metadados, períodos e autorização existente.
+
+**Gates:** **663 pytest completos**, **217 Vitest/51 arquivos**, typecheck, build, lint, Ruff,
 compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**
 (incluindo as baselines novas de Disciplina e Cursos). A matriz completa mantém Firefox bloqueado
 por `spawn UNKNOWN` do binário SideBySide do Windows; esse bloqueio é externo. Avisos de
@@ -47,8 +52,8 @@ Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam for
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** registrar o commit P4.8 local. Em seguida continuar direto na P5.1:
-contrato de agregados factuais para Analytics, com origem, período, timezone e `generated_at`.
+**Próxima ação exata:** registrar o commit P5.1 local. Em seguida continuar direto na P5.2:
+estado vazio/parcial/indisponível e visualização acessível somente sobre esses agregados factuais.
 Não iniciar deploy, push ou migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato

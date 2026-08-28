@@ -475,3 +475,22 @@ após bloqueio da limpeza. Excluí-los explicitamente do lint local (`--ignore-p
 Definir primeiro DTO agregado somente sobre dimensões já persistidas, com origem, período, timezone,
 `generated_at`, cardinalidade e autorização. Implementar leitura server-side e estados vazio/parcial/
 indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de produção e sem 3D.
+
+### Corte validado — P5.1 Contrato de Analytics factual
+
+- [x] `/v1/reports` preserva os agregados existentes e adiciona envelope factual com `generated_at`,
+  timezone persistido e origem allowlisted `canonical.activity`; períodos continuam delimitados pelo
+  serviço de atividade e pela configuração da guild.
+- [x] Relatórios Web mostram fonte, fuso e snapshot antes das métricas, tratando origem desconhecida
+  como não informada; nenhuma série, dimensão ou gráfico foi inventado.
+- [x] Teste API cobre proveniência, limites temporais, pontos e permissão; teste Web cobre renderização
+  dos metadados. **663 pytest completos**, **217 Vitest/51 arquivos**, typecheck/build/lint, Ruff,
+  compileall, scanner e diff check verdes.
+- [x] Sem migration, deploy, push, merge ou segredo. Firefox continua bloqueado por `spawn UNKNOWN`
+  externo; leitor de tela e zoom real permanecem gates humanos.
+
+### Próxima fase — P5.2 Estados e visualização acessível
+
+Adicionar estados explícitos vazio/parcial/indisponível no contrato e na tela de Relatórios, mantendo
+progress bars como visualização 2D acessível enquanto não houver dados/granularidade que justifiquem
+charts, heatmap ou exportação.

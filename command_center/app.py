@@ -3138,13 +3138,25 @@ async def changes(
 @app.get("/v1/reports")
 async def reports(request: Request, actor: Actor) -> Any:
     require_permission(actor, "reports.view")
+    generated_at = int(time.time() * 1000)
     daily, weekly, monthly, points = await asyncio.gather(
         request.app.state.services.activity.daily_report(actor.guild_id),
         request.app.state.services.activity.weekly_report(actor.guild_id),
         request.app.state.services.activity.monthly_report(actor.guild_id),
         request.app.state.services.activity.points_report(actor.guild_id),
     )
-    return plain({"daily": daily, "weekly": weekly, "monthly": monthly, "points": points})
+    timezone = str(await request.app.state.services.settings.get(actor.guild_id, "timezone"))
+    return plain(
+        {
+            "generated_at": generated_at,
+            "timezone": timezone,
+            "origin": "canonical.activity",
+            "daily": daily,
+            "weekly": weekly,
+            "monthly": monthly,
+            "points": points,
+        }
+    )
 
 
 @app.get("/v1/audit")

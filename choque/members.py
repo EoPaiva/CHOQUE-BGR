@@ -300,14 +300,36 @@ class MemberService:
                     (application_id, claim_token),
                 )
 
-    async def pending_applications(self, guild_id: int, *, limit: int = 100):
+    async def pending_applications(
+        self,
+        guild_id: int,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        query: str | None = None,
+    ):
+        safe_limit = max(1, min(int(limit), 100))
+        safe_offset = max(0, min(int(offset), 10_000))
+        normalized_query = (query or "").strip()[:100]
+        if normalized_query:
+            like = f"%{normalized_query.casefold()}%"
+            return await self.database.fetchall(
+                """
+                SELECT * FROM member_applications
+                WHERE guild_id=? AND status='PENDING'
+                  AND (LOWER(COALESCE(mta_nick, '')) LIKE ?
+                       OR CAST(discord_id AS TEXT) LIKE ?)
+                ORDER BY submitted_at, id LIMIT ? OFFSET ?
+                """,
+                (guild_id, like, like, safe_limit, safe_offset),
+            )
         return await self.database.fetchall(
             """
             SELECT * FROM member_applications
             WHERE guild_id=? AND status='PENDING'
-            ORDER BY submitted_at, id LIMIT ?
+            ORDER BY submitted_at, id LIMIT ? OFFSET ?
             """,
-            (guild_id, limit),
+            (guild_id, safe_limit, safe_offset),
         )
 
     async def undelivered_reviews(self, guild_id: int, *, limit: int = 100):
@@ -453,9 +475,10 @@ class MemberService:
             transfer = await transfer_cursor.fetchone()
             # Web transfer decisions bind the application to a specific, current
             # protocol inside the same transaction that creates the membership.
-            if any(value is not None for value in (
-                transfer_ticket_id, expected_transfer_version, expected_guild_id
-            )):
+            if any(
+                value is not None
+                for value in (transfer_ticket_id, expected_transfer_version, expected_guild_id)
+            ):
                 if (
                     not transfer
                     or expected_guild_id is None

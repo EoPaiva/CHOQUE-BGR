@@ -450,22 +450,50 @@ class RequestService:
         )
         return [self._decode(row) for row in rows]
 
-    async def pending_queue(self, guild_id: int, limit: int = 25, offset: int = 0):
-        absences = await self.database.fetchall(
+    async def pending_queue(
+        self,
+        guild_id: int,
+        limit: int = 25,
+        offset: int = 0,
+        query: str | None = None,
+    ):
+        safe_limit = max(1, min(int(limit), 100))
+        safe_offset = max(0, min(int(offset), 10_000))
+        # Fetch only the bounded window needed to merge both request sources.
+        window = min(safe_offset + safe_limit, 10_000)
+        normalized_query = (query or "").strip()[:100]
+        search_clause = ""
+        params_absences: list[object] = [guild_id]
+        params_requests: list[object] = [guild_id]
+        if normalized_query:
+            like = f"%{normalized_query.casefold()}%"
+            search_clause = """
+              AND (LOWER(COALESCE(m.mta_nick, '')) LIKE ?
+                   OR CAST(ar.discord_id AS TEXT) LIKE ?)
             """
+            params_absences.extend((like, like))
+            params_requests.extend((like, like))
+        params_absences.append(window)
+        params_requests.append(window)
+        absences = await self.database.fetchall(
+            f"""
             SELECT ar.*, m.mta_nick FROM absence_requests ar
             JOIN members m ON m.id=ar.member_id
             WHERE ar.guild_id=? AND ar.status='PENDING'
+            {search_clause}
+            ORDER BY ar.submitted_at, ar.id LIMIT ?
             """,
-            (guild_id,),
+            tuple(params_absences),
         )
         requests = await self.database.fetchall(
-            """
+            f"""
             SELECT ar.*, m.mta_nick FROM administrative_requests ar
             JOIN members m ON m.id=ar.member_id
             WHERE ar.guild_id=? AND ar.status='PENDING'
+            {search_clause}
+            ORDER BY ar.submitted_at, ar.id LIMIT ?
             """,
-            (guild_id,),
+            tuple(params_requests),
         )
         queue = [
             {
@@ -485,7 +513,7 @@ class RequestService:
         queue.sort(
             key=lambda item: (int(item["submitted_at"]), str(item["source"]), int(item["id"]))
         )
-        return queue[offset : offset + limit]
+        return queue[safe_offset : safe_offset + safe_limit]
 
     async def recent_queue(self, guild_id: int, limit: int = 25):
         absences = await self.database.fetchall(

@@ -1001,9 +1001,7 @@ class TrainingService:
                 )
                 minimum_rank_row = await cursor.fetchone()
                 minimum_rank_name = (
-                    str(minimum_rank_row["name"])
-                    if minimum_rank_row
-                    else f"nível {minimum_rank}"
+                    str(minimum_rank_row["name"]) if minimum_rank_row else f"nível {minimum_rank}"
                 )
                 reasons.append(f"patente mínima não atendida: {minimum_rank_name}")
             history_guild_id, history_member = await self._canonical_member_context(
@@ -1182,7 +1180,9 @@ class TrainingService:
                     ),
                 )
             except aiosqlite.IntegrityError as exc:
-                raise ConflictError("Você já possui uma solicitação pendente para esse curso.") from exc
+                raise ConflictError(
+                    "Você já possui uma solicitação pendente para esse curso."
+                ) from exc
             application_id = int(cursor.lastrowid)
             await self.audit.record(
                 guild_id,
@@ -1203,9 +1203,7 @@ class TrainingService:
             "status": "PENDING",
         }
 
-    async def course_applications_mine(
-        self, guild_id: int, discord_id: int, *, limit: int = 20
-    ):
+    async def course_applications_mine(self, guild_id: int, discord_id: int, *, limit: int = 20):
         return await self.database.fetchall(
             """
             SELECT a.*, c.name AS course_name, c.course_role_id
@@ -1217,18 +1215,40 @@ class TrainingService:
             (guild_id, discord_id, limit),
         )
 
-    async def pending_course_applications(self, guild_id: int, *, limit: int = 25):
-        return await self.database.fetchall(
+    async def pending_course_applications(
+        self,
+        guild_id: int,
+        *,
+        limit: int = 25,
+        offset: int = 0,
+        query: str | None = None,
+    ):
+        safe_limit = max(1, min(int(limit), 100))
+        safe_offset = max(0, min(int(offset), 10_000))
+        normalized_query = (query or "").strip()[:100]
+        search_clause = ""
+        params: list[object] = [guild_id]
+        if normalized_query:
+            like = f"%{normalized_query.casefold()}%"
+            search_clause = """
+              AND (LOWER(COALESCE(m.mta_nick, '')) LIKE ?
+                   OR CAST(a.discord_id AS TEXT) LIKE ?
+                   OR LOWER(COALESCE(c.name, '')) LIKE ?)
             """
+            params.extend((like, like, like))
+        params.extend((safe_limit, safe_offset))
+        return await self.database.fetchall(
+            f"""
             SELECT a.*, c.name AS course_name, c.course_role_id,
                    c.passing_score, m.mta_nick
             FROM course_applications a
             JOIN course_catalog c ON c.id=a.course_id
             JOIN members m ON m.id=a.member_id
             WHERE a.guild_id=? AND a.status='PENDING'
-            ORDER BY a.submitted_at, a.id LIMIT ?
+            {search_clause}
+            ORDER BY a.submitted_at, a.id LIMIT ? OFFSET ?
             """,
-            (guild_id, limit),
+            tuple(params),
         )
 
     @block_source_cutover_writes("Cursos")

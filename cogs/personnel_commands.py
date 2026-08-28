@@ -143,9 +143,7 @@ def build_absence_landing_embed(bot: ChoqueBot) -> discord.Embed:
     )
 
 
-async def build_registration_admin_embed(
-    bot: ChoqueBot, guild: discord.Guild
-) -> discord.Embed:
+async def build_registration_admin_embed(bot: ChoqueBot, guild: discord.Guild) -> discord.Embed:
     counts = await bot.services.registration_gate.counts(guild.id)
     legacy = await bot.services.database.fetchone(
         """
@@ -341,9 +339,7 @@ async def require_registration_permission(
 
 
 class RegistrationAdminView(AdminView):
-    @discord.ui.button(
-        label="Gerenciar cadastros", emoji="🗂️", style=discord.ButtonStyle.danger
-    )
+    @discord.ui.button(label="Gerenciar cadastros", emoji="🗂️", style=discord.ButtonStyle.danger)
     async def directory(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.directory.manage")
         result = await get_bot(interaction).services.registration_gate.directory(
@@ -355,9 +351,7 @@ class RegistrationAdminView(AdminView):
             ephemeral=True,
         )
 
-    @discord.ui.button(
-        label="Sem cadastro • 72h", emoji="⏳", style=discord.ButtonStyle.primary
-    )
+    @discord.ui.button(label="Sem cadastro • 72h", emoji="⏳", style=discord.ButtonStyle.primary)
     async def compliance(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.directory.manage")
         result = await get_bot(interaction).services.registration_gate.rank_compliance_directory(
@@ -372,26 +366,28 @@ class RegistrationAdminView(AdminView):
     @discord.ui.button(label="Revisões", emoji="📥", style=discord.ButtonStyle.primary)
     async def reviews(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.view")
-        rows = await get_bot(interaction).services.registration_gate.queue(interaction.guild.id)
+        rows = await get_bot(interaction).services.registration_gate.queue(
+            interaction.guild.id,
+            limit=GateRegistrationListView.PAGE_SIZE + 1,
+        )
         if not rows:
             await interaction.response.send_message(
                 "✅ Nenhum cadastro aguardando revisão.", ephemeral=True
             )
             return
         await interaction.response.send_message(
-            "Selecione uma identidade para analisar:",
-            view=GateRegistrationListView(rows),
+            "Selecione uma identidade para analisar · página 1:",
+            view=GateRegistrationListView(
+                rows, has_more=len(rows) > GateRegistrationListView.PAGE_SIZE
+            ),
             ephemeral=True,
         )
 
     @discord.ui.button(label="Fila legada", emoji="🗃️", style=discord.ButtonStyle.secondary)
     async def legacy(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        rows = await get_bot(interaction).services.database.fetchall(
-            """
-            SELECT * FROM member_applications
-            WHERE guild_id=? AND status='PENDING' ORDER BY submitted_at LIMIT 25
-            """,
-            (interaction.guild.id,),
+        rows = await get_bot(interaction).services.members.pending_applications(
+            interaction.guild.id,
+            limit=ApplicationListView.PAGE_SIZE + 1,
         )
         if not rows:
             await interaction.response.send_message(
@@ -399,8 +395,8 @@ class RegistrationAdminView(AdminView):
             )
             return
         await interaction.response.send_message(
-            "Solicitações antigas preservadas para conclusão:",
-            view=ApplicationListView(rows),
+            "Solicitações antigas preservadas para conclusão · página 1:",
+            view=ApplicationListView(rows, has_more=len(rows) > ApplicationListView.PAGE_SIZE),
             ephemeral=True,
         )
 
@@ -635,9 +631,7 @@ class RegistrationDirectoryEditModal(ErrorModal, title="Editar cadastro"):
         self.unit.default = str(record["unit"] or "") or None
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        actor = await require_registration_permission(
-            interaction, "registration.directory.manage"
-        )
+        actor = await require_registration_permission(interaction, "registration.directory.manage")
         bot = get_bot(interaction)
         await interaction.response.defer(ephemeral=True)
         record = await bot.services.registration_gate.update_directory_identity(
@@ -682,9 +676,7 @@ class RegistrationDirectoryStateModal(ErrorModal, title="Alterar estado do cadas
         self.confirmation.max_length = len(literal)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        actor = await require_registration_permission(
-            interaction, "registration.directory.manage"
-        )
+        actor = await require_registration_permission(interaction, "registration.directory.manage")
         literal = "DESATIVAR" if self.action == "DEACTIVATE" else "REABRIR"
         if str(self.confirmation).strip().upper() != literal:
             raise ValidationError(f"Digite {literal} exatamente para confirmar.")
@@ -745,9 +737,9 @@ class RankRegistrationComplianceView(AdminView):
             raise NotFoundError("O processador de regularização não está disponível.")
         await interaction.response.defer(ephemeral=True)
         outcome = await cog.process_rank_compliance(interaction.guild)
-        result = await get_bot(
-            interaction
-        ).services.registration_gate.rank_compliance_directory(interaction.guild.id)
+        result = await get_bot(interaction).services.registration_gate.rank_compliance_directory(
+            interaction.guild.id
+        )
         embed = build_rank_compliance_embed(get_bot(interaction), result)
         embed.add_field(
             name="Último processamento",
@@ -814,9 +806,100 @@ class GateRegistrationSelect(discord.ui.Select):
 
 
 class GateRegistrationListView(AdminView):
-    def __init__(self, rows: list) -> None:
+    PAGE_SIZE = 25
+
+    def __init__(
+        self,
+        rows: list,
+        *,
+        page: int = 0,
+        query: str = "",
+        has_more: bool = False,
+    ) -> None:
         super().__init__(timeout=300)
-        self.add_item(GateRegistrationSelect(rows))
+        self.page = max(0, int(page))
+        self.query = query.strip()[:100]
+        self.has_more = bool(has_more)
+        if rows:
+            self.add_item(GateRegistrationSelect(rows[: self.PAGE_SIZE]))
+        self.previous.disabled = self.page <= 0
+        self.next.disabled = not self.has_more
+
+    async def _show_page(self, interaction: discord.Interaction, page: int) -> None:
+        safe_page = max(0, int(page))
+        rows = await get_bot(interaction).services.registration_gate.queue(
+            interaction.guild.id,
+            limit=self.PAGE_SIZE + 1,
+            offset=safe_page * self.PAGE_SIZE,
+            query=self.query,
+        )
+        has_more = len(rows) > self.PAGE_SIZE
+        filter_label = f" • filtro: `{self.query}`" if self.query else ""
+        await interaction.response.edit_message(
+            content=(
+                f"Selecione uma identidade para analisar · página {safe_page + 1}{filter_label}:"
+                if rows
+                else f"Nenhuma identidade encontrada · página {safe_page + 1}{filter_label}."
+            ),
+            embed=None,
+            view=GateRegistrationListView(
+                rows,
+                page=safe_page,
+                query=self.query,
+                has_more=has_more,
+            ),
+        )
+
+    @discord.ui.button(label="Anterior", emoji="◀️", row=1)
+    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await require_registration_permission(interaction, "registration.view")
+        await self._show_page(interaction, self.page - 1)
+
+    @discord.ui.button(label="Pesquisar", emoji="🔎", style=discord.ButtonStyle.primary, row=1)
+    async def search(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await require_registration_permission(interaction, "registration.view")
+        await interaction.response.send_modal(GateRegistrationSearchModal(self.query))
+
+    @discord.ui.button(label="Próxima", emoji="▶️", row=1)
+    async def next(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await require_registration_permission(interaction, "registration.view")
+        await self._show_page(interaction, self.page + 1)
+
+
+class GateRegistrationSearchModal(ErrorModal, title="Pesquisar identidades"):
+    query = discord.ui.TextInput(
+        label="Nome, nick, ID BGR ou Discord",
+        required=False,
+        max_length=100,
+    )
+
+    def __init__(self, current_query: str = "") -> None:
+        super().__init__()
+        self.query.default = current_query or None
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await require_registration_permission(interaction, "registration.view")
+        normalized_query = str(self.query).strip()[:100]
+        rows = await get_bot(interaction).services.registration_gate.queue(
+            interaction.guild.id,
+            limit=GateRegistrationListView.PAGE_SIZE + 1,
+            query=normalized_query,
+        )
+        has_more = len(rows) > GateRegistrationListView.PAGE_SIZE
+        filter_label = f" • filtro: `{normalized_query}`" if normalized_query else ""
+        await interaction.response.edit_message(
+            content=(
+                f"Selecione uma identidade para analisar · página 1{filter_label}:"
+                if rows
+                else f"Nenhuma identidade encontrada{filter_label}."
+            ),
+            embed=None,
+            view=GateRegistrationListView(
+                rows,
+                query=normalized_query,
+                has_more=has_more,
+            ),
+        )
 
 
 class GateRegistrationDecisionView(AdminView):
@@ -918,9 +1001,7 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
         gate_cog = bot.get_cog("RegistrationGateSystem")
         if gate_cog and hasattr(gate_cog, "finalize_registration_review"):
             try:
-                await gate_cog.finalize_registration_review(
-                    actor.guild, updated, actor_id=actor.id
-                )
+                await gate_cog.finalize_registration_review(actor.guild, updated, actor_id=actor.id)
             except Exception:
                 LOGGER.exception("Falha ao arquivar cadastro da Portaria %s", updated["id"])
                 message += " O arquivamento será repetido automaticamente."
@@ -929,9 +1010,7 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
 
 class GateCorrectIdModal(ErrorModal, title="Corrigir ID BGR"):
     bgr_id = discord.ui.TextInput(label="Novo ID BGR", min_length=1, max_length=32)
-    reason = discord.ui.TextInput(
-        label="Motivo", style=discord.TextStyle.paragraph, max_length=500
-    )
+    reason = discord.ui.TextInput(label="Motivo", style=discord.TextStyle.paragraph, max_length=500)
 
     def __init__(self, registration_id: int) -> None:
         super().__init__()
@@ -1010,9 +1089,7 @@ class GateLinkReasonModal(ErrorModal, title="Vincular identidade existente"):
         )
         if gate_cog and hasattr(gate_cog, "finalize_registration_review"):
             try:
-                await gate_cog.finalize_registration_review(
-                    actor.guild, record, actor_id=actor.id
-                )
+                await gate_cog.finalize_registration_review(actor.guild, record, actor_id=actor.id)
             except Exception:
                 LOGGER.exception("Falha ao arquivar cadastro da Portaria %s", record["id"])
         await interaction.followup.send(
@@ -1204,7 +1281,6 @@ class RegistrationSecuritySettingsView(AdminView):
             f"✉️ DM de boas-vindas {'ativada' if not current else 'desativada'}.",
             ephemeral=True,
         )
-
 
 
 def build_ranking_landing_embed(bot: ChoqueBot) -> discord.Embed:
@@ -1640,9 +1716,7 @@ class PunishmentModal(ErrorModal, title="Aplicar punição"):
                 actor.guild.id, target.id, reason=f"PUNISHMENT_{self.kind.value}"
             )
         warning = (
-            await sync_member_status_roles(
-                bot, actor.guild, target, str(result["status"])
-            )
+            await sync_member_status_roles(bot, actor.guild, target, str(result["status"]))
             if self.kind in {PunishmentType.SUSPENSION, PunishmentType.DISMISSAL}
             else None
         )
@@ -1735,9 +1809,96 @@ class ApplicationSelect(discord.ui.Select):
 
 
 class ApplicationListView(AdminView):
-    def __init__(self, rows: list) -> None:
+    PAGE_SIZE = 25
+
+    def __init__(
+        self,
+        rows: list,
+        *,
+        page: int = 0,
+        query: str = "",
+        has_more: bool = False,
+    ) -> None:
         super().__init__(timeout=300)
-        self.add_item(ApplicationSelect(rows))
+        self.page = max(0, int(page))
+        self.query = query.strip()[:100]
+        self.has_more = bool(has_more)
+        if rows:
+            self.add_item(ApplicationSelect(rows[: self.PAGE_SIZE]))
+        self.previous.disabled = self.page <= 0
+        self.next.disabled = not self.has_more
+
+    async def _show_page(self, interaction: discord.Interaction, page: int) -> None:
+        safe_page = max(0, int(page))
+        rows = await get_bot(interaction).services.members.pending_applications(
+            interaction.guild.id,
+            limit=self.PAGE_SIZE + 1,
+            offset=safe_page * self.PAGE_SIZE,
+            query=self.query,
+        )
+        has_more = len(rows) > self.PAGE_SIZE
+        filter_label = f" • filtro: `{self.query}`" if self.query else ""
+        await interaction.response.edit_message(
+            content=(
+                f"Solicitações antigas preservadas para conclusão · página {safe_page + 1}"
+                f"{filter_label}:"
+                if rows
+                else f"Nenhuma solicitação encontrada · página {safe_page + 1}{filter_label}."
+            ),
+            view=ApplicationListView(
+                rows,
+                page=safe_page,
+                query=self.query,
+                has_more=has_more,
+            ),
+        )
+
+    @discord.ui.button(label="Anterior", emoji="◀️", row=1)
+    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._show_page(interaction, self.page - 1)
+
+    @discord.ui.button(label="Pesquisar", emoji="🔎", style=discord.ButtonStyle.primary, row=1)
+    async def search(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.send_modal(ApplicationSearchModal(self.query))
+
+    @discord.ui.button(label="Próxima", emoji="▶️", row=1)
+    async def next(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._show_page(interaction, self.page + 1)
+
+
+class ApplicationSearchModal(ErrorModal, title="Pesquisar cadastros legados"):
+    query = discord.ui.TextInput(
+        label="Nome, nick ou Discord",
+        required=False,
+        max_length=100,
+    )
+
+    def __init__(self, current_query: str = "") -> None:
+        super().__init__()
+        self.query.default = current_query or None
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await require_admin(interaction)
+        normalized_query = str(self.query).strip()[:100]
+        rows = await get_bot(interaction).services.members.pending_applications(
+            interaction.guild.id,
+            limit=ApplicationListView.PAGE_SIZE + 1,
+            query=normalized_query,
+        )
+        has_more = len(rows) > ApplicationListView.PAGE_SIZE
+        filter_label = f" • filtro: `{normalized_query}`" if normalized_query else ""
+        await interaction.response.edit_message(
+            content=(
+                f"Solicitações antigas preservadas para conclusão · página 1{filter_label}:"
+                if rows
+                else f"Nenhuma solicitação encontrada{filter_label}."
+            ),
+            view=ApplicationListView(
+                rows,
+                query=normalized_query,
+                has_more=has_more,
+            ),
+        )
 
 
 class ApplicationDecisionView(AdminView):

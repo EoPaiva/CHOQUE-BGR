@@ -443,3 +443,24 @@ Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece 
 Nota operacional: builds isolados `.next-e2e/` e `.next-e2e-p39-final/` ficaram não versionados
 após bloqueio da limpeza. Excluí-los explicitamente do lint local (`--ignore-pattern
 '.next-e2e*/**'`); não versionar. Configurações temporárias de build foram restauradas.
+
+### Corte validado — P4.7 Central administrativa
+
+- [x] Filas Discord de Revisões da Portaria, cadastros legados, solicitações administrativas e
+  inscrições de cursos usam páginas de 25 itens, botões Anterior/Próxima com estado desabilitado
+  e pesquisa por nome/nick/Discord (curso também por nome do curso).
+- [x] Serviços `MemberService`, `TrainingService`, `RequestService` e `RegistrationGateService`
+  aplicam `limit`/`offset` bounded e retornam somente a janela necessária; o merge de solicitações
+  limita cada fonte ao recorte necessário antes da ordenação. Nenhum payload interno ou estado
+  inferido foi adicionado; RBAC existente permanece aplicado nas callbacks.
+- [x] Testes focados cobrem limite Discord, navegação, busca e offsets; **662 pytest completos**,
+  **215 Vitest/49 arquivos**, typecheck/build/lint, Ruff/compileall e diff check passaram.
+- [x] Sem migration, deploy, push, merge ou segredo. Builds temporários `.next-e2e/` e
+  `.next-e2e-p39-final/` permanecem fora do Git. Firefox segue bloqueado por `spawn UNKNOWN` externo;
+  leitor de tela continua gate humano.
+
+### Próxima fase — P4.8 Acessibilidade e escala Web autenticada
+
+Auditar as rotas autenticadas restantes para labels, teclado, foco, overflow e recortes bounded,
+reutilizando contratos existentes e sem criar analytics/3D. Qualquer nova ação ou DTO exige contrato
+próprio, RBAC e teste antes da UI.

@@ -100,16 +100,13 @@ async def build_course_catalog_embed(bot: ChoqueBot, guild_id: int) -> discord.E
     )
 
 
-async def build_course_panel_embed(
-    bot: ChoqueBot, guild_id: int, course_id: int
-) -> discord.Embed:
+async def build_course_panel_embed(bot: ChoqueBot, guild_id: int, course_id: int) -> discord.Embed:
     row = await bot.services.training.course_by_id(guild_id, course_id)
     if not row:
         raise NotFoundError("Curso ativo não encontrado.")
     requirements = await bot.services.training.course_requirements(guild_id, course_id)
     requirement_lines = [
-        f"• Cargo/curso: <@&{requirement['required_role_id']}>"
-        for requirement in requirements
+        f"• Cargo/curso: <@&{requirement['required_role_id']}>" for requirement in requirements
     ]
     if row["minimum_rank_level"] is not None:
         rank = await bot.services.database.fetchone(
@@ -125,13 +122,9 @@ async def build_course_panel_embed(
     if minimum_hours:
         requirement_lines.append(f"• Bate-ponto válido: **{minimum_hours:g}h**")
     if int(row["minimum_tenure_days"]):
-        requirement_lines.append(
-            f"• Tempo de corporação: **{row['minimum_tenure_days']} dia(s)**"
-        )
+        requirement_lines.append(f"• Tempo de corporação: **{row['minimum_tenure_days']} dia(s)**")
     if row["prerequisite_course_name"]:
-        requirement_lines.append(
-            f"• Curso anterior: **{row['prerequisite_course_name']}**"
-        )
+        requirement_lines.append(f"• Curso anterior: **{row['prerequisite_course_name']}**")
     if bool(row["require_no_active_suspension"]):
         requirement_lines.append("• Não possuir suspensão ativa")
     if bool(row["require_no_active_adv"]):
@@ -548,9 +541,95 @@ class CourseApplicationSelect(discord.ui.Select):
 
 
 class CourseApplicationQueueView(AdminView):
-    def __init__(self, rows: list) -> None:
+    PAGE_SIZE = 25
+
+    def __init__(
+        self,
+        rows: list,
+        *,
+        page: int = 0,
+        query: str = "",
+        has_more: bool = False,
+    ) -> None:
         super().__init__(timeout=300)
-        self.add_item(CourseApplicationSelect(rows))
+        self.page = max(0, int(page))
+        self.query = query.strip()[:100]
+        self.has_more = bool(has_more)
+        if rows:
+            self.add_item(CourseApplicationSelect(rows[: self.PAGE_SIZE]))
+        self.previous.disabled = self.page <= 0
+        self.next.disabled = not self.has_more
+
+    async def _show_page(self, interaction: discord.Interaction, page: int) -> None:
+        safe_page = max(0, int(page))
+        rows = await get_bot(interaction).services.training.pending_course_applications(
+            interaction.guild.id,
+            limit=self.PAGE_SIZE + 1,
+            offset=safe_page * self.PAGE_SIZE,
+            query=self.query,
+        )
+        has_more = len(rows) > self.PAGE_SIZE
+        filter_label = f" • filtro: `{self.query}`" if self.query else ""
+        await interaction.response.edit_message(
+            content=(
+                f"Selecione uma solicitação de curso · página {safe_page + 1}{filter_label}:"
+                if rows
+                else f"Nenhuma solicitação encontrada · página {safe_page + 1}{filter_label}."
+            ),
+            view=CourseApplicationQueueView(
+                rows,
+                page=safe_page,
+                query=self.query,
+                has_more=has_more,
+            ),
+        )
+
+    @discord.ui.button(label="Anterior", emoji="◀️", row=1)
+    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._show_page(interaction, self.page - 1)
+
+    @discord.ui.button(label="Pesquisar", emoji="🔎", style=discord.ButtonStyle.primary, row=1)
+    async def search(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.send_modal(CourseApplicationSearchModal(self.query))
+
+    @discord.ui.button(label="Próxima", emoji="▶️", row=1)
+    async def next(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._show_page(interaction, self.page + 1)
+
+
+class CourseApplicationSearchModal(ErrorModal, title="Pesquisar solicitações"):
+    query = discord.ui.TextInput(
+        label="Nome, nick, Discord ou curso",
+        required=False,
+        max_length=100,
+    )
+
+    def __init__(self, current_query: str = "") -> None:
+        super().__init__()
+        self.query.default = current_query or None
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await require_training_admin(interaction)
+        normalized_query = str(self.query).strip()[:100]
+        rows = await get_bot(interaction).services.training.pending_course_applications(
+            interaction.guild.id,
+            limit=CourseApplicationQueueView.PAGE_SIZE + 1,
+            query=normalized_query,
+        )
+        has_more = len(rows) > CourseApplicationQueueView.PAGE_SIZE
+        filter_label = f" • filtro: `{normalized_query}`" if normalized_query else ""
+        await interaction.response.edit_message(
+            content=(
+                f"Selecione uma solicitação de curso · página 1{filter_label}:"
+                if rows
+                else f"Nenhuma solicitação encontrada{filter_label}."
+            ),
+            view=CourseApplicationQueueView(
+                rows,
+                query=normalized_query,
+                has_more=has_more,
+            ),
+        )
 
 
 class CoursePanelChannelSelect(discord.ui.ChannelSelect):
@@ -672,20 +751,22 @@ class TrainingAdminView(AdminView):
         self, interaction: discord.Interaction, _: discord.ui.Button
     ) -> None:
         rows = await get_bot(interaction).services.training.pending_course_applications(
-            interaction.guild.id
+            interaction.guild.id,
+            limit=CourseApplicationQueueView.PAGE_SIZE + 1,
         )
         if not rows:
             raise NotFoundError("Não há solicitações de curso aguardando análise.")
         await interaction.response.send_message(
-            "Selecione uma solicitação de curso:",
-            view=CourseApplicationQueueView(rows),
+            "Selecione uma solicitação de curso · página 1:",
+            view=CourseApplicationQueueView(
+                rows,
+                has_more=len(rows) > CourseApplicationQueueView.PAGE_SIZE,
+            ),
             ephemeral=True,
         )
 
     @discord.ui.button(label="Painéis por curso", emoji="🧭", style=discord.ButtonStyle.secondary)
-    async def course_panels(
-        self, interaction: discord.Interaction, _: discord.ui.Button
-    ) -> None:
+    async def course_panels(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         courses = await get_bot(interaction).services.training.catalog(interaction.guild.id)
         if not courses:
             raise NotFoundError("Não há cursos ativos para configurar.")
@@ -948,9 +1029,7 @@ class TrainingEvaluationModal(ErrorModal, title="Avaliação pós-treinamento"):
         max_length=1000,
     )
 
-    def __init__(
-        self, training_id: int, discord_id: int, attendance: str, result: str
-    ) -> None:
+    def __init__(self, training_id: int, discord_id: int, attendance: str, result: str) -> None:
         super().__init__()
         self.training_id = training_id
         self.discord_id = discord_id

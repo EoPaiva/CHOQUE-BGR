@@ -354,9 +354,7 @@ class RegistrationGateService:
         )
         return await cursor.fetchone()
 
-    async def _member_by_bgr(
-        self, connection: aiosqlite.Connection, guild_id: int, bgr_id: str
-    ):
+    async def _member_by_bgr(self, connection: aiosqlite.Connection, guild_id: int, bgr_id: str):
         cursor = await connection.execute(
             """
             SELECT m.*, r.name AS rank_name, r.level AS rank_level
@@ -619,7 +617,9 @@ class RegistrationGateService:
         idempotentes e o acesso Discord atual não é alterado antes da decisão.
         """
         if await self.settings.get(guild_id, "security_lockdown", False):
-            raise ValidationError("A Portaria está temporariamente bloqueada pelo modo de segurança.")
+            raise ValidationError(
+                "A Portaria está temporariamente bloqueada pelo modo de segurança."
+            )
         if not await self.settings.get(guild_id, "registration_gate_enabled", False):
             raise ValidationError("A Portaria Digital ainda não foi ativada pela Administração.")
 
@@ -641,7 +641,9 @@ class RegistrationGateService:
             if current and current["status"] == "REGISTERED" and current["reviewed_at"]:
                 return current
             if current and current["status"] == "BLOCKED" and current["reviewed_at"]:
-                raise ConflictError("Este cadastro já foi analisado. Procure o suporte para revisão.")
+                raise ConflictError(
+                    "Este cadastro já foi analisado. Procure o suporte para revisão."
+                )
 
             member_id = int(member["id"])
             record = await self._upsert(
@@ -818,9 +820,7 @@ class RegistrationGateService:
                     OR rk.name LIKE ? COLLATE NOCASE
                 )
             """
-            parameters.extend(
-                [normalized_query, pattern, pattern, pattern, pattern, pattern]
-            )
+            parameters.extend([normalized_query, pattern, pattern, pattern, pattern, pattern])
         total_row = await self.database.fetchone(
             f"""
             SELECT COUNT(*) AS total
@@ -1092,9 +1092,7 @@ class RegistrationGateService:
                 (guild_id, rank_role_id),
             )
             rank = await rank_cursor.fetchone()
-            is_companion = bool(
-                companion_role_id and int(companion_role_id) == int(rank_role_id)
-            )
+            is_companion = bool(companion_role_id and int(companion_role_id) == int(rank_role_id))
             if not rank and not is_companion:
                 return None, False
             role_name = str(rank["name"]) if rank else "Companheiro de Farda"
@@ -1303,9 +1301,7 @@ class RegistrationGateService:
             "total": total,
         }
 
-    async def pending_rank_compliance_notifications(
-        self, guild_id: int, *, limit: int = 25
-    ):
+    async def pending_rank_compliance_notifications(self, guild_id: int, *, limit: int = 25):
         now = utc_now_ms()
         rows = await self.database.fetchall(
             """
@@ -1497,7 +1493,9 @@ class RegistrationGateService:
         idempotency_key: str | None = None,
     ):
         if await self.settings.get(guild_id, "security_lockdown", False):
-            raise ValidationError("A Portaria está temporariamente bloqueada pelo modo de segurança.")
+            raise ValidationError(
+                "A Portaria está temporariamente bloqueada pelo modo de segurança."
+            )
         if not await self.settings.get(guild_id, "registration_gate_enabled", False):
             raise ValidationError("A Portaria Digital ainda não foi ativada pela Administração.")
         now = utc_now_ms()
@@ -1562,15 +1560,11 @@ class RegistrationGateService:
                     """,
                     (int(current["id"]),),
                 )
-                approved_recruitment_needs_registration = (
-                    await submitted_cursor.fetchone() is None
-                )
+                approved_recruitment_needs_registration = await submitted_cursor.fetchone() is None
 
             reopened_cycle = bool(current and current["status"] == "UNREGISTERED")
             registered_without_member = bool(
-                current
-                and current["status"] == "REGISTERED"
-                and current["member_id"] is None
+                current and current["status"] == "REGISTERED" and current["member_id"] is None
             )
             submitted_matches_member = bool(
                 member
@@ -1618,7 +1612,9 @@ class RegistrationGateService:
                 (guild_id, discord_id, now - 10 * 60 * 1000),
             )
             if int((await attempts_cursor.fetchone())["total"]) >= 5:
-                raise ValidationError("Muitas tentativas. Aguarde alguns minutos e tente novamente.")
+                raise ValidationError(
+                    "Muitas tentativas. Aguarde alguns minutos e tente novamente."
+                )
 
             existing_key_cursor = await connection.execute(
                 "SELECT * FROM registration_gate_records WHERE guild_id=? AND idempotency_key=?",
@@ -1833,11 +1829,7 @@ class RegistrationGateService:
         member_id = int(cursor.lastrowid)
         await self._create_onboarding_checklist(connection, guild_id, member_id)
         await self._enqueue_member_sync(connection, guild_id, discord_id, actor_id)
-        tier = (
-            "RECRUIT"
-            if "recruta" in normalize_stylized_label(rank_name)
-            else "MEMBER"
-        )
+        tier = "RECRUIT" if "recruta" in normalize_stylized_label(rank_name) else "MEMBER"
         return member_id, tier
 
     async def reconcile_identity(
@@ -1966,7 +1958,9 @@ class RegistrationGateService:
             if record["status"] not in {"PENDING", "REQUIRES_REVIEW"}:
                 raise ConflictError("Este cadastro não está disponível para aprovação.")
             if record["conflict_member_id"]:
-                raise ConflictError("Use o vínculo ao perfil existente para resolver este conflito.")
+                raise ConflictError(
+                    "Use o vínculo ao perfil existente para resolver este conflito."
+                )
             compliance_cursor = await connection.execute(
                 """
                 SELECT c.*, r.id AS assigned_rank_id, r.name AS assigned_rank_name
@@ -1987,9 +1981,11 @@ class RegistrationGateService:
                 and int(compliance["rank_role_id"]) == int(companion_role_id)
                 and compliance["assigned_rank_id"] is None
             )
-            rank_id = int(compliance["assigned_rank_id"]) if (
-                compliance and compliance["assigned_rank_id"] is not None
-            ) else None
+            rank_id = (
+                int(compliance["assigned_rank_id"])
+                if (compliance and compliance["assigned_rank_id"] is not None)
+                else None
+            )
             rank_name = str(compliance["assigned_rank_name"] or "") if compliance else ""
             if rank_id is None and not is_companion:
                 rank = await self._initial_rank(connection, int(record["guild_id"]))
@@ -2164,11 +2160,7 @@ class RegistrationGateService:
                 """,
                 (record["discord_id"], approved_nick, approved_bgr_id, now, member_id),
             )
-            tier = (
-                self._tier_for_member(member)
-                if member["status"] == "ACTIVE"
-                else "CANDIDATE"
-            )
+            tier = self._tier_for_member(member) if member["status"] == "ACTIVE" else "CANDIDATE"
             status = "REGISTERED" if member["status"] == "ACTIVE" else "BLOCKED"
             await connection.execute(
                 """
@@ -2264,9 +2256,7 @@ class RegistrationGateService:
             )
         return await self.get(registration_id)
 
-    async def reject(
-        self, registration_id: int, *, reviewer_id: int, reason: str
-    ):
+    async def reject(self, registration_id: int, *, reviewer_id: int, reason: str):
         if not reason.strip():
             raise ValidationError("Informe o motivo da negativa.")
         now = utc_now_ms()
@@ -2367,22 +2357,47 @@ class RegistrationGateService:
                 event_type,
                 actor_id=actor_id,
                 target_id=int(record["discord_id"]),
-                after={"registration_id": registration_id, "sync_status": "SYNCED" if success else "FAILED"},
+                after={
+                    "registration_id": registration_id,
+                    "sync_status": "SYNCED" if success else "FAILED",
+                },
                 reason=error,
                 connection=connection,
                 deliver_immediately=False,
             )
             return True
 
-    async def queue(self, guild_id: int, *, limit: int = 100):
-        return await self.database.fetchall(
+    async def queue(
+        self,
+        guild_id: int,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        query: str | None = None,
+    ):
+        safe_limit = max(1, min(int(limit), 100))
+        safe_offset = max(0, min(int(offset), 10_000))
+        normalized_query = (query or "").strip()[:100]
+        search_clause = ""
+        params: list[object] = [guild_id]
+        if normalized_query:
+            like = f"%{normalized_query.casefold()}%"
+            search_clause = """
+              AND (LOWER(COALESCE(mta_nick, '')) LIKE ?
+                   OR LOWER(COALESCE(bgr_id, '')) LIKE ?
+                   OR CAST(discord_id AS TEXT) LIKE ?)
             """
+            params.extend((like, like, like))
+        params.extend((safe_limit, safe_offset))
+        return await self.database.fetchall(
+            f"""
             SELECT * FROM registration_gate_records
             WHERE guild_id=? AND status IN ('PENDING','REQUIRES_REVIEW')
+            {search_clause}
             ORDER BY CASE status WHEN 'REQUIRES_REVIEW' THEN 0 ELSE 1 END,
-                     submitted_at, id LIMIT ?
+                     submitted_at, id LIMIT ? OFFSET ?
             """,
-            (guild_id, max(1, min(limit, 250))),
+            tuple(params),
         )
 
     async def pending_sync(self, guild_id: int, *, limit: int = 100):

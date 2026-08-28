@@ -463,9 +463,7 @@ class RequestPanelView(MemberView):
         custom_id="choque:requests:activity-swap:v1",
         row=1,
     )
-    async def activity_swap(
-        self, interaction: discord.Interaction, _: discord.ui.Button
-    ) -> None:
+    async def activity_swap(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         cog = get_bot(interaction).get_cog("OperationsCommands")
         if cog is None:
             raise NotFoundError("O sistema de trocas não está disponível.")
@@ -478,16 +476,19 @@ class AdministrativeRequestsView(AdminView):
 
     @discord.ui.button(label="Ver pendentes", emoji="📥", style=discord.ButtonStyle.primary)
     async def pending(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        rows = await get_bot(interaction).services.requests.pending_queue(interaction.guild.id)
+        rows = await get_bot(interaction).services.requests.pending_queue(
+            interaction.guild.id,
+            limit=RequestQueueView.PAGE_SIZE + 1,
+        )
         if not rows:
             await interaction.response.edit_message(
                 content="✅ Nenhuma solicitação pendente.", embed=None, view=None
             )
             return
         await interaction.response.edit_message(
-            content="Selecione uma solicitação para analisar:",
+            content="Selecione uma solicitação para analisar · página 1:",
             embed=None,
-            view=RequestQueueView(rows),
+            view=RequestQueueView(rows, has_more=len(rows) > RequestQueueView.PAGE_SIZE),
         )
 
     @discord.ui.button(label="Histórico", emoji="📚", style=discord.ButtonStyle.secondary)
@@ -575,9 +576,97 @@ class RequestQueueSelect(discord.ui.Select):
 
 
 class RequestQueueView(AdminView):
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
+    PAGE_SIZE = 25
+
+    def __init__(
+        self,
+        rows: list[dict[str, Any]],
+        *,
+        page: int = 0,
+        query: str = "",
+        has_more: bool = False,
+    ) -> None:
         super().__init__(timeout=300)
-        self.add_item(RequestQueueSelect(rows))
+        self.page = max(0, int(page))
+        self.query = query.strip()[:100]
+        self.has_more = bool(has_more)
+        if rows:
+            self.add_item(RequestQueueSelect(rows[: self.PAGE_SIZE]))
+        self.previous.disabled = self.page <= 0
+        self.next.disabled = not self.has_more
+
+    async def _show_page(self, interaction: discord.Interaction, page: int) -> None:
+        safe_page = max(0, int(page))
+        rows = await get_bot(interaction).services.requests.pending_queue(
+            interaction.guild.id,
+            limit=self.PAGE_SIZE + 1,
+            offset=safe_page * self.PAGE_SIZE,
+            query=self.query,
+        )
+        has_more = len(rows) > self.PAGE_SIZE
+        filter_label = f" • filtro: `{self.query}`" if self.query else ""
+        await interaction.response.edit_message(
+            content=(
+                f"Selecione uma solicitação para analisar · página {safe_page + 1}{filter_label}:"
+                if rows
+                else f"Nenhuma solicitação encontrada · página {safe_page + 1}{filter_label}."
+            ),
+            embed=None,
+            view=RequestQueueView(
+                rows,
+                page=safe_page,
+                query=self.query,
+                has_more=has_more,
+            ),
+        )
+
+    @discord.ui.button(label="Anterior", emoji="◀️", row=1)
+    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._show_page(interaction, self.page - 1)
+
+    @discord.ui.button(label="Pesquisar", emoji="🔎", style=discord.ButtonStyle.primary, row=1)
+    async def search(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.send_modal(RequestQueueSearchModal(self.query))
+
+    @discord.ui.button(label="Próxima", emoji="▶️", row=1)
+    async def next(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._show_page(interaction, self.page + 1)
+
+
+class RequestQueueSearchModal(ErrorModal, title="Pesquisar solicitações"):
+    query = discord.ui.TextInput(
+        label="Nome, nick ou Discord",
+        required=False,
+        max_length=100,
+    )
+
+    def __init__(self, current_query: str = "") -> None:
+        super().__init__()
+        self.query.default = current_query or None
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await require_request_admin(interaction)
+        normalized_query = str(self.query).strip()[:100]
+        rows = await get_bot(interaction).services.requests.pending_queue(
+            interaction.guild.id,
+            limit=RequestQueueView.PAGE_SIZE + 1,
+            query=normalized_query,
+        )
+        has_more = len(rows) > RequestQueueView.PAGE_SIZE
+        filter_label = f" • filtro: `{normalized_query}`" if normalized_query else ""
+        await interaction.response.edit_message(
+            content=(
+                f"Selecione uma solicitação para analisar · página 1{filter_label}:"
+                if rows
+                else f"Nenhuma solicitação encontrada{filter_label}."
+            ),
+            embed=None,
+            view=RequestQueueView(
+                rows,
+                query=normalized_query,
+                has_more=has_more,
+            ),
+        )
 
 
 class RequestDecisionView(AdminView):
@@ -643,9 +732,7 @@ class RequestDecisionModal(ErrorModal, title="Analisar solicitação"):
             result = await bot.services.requests.review(
                 actor.guild.id, self.request_id, self.approved, actor.id, str(self.reason)
             )
-        warning = await apply_discord_result(
-            bot, actor.guild, self.discord_id, result, actor.id
-        )
+        warning = await apply_discord_result(bot, actor.guild, self.discord_id, result, actor.id)
         target = actor.guild.get_member(self.discord_id)
         if target:
             try:

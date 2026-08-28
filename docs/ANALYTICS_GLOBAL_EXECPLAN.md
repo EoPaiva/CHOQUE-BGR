@@ -39,6 +39,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
   após 30 dias), com teto de 50.000 cadastros/segmentos e critérios expostos na interface.
 - [x] §21: retenção mensal entre coortes consecutivas, com ativos, mantidos e percentual; o critério
   factual (`at_least_one_valid_segment`) fica explícito na interface.
+- [x] §22: recordes globais do recorte (dia, semana, pico simultâneo, efetivo, sessões e sequência)
+  derivados em memória dos segmentos válidos, sem IDs no DTO.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 

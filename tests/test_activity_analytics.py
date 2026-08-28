@@ -73,6 +73,24 @@ def test_retention_periods_compares_distinct_active_members_with_next_period():
     ]
 
 
+def test_record_statistics_reports_hours_peaks_and_active_streak():
+    zone = ZoneInfo("America/Sao_Paulo")
+    result = analytics_module.record_statistics(
+        [
+            {"kind": "segment", "member_id": 1, "shift_id": 10, "start_at": 0, "end_at": HOUR},
+            {"kind": "segment", "member_id": 2, "shift_id": 11, "start_at": 0, "end_at": 2 * HOUR},
+            {"kind": "segment", "member_id": 3, "shift_id": 12, "start_at": 0, "end_at": HOUR},
+        ],
+        0,
+        3 * HOUR,
+        zone,
+    )
+    assert result["max_hours_day_ms"] == 4 * HOUR
+    assert result["max_simultaneous_members"] == 3
+    assert result["max_active_members_day"] == 3
+    assert result["max_sessions_day"] == 3
+
+
 def instant(value, zone="America/Sao_Paulo"):
     return int(datetime.fromisoformat(value).replace(tzinfo=ZoneInfo(zone)).timestamp() * 1000)
 

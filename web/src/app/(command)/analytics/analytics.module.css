@@ -25,9 +25,14 @@
 .retentionRow > span { color: var(--text); text-transform: capitalize; }
 .retentionRow strong { color: var(--success); font-size: 20px; }
 .retentionRow small { color: var(--muted); text-align: right; }
+.recordGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-top: 18px; background: var(--line); border: 1px solid var(--line); }
+.recordGrid > div { display: grid; gap: 7px; padding: 15px 16px; background: var(--surface-900); }
+.recordGrid span { font-size: 10px; letter-spacing: .1em; color: var(--muted); }
+.recordGrid strong { font-size: 22px; }
+.recordGrid small { color: var(--muted); }
 @media(max-width: 800px) { .distribution { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media(max-width: 800px) { .funnel { grid-template-columns: repeat(3, minmax(0, 1fr)); } .funnelArrow { display: none; } }
-@media(max-width: 560px) { .sessionsHeader { display: grid; } .sessionMetrics { grid-template-columns: 1fr; } .distribution { grid-template-columns: repeat(2, minmax(0, 1fr)); } .funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .retentionRow { grid-template-columns: 1fr auto; } .retentionRow small { grid-column: 1 / -1; text-align: left; } }
+@media(max-width: 560px) { .sessionsHeader { display: grid; } .sessionMetrics { grid-template-columns: 1fr; } .distribution { grid-template-columns: repeat(2, minmax(0, 1fr)); } .funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } .retentionRow { grid-template-columns: 1fr auto; } .retentionRow small { grid-column: 1 / -1; text-align: left; } .recordGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .filters { padding: 16px; margin-bottom: 20px; border: 1px solid var(--line-strong); background: var(--surface-800); }
 .filters form { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) auto; gap: 14px; align-items: end; margin: 0; }
 .filters label { display: grid; min-width: 0; gap: 8px; font-size: 12px; }

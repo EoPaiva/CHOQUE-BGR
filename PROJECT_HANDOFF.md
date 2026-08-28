@@ -2875,6 +2875,17 @@ Programa Web. Tudo continua na ordem de
 - O commit deste corte ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo
   gate de promoção.
 
+# Checkpoint de desenvolvimento — Recordes globais — 2026-08-28
+
+- O contrato do Analytics Global agora inclui `records`: maior atividade diária/semanal, pico de
+  efetivo simultâneo, maior efetivo e sessões por dia e maior sequência de dias ativos.
+- Os recordes usam somente segmentos válidos no recorte, não expõem IDs e são informativos; não
+  acionam promoção, punição ou classificação automática.
+- Validação deste corte: 67 testes Python focados, Ruff, 5 testes Web de Analytics, typecheck, ESLint
+  e build. Nenhuma migration ou dependência nova foi adicionada.
+- O commit deste corte ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo
+  gate de promoção.
+
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
 
 - P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.

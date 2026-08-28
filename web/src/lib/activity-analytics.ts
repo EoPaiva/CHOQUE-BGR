@@ -5,10 +5,11 @@ export type SessionStats = { count: number; average_ms: number; median_ms: numbe
 export type NewMemberActivity = { registered: number; started_service: number; reached_5h: number; reached_10h: number; eligible_after_30d: number; active_after_30d: number };
 export type RetentionPeriod = { start_at: number; end_at: number; active_count: number; next_active_count: number | null; retained_count: number | null; retention_percent: number | null };
 export type RetentionData = { grain: string; criterion: string; periods: RetentionPeriod[] };
+export type AnalyticsRecords = { max_hours_day_ms: number; max_simultaneous_members: number; max_weekly_activity_ms: number; max_active_members_day: number; max_sessions_day: number; longest_active_day_streak: number };
 export type AnalyticsData = {
   generated_at: number; timezone: string; origin: string; coverage: string;
   period: string; granularity: string; start_at: number; end_at: number; has_records: boolean;
-  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; periods: AnalyticsPeriod[];
+  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; records?: AnalyticsRecords; periods: AnalyticsPeriod[];
   comparison: null | { start_at: number; end_at: number; previous: AnalyticsSummary; delta_ms: number; change_percent: number | null };
 };
 export function analyticsTime(value: number, timezone: string) {

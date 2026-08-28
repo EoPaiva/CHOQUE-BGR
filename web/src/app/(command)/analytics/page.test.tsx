@@ -11,7 +11,8 @@ const summary = { segment_ms: 3_600_000, adjustment_ms: -600_000, total_ms: 3_00
 const session_stats = { count: 3, average_ms: 3_600_000, median_ms: 3_600_000, max_ms: 7_200_000, distribution: [{ key: "under_1h", label: "<1h", count: 1 }, { key: "1_2h", label: "1–2h", count: 1 }, { key: "2_4h", label: "2–4h", count: 1 }, { key: "4_6h", label: "4–6h", count: 0 }, { key: "6_8h", label: "6–8h", count: 0 }, { key: "over_8h", label: "8h+", count: 0 }] };
 const new_member_activity = { registered: 10, started_service: 8, reached_5h: 5, reached_10h: 3, eligible_after_30d: 7, active_after_30d: 4 };
 const retention = { grain: "month", criterion: "at_least_one_valid_segment", periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, active_count: 4, next_active_count: 3, retained_count: 3, retention_percent: 75 }] };
-const payload = { generated_at: 1_700_000_000_000, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments", coverage: "stored_records_only", period: "30d", granularity: "day", start_at: 1_699_000_000_000, end_at: 1_700_000_000_000, has_records: true, summary, session_stats, new_member_activity, retention, periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, ...summary }], comparison: { start_at: 1_698_000_000_000, end_at: 1_699_000_000_000, previous: { ...summary, total_ms: 0 }, delta_ms: 3_000_000, change_percent: null } };
+const records = { max_hours_day_ms: 7_200_000, max_simultaneous_members: 3, max_weekly_activity_ms: 21_600_000, max_active_members_day: 4, max_sessions_day: 5, longest_active_day_streak: 6 };
+const payload = { generated_at: 1_700_000_000_000, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments", coverage: "stored_records_only", period: "30d", granularity: "day", start_at: 1_699_000_000_000, end_at: 1_700_000_000_000, has_records: true, summary, session_stats, new_member_activity, retention, records, periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, ...summary }], comparison: { start_at: 1_698_000_000_000, end_at: 1_699_000_000_000, previous: { ...summary, total_ms: 0 }, delta_ms: 3_000_000, change_percent: null } };
 
 describe("Analytics Global", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -26,6 +27,7 @@ describe("Analytics Global", () => {
     expect(screen.getByText("MAIOR SESSÃO")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Novos membros e atividade" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Retenção mensal" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Recordes globais" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Horas em segmentos/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Intervalo detalhado"), { target: { value: "0" } });
     expect(screen.getByRole("status")).toHaveTextContent("1h 00m · 2 militares · 3 sessões");

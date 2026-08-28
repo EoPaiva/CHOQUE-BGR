@@ -33,6 +33,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
   const sessionStats = data?.session_stats;
   const newMemberActivity = data?.new_member_activity;
   const retention = data?.retention;
+  const records = data?.records;
   return <div className={styles.page}>
     <PageHeader code="INT / 03" title="Analytics Global" description="Atividade histórica da corporação. Dados medidos, contexto explícito." actions={<Link className="button button-secondary" href="/reports">Relatórios operacionais</Link>} />
     <div className={styles.filters}><FilterBar label="Filtros de Analytics">
@@ -79,6 +80,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
       {retention && <section className={`command-section ${styles.cohort}`} aria-label="Retenção mensal">
         <div className={styles.sessionsHeader}><div><span className="technical-index">21 / RETENÇÃO</span><h2>Atividade que permanece</h2><p>Percentual de militares com segmento válido que também aparecem no período seguinte. O último período fica sem base até existir um mês posterior.</p></div><span className="data-provenance">Critério: atividade válida</span></div>
         <div className={styles.retentionList}>{retention.periods.map((period) => <div className={styles.retentionRow} key={period.start_at}><span>{new Intl.DateTimeFormat("pt-BR", { timeZone: data.timezone, month: "short", year: "numeric" }).format(period.start_at)}</span><strong>{period.retention_percent == null ? "Sem base" : `${period.retention_percent.toLocaleString("pt-BR")} %`}</strong><small>{period.active_count.toLocaleString("pt-BR")} ativos · {period.next_active_count == null ? "aguardando próximo período" : `${period.retained_count?.toLocaleString("pt-BR")} mantidos`}</small></div>)}</div>
+      </section>}
+      {records && <section className={`command-section ${styles.cohort}`} aria-label="Recordes globais">
+        <div className={styles.sessionsHeader}><div><span className="technical-index">22 / RECORDES</span><h2>Recordes do recorte</h2><p>Máximos observados nos segmentos válidos armazenados. São indicadores descritivos, sem decisão automática.</p></div></div>
+        <div className={styles.recordGrid}>
+          <div><span>MAIOR DIA</span><strong>{duration(records.max_hours_day_ms)}</strong></div>
+          <div><span>PICO SIMULTÂNEO</span><strong>{records.max_simultaneous_members.toLocaleString("pt-BR")}</strong><small>militares</small></div>
+          <div><span>MAIOR SEMANA</span><strong>{duration(records.max_weekly_activity_ms)}</strong></div>
+          <div><span>MAIS ATIVOS / DIA</span><strong>{records.max_active_members_day.toLocaleString("pt-BR")}</strong></div>
+          <div><span>MAIS SESSÕES / DIA</span><strong>{records.max_sessions_day.toLocaleString("pt-BR")}</strong></div>
+          <div><span>SEQUÊNCIA ATIVA</span><strong>{records.longest_active_day_streak.toLocaleString("pt-BR")}</strong><small>dias consecutivos</small></div>
+        </div>
       </section>}
       <section className="reports-command-deck" aria-label="Comparação de períodos">
         <div><span className="technical-index">CONTEXTO / HISTÓRICO</span><h2>{data.comparison ? "Atual × anterior" : "Todo o histórico armazenado"}</h2><p>{data.comparison ? `Janela anterior: ${analyticsTime(data.comparison.start_at, data.timezone)} até ${analyticsTime(data.comparison.end_at, data.timezone)}. Mesmo tempo decorrido, não necessariamente o mesmo efetivo.` : "Sem comparação artificial com um período anterior ao histórico consultado."}</p></div>

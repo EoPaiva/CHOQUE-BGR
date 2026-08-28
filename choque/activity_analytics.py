@@ -165,6 +165,62 @@ def retention_periods(edges: list[int], active_sets: list[set[int]]) -> list[dic
     return periods
 
 
+def record_statistics(rows, start: int, end: int, zone: ZoneInfo) -> dict[str, object]:
+    """Calculate bounded factual records from the selected valid segments."""
+    daily_hours: dict[int, int] = defaultdict(int)
+    weekly_hours: dict[int, int] = defaultdict(int)
+    daily_members: dict[int, set[int]] = defaultdict(set)
+    daily_sessions: dict[int, set[int]] = defaultdict(set)
+    events: list[tuple[int, int, int]] = []
+    for row in rows:
+        if row["kind"] != "segment":
+            continue
+        left = max(start, int(row["start_at"]))
+        right = min(end, int(row["end_at"]))
+        if left >= right:
+            continue
+        day_edges = boundaries(left, right, zone, "day")
+        week_edges = boundaries(left, right, zone, "week")
+        for edge_left, edge_right in zip(day_edges, day_edges[1:], strict=False):
+            overlap = max(0, min(edge_right, right) - max(edge_left, left))
+            if overlap:
+                daily_hours[edge_left] += overlap
+                daily_members[edge_left].add(int(row["member_id"]))
+                daily_sessions[edge_left].add(int(row["shift_id"]))
+        for edge_left, edge_right in zip(week_edges, week_edges[1:], strict=False):
+            overlap = max(0, min(edge_right, right) - max(edge_left, left))
+            if overlap:
+                weekly_hours[edge_left] += overlap
+        events.extend(((left, 1, int(row["member_id"])), (right, -1, int(row["member_id"]))))
+    active: set[int] = set()
+    simultaneous = 0
+    for _timestamp, kind, member_id in sorted(events, key=lambda item: (item[0], item[1])):
+        if kind < 0:
+            active.discard(member_id)
+        else:
+            active.add(member_id)
+            simultaneous = max(simultaneous, len(active))
+    active_days = sorted(day for day, total in daily_hours.items() if total > 0)
+    streak = longest = 0
+    previous = None
+    for day in active_days:
+        current = datetime.fromtimestamp(day / 1000, zone).date()
+        if previous is not None and (current - previous).days == 1:
+            streak += 1
+        else:
+            streak = 1
+        longest = max(longest, streak)
+        previous = current
+    return {
+        "max_hours_day_ms": max(daily_hours.values(), default=0),
+        "max_simultaneous_members": simultaneous,
+        "max_weekly_activity_ms": max(weekly_hours.values(), default=0),
+        "max_active_members_day": max((len(value) for value in daily_members.values()), default=0),
+        "max_sessions_day": max((len(value) for value in daily_sessions.values()), default=0),
+        "longest_active_day_streak": longest,
+    }
+
+
 async def retention_analytics(
     database: Database,
     guild_id: int,
@@ -392,6 +448,7 @@ async def activity_analytics(
     retention = await retention_analytics(
         database, guild_id, start=start_at, end=end_at, now=now, zone=zone
     )
+    records = record_statistics(rows, start_at, end_at, zone)
     previous = summarize(rows, previous_start, start_at)
     delta = summary["total_ms"] - previous["total_ms"]
     return {
@@ -411,6 +468,7 @@ async def activity_analytics(
         "session_stats": session_stats,
         "new_member_activity": new_members,
         "retention": retention,
+        "records": records,
         "periods": periods,
         "comparison": None
         if period == "all"

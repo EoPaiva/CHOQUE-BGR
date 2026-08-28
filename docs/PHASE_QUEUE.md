@@ -6,6 +6,10 @@ Prioridade atual: `CONTINUATION_20260828.md`. Na lista de seis fases da conversa
 excluída, F2/F3 adiadas, F4/F5 autorizadas para implementação e F6 limitada à análise de
 gráfico avançado/heatmap. Os itens históricos abaixo não substituem essa decisão.
 
+Fechamento do recorte F4/F5 publicado em 28/08/2026: API/bot v57 e Web READY;
+evidências em `RELEASE_V57_20260828.md`. Mestre 65 ainda exige fonte original para
+certificação; isso não reabre automaticamente as fases adiadas.
+
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 

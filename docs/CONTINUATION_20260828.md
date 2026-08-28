@@ -3,17 +3,18 @@
 Esta fila corresponde à lista de seis fases apresentada na conversa, não às fases históricas
 de mesmo número do bot. A decisão mais recente do proprietário prevalece.
 
-Atualização operacional: o fechamento/publicação foi autorizado posteriormente em
-“faça ate terminar”; acompanhar `RELEASE_V57_20260828.md`. Os limites de não publicação
-abaixo descrevem a etapa de implementação anterior, não revogam essa autorização.
+Atualização operacional: fechamento/publicação autorizado em “faça ate terminar” e concluído.
+Código `f3cd9e3` na main via PR13 (`08104d7`), API/bot v57 e Web publicados/verificados.
+Ver `RELEASE_V57_20260828.md`. Os limites de não publicação abaixo são históricos da
+implementação anterior; não descrevem o estado operacional atual.
 
 | Fase | Decisão | Escopo |
 | --- | --- | --- |
 | 1 — Pós-produção | Excluída da fila | Não alterar cargo ROCAM, reiniciar serviços ou repetir testes humanos. Exclusão não elimina controles de segurança. |
 | 2 — QA transversal | Adiada | Firefox, axe/contraste global, leitor de tela, zoom e expansão de baselines. |
 | 3 — Performance | Adiada | Auditoria LCP/CLS, bundle global e revisão geral de polling. |
-| 4 — Lacunas funcionais | Concluída localmente | Sino factual, gráfico principal, saúde Bot/DB/API/Web, Readiness, filas e dossiê. |
-| 5 — Prompts em execução | Lacunas conhecidas tratadas localmente; cobertura integral aberta | Financeiro Discord e notificações de carreira corrigidos; os prompts mestres não foram certificados integralmente. |
+| 4 — Lacunas funcionais | Publicada e verificada | Sino factual, gráfico principal, saúde Bot/DB/API/Web, Readiness, filas e dossiê. |
+| 5 — Prompts em execução | Lacunas conhecidas publicadas; cobertura integral aberta | Financeiro Discord e notificações de carreira corrigidos; os prompts mestres não foram certificados integralmente. |
 | 6 — Visualizações | Análise concluída | Parecer no ADR 013; nenhuma implementação avançada. Neural Core/QG 3D continuam condicionados ao ADR 012. |
 
 ## Limites e aceite
@@ -110,7 +111,7 @@ boletins técnicos não recebem novos controles. Histórico financeiro antigo n�
   segundo open não reaplica migration. Revisão independente de segurança corrigiu três achados
   (reversão automática indevida, controles legados, colisão de IDs) e terminou sem bloqueador.
 
-## O que não está encerrado
+## Pendências registradas antes da publicação (histórico)
 
 - Fases 2/3 continuam adiadas; fase 1 foi excluída da fila, não executada.
 - Nenhum push, merge, commit, deploy, restart, migração oficial ou mensagem real neste corte.

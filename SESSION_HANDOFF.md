@@ -1,11 +1,14 @@
 # SESSION_HANDOFF.md
 
-## Checkpoint vigente — publicação v57 autorizada — 2026-08-28
+## Checkpoint vigente — v57 publicada — 2026-08-28
 
-Fechamento operacional autorizado. Ver `docs/RELEASE_V57_20260828.md`: 700 Python,
-236 Web e gates aprovados; backup v56/restore/upgrade em cópia v57 validados.
-Próximo: commit/push Desenvolvimento, PR/main, checkpoint frio e rollout API/bot/Web.
-Não reabrir fases excluídas/adiadas nem certificar o mestre 65 ausente.
+Código `f3cd9e3` promovido para main `08104d7` via PR13, CI completo aprovado.
+Discloud v57 íntegra, Online, bot/API/supervisor únicos; Web
+`dpl_7QoeFGWRzRhfEcMSWM3RcZv6TgC5` READY no domínio principal. Backup frio v56 e restore
+aprovados. 700 Python/236 Web, lint/typecheck/build e auditorias aprovados.
+Plano, hashes, limites e recuperação em `docs/RELEASE_V57_20260828.md`.
+Próximo depende do proprietário: reenviar mestre 65 para certificar a cobertura ou
+reabrir fase adiada. Nenhuma funcionalidade adicional da fase 6 está autorizada.
 
 ## Checkpoint anterior — continuidade funcional local — 2026-08-28
 

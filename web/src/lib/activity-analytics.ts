@@ -8,10 +8,11 @@ export type RetentionData = { grain: string; criterion: string; periods: Retenti
 export type AnalyticsRecords = { max_hours_day_ms: number; max_simultaneous_members: number; max_weekly_activity_ms: number; max_active_members_day: number; max_sessions_day: number; longest_active_day_streak: number };
 export type AnalyticsAnomaly = { code: string; message: string; informational: true };
 export type AdministrativeActivity = { total: number; delivered: number; pending: number; failed: number; actions: { action: string; count: number }[] };
+export type TagActivity = { total: number; responsibles: { responsible_id: string; count: number }[] };
 export type AnalyticsData = {
   generated_at: number; timezone: string; origin: string; coverage: string;
   period: string; granularity: string; start_at: number; end_at: number; has_records: boolean;
-  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; records?: AnalyticsRecords; anomalies?: AnalyticsAnomaly[]; administrative_activity?: AdministrativeActivity; periods: AnalyticsPeriod[];
+  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; records?: AnalyticsRecords; anomalies?: AnalyticsAnomaly[]; administrative_activity?: AdministrativeActivity; tag_activity?: TagActivity; periods: AnalyticsPeriod[];
   comparison: null | { start_at: number; end_at: number; previous: AnalyticsSummary; delta_ms: number; change_percent: number | null };
 };
 export function analyticsTime(value: number, timezone: string) {

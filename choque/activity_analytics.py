@@ -337,6 +337,30 @@ async def administrative_activity(
     }
 
 
+async def tag_activity_analytics(
+    database: Database, guild_id: int, *, start: int, end: int
+) -> dict[str, object]:
+    """Rank tag setters from immutable tag events, without exposing targets."""
+    rows = await database.fetchall(
+        """
+        SELECT actor_id, COUNT(*) AS count
+        FROM tag_request_events
+        WHERE guild_id=? AND occurred_at>=? AND occurred_at<?
+          AND event_type='TAG_SET_PERFORMED' AND actor_id IS NOT NULL
+        GROUP BY actor_id ORDER BY count DESC, actor_id LIMIT 20
+        """,
+        (guild_id, start, end),
+    )
+    total = sum(int(row["count"]) for row in rows)
+    return {
+        "total": total,
+        "responsibles": [
+            {"responsible_id": str(row["actor_id"]), "count": int(row["count"])}
+            for row in rows
+        ],
+    }
+
+
 async def new_member_activity(
     database: Database, guild_id: int, *, start: int, end: int, now: int
 ) -> dict[str, object]:
@@ -513,6 +537,7 @@ async def activity_analytics(
     admin_activity = await administrative_activity(
         database, guild_id, start=start_at, end=end_at
     )
+    tags = await tag_activity_analytics(database, guild_id, start=start_at, end=end_at)
     delta = summary["total_ms"] - previous["total_ms"]
     return {
         "generated_at": now,
@@ -534,6 +559,7 @@ async def activity_analytics(
         "records": records,
         "anomalies": anomalies,
         "administrative_activity": admin_activity,
+        "tag_activity": tags,
         "periods": periods,
         "comparison": None
         if period == "all"

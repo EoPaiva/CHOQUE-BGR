@@ -14,7 +14,8 @@ const retention = { grain: "month", criterion: "at_least_one_valid_segment", per
 const records = { max_hours_day_ms: 7_200_000, max_simultaneous_members: 3, max_weekly_activity_ms: 21_600_000, max_active_members_day: 4, max_sessions_day: 5, longest_active_day_streak: 6 };
 const anomalies = [{ code: "activity_below_expected", message: "Atividade ajustada está pelo menos 34% abaixo da janela anterior.", informational: true as const }];
 const administrative_activity = { total: 7, delivered: 6, pending: 1, failed: 0, actions: [{ action: "SHIFT_CLOSED", count: 4 }] };
-const payload = { generated_at: 1_700_000_000_000, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments", coverage: "stored_records_only", period: "30d", granularity: "day", start_at: 1_699_000_000_000, end_at: 1_700_000_000_000, has_records: true, summary, session_stats, new_member_activity, retention, records, anomalies, administrative_activity, periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, ...summary }], comparison: { start_at: 1_698_000_000_000, end_at: 1_699_000_000_000, previous: { ...summary, total_ms: 0 }, delta_ms: 3_000_000, change_percent: null } };
+const tag_activity = { total: 4, responsibles: [{ responsible_id: "9301", count: 4 }] };
+const payload = { generated_at: 1_700_000_000_000, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments", coverage: "stored_records_only", period: "30d", granularity: "day", start_at: 1_699_000_000_000, end_at: 1_700_000_000_000, has_records: true, summary, session_stats, new_member_activity, retention, records, anomalies, administrative_activity, tag_activity, periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, ...summary }], comparison: { start_at: 1_698_000_000_000, end_at: 1_699_000_000_000, previous: { ...summary, total_ms: 0 }, delta_ms: 3_000_000, change_percent: null } };
 
 describe("Analytics Global", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -32,6 +33,7 @@ describe("Analytics Global", () => {
     expect(screen.getByRole("region", { name: "Recordes globais" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Sinais informativos" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Atividade administrativa" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Aplicação de tags" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Horas em segmentos/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Intervalo detalhado"), { target: { value: "0" } });
     expect(screen.getByRole("status")).toHaveTextContent("1h 00m · 2 militares · 3 sessões");

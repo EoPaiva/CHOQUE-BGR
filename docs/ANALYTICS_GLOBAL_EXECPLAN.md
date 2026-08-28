@@ -45,6 +45,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
   comparação explícita e sem acionamento automático.
 - [x] §24: atividade administrativa agregada a partir de `audit_logs`, com saúde de entrega e ações
   frequentes, sem expor atores, motivos ou payloads.
+- [x] §25: ranking de aplicação de tags a partir de `TAG_SET_PERFORMED`, limitado aos 20 responsáveis
+  mais ativos e sem expor os membros atendidos.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 

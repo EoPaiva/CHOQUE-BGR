@@ -1,19 +1,24 @@
 # PROJECT HANDOFF
 
-## Correção de Recrutamento e gráficos operacionais — 2026-08-28
+## Correção de Recrutamento e gráficos operacionais — publicado em 2026-08-28
 
-- Produção Web recebeu configuração reversível para usar a guilda de origem enquanto o cutover
-  DC1/DC2 permanece bloqueado por trabalho ativo. Deploy Vercel ficou `READY`; nenhum dado, canal
-  ou configuração do banco foi alterado.
+- O corte foi promovido pela PR 15 para `main` no merge `450e782` (head validado
+  `578f126`). Security gate e CodeQL concluíram com sucesso.
+- A API/bot foi publicada na Discloud `choque-bgr-api` após backup oficial
+  `C:\Users\mateu\discloud-backups\choque-bgr-v58-predeploy-20260828T165905Z` (ZIP íntegro,
+  SHA-256 registrado no host). `/health` responde 200 e a aplicação permanece Online.
+- O Web foi publicado na Vercel como `dpl_95p2mrn5u9gUWt6w5NLpGJcj3hzs`, `READY`, com aliases
+  `https://choquebgr.online`, `https://web-plum-tau-82.vercel.app` e `https://www.choquebgr.online`.
+  Rotas públicas `/status`, `/reports`, `/recruitment` e `/recrutamento` responderam 200.
 - Relatórios agora entregam série diária canônica do mês atual, com gráfico interativo em SVG:
   filtros por dia/semana/mês/período completo e horário, tooltip no cursor, linha-guia, fixação por
   clique/toque e fallback tabular acessível. O gráfico semanal do Centro de Comando reutiliza o
   mesmo componente visual.
-- Gates deste corte: 701 testes Python, 238 testes Web, typecheck, build e Ruff aprovados.
-  Código ainda local em `Desenvolvimento`; não promover para `main` nem publicar o gráfico sem
-  autorização específica. O cutover segue pendente até reconciliação dos itens ativos da origem.
+- Gates deste corte: 701 testes Python, 238 testes Web, typecheck, build e Ruff aprovados; CI
+  também confirmou compileall, `main.py --check`, npm audit e SBOM. O fallback de guilda continua
+  reversível; o cutover formal segue pendente até reconciliação dos itens ativos da origem.
 
-## Checkpoint vigente — v57 publicada — 2026-08-28
+## Checkpoint vigente — v58 publicada — 2026-08-28
 
 Código `f3cd9e3` promovido por PR13 para main `08104d7`, após CI Security/CodeQL aprovados.
 API/bot na Discloud com v57, integridade ok, FK zero, um processo de cada e sinal Gateway

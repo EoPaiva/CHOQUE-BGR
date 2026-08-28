@@ -1,15 +1,16 @@
 # SESSION_HANDOFF.md
 
-## Corte atual — Recrutamento liberado pela origem e gráficos locais — 2026-08-28
+## Corte atual — Recrutamento e gráficos publicados — 2026-08-28
 
-Web produção foi redeployada com fallback explícito para a guilda de origem, corrigindo a rota de
-autorização enquanto o cutover formal aguarda reconciliação. Deploy está `READY`; banco e Discord não
-foram alterados. Relatórios ganharam série diária canônica mensal e gráfico SVG interativo; o
-gráfico semanal do Centro de Comando usa o mesmo componente. 701 testes Python, 238 testes Web,
-typecheck, build e Ruff passaram. Código do gráfico permanece local em `Desenvolvimento`, sem
-promoção para `main`.
+PR 15 promoveu o head `578f126` para `main` no merge `450e782`, com Security gate e CodeQL verdes.
+Discloud `choque-bgr-api` recebeu o stage sanitizado após backup oficial e está Online; `/health`
+responde 200. Vercel publicou `dpl_95p2mrn5u9gUWt6w5NLpGJcj3hzs`, `READY`, no alias
+`https://choquebgr.online`; `/status`, `/reports`, `/recruitment` e `/recrutamento` responderam 200.
+Relatórios têm série diária canônica mensal e gráfico SVG interativo; o Centro de Comando reutiliza
+o mesmo componente. 701 testes Python, 238 testes Web, typecheck, build e Ruff passaram.
+O fallback de guilda é reversível; o cutover formal continua pendente por dados ativos na origem.
 
-## Checkpoint vigente — v57 publicada — 2026-08-28
+## Checkpoint vigente — v58 publicada — 2026-08-28
 
 Código `f3cd9e3` promovido para main `08104d7` via PR13, CI completo aprovado.
 Discloud v57 íntegra, Online, bot/API/supervisor únicos; Web

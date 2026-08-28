@@ -7,9 +7,14 @@ type Row = Record<string, unknown>;
 
 export default async function PatrolsPage() {
   const data = await commandCenterFetch<{ generated_at: number; active: Row[]; queue: Row[] }>("/v1/patrols");
+  const deployedMembers = data.active.reduce((sum, row) => sum + Number(row.member_count ?? 0), 0);
   return <>
     <LiveDataRefresh intervalMs={10_000} />
     <PageHeader code="OP / 02" title="Central de patrulhas" description="Formações ativas, ocupação de calls e ordem automática de emprego." />
+    <section className="operations-command-deck" aria-label="Resumo das patrulhas">
+      <div><span className="technical-index">OPERAÇÃO / PATRULHA</span><h2>Emprego com ordem.</h2><p>Calls ativas e fila FIFO no mesmo quadro, com tempo e composição preservados pelo snapshot operacional.</p></div>
+      <div className="operations-signal"><span>MILITARES EMPREGADOS</span><strong>{deployedMembers}</strong><small>{data.active.length ? "Distribuídos nas operações ativas" : "Nenhuma formação ativa"}</small></div>
+    </section>
     <MetricStrip items={[
       { label: "PATRULHAS ATIVAS", value: data.active.length, tone: "success" },
       { label: "MILITARES EMPREGADOS", value: data.active.reduce((sum, row) => sum + Number(row.member_count ?? 0), 0) },

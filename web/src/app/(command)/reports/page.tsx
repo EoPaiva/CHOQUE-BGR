@@ -41,6 +41,7 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
   const hasData = [daily, weekly, monthly].some((period) => Number(period.total_ms ?? 0) > 0)
     || Object.values(points).some((value) => Number(value) > 0);
   const isPartial = completePeriods < 3 || !data.timezone || data.origin !== "canonical.activity" || weeklyHistory === null;
+  const trackedHours = Number(weekly.total_ms ?? 0);
   const trendMax = Math.max(1, ...(weeklyHistory ?? []).map((period) => Number(period.total_ms ?? 0)));
   const periodLabel = (period: TrendPeriod) => {
     const start = Number(period.start_at);
@@ -54,6 +55,10 @@ export default async function ReportsPage({ searchParams }: { searchParams?: Pro
       Fonte: {origin} · período no fuso {data.timezone ?? "não informado"}
       {data.generated_at ? ` · snapshot ${new Date(data.generated_at).toLocaleString("pt-BR")}` : ""}
     </p>
+    <section className="reports-command-deck" aria-label="Resumo dos relatórios">
+      <div><span className="technical-index">INTELIGÊNCIA / RELATÓRIOS</span><h2>O histórico antes do gráfico.</h2><p>Este painel mostra somente fechamentos e agregados canônicos. O snapshot, a origem e o fuso determinam o que pode ser interpretado.</p></div>
+      <div className="reports-signal"><span>HORAS NO RECORTE SEMANAL</span><strong>{duration(trackedHours)}</strong><small>{isPartial ? "Leitura parcial do contrato" : "Fechamento semanal disponível"}</small></div>
+    </section>
     <MetricStrip items={[
       { label: "HORAS HOJE", value: duration(Number(daily.total_ms ?? 0)) },
       { label: "HORAS NA SEMANA", value: duration(Number(weekly.total_ms ?? 0)) },

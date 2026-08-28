@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 27/08/2026, P3.7 roster factual de Membros concluído.
+**Atualizado:** 27/08/2026, P3.8 dossiê de membro seguro e progressivo concluído.
 
 **Branch operacional:** `Desenvolvimento`, criada a partir de `d12e5dd`.
 
@@ -54,9 +54,11 @@ interno; a inspeção visual também corrigiu a rota ativa encoberta no menu. O 
 factual do próprio militar com o dossiê self-service já autorizado, sem endpoint, schema, ação
 administrativa ou avatar inventado. O P3.7 comprovou `member.view`, guild, busca/status e limite 250
 antes de compor Membros com filtros canônicos, hierarquia por patente, funções, situação, atividade
-e navegação para o dossiê. Audit, Perfil e Membros possuem baselines 390/1440 inspecionadas. A
-próxima frente é P3.8: reorganizar o dossiê de membro em seções progressivas/recolhíveis após
-auditar contrato/RBAC e campos opcionais.
+e navegação para o dossiê. O P3.8 auditou o contrato/RBAC real de `/members/[id]`, removeu campos
+internos do payload por DTO server-side, preservou snowflakes Discord como texto e reorganizou o
+dossiê em seções nativas progressivas/recolhíveis. Audit, Perfil, Membros e o dossiê possuem
+baselines 390/1440 inspecionadas. A próxima frente é P3.9: auditar Carreira/Oficialato pelos
+contratos reais antes de escrever REDs.
 
 Arquivos principais do corte concluído:
 
@@ -137,8 +139,8 @@ Arquivos principais do corte concluído:
 | Audit | PARCIAL | Filtro 50/100/150/250 e cronologia factual | Busca e detalhe após contrato próprio |
 | Perfil | CONCLUÍDO/PARCIAL | Identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações e históricos funcional/disciplinar | Avatar somente quando surgir campo factual autorizado no DTO |
 | Membros | CONCLUÍDO/PARCIAL | Busca/status canônicos, hierarquia por patente, funções, situação, atividade, tabela e links de dossiê | Paginação somente quando existir contrato factual acima do limite 250 |
-| Dossiê de membro | PARCIAL | Identidade, timeline, cursos, disciplina e elegibilidade | Seções progressivas/recolhíveis; avatar somente com campo factual autorizado |
-| Carreira | PARCIAL | Quadro, elegibilidade e movimentações | Composição menos tabular e progressão mais clara |
+| Dossiê de membro | CONCLUÍDO/PARCIAL | DTO seguro, identidade, timeline, cursos, disciplina, elegibilidade e seções progressivas/recolhíveis | Histórico de ausências/avaliações ainda não renderizado; avatar somente com campo factual autorizado |
+| Carreira | PARCIAL | Quadro, elegibilidade e movimentações | Auditoria P3.9 e composição menos tabular/progressão mais clara |
 | Fila de oficialato | PARCIAL | `FilterBar` acessível e tabela | Cards/estados/ações com arquitetura própria |
 | Dossiê de oficialato | CONCLUÍDO/PARCIAL | Respostas, notas, entrevista e decisão | Regressão visual/a11y autenticada |
 | Recrutamento admin | PARCIAL | Fila e `FilterBar` acessível com contrato preservado | Sair do CRUD genérico, preservar filtros/RBAC |
@@ -169,7 +171,7 @@ Arquivos principais do corte concluído:
 | Typecheck/lint/build Web | VERDE para o P3.7 | 159 testes Web; ESLint, typecheck e build válidos |
 | Python/Ruff/compileall | VERDE para o P3.7 | 636 completos; `CHECK_OK` em migration 55 |
 | Segurança | VERDE local para o P3.7 | Backend/schema inalterados; `SECRET_SCAN_OK`; audit sem vulnerabilidades; diff scan completo sem achados |
-| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 32 baselines verdes; Dashboard, Readiness, Changes, Audit, Perfil e Membros em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
+| QA/a11y/visual | PARCIAL | Matriz pública, mapa 45/45 e 34 baselines verdes; Dashboard, Readiness, Changes, Audit, Perfil, Membros e dossiê em 390/1440 | Demais rotas, Firefox e gates humanos pendentes |
 | Push de desenvolvimento | PRONTO para o checkpoint P3.7 | Confirmar `Desenvolvimento` no SHA após o push |
 | `main` protegida | OBRIGATÓRIO | Permanecer no SHA anterior até promoção explicitamente autorizada |
 | Deploy Vercel | NÃO APLICÁVEL ao checkpoint documental | Só após corte funcional verde e SHA confirmado |

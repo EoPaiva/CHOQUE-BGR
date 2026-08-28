@@ -282,11 +282,14 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P3.7 comprova `member.view`, escopo da guild, busca/status e limite 250, e compõe o roster
   pesquisável com hierarquia por patente, funções, situação, atividade e links de dossiê; contrato
   `4706570`, RED `952eac2`, GREEN `9489224`, visual `980cfcc` e baselines `feb72fb`.
+- [x] P3.8 audita o RBAC/contrato real de `/members/[id]`, remove campos internos do payload com
+  DTO server-side, preserva snowflakes Discord como texto e reorganiza identidade, carreira,
+  qualificações, disciplina e elegibilidade em seções progressivas/recolhíveis; implementação
+  `e8cd0b0`, baselines `5c389f6`. Histórico de ausências/avaliações ainda aguarda consumidor visual.
 
 ## Próxima ação exata
 
-Executar P3.8 em `/members/[id]`: auditar por contrato o RBAC e os campos reais/opcionais do dossiê
-antes de escrever RED Web. Reorganizar somente identidade, histórico, cursos, disciplina e
-elegibilidade existentes em seções progressivas/recolhíveis; não inventar avatar, dado, ação ou
-endpoint. Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate
-humano.
+Executar P3.9 em Carreira/Oficialato: auditar por contrato os endpoints reais `/v1/career` e
+`/v1/officer-applications`, seus RBACs, campos opcionais e snowflakes antes de escrever RED Web.
+Preservar decisão humana e não inventar cards, dados, ações ou endpoints. Firefox continua bloqueado
+pelo SideBySide do Windows; leitor de tela permanece gate humano.

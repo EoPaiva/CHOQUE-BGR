@@ -2564,3 +2564,19 @@ Programa Web. Tudo continua na ordem de
 - Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
   P3.8 audita o contrato/RBAC de `/members/[id]` e reorganiza somente seus dados factuais em seções
   progressivas/recolhíveis; avatar continua condicionado a campo autorizado no DTO.
+
+# Checkpoint de desenvolvimento — P3.8 dossiê seguro e progressivo — 2026-08-27
+
+- `e8cd0b0` entrega o P3.8 em `/members/[id]`: contrato/RBAC auditado, DTO server-side com
+  whitelist para o dossiê e histórico, campos internos removidos do JSON, snowflakes Discord
+  lossless no roster/dossiê e seções `details/summary` para identidade, carreira, qualificações,
+  disciplina e elegibilidade. `5c389f6` atualiza as duas baselines 390/1440 após a correção de
+  semântica de heading ARIA.
+- O teste API mantém self-service somente para a própria identidade, exige `dossier.view` para
+  terceiros, prova ausência de notas/hashes/evidências/atores internos e cobre um snowflake real
+  acima de `Number.MAX_SAFE_INTEGER`. A decisão de promoção permanece humana e server-side.
+- Gates locais: **637 pytest**, **161 Vitest**, quatro E2E Chromium autenticados, ESLint, typecheck,
+  build, `npm audit` sem vulnerabilidades, Ruff, compileall, `CHECK_OK`, `SECRET_SCAN_OK` e
+  `git diff --check`. Firefox continua bloqueado por SideBySide e leitor de tela é gate humano.
+- Nenhum deploy, restart, migration, merge, segredo, `main` ou produção foi tocado. Próximo corte:
+  P3.9 audita os contratos reais de `/v1/career` e `/v1/officer-applications` antes de escrever REDs.

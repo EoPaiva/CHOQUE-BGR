@@ -289,10 +289,12 @@ isolado.
   identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações e
   históricos funcional/disciplinar, somente leitura e sem inventar avatar. O P3.7 entrega em
   Membros busca e filtro canônicos, hierarquia por patente, funções, situação, atividade e tabela
-  factual com navegação para o dossiê, preservando `member.view`, escopo da guild e limite 250. A
-  próxima frente é P3.8: reorganizar `/members/[id]` em seções progressivas/recolhíveis após auditar
-  contrato/RBAC e campos opcionais; avatar permanece condicionado a campo factual autorizado. O
-  Firefox deste PC não inicia por erro SideBySide do Windows.
+  factual com navegação para o dossiê, preservando `member.view`, escopo da guild e limite 250. P3.8
+  audita o RBAC/contrato real de `/members/[id]`, aplica DTO server-side sem campos internos,
+  preserva Discord snowflakes como texto e reorganiza o dossiê em seções progressivas/recolhíveis;
+  avatar permanece condicionado a campo factual autorizado. A próxima frente é P3.9: auditar
+  Carreira/Oficialato pelos contratos reais antes de escrever REDs. O Firefox deste PC não inicia por
+  erro SideBySide do Windows.
 
 ### Planejado
 

@@ -1886,6 +1886,57 @@ class RecruitmentService:
         query += " ORDER BY active DESC, created_at DESC, id DESC"
         return [dict(row) for row in await self.database.fetchall(query, (guild_id,))]
 
+    async def administrative_guild_ids(self, source_guild_id: int) -> list[int]:
+        """Return the source plus explicitly linked recruitment data guilds.
+
+        This transitional read path keeps the source guild as the authorization
+        boundary while making records created in the linked REC visible before
+        the formal cutover is completed.
+        """
+        rows = await self.database.fetchall(
+            """
+            SELECT guild_id, value_json FROM guild_settings
+            WHERE setting_key='identity_source_guild_id'
+            ORDER BY guild_id
+            """
+        )
+        guild_ids = {int(source_guild_id)}
+        for row in rows:
+            try:
+                configured_source = int(json.loads(str(row["value_json"])))
+                linked_guild_id = int(row["guild_id"])
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if configured_source == int(source_guild_id) and linked_guild_id > 0:
+                guild_ids.add(linked_guild_id)
+        return sorted(guild_ids)
+
+    async def resolve_administrative_application_guild(
+        self, source_guild_id: int, application_id: int
+    ) -> int:
+        guild_ids = await self.administrative_guild_ids(source_guild_id)
+        placeholders = ",".join("?" for _ in guild_ids)
+        row = await self.database.fetchone(
+            f"SELECT guild_id FROM recruitment_applications WHERE id=? AND guild_id IN ({placeholders})",
+            (application_id, *guild_ids),
+        )
+        if not row:
+            raise NotFoundError("Candidatura não encontrada.")
+        return int(row["guild_id"])
+
+    async def resolve_administrative_analysis_guild(
+        self, source_guild_id: int, result_id: int
+    ) -> int:
+        guild_ids = await self.administrative_guild_ids(source_guild_id)
+        placeholders = ",".join("?" for _ in guild_ids)
+        row = await self.database.fetchone(
+            f"SELECT guild_id FROM recruitment_analysis_results WHERE id=? AND guild_id IN ({placeholders})",
+            (result_id, *guild_ids),
+        )
+        if not row:
+            raise NotFoundError("Análise não encontrada.")
+        return int(row["guild_id"])
+
     async def list_applications(
         self,
         guild_id: int,
@@ -1908,6 +1959,47 @@ class RecruitmentService:
             term = f"%{search.strip()}%"
             params.extend([term, term, term, term])
         params.append(limit)
+        rows = await self.database.fetchall(
+            f"""
+            SELECT a.*, c.name AS campaign_name,
+                   (SELECT COUNT(*) FROM recruitment_integrity_events ie
+                    WHERE ie.application_id=a.id AND ie.event_type IN
+                    ('PASTE_BLOCKED','COPY_BLOCKED','CUT_BLOCKED','DROP_BLOCKED','UNUSUAL_INPUT_PATTERN'))
+                    AS integrity_signals
+            FROM recruitment_applications a JOIN recruitment_campaigns c ON c.id=a.campaign_id
+            WHERE {' AND '.join(filters)}
+            ORDER BY COALESCE(a.submitted_at,a.created_at) DESC LIMIT ?
+            """,
+            tuple(params),
+        )
+        return [dict(row) for row in rows]
+
+    async def list_administrative_applications(
+        self,
+        source_guild_id: int,
+        *,
+        status: str | None = None,
+        search: str = "",
+        assigned_to: int | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, object]]:
+        guild_ids = await self.administrative_guild_ids(source_guild_id)
+        placeholders = ",".join("?" for _ in guild_ids)
+        filters = [f"a.guild_id IN ({placeholders})"]
+        params: list[object] = [*guild_ids]
+        if status:
+            filters.append("a.status=?")
+            params.append(status.upper())
+        if assigned_to is not None:
+            filters.append("a.assigned_to=?")
+            params.append(assigned_to)
+        if search.strip():
+            filters.append(
+                "(a.protocol LIKE ? OR a.candidate_nick LIKE ? OR a.bgr_id LIKE ? OR CAST(a.discord_id AS TEXT) LIKE ?)"
+            )
+            term = f"%{search.strip()}%"
+            params.extend([term, term, term, term])
+        params.append(max(1, min(limit, 500)))
         rows = await self.database.fetchall(
             f"""
             SELECT a.*, c.name AS campaign_name,
@@ -1973,6 +2065,41 @@ class RecruitmentService:
                 else None,
             },
             "stale": int(stale["total"]),
+            "stale_hours": stale_hours,
+        }
+
+    async def administrative_statistics(self, source_guild_id: int) -> dict[str, object]:
+        guild_ids = await self.administrative_guild_ids(source_guild_id)
+        placeholders = ",".join("?" for _ in guild_ids)
+        rows = await self.database.fetchall(
+            f"SELECT status, COUNT(*) AS total FROM recruitment_applications WHERE guild_id IN ({placeholders}) GROUP BY status",
+            tuple(guild_ids),
+        )
+        stale_hours = max(
+            1,
+            min(
+                720,
+                int(
+                    await self.audit.settings.get(
+                        source_guild_id, "recruitment_stale_warning_hours", 24
+                    )
+                )
+                if self.audit.settings
+                else 24,
+            ),
+        )
+        stale = await self.database.fetchone(
+            f"""
+            SELECT COUNT(*) AS total FROM recruitment_applications
+            WHERE guild_id IN ({placeholders}) AND status IN ('SUBMITTED','UNDER_REVIEW')
+              AND submitted_at IS NOT NULL AND submitted_at<=?
+            """,
+            (*guild_ids, self.clock() - stale_hours * 3_600_000),
+        )
+        return {
+            "by_status": {str(row["status"]): int(row["total"]) for row in rows},
+            "averages": {"application_ms": None, "review_ms": None},
+            "stale": int(stale["total"] if stale else 0),
             "stale_hours": stale_hours,
         }
 

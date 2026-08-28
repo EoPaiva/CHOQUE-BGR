@@ -1814,6 +1814,68 @@ def test_linked_recruitment_admin_authorizes_in_source_and_reads_target_guild(
     assert tampered.status_code == 401
 
 
+def test_source_recruitment_queue_includes_linked_records_before_cutover(
+    api_client,
+) -> None:
+    client, database_path, _ = api_client
+    now = 1_700_000_300_000
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO guild_settings(
+                guild_id, setting_key, value_json, updated_at, updated_by
+            ) VALUES (?, 'identity_source_guild_id', ?, ?, ?)
+            ON CONFLICT(guild_id, setting_key) DO UPDATE SET
+                value_json=excluded.value_json,
+                updated_at=excluded.updated_at,
+                updated_by=excluded.updated_by
+            """,
+            (RECRUITMENT_GUILD_ID, json.dumps(GUILD_ID), now, ADMIN_DISCORD_ID),
+        )
+        connection.execute(
+            "UPDATE recruitment_campaigns SET status='OPEN' WHERE guild_id=?",
+            (RECRUITMENT_GUILD_ID,),
+        )
+        connection.commit()
+
+    current = client.get(
+        "/v1/recruitment/current",
+        headers=_headers(CANDIDATE_DISCORD_ID + 88, guild_id=RECRUITMENT_GUILD_ID),
+    )
+    assert current.status_code == 200, current.text
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE recruitment_campaigns SET status='OPEN' WHERE guild_id=?",
+            (RECRUITMENT_GUILD_ID,),
+        )
+        connection.commit()
+
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=_headers(CANDIDATE_DISCORD_ID + 88, guild_id=RECRUITMENT_GUILD_ID),
+        json={
+            "candidate_nick": "Candidato_REC_durante_indisponibilidade",
+            "bgr_id": "5588",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "linked-queue-before-cutover",
+        },
+    )
+    assert started.status_code == 200, started.text
+
+    path = "/v1/admin/recruitment/applications?search=Candidato_REC_durante_indisponibilidade"
+    response = client.get(path, headers=_headers(ADMIN_DISCORD_ID, guild_id=GUILD_ID))
+    assert response.status_code == 200, response.text
+    assert [row["id"] for row in response.json()["applications"]] == [started.json()["id"]]
+    assert response.json()["applications"][0]["guild_id"] == RECRUITMENT_GUILD_ID
+    dossier = client.get(
+        f"/v1/admin/recruitment/applications/{started.json()['id']}",
+        headers=_headers(ADMIN_DISCORD_ID, guild_id=GUILD_ID),
+    )
+    assert dossier.status_code == 200, dossier.text
+    assert dossier.json()["application"]["guild_id"] == RECRUITMENT_GUILD_ID
+
+
 def test_candidate_resumes_on_a_new_oauth_session_without_protocol_lookup(api_client) -> None:
     client, _, _ = api_client
     discord_id = CANDIDATE_DISCORD_ID + 29

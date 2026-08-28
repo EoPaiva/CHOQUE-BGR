@@ -30,12 +30,17 @@ export default async function ReadinessPage() {
     timeStyle: "short",
     timeZone: "America/Sao_Paulo",
   }).format(generatedAt);
+  const totalMembers = Object.values(counts).reduce((total, value) => total + Number(value ?? 0), 0);
   return <>
     <PageHeader
       code="OP / 01"
       title="Prontidão do efetivo"
       description={<>Leitura consolidada em <time dateTime={generatedAt.toISOString()}>{generatedAtLabel}</time>.</>}
     />
+    <section className="readiness-command-deck" aria-label="Resumo da prontidão">
+      <div><span className="technical-index">OPERAÇÃO / PRONTIDÃO</span><h2>O turno começa no fato.</h2><p>Atividade, meta e sinais de baixa presença aparecem como evidência operacional. Nenhum indicador substitui a avaliação do comando.</p></div>
+      <div className="readiness-signal"><span>EFETIVO NO SNAPSHOT</span><strong>{totalMembers}</strong><small>Atualizado em <time dateTime={generatedAt.toISOString()}>{generatedAtLabel}</time></small></div>
+    </section>
     <MetricStrip items={Object.entries(counts).map(([key, value]) => ({ label: label(key), value }))} />
     <section aria-label="Resumo semanal de atividade" className="command-section readiness-weekly">
       <SectionHeader index="01" title="Resumo semanal" meta={`${alerts.length} alertas factuais • ${healthAlerts.length} sinais de baixa atividade`} />

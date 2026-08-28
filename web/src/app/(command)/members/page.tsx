@@ -47,8 +47,14 @@ export default async function MembersPage({ searchParams }: PageProps<"/members"
   const rankGroups = [...hierarchy.values()].sort((left, right) => (
     right.level - left.level || left.name.localeCompare(right.name, "pt-BR")
   ));
+  const activeCount = rows.filter((row) => row.status === "ACTIVE").length;
+  const divergenceCount = rows.filter((row) => row.rank_sync_status !== "SYNCED").length;
   return <>
     <PageHeader code="EF / 01" title="Efetivo" description="Quadro funcional, identidade, atividade e vínculo de patente." />
+    <section className="roster-command-deck" aria-label="Resumo do efetivo">
+      <div><span className="technical-index">EFETIVO / LEITURA</span><h2>Quadro, vínculo e presença.</h2><p>O recorte pesquisado preserva a identidade operacional de cada militar e aponta divergências para revisão humana.</p></div>
+      <div className="roster-signal-grid"><div><span>NO RECORTE</span><strong>{rows.length}</strong><small>Registros consultados</small></div><div className="active"><span>ATIVOS</span><strong>{activeCount}</strong><small>Vínculo operacional atual</small></div><div className={divergenceCount ? "warning" : "neutral"}><span>DIVERGÊNCIAS</span><strong>{divergenceCount}</strong><small>{divergenceCount ? "Exigem revisão de identidade" : "Nenhum sinal no recorte"}</small></div></div>
+    </section>
     <MetricStrip items={[
       { label: "RESULTADOS", value: rows.length },
       { label: "ATIVOS", value: rows.filter((row) => row.status === "ACTIVE").length, tone: "success" },

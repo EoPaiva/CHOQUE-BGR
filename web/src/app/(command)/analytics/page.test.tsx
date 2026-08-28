@@ -15,7 +15,8 @@ const records = { max_hours_day_ms: 7_200_000, max_simultaneous_members: 3, max_
 const anomalies = [{ code: "activity_below_expected", message: "Atividade ajustada está pelo menos 34% abaixo da janela anterior.", informational: true as const }];
 const administrative_activity = { total: 7, delivered: 6, pending: 1, failed: 0, actions: [{ action: "SHIFT_CLOSED", count: 4 }] };
 const tag_activity = { total: 4, responsibles: [{ responsible_id: "9301", count: 4 }] };
-const payload = { generated_at: 1_700_000_000_000, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments", coverage: "stored_records_only", period: "30d", granularity: "day", start_at: 1_699_000_000_000, end_at: 1_700_000_000_000, has_records: true, summary, session_stats, new_member_activity, retention, records, anomalies, administrative_activity, tag_activity, periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, ...summary }], comparison: { start_at: 1_698_000_000_000, end_at: 1_699_000_000_000, previous: { ...summary, total_ms: 0 }, delta_ms: 3_000_000, change_percent: null } };
+const form_processing = { total: 8, processors: [{ responsible_id: "9301", processed: 8, accepted: 6, rejected: 2, approval_rate_percent: 75, average_ms: 3_600_000, median_ms: 3_000_000 }], average_ms: 3_600_000, median_ms: 3_000_000, fastest_ms: 600_000, oldest_pending_ms: 8_640_000, above_sla: 1, sla_ms: 604_800_000, top_three_share_percent: 100, minimum_rate_sample: 5 };
+const payload = { generated_at: 1_700_000_000_000, timezone: "America/Sao_Paulo", origin: "canonical.shift_segments", coverage: "stored_records_only", period: "30d", granularity: "day", start_at: 1_699_000_000_000, end_at: 1_700_000_000_000, has_records: true, summary, session_stats, new_member_activity, retention, records, anomalies, administrative_activity, tag_activity, form_processing, periods: [{ start_at: 1_699_000_000_000, end_at: 1_699_086_400_000, ...summary }], comparison: { start_at: 1_698_000_000_000, end_at: 1_699_000_000_000, previous: { ...summary, total_ms: 0 }, delta_ms: 3_000_000, change_percent: null } };
 
 describe("Analytics Global", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -34,6 +35,7 @@ describe("Analytics Global", () => {
     expect(screen.getByRole("region", { name: "Sinais informativos" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Atividade administrativa" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Aplicação de tags" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Processamento de formulários" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Horas em segmentos/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Intervalo detalhado"), { target: { value: "0" } });
     expect(screen.getByRole("status")).toHaveTextContent("1h 00m · 2 militares · 3 sessões");

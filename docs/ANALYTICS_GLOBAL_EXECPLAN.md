@@ -47,6 +47,8 @@ de 26/08. A numeração dessas filas não equivale às sete fases sugeridas pelo
   frequentes, sem expor atores, motivos ou payloads.
 - [x] §25: ranking de aplicação de tags a partir de `TAG_SET_PERFORMED`, limitado aos 20 responsáveis
   mais ativos e sem expor os membros atendidos.
+- [x] §§26–28: processamento de formulários com aceitos/negados, taxa com amostra mínima, tempos
+  médio/mediano/extremos, SLA explícito e concentração dos três maiores processadores.
 
 Sem push, PR, deploy, acesso a banco real/segredos ou alterações Discord nesta execução.
 

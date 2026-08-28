@@ -839,6 +839,7 @@ def test_analytics_permission_scope_and_bounded_query(api_client) -> None:
     assert all(set(item) == {"action", "count"} for item in data["administrative_activity"]["actions"])
     assert set(data["tag_activity"]) == {"total", "responsibles"}
     assert all(set(item) == {"responsible_id", "count"} for item in data["tag_activity"]["responsibles"])
+    assert set(data["form_processing"]) == {"total", "processors", "average_ms", "median_ms", "fastest_ms", "oldest_pending_ms", "above_sla", "sla_ms", "top_three_share_percent", "minimum_rate_sample"}
     assert "discord_id" not in response.text and "member_id" not in response.text
     for query in ("period=bad", "granularity=bad", "period=custom&start=2026-02-30&end=2026-03-01", "period=365d&granularity=hour"):
         invalid = client.get(f"/v1/analytics/activity?{query}", headers=_headers(ADMIN_DISCORD_ID))

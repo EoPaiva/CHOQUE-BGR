@@ -2918,6 +2918,18 @@ Programa Web. Tudo continua na ordem de
 - O commit deste corte ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo
   gate de promoção.
 
+# Checkpoint de desenvolvimento — Processamento e concentração — 2026-08-28
+
+- O Analytics Global agora inclui `form_processing` para formulários decididos: processados, aceitos,
+  negados, taxa de aprovação com amostra mínima de 5, média/mediana/mais rápido, pendência mais
+  antiga, acima do SLA de 7 dias e participação dos três maiores processadores.
+- Dados derivam de `recruitment_applications.submitted_at/decided_at/decided_by`; candidatos não são
+  expostos e a concentração não é avaliação de qualidade.
+- Validação deste corte: 68 testes Python focados, Ruff, 5 testes Web de Analytics, typecheck, ESLint
+  e build. Nenhuma migration ou dependência nova foi adicionada.
+- O commit deste corte ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo
+  gate de promoção.
+
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
 
 - P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.

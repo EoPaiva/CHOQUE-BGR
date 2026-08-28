@@ -25,6 +25,7 @@ SESSION_BANDS = (
 COHORT_5H_MS = 5 * HOUR_MS
 COHORT_10H_MS = 10 * HOUR_MS
 COHORT_CONTINUATION_MS = 30 * DAY_MS
+FORM_ANALYSIS_SLA_MS = 7 * DAY_MS
 
 
 def boundaries(start: int, end: int, zone: ZoneInfo, grain: str) -> list[int]:
@@ -361,6 +362,82 @@ async def tag_activity_analytics(
     }
 
 
+async def form_processing_analytics(
+    database: Database, guild_id: int, *, start: int, end: int, now: int
+) -> dict[str, object]:
+    """Aggregate decided recruitment forms and review latency without candidate data."""
+    rows = await database.fetchall(
+        """
+        SELECT decided_by, status, submitted_at, decided_at
+        FROM recruitment_applications
+        WHERE guild_id=? AND decided_at>=? AND decided_at<?
+          AND decided_by IS NOT NULL AND submitted_at IS NOT NULL
+        ORDER BY decided_at, id LIMIT ?
+        """,
+        (guild_id, start, end, MAX_RECORDS + 1),
+    )
+    if len(rows) > MAX_RECORDS:
+        raise ValidationError(
+            "Mais de 50.000 formulários decididos no recorte. Reduza o período; os dados não foram truncados."
+        )
+    by_responsible: dict[int, list] = defaultdict(list)
+    durations = []
+    for row in rows:
+        duration = max(0, int(row["decided_at"]) - int(row["submitted_at"]))
+        durations.append(duration)
+        by_responsible[int(row["decided_by"])].append((str(row["status"]), duration))
+    processors = []
+    for responsible_id, items in by_responsible.items():
+        values = sorted(duration for _status, duration in items)
+        count = len(items)
+        middle = count // 2
+        median_ms = values[middle] if count % 2 else round((values[middle - 1] + values[middle]) / 2)
+        accepted = sum(status == "APPROVED" for status, _duration in items)
+        rejected = sum(status == "REJECTED" for status, _duration in items)
+        processors.append({
+            "responsible_id": str(responsible_id),
+            "processed": count,
+            "accepted": accepted,
+            "rejected": rejected,
+            "approval_rate_percent": round(accepted / count * 100, 2) if count >= 5 else None,
+            "average_ms": round(sum(values) / count),
+            "median_ms": median_ms,
+        })
+    processors.sort(key=lambda item: (-int(item["processed"]), str(item["responsible_id"])))
+    sorted_durations = sorted(durations)
+    duration_count = len(sorted_durations)
+    duration_middle = duration_count // 2
+    median = (
+        sorted_durations[duration_middle]
+        if duration_count % 2
+        else round((sorted_durations[duration_middle - 1] + sorted_durations[duration_middle]) / 2)
+    ) if duration_count else 0
+    pending = await database.fetchone(
+        """
+        SELECT MIN(submitted_at) AS oldest,
+               SUM(submitted_at<=?) AS above_sla
+        FROM recruitment_applications
+        WHERE guild_id=? AND submitted_at>=? AND submitted_at<?
+          AND status IN ('SUBMITTED','UNDER_REVIEW','INTERVIEW_PENDING',
+                         'INTERVIEW_SCHEDULED','INTERVIEW_COMPLETED','FINAL_REVIEW')
+        """,
+        (now - FORM_ANALYSIS_SLA_MS, guild_id, start, end),
+    )
+    top_three = sum(int(item["processed"]) for item in processors[:3])
+    return {
+        "total": duration_count,
+        "processors": processors[:20],
+        "average_ms": round(sum(sorted_durations) / duration_count) if duration_count else 0,
+        "median_ms": median,
+        "fastest_ms": sorted_durations[0] if sorted_durations else 0,
+        "oldest_pending_ms": max(0, now - int(pending["oldest"])) if pending and pending["oldest"] else None,
+        "above_sla": int(pending["above_sla"] or 0) if pending else 0,
+        "sla_ms": FORM_ANALYSIS_SLA_MS,
+        "top_three_share_percent": round(top_three / duration_count * 100, 2) if duration_count else None,
+        "minimum_rate_sample": 5,
+    }
+
+
 async def new_member_activity(
     database: Database, guild_id: int, *, start: int, end: int, now: int
 ) -> dict[str, object]:
@@ -538,6 +615,9 @@ async def activity_analytics(
         database, guild_id, start=start_at, end=end_at
     )
     tags = await tag_activity_analytics(database, guild_id, start=start_at, end=end_at)
+    forms = await form_processing_analytics(
+        database, guild_id, start=start_at, end=end_at, now=now
+    )
     delta = summary["total_ms"] - previous["total_ms"]
     return {
         "generated_at": now,
@@ -560,6 +640,7 @@ async def activity_analytics(
         "anomalies": anomalies,
         "administrative_activity": admin_activity,
         "tag_activity": tags,
+        "form_processing": forms,
         "periods": periods,
         "comparison": None
         if period == "all"

@@ -1066,6 +1066,10 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
         inbox = (await services.operations.administrative_inbox(actor.guild_id))[:8]
     if actor.can("changes.view"):
         changes = plain(await services.operations.changes_summary(actor.guild_id))
+    discord_links = {
+        "primary": await services.settings.get(actor.guild_id, "discord_primary_invite_url"),
+        "recruitment": await services.settings.get(actor.guild_id, "discord_recruitment_invite_url"),
+    }
     return plain(
         {
             "generated_at": int(time.time() * 1000),
@@ -1074,6 +1078,7 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
             "queue": queue,
             "inbox": inbox,
             "changes": changes,
+            "discord_links": discord_links,
             "capabilities": {
                 "view_readiness": actor.can("operations.view"),
                 "view_patrols": actor.can("patrol.view.all"),
@@ -3481,6 +3486,21 @@ async def update_general_setting(
         "recruit_required_courses",
         "recruitment_public_url",
         "recruitment_stale_warning_hours",
+        "discipline_adv_role_1_id",
+        "discipline_adv_role_2_id",
+        "discipline_adv_role_3_id",
+        "discord_primary_invite_url",
+        "discord_recruitment_invite_url",
+        "activity_signal_window_days",
+        "activity_low_threshold",
+        "activity_possible_inactivity_threshold",
+        "activity_inactive_threshold",
+        "activity_weight_voice",
+        "activity_weight_point",
+        "activity_weight_message",
+        "activity_weight_interaction",
+        "activity_weight_weekly_hours",
+        "activity_weight_relevant",
     }
     if body.key not in allowed:
         raise HTTPException(422, "Regra não editável por esta interface.")
@@ -3521,6 +3541,7 @@ async def update_channel_setting(
         "discipline_panel_channel_id": "TEXT_CHANNEL",
         "training_panel_channel_id": "TEXT_CHANNEL",
         "activity_panel_channel_id": "TEXT_CHANNEL",
+        "member_departure_alert_channel_id": "TEXT_CHANNEL",
         "recruitment_panel_channel_id": "TEXT_CHANNEL",
         "recruitment_queue_channel_id": "TEXT_CHANNEL",
         "recruitment_review_channel_id": "TEXT_CHANNEL",

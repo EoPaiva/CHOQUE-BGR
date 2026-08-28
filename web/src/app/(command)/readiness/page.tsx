@@ -23,6 +23,7 @@ export default async function ReadinessPage() {
   const counts = data.summary.counts ?? {};
   const weeklyStatuses = data.weekly.statuses ?? {};
   const alerts = data.members.filter((member) => ["NEAR", "NOT_MET"].includes(String(member.activity_status)));
+  const healthAlerts = data.members.filter((member) => ["LOW_ACTIVITY", "POSSIBLE_INACTIVITY", "INACTIVE_AFK"].includes(String(member.activity_level)));
   const generatedAt = new Date(data.generated_at);
   const generatedAtLabel = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "long",
@@ -37,7 +38,7 @@ export default async function ReadinessPage() {
     />
     <MetricStrip items={Object.entries(counts).map(([key, value]) => ({ label: label(key), value }))} />
     <section aria-label="Resumo semanal de atividade" className="command-section readiness-weekly">
-      <SectionHeader index="01" title="Resumo semanal" meta={`${alerts.length} alertas factuais`} />
+      <SectionHeader index="01" title="Resumo semanal" meta={`${alerts.length} alertas factuais • ${healthAlerts.length} sinais de baixa atividade`} />
       <p className="readiness-period">
         Período <time dateTime={isoDateTime(data.weekly.start_at)}>{dateTime(data.weekly.start_at)}</time>
         <span aria-hidden="true">—</span>
@@ -63,6 +64,7 @@ export default async function ReadinessPage() {
         { key: "rank_name", label: "PATENTE" },
         { key: "status", label: "SITUAÇÃO", render: (row) => <Status value={row.status} /> },
         { key: "activity_status", label: "ATIVIDADE", render: (row) => <Status tone={row.activity_status === "NOT_MET" ? "danger" : row.activity_status === "NEAR" ? "warning" : undefined} value={row.activity_status} /> },
+        { key: "activity_level", label: "SINAIS", render: (row) => <Status tone={row.activity_level === "INACTIVE_AFK" ? "danger" : row.activity_level === "POSSIBLE_INACTIVITY" ? "warning" : undefined} value={row.activity_level ?? "—"} /> },
         { key: "total_ms", label: "HORAS SEMANA", render: (row) => duration(Number(row.total_ms ?? 0)) },
         { key: "goal_minutes", label: "META", render: (row) => `${row.goal_minutes ?? 0} min` },
       ]} />

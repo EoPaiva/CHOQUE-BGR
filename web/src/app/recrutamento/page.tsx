@@ -116,6 +116,8 @@ export default async function RecruitmentLandingPage() {
       : "/minha-candidatura"
     : "#candidatura";
   const primaryLabel = activeApplication ? "Continuar candidatura" : "Iniciar candidatura";
+  const primaryInvite = process.env.NEXT_PUBLIC_DISCORD_PRIMARY_INVITE_URL;
+  const recruitmentInvite = process.env.NEXT_PUBLIC_DISCORD_RECRUITMENT_INVITE_URL;
 
   return (
     <main className="recruitment-shell recruitment-redesign">
@@ -129,6 +131,8 @@ export default async function RecruitmentLandingPage() {
         <nav aria-label="Navegação do recrutamento">
           <Link href="/minha-candidatura"><Search size={14} /> Consultar candidatura</Link>
           {identity && <Link href="/dashboard">Centro de Comando</Link>}
+          {primaryInvite && <a href={primaryInvite} target="_blank" rel="noreferrer">Discord Principal</a>}
+          {recruitmentInvite && <a href={recruitmentInvite} target="_blank" rel="noreferrer">Discord Recrutamento</a>}
         </nav>
       </header>
 

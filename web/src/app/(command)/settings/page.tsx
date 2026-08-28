@@ -31,6 +31,12 @@ const editableGeneral = [
   "recruit_min_valid_hours", "recruit_min_patrols", "recruit_min_evaluations",
   "recruit_required_courses",
   "recruitment_public_url", "recruitment_stale_warning_hours",
+  "discipline_adv_role_1_id", "discipline_adv_role_2_id", "discipline_adv_role_3_id",
+  "discord_primary_invite_url", "discord_recruitment_invite_url",
+  "activity_signal_window_days", "activity_low_threshold",
+  "activity_possible_inactivity_threshold", "activity_inactive_threshold",
+  "activity_weight_voice", "activity_weight_point", "activity_weight_message",
+  "activity_weight_interaction", "activity_weight_weekly_hours", "activity_weight_relevant",
 ];
 
 const channelKeys = [
@@ -39,6 +45,7 @@ const channelKeys = [
   "hierarchy_channel_id", "config_panel_channel_id", "personnel_admin_channel_id",
   "absence_panel_channel_id", "requests_panel_channel_id", "career_panel_channel_id",
   "discipline_panel_channel_id", "training_panel_channel_id", "activity_panel_channel_id",
+  "member_departure_alert_channel_id",
   "recruitment_panel_channel_id", "recruitment_queue_channel_id",
   "recruitment_notification_channel_id", "recruitment_approved_channel_id",
   "recruitment_rejected_channel_id", "ticket_panel_channel_id",

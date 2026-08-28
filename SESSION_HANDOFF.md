@@ -3,7 +3,18 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P7 gates locais e checklist de rollout
+## 0. Checkpoint mais recente — P8 backlog local e gates de rollout
+
+### P8 — backlog implementado localmente em 2026-08-28
+
+O backlog de atividade, ranking, ADVs, saída de membros e convites foi implementado no branch
+`Desenvolvimento`. A migration 56 é aditiva; o ranking tem paginação/busca/posição global; atividade
+registra call, ponto, mensagem, interação e relevância com classificação configurável; ADVs exibem
+nick/menção/ID, sincronizam cargos 1/2/3 sem bloquear a gravação e mantêm mensagens individuais
+atualizáveis; saídas geram ledger/auditoria sem apagar cadastro; dashboard e landing exibem convites
+configuráveis. **666 pytest**, **221 Vitest/52 arquivos**, typecheck, build, ESLint em `src`, Ruff,
+compileall e diff check passaram. Não houve deploy, migration oficial, restart, push ou segredo.
+OAuth/Discord real, acessibilidade humana e autorização de publicação permanecem pendentes.
 
 **Branch operacional:** `Desenvolvimento`. P7 local está validada e o checklist de rollout está
 registrado; sem push, merge, deploy, migration oficial, restart ou acesso a segredos/produção.

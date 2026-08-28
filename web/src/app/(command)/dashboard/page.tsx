@@ -14,6 +14,7 @@ type DashboardData = {
   queue: Row[];
   inbox: Row[];
   changes: { counts?: Record<string, number>; events?: Row[] };
+  discord_links?: { primary?: string | null; recruitment?: string | null };
   capabilities: {
     view_readiness: boolean;
     view_patrols: boolean;
@@ -55,6 +56,13 @@ export default async function DashboardPage() {
           {quickActions.map((action) => <Link className="button button-secondary compact" href={action.href} key={action.href}>{action.label}</Link>)}
         </nav> : undefined}
       />
+      {(data.discord_links?.primary || data.discord_links?.recruitment) && <section className="command-section" aria-label="Convites Discord">
+        <SectionHeader index="01" title="Acesso ao Discord" meta="Links configurados pela Administração" />
+        <div className="quick-action-nav">
+          {data.discord_links.primary && <a className="button button-primary compact" href={data.discord_links.primary} target="_blank" rel="noreferrer">Servidor principal</a>}
+          {data.discord_links.recruitment && <a className="button button-secondary compact" href={data.discord_links.recruitment} target="_blank" rel="noreferrer">Servidor de recrutamento</a>}
+        </div>
+      </section>}
       <MetricStrip items={[
         { label: "EM PATRULHA", value: counts.ON_PATROL ?? 0, tone: "success" },
         { label: "AGUARDANDO", value: counts.QUEUED ?? 0, tone: "warning" },

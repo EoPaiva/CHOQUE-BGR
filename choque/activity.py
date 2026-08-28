@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -65,6 +66,125 @@ class ActivityService:
             "low_days": int(await self.settings.get(guild_id, "low_activity_days")),
             "no_days": int(await self.settings.get(guild_id, "no_activity_days")),
             "timezone": str(await self.settings.get(guild_id, "timezone")),
+            "signal_window_days": int(await self.settings.get(guild_id, "activity_signal_window_days")),
+            "low_threshold": int(await self.settings.get(guild_id, "activity_low_threshold")),
+            "possible_threshold": int(await self.settings.get(guild_id, "activity_possible_inactivity_threshold")),
+            "inactive_threshold": int(await self.settings.get(guild_id, "activity_inactive_threshold")),
+            "weight_voice": int(await self.settings.get(guild_id, "activity_weight_voice")),
+            "weight_point": int(await self.settings.get(guild_id, "activity_weight_point")),
+            "weight_message": int(await self.settings.get(guild_id, "activity_weight_message")),
+            "weight_interaction": int(await self.settings.get(guild_id, "activity_weight_interaction")),
+            "weight_weekly_hours": int(await self.settings.get(guild_id, "activity_weight_weekly_hours")),
+            "weight_relevant": int(await self.settings.get(guild_id, "activity_weight_relevant")),
+        }
+
+    async def record_event(
+        self,
+        guild_id: int,
+        discord_id: int,
+        event_type: str,
+        *,
+        occurred_at: int | None = None,
+        source: str | None = None,
+        metadata: dict[str, object] | None = None,
+    ) -> None:
+        """Record an activity signal without making the caller's action fail."""
+        normalized = str(event_type).upper()
+        if normalized not in {"VOICE", "POINT", "MESSAGE", "INTERACTION", "RELEVANT"}:
+            raise ValidationError("Sinal de atividade inválido.")
+        now = int(occurred_at or self.clock())
+        row = await self.database.fetchone(
+            "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
+            (guild_id, discord_id),
+        )
+        if not row:
+            return
+        member_id = int(row["id"])
+        async with self.database.transaction() as connection:
+            await connection.execute(
+                """
+                INSERT INTO member_activity_events(
+                    guild_id, member_id, discord_id, event_type, occurred_at,
+                    source, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    guild_id,
+                    member_id,
+                    discord_id,
+                    normalized,
+                    now,
+                    source,
+                    json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
+                ),
+            )
+            await connection.execute(
+                "UPDATE members SET last_activity_at=?, updated_at=? WHERE id=?",
+                (now, now, member_id),
+            )
+
+    async def activity_health(
+        self,
+        guild_id: int,
+        discord_id: int,
+        *,
+        weekly_total_ms: int | None = None,
+        weekly_goal_minutes: int | None = None,
+    ) -> dict[str, object]:
+        rules = await self._rules(guild_id)
+        now = self.clock()
+        window_start = now - int(rules["signal_window_days"]) * DAY_MS
+        rows = await self.database.fetchall(
+            """
+            SELECT event_type, MAX(occurred_at) AS latest_at
+            FROM member_activity_events
+            WHERE guild_id=? AND discord_id=?
+            GROUP BY event_type
+            """,
+            (guild_id, discord_id),
+        )
+        latest = {str(row["event_type"]): row["latest_at"] for row in rows}
+        member = await self.database.fetchone(
+            "SELECT last_activity_at FROM members WHERE guild_id=? AND discord_id=?",
+            (guild_id, discord_id),
+        )
+        if member and member["last_activity_at"]:
+            latest.setdefault("RELEVANT", member["last_activity_at"])
+        weights = {
+            "VOICE": int(rules["weight_voice"]),
+            "POINT": int(rules["weight_point"]),
+            "MESSAGE": int(rules["weight_message"]),
+            "INTERACTION": int(rules["weight_interaction"]),
+            "RELEVANT": int(rules["weight_relevant"]),
+        }
+        signals: dict[str, bool] = {
+            key: latest.get(key) is not None and int(latest[key]) >= window_start
+            for key in weights
+        }
+        goal = int(weekly_goal_minutes if weekly_goal_minutes is not None else rules["goal_minutes"])
+        total_ms = int(weekly_total_ms or 0)
+        weekly_hours_ok = total_ms >= goal * 60_000
+        score = sum(weight for key, weight in weights.items() if not signals[key])
+        if not weekly_hours_ok:
+            score += int(rules["weight_weekly_hours"])
+        inactive_threshold = max(int(rules["inactive_threshold"]), int(rules["possible_threshold"]))
+        possible_threshold = min(int(rules["possible_threshold"]), inactive_threshold)
+        low_threshold = min(int(rules["low_threshold"]), possible_threshold)
+        if score >= inactive_threshold:
+            level = "INACTIVE_AFK"
+        elif score >= possible_threshold:
+            level = "POSSIBLE_INACTIVITY"
+        elif score >= low_threshold:
+            level = "LOW_ACTIVITY"
+        else:
+            level = "ACTIVE"
+        return {
+            "level": level,
+            "score": score,
+            "signals": signals,
+            "latest": latest,
+            "weekly_hours_ok": weekly_hours_ok,
+            "window_days": int(rules["signal_window_days"]),
         }
 
     @staticmethod
@@ -133,6 +253,12 @@ class ActivityService:
                 end,
             )
             item = dict(member)
+            health = await self.activity_health(
+                guild_id,
+                int(member["discord_id"]),
+                weekly_total_ms=total_ms,
+                weekly_goal_minutes=int(rules["goal_minutes"]),
+            )
             item.update(
                 {
                     "total_ms": total_ms,
@@ -146,6 +272,9 @@ class ActivityService:
                     "exemption_reason": exemption,
                     "week_start_at": start,
                     "week_end_at": end,
+                    "activity_level": health["level"],
+                    "activity_score": health["score"],
+                    "activity_signals": health["signals"],
                 }
             )
             result.append(item)
@@ -392,7 +521,9 @@ class ActivityService:
                 member_bucket = "LOW"
             if member_bucket == bucket:
                 item = dict(member)
+                health = await self.activity_health(guild_id, int(member["discord_id"]))
                 item.update({"days_inactive": days, "activity_bucket": member_bucket})
+                item.update({"activity_level": health["level"], "activity_score": health["score"]})
                 result.append(item)
         return result
 

@@ -1317,7 +1317,8 @@ async def build_ranking_embed(
     )
     lines = []
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    for position, row in enumerate(rows, start=1):
+    for index, row in enumerate(rows):
+        position = page * page_size + index + 1
         lines.append(
             f"{medals.get(position, f'`{position:02d}`')} <@{row['discord_id']}> • "
             f"**{format_duration(int(row['total_ms']))}**\n"

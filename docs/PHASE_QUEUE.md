@@ -26,24 +26,30 @@ O inventário completo dos pedidos, incluindo as fontes originais, está em
 `docs/REQUEST_LEDGER.md`. Nenhum item abaixo deve ser interpretado como implementado apenas por
 estar documentado.
 
-## Backlog futuro recebido em 2026-08-28 — atividade, ranking, ADVs e links Discord
+## Backlog recebido em 2026-08-28 — atividade, ranking, ADVs e links Discord
 
-Estado: **PLANEJADO, não iniciado**. Implementar somente depois de confirmar contratos e
-dependências existentes, em cortes pequenos, retrocompatíveis e com validação própria.
+Estado: **IMPLEMENTADO LOCALMENTE em 2026-08-28** no corte seguinte, sem deploy, migration
+oficial ou alteração da `main`.
 
-1. **Prioridade 1 — correções:** substituir o limite fixo de 20 no ranking de ponto por paginação,
-   posição geral, busca opcional e contagem do recorte; preservar o cálculo de horas. Exibir o
-   membro advertido por nick/menção com Discord ID mantido internamente; mapear cargos ADV existentes
-   por IDs configuráveis, sem criar cargos e sem bloquear o registro da ADV se a sincronização falhar.
-2. **Prioridade 2 — automação:** registrar saída de membro cadastrado como alerta auditável sem
-   apagar cadastro; publicar uma mensagem própria por ADV, preservando histórico e marcando remoções
-   sem apagar o registro original.
-3. **Prioridade 3 — atividade:** classificar Ativo, Baixa atividade, Possível inatividade e
-   Inativo/AFK usando última call, ponto, mensagem monitorada, interação com o bot, horas semanais e
-   atividade relevante. As 6 horas de segunda a domingo são apenas um indicador; limites e pesos
-   devem ser configuráveis, e nenhuma classificação deve ser decisão punitiva automática.
-4. **Prioridade 4 — site:** adicionar botões separados para Discord Principal e Discord de
-   Recrutamento, usando links configuráveis pelo painel/configuração, não valores fixos no código.
+1. ✅ **Prioridade 1 — correções:** ranking de ponto com paginação de 20, posição global, busca
+   opcional por nick/Discord ID e contagem do recorte; cálculo de horas preservado. O painel de
+   ADVs exibe nick, menção e Discord ID; cargos ADV 1/2/3 usam IDs configuráveis e falhas são
+   isoladas do registro.
+2. ✅ **Prioridade 2 — automação:** saída de membro cadastrado gera ledger/auditoria e alerta
+   configurável sem apagar cadastro; cada ADV possui mensagem própria persistida e atualizável,
+   mantendo o histórico após cumprimento, revogação ou expiração.
+3. ✅ **Prioridade 3 — atividade:** eventos de call, ponto, mensagem, interação e atividade
+   relevante são registrados para membros cadastrados. A prontidão expõe Ativo, Baixa atividade,
+   Possível inatividade e Inativo/AFK; pesos, janela e limites são configuráveis. As 6 horas
+   semanais permanecem apenas um fator e nenhuma decisão punitiva é automática.
+4. ✅ **Prioridade 4 — site:** botões separados para Discord Principal e Discord de Recrutamento;
+   URLs configuráveis no painel e fallback por variáveis públicas do site.
+
+Implementação preserva IDs, registros, horas, pontos, ADVs e configurações existentes. A migration
+56 é aditiva (`member_activity_events`, `discipline_adv_messages`, `member_departure_alerts`).
+Validação local: **666 pytest**, **221 Vitest/52 arquivos**, typecheck, build, ESLint em `src`,
+Ruff e compileall verdes. Permanecem pendentes os gates externos de OAuth real, Discord real,
+deploy/migration oficial e revisão humana de acessibilidade.
 
 Invariantes: não apagar registros, IDs, horas, pontos, advertências ou configurações; não exigir
 recadastro; reutilizar serviços/RBAC/auditoria/outbox existentes; manter defaults compatíveis; tratar

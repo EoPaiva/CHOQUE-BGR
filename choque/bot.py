@@ -54,6 +54,7 @@ COGS = (
     "cogs.discipline_commands",
     "cogs.training_commands",
     "cogs.activity_commands",
+    "cogs.activity_events",
     "cogs.ticket_commands",
     "cogs.tag_commands",
     "cogs.status_commands",

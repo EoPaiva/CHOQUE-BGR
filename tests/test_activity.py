@@ -80,6 +80,27 @@ async def test_weekly_dashboard_classifies_goal_near_and_exemption(service_bundl
 
 
 @pytest.mark.asyncio
+async def test_activity_health_combines_signals_with_configurable_thresholds(service_bundle):
+    activity = service_bundle["activity"]
+    settings = service_bundle["settings"]
+    clock = service_bundle["clock"]
+    now = clock.value
+    await settings.set(GUILD_ID, "activity_signal_window_days", 7, DISCORD_ID)
+    await settings.set(GUILD_ID, "activity_inactive_threshold", 6, DISCORD_ID)
+    await settings.set(GUILD_ID, "activity_possible_inactivity_threshold", 4, DISCORD_ID)
+    await activity.record_event(GUILD_ID, DISCORD_ID, "MESSAGE", occurred_at=now)
+    await activity.record_event(GUILD_ID, DISCORD_ID, "INTERACTION", occurred_at=now)
+    health = await activity.activity_health(GUILD_ID, DISCORD_ID, weekly_total_ms=0)
+    assert health["signals"]["MESSAGE"] is True
+    assert health["signals"]["INTERACTION"] is True
+    assert health["level"] in {"POSSIBLE_INACTIVITY", "INACTIVE_AFK"}
+    assert (await activity.database.fetchone(
+        "SELECT COUNT(*) AS count FROM member_activity_events WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    ))["count"] >= 2
+
+
+@pytest.mark.asyncio
 async def test_weekly_close_is_append_only_idempotent_and_restart_safe(service_bundle):
     activity = service_bundle["activity"]
     database = service_bundle["database"]

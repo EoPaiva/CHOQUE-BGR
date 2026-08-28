@@ -4570,6 +4570,59 @@ ALTER TABLE recruitment_applications
 ADD COLUMN account_ownership_verified_at INTEGER;
 """
 
+MIGRATION_056 = """
+-- Sinais de atividade são aditivos e não substituem o histórico de ponto.
+CREATE TABLE IF NOT EXISTS member_activity_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    member_id INTEGER REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    event_type TEXT NOT NULL CHECK (event_type IN (
+        'VOICE','POINT','MESSAGE','INTERACTION','RELEVANT'
+    )),
+    occurred_at INTEGER NOT NULL,
+    source TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS ix_member_activity_events_latest
+ON member_activity_events(guild_id, discord_id, event_type, occurred_at DESC, id DESC);
+
+-- Mensagens individuais de ADV permanecem ligadas ao registro disciplinar.
+CREATE TABLE IF NOT EXISTS discipline_adv_messages (
+    guild_id INTEGER NOT NULL,
+    punishment_id INTEGER NOT NULL REFERENCES punishments(id) ON DELETE RESTRICT,
+    channel_id INTEGER NOT NULL,
+    message_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(guild_id, punishment_id),
+    UNIQUE(guild_id, message_id)
+);
+
+-- Saídas não removem o cadastro: este ledger registra a saída e a entrega do alerta.
+CREATE TABLE IF NOT EXISTS member_departure_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    mta_nick TEXT,
+    rank_name TEXT,
+    status_snapshot TEXT NOT NULL,
+    left_at INTEGER NOT NULL,
+    channel_id INTEGER,
+    message_id INTEGER,
+    delivery_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
+        delivery_status IN ('PENDING','DELIVERED','FAILED')
+    ),
+    delivery_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, member_id, left_at)
+);
+CREATE INDEX IF NOT EXISTS ix_member_departure_alerts_timeline
+ON member_departure_alerts(guild_id, left_at DESC, id DESC);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4626,6 +4679,7 @@ MIGRATIONS = (
     (53, MIGRATION_053),
     (54, MIGRATION_054),
     (55, MIGRATION_055),
+    (56, MIGRATION_056),
 )
 
 

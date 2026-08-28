@@ -79,7 +79,7 @@ async def test_migration_55_preserves_legacy_recruitment_without_claiming_owners
         )
         assert row["account_ownership_verified_at"] is None
         assert row["guild_membership_verified_at"] == 123
-        assert version["version"] == 55
+        assert version["version"] == database_module.MIGRATIONS[-1][0]
     finally:
         await migrated.close()
 

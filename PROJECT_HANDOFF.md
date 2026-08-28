@@ -1,5 +1,23 @@
 # PROJECT HANDOFF
 
+## Checkpoint P8 — backlog de atividade, ranking, ADVs, saídas e convites — 2026-08-28
+
+- Implementação local concluída no branch `Desenvolvimento`: ranking de ponto pagina 20 itens,
+  preserva horas e calcula posição global com busca opcional; prontidão passou a expor níveis
+  multi-sinal (`ACTIVE`, `LOW_ACTIVITY`, `POSSIBLE_INACTIVITY`, `INACTIVE_AFK`) com pesos, janela,
+  limites e meta semanal configuráveis.
+- A migration 56 é aditiva e cria somente os ledgers de eventos de atividade, mensagens individuais
+  de ADV e alertas de saída. O cadastro nunca é apagado. ADVs exibem nick/menção/ID, sincronizam
+  cargos 1/2/3 por IDs configuráveis e isolam falhas; mensagens individuais são editáveis após
+  cumprimento, revogação ou expiração. Saída de membro cadastrado gera auditoria e alerta durável.
+- O Centro de Comando permite configurar URLs de convite Principal/Recrutamento e exibe botões
+  separados no dashboard; a landing pública aceita fallback por variáveis públicas sem embutir
+  segredo. OAuth/Discord real permanece não configurado neste ambiente.
+- Evidência local: **666 pytest**, **221 Vitest/52 arquivos**, typecheck, build, ESLint em `src`,
+  Ruff, compileall e `git diff --check` verdes. Não houve push, merge, deploy, migration oficial,
+  restart ou acesso a segredos. Pendências: smoke OAuth/Discord real, revisão humana de acessibilidade
+  e autorização explícita de publicação.
+
 ## Checkpoint P7 — gates locais e rollout condicionado — 2026-08-28
 
 - P5.4 fechou o recorte de Relatórios com histórico semanal bounded e exportação CSV autenticada

@@ -2437,12 +2437,52 @@ async def recruits(request: Request, actor: Actor) -> Any:
 @app.get("/v1/trainings")
 async def trainings(request: Request, actor: Actor) -> Any:
     require_permission(actor, "training.view.self")
-    catalog, active, history = await asyncio.gather(
+    limit = 25
+    catalog, active, history, requirements = await asyncio.gather(
         request.app.state.services.training.catalog(actor.guild_id),
-        request.app.state.services.training.active_trainings(actor.guild_id),
-        request.app.state.services.training.history(actor.guild_id),
+        request.app.state.services.training.active_trainings(actor.guild_id, limit=limit),
+        request.app.state.services.training.history(actor.guild_id, limit=limit),
+        request.app.state.services.database.fetchall(
+            """
+            SELECT r.course_id, r.required_role_name FROM course_requirements r
+            JOIN course_catalog c ON c.id=r.course_id AND c.guild_id=r.guild_id
+            WHERE r.guild_id=? AND r.active=1 AND c.active=1
+            ORDER BY r.course_id, r.sort_order, r.id
+            """,
+            (actor.guild_id,),
+        ),
     )
-    return plain({"catalog": catalog, "active": active, "history": history})
+    roles_by_course: dict[int, list[str]] = {}
+    for requirement in requirements:
+        roles_by_course.setdefault(int(requirement["course_id"]), []).append(
+            str(requirement["required_role_name"])
+        )
+    # Administrative/source metadata and individual evaluations stay server-side.
+    course_fields = (
+        "id", "internal_code", "name", "description", "active", "enrollment_status",
+        "minimum_rank_level", "minimum_valid_hours_ms", "minimum_tenure_days",
+        "require_no_active_suspension", "require_no_active_adv", "prerequisite_course_name",
+        "passing_score", "cooldown_days",
+    )
+    active_fields = (
+        "id", "name", "description", "scheduled_at", "capacity", "course_name",
+        "status", "enrolled_count",
+    )
+    history_fields = (
+        "id", "name", "description", "scheduled_at", "course_name", "status",
+        "participants", "approved", "failed", "completed_at", "cancelled_at",
+    )
+    return {
+        "generated_at": utc_now_ms(),
+        "limits": {"active": limit, "history": limit},
+        "catalog": [
+            {**{field: row[field] for field in course_fields},
+             "required_roles": roles_by_course.get(int(row["id"]), [])}
+            for row in catalog
+        ],
+        "active": [{field: row[field] for field in active_fields} for row in active],
+        "history": [{field: row[field] for field in history_fields} for row in history],
+    }
 
 
 @app.get("/v1/inbox")

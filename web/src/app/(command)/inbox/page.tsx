@@ -19,8 +19,13 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
   const data = await commandCenterFetch<{ items: InboxItem[]; limit: number; has_more: boolean }>(endpoint);
   const items = data.items;
   const counts = Object.entries(Object.groupBy(items, (item) => item.type));
+  const scopeLabel = data.has_more ? "Recorte exige refinamento" : "Recorte completo";
   return <>
-    <PageHeader code="ADM / 01" title="Caixa de entrada administrativa" description="Processos reunidos por prioridade, origem e tempo de espera." />
+    <PageHeader code="ADM / 01" title="Caixa de entrada administrativa" description="Processos reunidos por prioridade, origem e tempo de espera." actions={<span className="inbox-live-state"><i /> {scopeLabel}</span>} />
+    <section className="inbox-command-deck" aria-label="Resumo operacional da caixa de entrada">
+      <div><span className="technical-index">TRIAGEM / ADMINISTRAÇÃO</span><h2>Uma fila, destinos claros.</h2><p>O recorte atual organiza o próximo trabalho. Cada tipo de processo segue para o dossiê especializado, sem decisões duplicadas nesta tela.</p></div>
+      <div className="inbox-command-signal"><strong>{items.length}</strong><span>processos neste recorte</span><small>Limite consultado: {data.limit}. {data.has_more ? "Existem itens além desta janela." : "Nenhum item ficou fora desta janela."}</small></div>
+    </section>
     <MetricStrip items={[
       { label: "PENDÊNCIAS", value: items.length, tone: items.length ? "warning" : "success" },
       ...counts.slice(0, 5).map(([type, rows]) => ({ label: label(type), value: rows?.length ?? 0 })),

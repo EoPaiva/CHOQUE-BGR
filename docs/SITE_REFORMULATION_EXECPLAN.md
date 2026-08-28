@@ -556,6 +556,9 @@ indisponível antes de qualquer gráfico, heatmap ou exportação; sem mocks de 
 - [x] Revisão local do diff confirmou que o browser continua sem acesso direto ao banco/Discord,
   a exportação permanece atrás do BFF autenticado e Neural Core/QG 3D não possuem superfície de
   produção ou placeholder. O ADR 012 continua sendo o gate de entrada para qualquer contrato futuro.
+- [x] Aceite humano do fluxo visual público de Recrutamento no ambiente local, confirmado pelo
+  proprietário em 28/08/2026. O aviso de OAuth local é esperado sem credenciais e não foi tratado
+  como validação de login real.
 - [x] Auditoria de dependências executada com `npm audit --omit=dev --audit-level=high`: **0
   vulnerabilidades**; `web/package-lock.json` permanece versionado e sem alterações.
 - [ ] QA humano de leitor de tela, zoom 125%, axe/contraste e matriz Firefox. Firefox está bloqueado

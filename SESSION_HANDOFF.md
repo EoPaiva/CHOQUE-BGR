@@ -72,6 +72,10 @@ dependências `npm audit --omit=dev --audit-level=high` encontrou **0 vulnerabil
 `web/package-lock.json` versionado permaneceu sem alterações. Firefox segue bloqueado por
 `spawn UNKNOWN`/SideBySide externo do Windows.
 
+**Aceite humano registrado:** em 28/08/2026, o proprietário verificou a página pública de
+Recrutamento no ambiente local e confirmou que o fluxo visual apresentado está correto. Isso não
+substitui o smoke de OAuth real, pois o ambiente local permaneceu sem credenciais Discord.
+
 **Gates:** **664 pytest completos**, **221 Vitest/52 arquivos**, typecheck, build, lint (com builds
 temporários excluídos), Ruff,
 compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**

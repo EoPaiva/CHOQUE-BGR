@@ -12,7 +12,8 @@
   Relatórios em 390/1440 px foram inspecionadas.
 - `npm audit --omit=dev --audit-level=high` encontrou **0 vulnerabilidades**; o
   `web/package-lock.json` versionado permaneceu sem alterações. Firefox continua bloqueado por `spawn UNKNOWN`/SideBySide externo;
-  leitor de tela, zoom 125%, axe/contraste e smoke humano permanecem pendentes.
+  leitor de tela, zoom 125%, axe/contraste e smoke OAuth real permanecem pendentes. O proprietário
+  confirmou manualmente a aparência e o fluxo público de Recrutamento no ambiente local.
 - Não houve push, merge, deploy, restart, migration oficial, produção ou acesso a segredos. A branch
   única segue `Desenvolvimento`; `main` permanece protegida. Próxima ação é obter esses gates humanos
   e autorização explícita antes de qualquer publicação.

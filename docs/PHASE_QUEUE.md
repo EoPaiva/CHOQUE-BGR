@@ -1,6 +1,6 @@
 # Fila de Fases — CHOQUE BGR
 
-Atualizada em 2026-08-23.
+Atualizada em 2026-08-28.
 
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
@@ -25,6 +25,29 @@ validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 O inventário completo dos pedidos, incluindo as fontes originais, está em
 `docs/REQUEST_LEDGER.md`. Nenhum item abaixo deve ser interpretado como implementado apenas por
 estar documentado.
+
+## Backlog futuro recebido em 2026-08-28 — atividade, ranking, ADVs e links Discord
+
+Estado: **PLANEJADO, não iniciado**. Implementar somente depois de confirmar contratos e
+dependências existentes, em cortes pequenos, retrocompatíveis e com validação própria.
+
+1. **Prioridade 1 — correções:** substituir o limite fixo de 20 no ranking de ponto por paginação,
+   posição geral, busca opcional e contagem do recorte; preservar o cálculo de horas. Exibir o
+   membro advertido por nick/menção com Discord ID mantido internamente; mapear cargos ADV existentes
+   por IDs configuráveis, sem criar cargos e sem bloquear o registro da ADV se a sincronização falhar.
+2. **Prioridade 2 — automação:** registrar saída de membro cadastrado como alerta auditável sem
+   apagar cadastro; publicar uma mensagem própria por ADV, preservando histórico e marcando remoções
+   sem apagar o registro original.
+3. **Prioridade 3 — atividade:** classificar Ativo, Baixa atividade, Possível inatividade e
+   Inativo/AFK usando última call, ponto, mensagem monitorada, interação com o bot, horas semanais e
+   atividade relevante. As 6 horas de segunda a domingo são apenas um indicador; limites e pesos
+   devem ser configuráveis, e nenhuma classificação deve ser decisão punitiva automática.
+4. **Prioridade 4 — site:** adicionar botões separados para Discord Principal e Discord de
+   Recrutamento, usando links configuráveis pelo painel/configuração, não valores fixos no código.
+
+Invariantes: não apagar registros, IDs, horas, pontos, advertências ou configurações; não exigir
+recadastro; reutilizar serviços/RBAC/auditoria/outbox existentes; manter defaults compatíveis; tratar
+falhas de cargo como alerta administrativo; e validar dependências antes de alterar comportamento.
 
 ## Lote 0 — correções urgentes de produção
 

@@ -305,8 +305,12 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   Gate administrativo + `training.view.self` preservado; 73 testes API/domínios, 641 Python
   completos e 190 Web verdes; implementação `5da9b60`.
   Duas baselines novas inspecionadas e repetidas sem update, elevando o total a 42.
-- [ ] Ações Web de ADV e de inscrição/decisão de Cursos ainda exigem contratos próprios; progresso
-  individual de Cursos não foi inferido a partir da ocupação. Estes itens do P4 permanecem parciais.
+- [x] P4.6 fecha ações Web de ADV e inscrições/decisões de Cursos com contratos próprios,
+  `expected_version`, RBAC, confirmação, auditoria e outbox para `PANEL_REFRESH` disciplinar;
+  IDs permanecem lossless e `eligibility_json` não sai no DTO. Progresso individual de Cursos não
+  foi inferido a partir da ocupação. Gates: 655 pytest, 215 Vitest/49 arquivos, typecheck/build/
+  lint, Ruff/compileall, scanner, diff check e Chromium autenticado aprovados; Firefox segue
+  bloqueado por `spawn UNKNOWN` externo.
 
 ## Próxima ação exata
 
@@ -410,6 +414,29 @@ Implementar somente contratos próprios para mutações autorizadas de ADV e Cur
 `expected_version`, RBAC por operação, outbox quando houver efeito Discord e auditoria factual.
 Preservar o fluxo Discord, não inferir progresso individual de ocupação e não iniciar migração,
 deploy ou publicação.
+
+### Corte validado — P4.6 Ações Web de ADV e Cursos
+
+- [x] `/v1/discipline/measures/{id}/fulfill|revoke` exige `discipline.manage`, motivo, confirmação
+  no Web, `expected_version` validado dentro da transação e resposta com nova versão. Cumprimento
+  e revogação de ADV registram auditoria e enfileiram `PANEL_REFRESH` de forma atômica; medidas
+  funcionais preservam `MEMBER_SYNC` quando o domínio realmente altera o status.
+- [x] `/v1/trainings/applications/{id}/decision` exige `training.manage`, mantém a transição
+  PENDING→terminal atômica, expõe token estável compatível com o schema legado e nunca devolve
+  `eligibility_json`. O GET só projeta inscrições pendentes para gestores de cursos.
+- [x] Web mostra os formulários somente com a permissão correspondente, exige justificativa e
+  `CONFIRMAR`, revalida filas após sucesso/conflito e mantém Discord IDs como texto. Baselines
+  autenticadas de Disciplina/Cursos foram inspecionadas e atualizadas; 14 Chromium passaram.
+- [x] Sem migration, deploy, push, merge, segredo ou alteração de `main`. Builds temporários
+  `.next-e2e/` e `.next-e2e-p39-final/` continuam preservados fora do Git.
+
+### Próxima fase — P4.7 Central administrativa
+
+Auditar e reformular as superfícies administrativas remanescentes que ainda carregam coleções
+inteiras ou seletores genéricos. Entregar somente contratos já sustentados pelo banco canônico:
+pesquisa por nome/nick, filtros allowlisted, paginação bounded, labels acessíveis e RBAC por
+operação. Reutilizar a Inbox especializada e os dossiês existentes; não criar dashboard paralelo,
+não inferir estados ausentes e não iniciar analytics/3D enquanto os DTOs factuais não existirem.
 
 Firefox continua bloqueado pelo SideBySide do Windows; leitor de tela permanece gate humano.
 

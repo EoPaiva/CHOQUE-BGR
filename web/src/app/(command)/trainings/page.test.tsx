@@ -1,14 +1,15 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ commandCenterFetch: vi.fn() }));
+const api = vi.hoisted(() => ({ commandCenterFetch: vi.fn(), getAccessContext: vi.fn() }));
 
-vi.mock("@/lib/api", () => ({ commandCenterFetch: api.commandCenterFetch }));
+vi.mock("@/lib/api", () => ({ commandCenterFetch: api.commandCenterFetch, getAccessContext: api.getAccessContext }));
 
 import TrainingsPage from "./page";
 
 describe("training catalog", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
+  beforeEach(() => { api.getAccessContext.mockResolvedValue({ permissions: [] }); });
 
   it("renders each course through the shared named domain card contract", async () => {
     api.commandCenterFetch.mockResolvedValue({
@@ -58,6 +59,20 @@ describe("training catalog", () => {
     expect(roles).toHaveTextContent("Efetivo");
     expect(screen.getByText(/requisitos não comprovam elegibilidade individual/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /inscrever|aprovar/i })).not.toBeInTheDocument();
+  });
+
+  it("renders pending applications with a stable version token for training managers", async () => {
+    api.getAccessContext.mockResolvedValue({ permissions: ["training.manage"] });
+    api.commandCenterFetch.mockResolvedValue({ catalog: [], active: [], history: [], applications: [{
+      id: 9, discord_id: "9007199254740993", mta_nick: "Sentinela", course_id: 7,
+      course_name: "Curso Operacional", status: "PENDING", submitted_at: 1_700_000_000_000, version: 1,
+    }] });
+    render(await TrainingsPage());
+    expect(screen.getByText("Curso Operacional")).toBeInTheDocument();
+    expect(screen.getByText(/Sentinela · Discord 9007199254740993/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aprovar inscrição" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recusar inscrição" })).toBeInTheDocument();
+    expect(screen.getByText(/inscrições pendentes: até 25/i)).toBeInTheDocument();
   });
 
   it("uses registered occupancy, not capacity as remaining places or course progress", async () => {

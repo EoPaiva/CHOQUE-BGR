@@ -521,6 +521,14 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; opacit
 .training-occupancy progress::-webkit-progress-value { background: var(--olive-active); }
 .training-occupancy progress::-moz-progress-bar { background: var(--olive-active); }
 .training-occupancy small { color: var(--khaki); }
+.training-application-list { margin: 0; padding: 0; list-style: none; }
+.training-application-list > li { display: grid; grid-template-columns: minmax(0,1fr) minmax(280px,1fr); gap: 18px; align-items: start; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.training-application-summary { display: grid; gap: 6px; min-width: 0; }
+.training-application-summary code,.training-application-summary time { color: var(--text-dim); font: 9px var(--font-mono); }
+.training-application-summary strong { font: 600 17px var(--font-title); overflow-wrap: anywhere; }
+.training-application-summary span { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.training-decision-form { padding: 0; }
+.discipline-action-form { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .training-history .timeline-list { margin: 0; padding: 0; list-style: none; }
 .training-history .timeline-entry { display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 10px; padding: 16px 18px; border-top: 1px solid var(--line); }
 .training-history .timeline-marker { color: var(--khaki); font: 10px var(--font-mono); }
@@ -640,6 +648,7 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; opacit
   .discipline-detail summary { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; }
   .discipline-detail summary > .status-label { grid-column: 1; }
   .discipline-facts { grid-template-columns: 1fr; gap: 16px; }
+  .training-application-list > li { grid-template-columns: 1fr; }
   .officer-queue-states { grid-template-columns: 1fr; }
   .career-movements .timeline-entry { grid-template-columns: 34px minmax(0,1fr); padding-inline: 13px; }
   .career-movements .timeline-entry > div { gap: 4px; }

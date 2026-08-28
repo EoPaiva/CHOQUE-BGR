@@ -34,6 +34,7 @@ from choque.models import PersonnelActionType, RbacProfile
 from choque.rbac import ALL_KNOWN_PERMISSIONS
 from choque.time_utils import utc_now_ms
 
+from .discipline import router as discipline_router
 from .rate_limit import SlidingWindowRateLimiter
 from .security import (
     CandidateIdentity,
@@ -46,6 +47,7 @@ from .security import (
 )
 from .services import CommandCenterServices
 from .tickets import router as tickets_router
+from .training_actions import router as training_actions_router
 from .transfers import router as transfers_router
 
 LOGGER = logging.getLogger(__name__)
@@ -501,6 +503,8 @@ async def platform_healthcheck(request: Request, call_next):
 
 Actor = Annotated[WebActor, Depends(authenticate_request)]
 app.include_router(transfers_router)
+app.include_router(discipline_router)
+app.include_router(training_actions_router)
 Candidate = Annotated[CandidateIdentity, Depends(authenticate_candidate_request)]
 Internal = Annotated[InternalCaller, Depends(authenticate_internal_request)]
 
@@ -2460,6 +2464,13 @@ async def trainings(request: Request, actor: Actor) -> Any:
         roles_by_course.setdefault(int(requirement["course_id"]), []).append(
             str(requirement["required_role_name"])
         )
+    pending_applications = (
+        await request.app.state.services.training.pending_course_applications(
+            actor.guild_id, limit=25
+        )
+        if actor.can("training.manage")
+        else []
+    )
     # Administrative/source metadata and individual evaluations stay server-side.
     course_fields = (
         "id", "internal_code", "name", "description", "active", "enrollment_status",
@@ -2475,6 +2486,10 @@ async def trainings(request: Request, actor: Actor) -> Any:
         "id", "name", "description", "scheduled_at", "course_name", "status",
         "participants", "approved", "failed", "completed_at", "cancelled_at",
     )
+    application_fields = (
+        "id", "discord_id", "mta_nick", "course_id", "course_name",
+        "status", "submitted_at",
+    )
     return {
         "generated_at": utc_now_ms(),
         "limits": {"active": limit, "history": limit},
@@ -2485,6 +2500,14 @@ async def trainings(request: Request, actor: Actor) -> Any:
         ],
         "active": [{field: row[field] for field in active_fields} for row in active],
         "history": [{field: row[field] for field in history_fields} for row in history],
+        "applications": [
+            {
+                **{field: row[field] for field in application_fields},
+                "discord_id": str(int(row["discord_id"])),
+                "version": 1,
+            }
+            for row in pending_applications
+        ],
     }
 
 
@@ -3093,6 +3116,7 @@ async def discipline(request: Request, actor: Actor) -> Any:
                 "id", "discord_id", "mta_nick", "rank_name", "punishment_type",
                 "warning_type", "severity", "reason", "starts_at", "ends_at", "status",
                 "created_at", "fulfilled_at", "fulfilled_reason", "revoked_at", "revoke_reason",
+                "version",
             ),
         ),
     }

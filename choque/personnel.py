@@ -481,6 +481,9 @@ class PersonnelService:
         punishment_id: int,
         actor_id: int,
         reason: str,
+        *,
+        expected_version: int | None = None,
+        enqueue_discord_sync: bool = False,
     ) -> dict[str, object]:
         if not reason.strip():
             raise ValidationError("Informe o motivo da revogação.")
@@ -493,15 +496,20 @@ class PersonnelService:
             punishment = await cursor.fetchone()
             if not punishment:
                 raise NotFoundError("Punição não encontrada.")
+            if expected_version is not None and int(punishment["version"]) != expected_version:
+                raise ConflictError("A punição foi atualizada por outra ação.")
             if punishment["status"] not in {"SCHEDULED", "ACTIVE"}:
                 raise ConflictError("Essa punição não está ativa.")
-            await connection.execute(
+            cursor = await connection.execute(
                 """
                 UPDATE punishments SET status='REVOKED', revoked_by=?, revoked_at=?,
-                    revoke_reason=? WHERE id=? AND status IN ('SCHEDULED','ACTIVE')
+                    revoke_reason=?, version=version+1
+                WHERE id=? AND status IN ('SCHEDULED','ACTIVE') AND version=?
                 """,
-                (actor_id, now, reason.strip(), punishment_id),
+                (actor_id, now, reason.strip(), punishment_id, int(punishment["version"])),
             )
+            if cursor.rowcount != 1:
+                raise ConflictError("Essa punição foi decidida simultaneamente.")
             if (
                 punishment["punishment_type"] == PunishmentType.WARNING.value
                 or punishment["status"] == "SCHEDULED"
@@ -532,10 +540,48 @@ class PersonnelService:
                 reason=reason.strip(),
                 connection=connection,
             )
+            sync_correlation_id = None
+            if enqueue_discord_sync:
+                sync_correlation_id = str(uuid.uuid4())
+                action_type = (
+                    "PANEL_REFRESH"
+                    if punishment["punishment_type"] == PunishmentType.WARNING.value
+                    else "MEMBER_SYNC"
+                )
+                target_discord_id = (
+                    None
+                    if action_type == "PANEL_REFRESH"
+                    else int(punishment["discord_id"])
+                )
+                payload = (
+                    {"panel": "DISCIPLINE_ADV", "source": "DISCIPLINE_WEB"}
+                    if action_type == "PANEL_REFRESH"
+                    else {"source": "DISCIPLINE_WEB", "member_status": new_status}
+                )
+                await connection.execute(
+                    """
+                    INSERT INTO web_action_outbox(
+                        guild_id, action_type, target_discord_id, payload_json,
+                        requested_by, correlation_id, status, available_at, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
+                    """,
+                    (
+                        guild_id,
+                        action_type,
+                        target_discord_id,
+                        json.dumps(payload),
+                        actor_id,
+                        sync_correlation_id,
+                        now,
+                        now,
+                    ),
+                )
         return {
             "punishment_id": punishment_id,
             "discord_id": int(punishment["discord_id"]),
             "member_status": new_status,
+            "sync_correlation_id": sync_correlation_id,
+            "version": int(punishment["version"]) + 1,
         }
 
     async def submit_absence(

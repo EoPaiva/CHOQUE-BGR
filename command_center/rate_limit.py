@@ -20,6 +20,8 @@ RULES = (
     RateRule(re.compile(r"^/v1/settings(?:/.*)?$"), 30, 60),
     RateRule(re.compile(r"^/v1/registration-gate(?:/.*)?$"), 20, 60),
     RateRule(re.compile(r"^/v1/members/\d+/rank$"), 10, 60),
+    RateRule(re.compile(r"^/v1/discipline/measures/\d+/(fulfill|revoke)$"), 20, 60),
+    RateRule(re.compile(r"^/v1/trainings/applications/\d+/decision$"), 20, 60),
     RateRule(re.compile(r"^/v1/(?:inbox|requests|maintenance)(?:/.*)?$"), 30, 60),
     RateRule(re.compile(r"^/v1/recruitment/eligibility$"), 30, 60),
     RateRule(re.compile(r"^/v1/recruitment/applications/start$"), 5, 60),

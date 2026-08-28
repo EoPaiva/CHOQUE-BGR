@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ commandCenterFetch: vi.fn() }));
-vi.mock("@/lib/api", () => ({ commandCenterFetch: api.commandCenterFetch }));
+const api = vi.hoisted(() => ({ commandCenterFetch: vi.fn(), getAccessContext: vi.fn() }));
+vi.mock("@/lib/api", () => ({ commandCenterFetch: api.commandCenterFetch, getAccessContext: api.getAccessContext }));
 
 import DisciplinePage from "./page";
 
@@ -26,6 +26,7 @@ async function show(measures: Record<string, unknown>[] = [measure]) {
 
 describe("discipline command surface", () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
+  beforeEach(() => { api.getAccessContext.mockResolvedValue({ permissions: [] }); });
 
   it("shows factual severity counts and explicit query limits without disciplinary actions", async () => {
     await show([
@@ -44,6 +45,14 @@ describe("discipline command surface", () => {
     expect(screen.getByText(/não representam totais globais/i)).toBeInTheDocument();
     expect(screen.getByText(/decisões disciplinares permanecem nos fluxos autorizados do Discord/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /aplicar|revogar|cumprir|arquivar/i })).not.toBeInTheDocument();
+  });
+
+  it("shows versioned decisions only to authorized discipline managers", async () => {
+    api.getAccessContext.mockResolvedValue({ permissions: ["discipline.manage"] });
+    await show([{ ...measure, version: 7 }]);
+    expect(screen.getByRole("button", { name: "Cumprir advertência" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revogar medida" })).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue("7")).toHaveLength(2);
   });
 
   it("renders native details and only persisted chronology, not a predicted expiration event", async () => {

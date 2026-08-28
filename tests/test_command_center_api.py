@@ -1285,6 +1285,7 @@ def test_discipline_overview_is_scoped_minimal_and_lossless(api_client) -> None:
             "id", "discord_id", "mta_nick", "rank_name", "punishment_type",
             "warning_type", "severity", "reason", "starts_at", "ends_at", "status",
             "created_at", "fulfilled_at", "fulfilled_reason", "revoked_at", "revoke_reason",
+            "version",
         }
         assert measure["discord_id"] == str(high_snowflake)
     assert "nota-interna-nao-exibivel" not in allowed.text

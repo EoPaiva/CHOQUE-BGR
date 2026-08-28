@@ -503,6 +503,7 @@ class WebActionWorker:
     async def _dispatch(self, row) -> RankSyncResult | None:
         action_type = str(row["action_type"])
         supported = {
+            "PANEL_REFRESH",
             "RANK_SYNC",
             "MEMBER_SYNC",
             "IDENTITY_SYNC",
@@ -532,6 +533,15 @@ class WebActionWorker:
             )
             if summary.failed:
                 raise RuntimeError(f"Reconciliação {job_id} terminou com {summary.failed} falha(s)")
+            return None
+
+        if action_type == "PANEL_REFRESH":
+            if str(payload.get("panel") or "") != "DISCIPLINE_ADV":
+                raise ValueError("Painel de atualização não suportado")
+            cog = self.bot.get_cog("DisciplineCommands")
+            if cog is None:
+                raise RuntimeError("Painel disciplinar indisponível no Discord")
+            await cog.refresh_adv_dashboard(guild)
             return None
 
         if row["target_discord_id"] is None:

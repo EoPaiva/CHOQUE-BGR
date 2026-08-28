@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 
 import aiosqlite
@@ -537,10 +538,18 @@ class DisciplineService:
         )
 
     async def fulfill_warning(
-        self, guild_id: int, punishment_id: int, actor_id: int, reason: str
+        self,
+        guild_id: int,
+        punishment_id: int,
+        actor_id: int,
+        reason: str,
+        *,
+        expected_version: int | None = None,
+        enqueue_discord_sync: bool = False,
     ) -> dict[str, object]:
         reason = self._required(reason, "o motivo da conclusão")
         now = self.clock()
+        sync_correlation_id = None
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
                 "SELECT * FROM punishments WHERE guild_id=? AND id=?",
@@ -549,13 +558,15 @@ class DisciplineService:
             warning = await cursor.fetchone()
             if not warning or warning["punishment_type"] != "WARNING":
                 raise NotFoundError("Advertência não encontrada.")
+            if expected_version is not None and int(warning["version"]) != expected_version:
+                raise ConflictError("A advertência foi atualizada por outra ação.")
             cursor = await connection.execute(
                 """
                 UPDATE punishments SET status='FULFILLED', fulfilled_by=?,
-                    fulfilled_at=?, fulfilled_reason=?
-                WHERE id=? AND status='ACTIVE'
+                    fulfilled_at=?, fulfilled_reason=?, version=version+1
+                WHERE id=? AND status='ACTIVE' AND version=?
                 """,
-                (actor_id, now, reason, punishment_id),
+                (actor_id, now, reason, punishment_id, int(warning["version"])),
             )
             if cursor.rowcount != 1:
                 raise ConflictError("Essa advertência não está mais ativa.")
@@ -569,10 +580,30 @@ class DisciplineService:
                 reason=reason,
                 connection=connection,
             )
+            if enqueue_discord_sync:
+                sync_correlation_id = f"discipline-adv-refresh-{punishment_id}-{int(warning['version']) + 1}"
+                await connection.execute(
+                    """
+                    INSERT INTO web_action_outbox(
+                        guild_id, action_type, payload_json, requested_by,
+                        correlation_id, status, available_at, created_at
+                    ) VALUES (?, 'PANEL_REFRESH', ?, ?, ?, 'PENDING', ?, ?)
+                    """,
+                    (
+                        guild_id,
+                        json.dumps({"panel": "DISCIPLINE_ADV", "source": "DISCIPLINE_WEB"}),
+                        actor_id,
+                        sync_correlation_id,
+                        now,
+                        now,
+                    ),
+                )
         return {
             "punishment_id": punishment_id,
             "discord_id": int(warning["discord_id"]),
             "status": "FULFILLED",
+            "version": int(warning["version"]) + 1,
+            "sync_correlation_id": sync_correlation_id,
         }
 
     async def member_summary(self, guild_id: int, discord_id: int) -> dict[str, object]:

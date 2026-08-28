@@ -1240,6 +1240,7 @@ class TrainingService:
         *,
         approved: bool,
         reason: str,
+        expected_version: int | None = None,
     ) -> dict[str, object]:
         reason = self._required(reason, "o motivo da decisão")
         status = "APPROVED" if approved else "REJECTED"
@@ -1256,6 +1257,10 @@ class TrainingService:
             application = await cursor.fetchone()
             if not application:
                 raise NotFoundError("Solicitação de curso não encontrada.")
+            # Course applications predate versioned rows; their only mutable state is
+            # the PENDING -> terminal transition, so version 1 is the stable token.
+            if expected_version is not None and expected_version != 1:
+                raise ConflictError("A solicitação de curso foi atualizada por outra ação.")
             cursor = await connection.execute(
                 """
                 UPDATE course_applications
@@ -1287,4 +1292,5 @@ class TrainingService:
             "course_name": str(application["course_name"]),
             "status": status,
             "reason": reason,
+            "version": 1,
         }

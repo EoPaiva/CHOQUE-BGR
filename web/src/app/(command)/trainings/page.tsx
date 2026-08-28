@@ -1,9 +1,28 @@
 import { DataTable, DomainCard, EmptyState, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
-import { commandCenterFetch } from "@/lib/api";
+import { can } from "@/lib/access";
+import { commandCenterFetch, getAccessContext } from "@/lib/api";
 import { dateTime, duration, isoDateTime } from "@/lib/format";
 
+import { CourseDecisionForm } from "./course-decision-form";
+
 type Row = Record<string, unknown>;
-type TrainingsData = { catalog: Row[]; active: Row[]; history: Row[]; limits?: { active: number; history: number } };
+type CourseApplication = {
+  id: number;
+  discord_id: string;
+  mta_nick: string;
+  course_id: number;
+  course_name: string;
+  status: string;
+  submitted_at: number;
+  version: number;
+};
+type TrainingsData = {
+  catalog: Row[];
+  active: Row[];
+  history: Row[];
+  applications?: CourseApplication[];
+  limits?: { active: number; history: number; applications?: number };
+};
 
 function count(row: Row, key: string): number | null {
   const value = row[key];
@@ -28,11 +47,17 @@ function Occupancy({ row }: { row: Row }) {
 }
 
 export default async function TrainingsPage() {
-  const data = await commandCenterFetch<TrainingsData>("/v1/trainings");
+  const [data, context] = await Promise.all([
+    commandCenterFetch<TrainingsData>("/v1/trainings"),
+    getAccessContext(),
+  ]);
+  const canManage = can(context, "training.manage");
+  const applications = data.applications ?? [];
   return <>
     <PageHeader code="EF / 05" title="Cursos e treinamentos" description="Catálogo institucional, requisitos, ocupação e resultados registrados das turmas." />
     <div className="training-scope">
       <p>Até {data.limits?.active ?? 25} turmas abertas/fechadas e {data.limits?.history ?? 25} encerradas por consulta. O recorte não representa totais globais.</p>
+      {canManage && <p>Inscrições pendentes: até {data.limits?.applications ?? 25} por consulta.</p>}
       <p>Requisitos não comprovam elegibilidade individual. Inscrições e decisões permanecem nos fluxos autorizados do Discord.</p>
     </div>
     <section className="command-section training-catalog"><SectionHeader index="01" title="Catálogo" meta={`${data.catalog.length} cursos ativos`} />
@@ -59,7 +84,13 @@ export default async function TrainingsPage() {
         { key: "capacity", label: "OCUPAÇÃO", render: (row) => <Occupancy row={row} /> },
       ]} />
     </section>
-    <section className="command-section training-history"><SectionHeader index="03" title="Histórico de turmas" meta={`${data.history.length} registros · mais recentes primeiro`} />
+    {canManage && <section className="command-section training-applications"><SectionHeader index="03" title="Inscrições pendentes" meta={`${applications.length} registros · mais antigas primeiro`} />
+      {applications.length ? <ul className="training-application-list" aria-label="Inscrições pendentes em cursos">{applications.map((application) => <li key={application.id}>
+        <div className="training-application-summary"><code>INS-{String(application.id).padStart(4, "0")}</code><strong>{application.course_name}</strong><span>{application.mta_nick} · Discord {application.discord_id}</span><time dateTime={isoDateTime(application.submitted_at) ?? undefined}>{isoDateTime(application.submitted_at) ? dateTime(application.submitted_at) : "Data não informada"}</time></div>
+        <CourseDecisionForm applicationId={application.id} version={application.version ?? 1} />
+      </li>)}</ul> : <EmptyState title="Nenhuma inscrição pendente" detail="Não há inscrição de curso aguardando decisão neste recorte." />}
+    </section>}
+    <section className="command-section training-history"><SectionHeader index={canManage ? "04" : "03"} title="Histórico de turmas" meta={`${data.history.length} registros · mais recentes primeiro`} />
       <p className="training-note">Resultados agregados da turma; não representam o progresso individual de um militar.</p>
       {data.history.length ? <Timeline label="Histórico de turmas" emptyText="Nenhuma turma encerrada neste recorte" items={data.history.map((row) => {
         const closedAt = row.status === "COMPLETED" ? row.completed_at : row.cancelled_at;

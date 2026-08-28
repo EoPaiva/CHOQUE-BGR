@@ -3,9 +3,9 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
-## 0. Checkpoint mais recente — P4.5 Inbox
+## 0. Checkpoint mais recente — P4.6 Ações Web de ADV e Cursos
 
-**Branch operacional:** `Desenvolvimento`. P4.5 está implementada localmente; sem push, merge,
+**Branch operacional:** `Desenvolvimento`. P4.6 está implementada localmente; sem push, merge,
 deploy, migration oficial, restart ou acesso a segredos/produção.
 
 **Entregue no corte anterior:** `/v1/tickets` fornece fila filtrável e `/v1/tickets/{id}` fornece dossiê read-only
@@ -21,18 +21,24 @@ chegam como texto, JSON interno fica fora do DTO e a fila encaminha tickets, tra
 recrutamento e cursos aos módulos corretos. Ticket não aceita mais decisão duplicada pela Inbox;
 decisão continua no controle privado Discord ou no dossiê especializado.
 
-**Gates focados:** **653 pytest completos**,
-**209 Vitest/48 arquivos**, typecheck, build, lint, Ruff, compileall, `SECRET_SCAN_OK` e `git diff
---check` verdes. E2E local: **20 Chromium aprovados**, 9 cenários skip previstos e 13 Firefox sem
-execução por `spawn UNKNOWN` do binário SideBySide do Windows; o bloqueio Firefox é externo e já
-documentado. Avisos de depreciação existentes permanecem.
+**P4.6 entregue:** ADV possui ações Web próprias para cumprir/revogar, com `expected_version`,
+RBAC, confirmação, auditoria e `PANEL_REFRESH` transacional no outbox. Cursos expõem somente
+inscrições pendentes a quem tem `training.manage` e aceitam decisão aprovar/recusar com token
+estável, concorrência atômica, auditoria e contrato sem `eligibility_json`. O worker Discord agora
+processa a atualização do painel disciplinar; nenhum progresso individual foi inferido da ocupação.
+
+**Gates:** **655 pytest completos**, **215 Vitest/49 arquivos**, typecheck, build, lint, Ruff,
+compileall, `SECRET_SCAN_OK` e `git diff --check` verdes. E2E desktop Chromium: **14/14 aprovados**
+(incluindo as baselines novas de Disciplina e Cursos). A matriz completa mantém Firefox bloqueado
+por `spawn UNKNOWN` do binário SideBySide do Windows; esse bloqueio é externo. Avisos de
+depreciação existentes permanecem.
 Builds preexistentes `web/.next-e2e/` e `web/.next-e2e-p39-final/` continuam fora do Git. Os builds
 desta retomada ficaram em `.next/p43`/`.next/p43-repeat` (ignorados); configurações temporárias
 restauradas.
 
-**Próxima ação exata:** registrar o commit P4.5 local. Em seguida continuar direto na P4.6:
-ações Web de ADV e Cursos com contratos próprios, expected_version e outbox/auditoria. Não iniciar
-deploy, push ou migração.
+**Próxima ação exata:** registrar o commit P4.6 local. Em seguida continuar direto na P4.7:
+Central administrativa com pesquisa, filtros/paginação e labels acessíveis nos fluxos existentes.
+Não iniciar deploy, push ou migração.
 
 ## Histórico — P3.9 carreira e fila de oficialato
 

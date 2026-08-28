@@ -1,6 +1,9 @@
 import { EmptyState, PageHeader, SectionHeader, StatusLabel, Timeline } from "@/components/ui";
-import { commandCenterFetch } from "@/lib/api";
+import { can } from "@/lib/access";
+import { commandCenterFetch, getAccessContext } from "@/lib/api";
 import { dateTime, duration, isoDateTime, label } from "@/lib/format";
+
+import { MeasureActionForm } from "./measure-action-form";
 
 type Occurrence = {
   id: number; discord_id: string; mta_nick: string; description: string;
@@ -12,6 +15,7 @@ type Measure = {
   starts_at: number; ends_at: number | null; created_at: number;
   fulfilled_at: number | null; fulfilled_reason: string | null;
   revoked_at: number | null; revoke_reason: string | null;
+  version: number;
 };
 type DisciplineData = {
   generated_at?: number; limits?: { occurrences: number; measures: number };
@@ -59,7 +63,11 @@ function measureHistory(measure: Measure) {
 }
 
 export default async function DisciplinePage() {
-  const data = await commandCenterFetch<DisciplineData>("/v1/discipline");
+  const [data, context] = await Promise.all([
+    commandCenterFetch<DisciplineData>("/v1/discipline"),
+    getAccessContext(),
+  ]);
+  const canManage = can(context, "discipline.manage");
   const activeWarnings = data.measures.filter((row) => row.punishment_type === "WARNING" && row.status === "ACTIVE");
   const unknownSeverity = activeWarnings.filter((row) => !severities.some((severity) => severity.code === row.severity)).length;
   return <>
@@ -100,6 +108,8 @@ export default async function DisciplinePage() {
                 </dl>
                 <Timeline label={`Histórico de ${reference}`} emptyText="Sem eventos datados disponíveis." items={measureHistory(measure)} />
                 {measure.status === "EXPIRED" && <p className="discipline-note">Expiração confirmada pelo status do backend; horário de processamento não informado.</p>}
+                {canManage && measure.status === "ACTIVE" && measure.punishment_type === "WARNING" && <MeasureActionForm punishmentId={measure.id} version={measure.version ?? 1} decision="fulfill" />}
+                {canManage && ["ACTIVE", "SCHEDULED"].includes(measure.status) && <MeasureActionForm punishmentId={measure.id} version={measure.version ?? 1} decision="revoke" />}
               </div>
             </details>
           </li>;

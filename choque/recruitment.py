@@ -1856,6 +1856,74 @@ class RecruitmentService:
         query += " ORDER BY active DESC, created_at DESC, id DESC"
         return [dict(row) for row in await self.database.fetchall(query, (guild_id,))]
 
+    async def administrative_guild_ids(self, source_guild_id: int) -> list[int]:
+        """Return the source plus explicitly linked recruitment data guilds.
+
+        This transitional read path keeps the source guild as the authorization
+        boundary while making records created in the linked REC visible before
+        the formal cutover is completed.
+        """
+        rows = await self.database.fetchall(
+            """
+            SELECT guild_id, value_json FROM guild_settings
+            WHERE setting_key='identity_source_guild_id'
+            ORDER BY guild_id
+            """
+        )
+        guild_ids = {int(source_guild_id)}
+        # The web admin can address the REC guild directly while the formal
+        # cutover flag is still disabled.  In that case promote its explicit
+        # identity source to the read scope so the queue remains complete.
+        source_row = await self.database.fetchone(
+            """
+            SELECT value_json FROM guild_settings
+            WHERE guild_id=? AND setting_key='identity_source_guild_id'
+            """,
+            (int(source_guild_id),),
+        )
+        if source_row:
+            try:
+                linked_source = int(json.loads(str(source_row["value_json"])))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                linked_source = 0
+            if linked_source > 0:
+                guild_ids.add(linked_source)
+        for row in rows:
+            try:
+                configured_source = int(json.loads(str(row["value_json"])))
+                linked_guild_id = int(row["guild_id"])
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if configured_source == int(source_guild_id) and linked_guild_id > 0:
+                guild_ids.add(linked_guild_id)
+        return sorted(guild_ids)
+
+    async def resolve_administrative_application_guild(
+        self, source_guild_id: int, application_id: int
+    ) -> int:
+        guild_ids = await self.administrative_guild_ids(source_guild_id)
+        placeholders = ",".join("?" for _ in guild_ids)
+        row = await self.database.fetchone(
+            f"SELECT guild_id FROM recruitment_applications WHERE id=? AND guild_id IN ({placeholders})",
+            (application_id, *guild_ids),
+        )
+        if not row:
+            raise NotFoundError("Candidatura não encontrada.")
+        return int(row["guild_id"])
+
+    async def resolve_administrative_analysis_guild(
+        self, source_guild_id: int, result_id: int
+    ) -> int:
+        guild_ids = await self.administrative_guild_ids(source_guild_id)
+        placeholders = ",".join("?" for _ in guild_ids)
+        row = await self.database.fetchone(
+            f"SELECT guild_id FROM recruitment_analysis_results WHERE id=? AND guild_id IN ({placeholders})",
+            (result_id, *guild_ids),
+        )
+        if not row:
+            raise NotFoundError("Análise não encontrada.")
+        return int(row["guild_id"])
+
     async def list_applications(
         self,
         guild_id: int,

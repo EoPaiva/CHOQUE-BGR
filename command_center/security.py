@@ -13,6 +13,7 @@ from urllib.parse import unquote
 
 from fastapi import Header, HTTPException, Request, status
 
+from choque.source_cutover import linked_recruitment_target, validated_source_cutover
 LOGGER = logging.getLogger(__name__)
 SIGNATURE_VERSION = "choque-v1"
 NONCE_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{16,128}$")
@@ -136,14 +137,13 @@ async def authenticate_request(
                 status.HTTP_403_FORBIDDEN,
                 "Autorização entre servidores não permitida para esta rota.",
             )
-        identity_source = await services.settings.get(
-            guild_id, "identity_source_guild_id"
+        cutover = await validated_source_cutover(
+            services.database, authorization_guild_id
         )
-        try:
-            linked_source_guild_id = int(identity_source)
-        except (TypeError, ValueError):
-            linked_source_guild_id = 0
-        if linked_source_guild_id != authorization_guild_id:
+        linked_target = await linked_recruitment_target(
+            services.database, authorization_guild_id, guild_id
+        )
+        if (not cutover.active or cutover.target_guild_id != guild_id) and not linked_target:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
                 "Servidor de recrutamento não vinculado à origem autorizadora.",

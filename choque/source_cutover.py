@@ -62,6 +62,25 @@ async def validated_source_cutover(
     return SourceCutoverState(True, guild_id, target_guild_id, "validated")
 
 
+async def linked_recruitment_target(
+    database: Database, source_guild_id: int, target_guild_id: int
+) -> bool:
+    """Return whether a recruitment guild explicitly points at the source.
+
+    The identity link is intentionally separate from the DC2 cutover flag.  It
+    lets the administrative recruitment queue continue to read and operate on
+    REC records during the staged migration, while unrelated cross-guild API
+    routes remain denied.
+    """
+
+    if int(source_guild_id) <= 0 or int(target_guild_id) <= 0:
+        return False
+    configured_source = await _setting(
+        database, int(target_guild_id), "identity_source_guild_id"
+    )
+    return _snowflake(configured_source) == int(source_guild_id)
+
+
 async def source_cutover_maintenance_target(
     database: Database, guild_id: int
 ) -> int | None:

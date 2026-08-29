@@ -17,6 +17,7 @@ from choque.recruitment import DEFAULT_QUESTIONS, GROUPS, RecruitmentService
 from choque.registration_gate import RegistrationGateService
 from choque.settings import SettingsService
 from choque.web_outbox import (
+    OFFICIAL_DISCORD_URL,
     WebActionWorker,
     build_recruitment_review_embed,
     build_recruitment_review_view,
@@ -1597,6 +1598,69 @@ async def test_review_card_refresh_without_original_card_finishes_without_duplic
         (application["id"],),
     )
     assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_approved_candidate_dm_contains_official_discord_link(recruitment_bundle) -> None:
+    database = recruitment_bundle["database"]
+    service = recruitment_bundle["service"]
+    application = await _start(service)
+    await database.execute(
+        "UPDATE recruitment_applications SET status='APPROVED', candidate_message=? WHERE id=?",
+        ("Aprovado após conferência humana.", application["id"]),
+    )
+    await database.execute(
+        """
+        INSERT INTO recruitment_notification_outbox(
+            guild_id, application_id, event_type, event_key, payload_json,
+            status, available_at, created_at
+        ) VALUES (?, ?, 'RECRUITMENT_APPLICATION_APPROVED', ?, '{}', 'PENDING', ?, ?)
+        """,
+        (
+            GUILD_ID,
+            application["id"],
+            f"approved-link:{application['id']}",
+            recruitment_bundle["clock"](),
+            recruitment_bundle["clock"](),
+        ),
+    )
+    row = await database.fetchone(
+        "SELECT * FROM recruitment_notification_outbox WHERE event_type='RECRUITMENT_APPLICATION_APPROVED'"
+    )
+
+    class Member:
+        roles: list[object] = []
+
+        async def send(self, *, embed):
+            self.embed = embed
+            return SimpleNamespace(channel=SimpleNamespace(id=81), id=82)
+
+    member = Member()
+    guild = SimpleNamespace(
+        get_member=lambda discord_id: member if discord_id == CANDIDATE_ID else None,
+        get_role=lambda role_id: None,
+        text_channels=[],
+    )
+    bot = SimpleNamespace(
+        config=SimpleNamespace(branding=Branding()),
+        get_guild=lambda guild_id: guild if guild_id == GUILD_ID else None,
+    )
+    settings = SimpleNamespace(
+        get=lambda guild_id, key, default=None: _async_default(default),
+    )
+    worker = WebActionWorker(
+        database,
+        None,
+        SimpleNamespace(settings=settings, branding=Branding()),
+        bot,
+    )
+
+    assert await worker._dispatch_recruitment(row) == (81, 82)
+    assert OFFICIAL_DISCORD_URL in member.embed.description
+
+
+async def _async_default(value):
+    return value
 
 
 @pytest.mark.asyncio

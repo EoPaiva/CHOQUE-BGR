@@ -23,6 +23,7 @@ IDLE_POLL_SECONDS = 2.0
 BATCH_POLL_SECONDS = 0.25
 RECOVERY_REVIEW_CARD_REFRESH_INTERVAL_MS = 6_000
 TAG_ROLE_RECONCILIATION_INTERVAL_MS = 300_000
+OFFICIAL_DISCORD_URL = "https://choquebgr.online/discord"
 
 
 # The review card is private to the recruitment team.  Keep its operational
@@ -1466,6 +1467,9 @@ class WebActionWorker:
                             f"<#{int(tag_channel_id)}> e informe seu **ID**, "
                             "**horário disponível** e **localização no jogo** para a setagem."
                         )
+                    description += (
+                        f"\n\n**Servidor oficial:** {OFFICIAL_DISCORD_URL}"
+                    )
                 try:
                     message = await member.send(
                         embed=self._recruitment_embed(

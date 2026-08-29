@@ -114,6 +114,84 @@ def session_statistics(rows, start: int, end: int) -> dict[str, object]:
     }
 
 
+def dimension_statistics(
+    rows,
+    member_catalog: dict[int, tuple[str, str]],
+    start: int,
+    end: int,
+) -> dict[str, list[dict[str, object]]]:
+    """Aggregate valid activity by the member's rank and primary position."""
+    buckets: dict[str, dict[str, dict[str, object]]] = {
+        "rank": {},
+        "position": {},
+    }
+    for row in rows:
+        if row["kind"] != "segment":
+            continue
+        overlap = max(0, min(end, row["end_at"]) - max(start, row["start_at"]))
+        if not overlap:
+            continue
+        rank_name, position_name = member_catalog.get(
+            int(row["member_id"]), ("Sem patente", "Sem setor")
+        )
+        for dimension, label in (("rank", rank_name), ("position", position_name)):
+            bucket = buckets[dimension].setdefault(
+                label,
+                {"label": label, "segment_ms": 0, "member_ids": set(), "session_ids": set()},
+            )
+            bucket["segment_ms"] += overlap
+            bucket["member_ids"].add(int(row["member_id"]))
+            bucket["session_ids"].add(int(row["shift_id"]))
+
+    result: dict[str, list[dict[str, object]]] = {}
+    for dimension, values in buckets.items():
+        ordered = sorted(
+            values.values(),
+            key=lambda item: (-int(item["segment_ms"]), str(item["label"])),
+        )[:50]
+        result[dimension] = [
+            {
+                "label": str(item["label"]),
+                "segment_ms": int(item["segment_ms"]),
+                "member_count": len(item["member_ids"]),
+                "session_count": len(item["session_ids"]),
+            }
+            for item in ordered
+        ]
+    return result
+
+
+async def activity_dimension_statistics(
+    database: Database,
+    guild_id: int,
+    rows,
+    start: int,
+    end: int,
+) -> dict[str, list[dict[str, object]]]:
+    member_ids = sorted({int(row["member_id"]) for row in rows if row["kind"] == "segment"})
+    if not member_ids:
+        return {"rank": [], "position": []}
+    placeholders = ",".join("?" for _ in member_ids)
+    catalog_rows = await database.fetchall(
+        f"""
+        SELECT m.id AS member_id,
+               COALESCE(r.name, 'Sem patente') AS rank_name,
+               COALESCE(fp.name, 'Sem setor') AS position_name
+        FROM members m
+        LEFT JOIN ranks r ON r.id=m.rank_id AND r.guild_id=m.guild_id
+        LEFT JOIN functional_positions fp
+          ON fp.id=m.primary_position_id AND fp.guild_id=m.guild_id
+        WHERE m.guild_id=? AND m.id IN ({placeholders})
+        """,
+        (guild_id, *member_ids),
+    )
+    catalog = {
+        int(row["member_id"]): (str(row["rank_name"]), str(row["position_name"]))
+        for row in catalog_rows
+    }
+    return dimension_statistics(rows, catalog, start, end)
+
+
 def summarize_new_members(members, segments, now: int) -> dict[str, object]:
     """Build the factual registration-to-activity funnel for one cohort."""
     durations: dict[int, int] = defaultdict(int)
@@ -673,6 +751,9 @@ async def activity_analytics(
         database, guild_id, start=start_at, end=end_at, now=now
     )
     profiles = await administrative_profiles(database, guild_id, start=start_at, end=end_at)
+    dimensions = await activity_dimension_statistics(
+        database, guild_id, rows, start_at, end_at
+    )
     delta = summary["total_ms"] - previous["total_ms"]
     return {
         "generated_at": now,
@@ -698,6 +779,7 @@ async def activity_analytics(
         "tag_activity": tags,
         "form_processing": forms,
         "administrative_profiles": profiles,
+        "dimensions": dimensions,
         "periods": periods,
         "comparison": None
         if period == "all"

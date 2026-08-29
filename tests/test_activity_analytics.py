@@ -38,6 +38,21 @@ def test_session_statistics_uses_segment_duration_and_six_bands():
     assert [band["count"] for band in result["distribution"]] == [0, 0, 2, 0, 0, 1]
 
 
+def test_dimension_statistics_groups_valid_segments_without_exposing_ids():
+    result = analytics_module.dimension_statistics(
+        [
+            {"kind": "segment", "member_id": 1, "shift_id": 10, "start_at": 0, "end_at": HOUR},
+            {"kind": "segment", "member_id": 2, "shift_id": 11, "start_at": 0, "end_at": 2 * HOUR},
+        ],
+        {1: ("Soldado", "ROCAM"), 2: ("Soldado", "Tático")},
+        0,
+        3 * HOUR,
+    )
+    assert result["rank"] == [{"label": "Soldado", "segment_ms": 3 * HOUR, "member_count": 2, "session_count": 2}]
+    assert [item["label"] for item in result["position"]] == ["Tático", "ROCAM"]
+    assert all("member_ids" not in item and "session_ids" not in item for item in result["rank"])
+
+
 def test_new_member_funnel_counts_thresholds_and_thirty_day_continuation():
     day = 86_400_000
     now = 40 * day

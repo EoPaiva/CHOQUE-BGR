@@ -12,10 +12,11 @@ export type TagActivity = { total: number; responsibles: { responsible_id: strin
 export type FormProcessing = { total: number; processors: { responsible_id: string; processed: number; accepted: number; rejected: number; approval_rate_percent: number | null; average_ms: number; median_ms: number }[]; average_ms: number; median_ms: number; fastest_ms: number; oldest_pending_ms: number | null; above_sla: number; sla_ms: number; top_three_share_percent: number | null; minimum_rate_sample: number };
 export type AdministrativeProfile = { responsible_id: string; total: number; categories: Record<string, number> };
 export type AnalyticsPulse = { active_now: number; today_total_ms: number; today_segment_ms: number; as_of: number; basis: string };
+export type AnalyticsDimension = { label: string; segment_ms: number; member_count: number; session_count: number };
 export type AnalyticsData = {
   generated_at: number; timezone: string; origin: string; coverage: string;
   period: string; granularity: string; start_at: number; end_at: number; has_records: boolean;
-  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; records?: AnalyticsRecords; anomalies?: AnalyticsAnomaly[]; administrative_activity?: AdministrativeActivity; tag_activity?: TagActivity; form_processing?: FormProcessing; administrative_profiles?: AdministrativeProfile[]; pulse?: AnalyticsPulse; periods: AnalyticsPeriod[];
+  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; records?: AnalyticsRecords; anomalies?: AnalyticsAnomaly[]; administrative_activity?: AdministrativeActivity; tag_activity?: TagActivity; form_processing?: FormProcessing; administrative_profiles?: AdministrativeProfile[]; pulse?: AnalyticsPulse; dimensions?: { rank: AnalyticsDimension[]; position: AnalyticsDimension[] }; periods: AnalyticsPeriod[];
   comparison: null | { start_at: number; end_at: number; previous: AnalyticsSummary; delta_ms: number; change_percent: number | null };
 };
 export function analyticsTime(value: number, timezone: string) {

@@ -5,8 +5,9 @@ Status: **CONCLUÍDO — REFERÊNCIA PRINCIPAL APLICADA**.
 ## Consolidação operacional — Central do Membro (implementada localmente)
 
 O canal oficial `Central do Membro` (ID `1540546961114013706`) é o ponto único para os painéis
-gerais de cadastro, ponto, efetivo, solicitações, carreira, disciplina, treinamentos, atividade e
-ranking. Os canais antigos continuam existentes, com histórico preservado, e são movidos para a
+gerais de ponto, efetivo, solicitações, carreira, disciplina, treinamentos, atividade e ranking.
+Cadastro mantém seu painel público na Recepção para permitir entrada de novos membros, com atalho
+na Central. Os canais antigos continuam existentes, com histórico preservado, e são movidos para a
 categoria privada de Auditoria; nenhum histórico é apagado.
 
 Permanecem como canais separados apenas os fluxos de decisão e auditoria: `Promoções`, `Progressão
@@ -85,7 +86,8 @@ Não haverá “Loja de Advertência” nem compra de punições.
 ### 05・CENTRAL DO MEMBRO
 
 - navegação principal e painéis gerais em uma única mensagem;
-- cadastro, ponto, efetivo, solicitações, carreira, disciplina, treinamentos, atividade e ranking;
+- ponto, efetivo, solicitações, carreira, disciplina, treinamentos, atividade e ranking;
+- atalho para Cadastro público na Recepção;
 - atalhos para os seis fluxos que permanecem separados.
 
 Esta categoria assume o lugar funcional da categoria **Loja** da referência.

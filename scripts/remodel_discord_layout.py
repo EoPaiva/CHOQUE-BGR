@@ -103,13 +103,13 @@ CHANNEL_SPECS = (
         "Central do membro",
         known_id=1540546961114013706,
     ),
-    ChannelSpec("member.requests", "member", "📥", "Solicitacoes", known_id=1540540585289715722),
-    ChannelSpec("member.career", "member", "📈", "Carreira", known_id=1540560219359412264),
-    ChannelSpec("member.discipline", "member", "⚖️", "Disciplina", known_id=1540565258404626552),
+    ChannelSpec("member.requests", "audit", "📥", "Solicitacoes", known_id=1540540585289715722),
+    ChannelSpec("member.career", "audit", "📈", "Carreira", known_id=1540560219359412264),
+    ChannelSpec("member.discipline", "audit", "⚖️", "Disciplina", known_id=1540565258404626552),
     ChannelSpec(
-        "member.activity", "member", "📊", "Atividade semanal", known_id=1540578026071396372
+        "member.activity", "audit", "📊", "Atividade semanal", known_id=1540578026071396372
     ),
-    ChannelSpec("member.ranking", "member", "🏆", "Ranking de horas", known_id=1540540587307040810),
+    ChannelSpec("member.ranking", "audit", "🏆", "Ranking de horas", known_id=1540540587307040810),
     # Cadastro público permanece na Recepção; a categoria Registro é interna/legada.
     ChannelSpec("registration.panel", "reception", "📝", "Cadastro", known_id=1540546963454304326),
     # 07 Informacoes
@@ -138,9 +138,9 @@ CHANNEL_SPECS = (
     ChannelSpec(
         "community.media", "community", "📷", "Midia e instagram", known_id=1161829510627459172
     ),
-    # Bate-ponto opera junto das patrulhas; a categoria historica foi removida.
-    ChannelSpec("point.panel", "patrol", "⏱️", "Bate ponto", known_id=1540546965362974731),
-    ChannelSpec("point.active", "patrol", "👥", "Efetivo em servico", known_id=1540546967938011186),
+    # Painéis legados de ponto ficam preservados na Auditoria; o painel ativo vive na Central.
+    ChannelSpec("point.panel", "audit", "⏱️", "Bate ponto", known_id=1540546965362974731),
+    ChannelSpec("point.active", "audit", "👥", "Efetivo em servico", known_id=1540546967938011186),
     # 10 Patrulhas
     ChannelSpec(
         "patrol.availability",
@@ -232,7 +232,7 @@ CHANNEL_SPECS = (
     ChannelSpec("recruitment.interview", "recruitment", "🎙️", "Entrevista", "voice"),
     ChannelSpec("recruitment.result", "recruitment", "📣", "Resultado", "voice"),
     # 13 Cursos
-    ChannelSpec("courses.panel", "courses", "🎯", "Treinamentos", known_id=1540546969649291376),
+    ChannelSpec("courses.panel", "audit", "🎯", "Treinamentos", known_id=1540546969649291376),
     ChannelSpec("courses.list", "courses", "📖", "Cursos", known_id=1162114694581059584),
     ChannelSpec("courses.chat", "courses", "💬", "Chat de formacao", known_id=1168335359990566912),
     ChannelSpec(

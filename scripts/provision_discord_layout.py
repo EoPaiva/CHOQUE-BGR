@@ -26,6 +26,28 @@ from cogs.ticket_commands import RecruitmentAdminPanelView, RecruitmentPanelView
 from cogs.training_commands import TrainingPanelView, build_training_landing_embed
 
 REASON = "Remodelacao estrutural CHOQUE - BGR"
+MEMBER_CENTRAL_CHANNEL_ID = 1540546961114013706
+CONSOLIDATED_MEMBER_PANEL_SETTINGS = (
+    "point_panel_channel_id",
+    "service_panel_channel_id",
+    "requests_panel_channel_id",
+    "absence_panel_channel_id",
+    "career_panel_channel_id",
+    "discipline_panel_channel_id",
+    "training_panel_channel_id",
+    "activity_panel_channel_id",
+    "ranking_panel_channel_id",
+)
+CONSOLIDATED_MEMBER_CHANNEL_IDS = {
+    1540540585289715722,  # solicitacoes
+    1540560219359412264,  # carreira
+    1540565258404626552,  # disciplina
+    1540578026071396372,  # atividade semanal
+    1540540587307040810,  # ranking
+    1540546965362974731,  # bate ponto
+    1540546967938011186,  # efetivo em servico
+    1540546969649291376,  # treinamentos
+}
 
 CATEGORY_IDS = {
     "info": 1161833335618801687,
@@ -130,13 +152,19 @@ CHANNEL_LAYOUT: dict[int, tuple[str, str]] = {
     1540540583704141915: ("admin", "🛡️│central-administrativa"),
     1166681424154333277: ("admin", "⚙️│configurações-do-bot"),
     # Central do membro
-    1540540585289715722: ("member", "📥│solicitações"),
-    1540540587307040810: ("member", "🏆│ranking-de-horas"),
+    1540540585289715722: ("audit", "📥│solicitações"),
+    1540540587307040810: ("audit", "🏆│ranking-de-horas"),
+    1540546965362974731: ("audit", "⏱️│controle-de-serviço"),
+    1540546967938011186: ("audit", "👥│efetivo-em-serviço"),
+    1540560219359412264: ("audit", "📈│carreira"),
+    1540565258404626552: ("audit", "⚖️│disciplina"),
+    1540578026071396372: ("audit", "📊│atividade-semanal"),
     # Auditoria
     1146622066817253458: ("audit", "📜│auditoria-do-bot"),
     1146622066817253459: ("audit", "🛡️│moderação-discord"),
     1146622066817253460: ("audit", "🚪│entradas"),
     1163604719747473438: ("audit", "🚪│saídas"),
+    1540546969649291376: ("audit", "🎯│treinamentos"),
     # Comunidade
     1161830033858515035: ("community", "💬│chat-choque"),
     1201450207917899786: ("community", "💬│chat-geral"),
@@ -212,13 +240,6 @@ CHANNEL_ORDER = {
     "member": (
         "🏠│central-do-membro",
         "📝│cadastro",
-        "⏱️│controle-de-serviço",
-        "👥│efetivo-em-serviço",
-        "📥│solicitações",
-        "📈│carreira",
-        "⚖️│disciplina",
-        "📊│atividade-semanal",
-        "🏆│ranking-de-horas",
     ),
     "operations": (
         "🟢│disponível-para-patrulha",
@@ -262,6 +283,14 @@ CHANNEL_ORDER = {
         "🛡️│moderação-discord",
         "🚪│entradas",
         "🚪│saídas",
+        "⏱️│controle-de-serviço",
+        "👥│efetivo-em-serviço",
+        "📥│solicitações",
+        "📈│carreira",
+        "⚖️│disciplina",
+        "📊│atividade-semanal",
+        "🏆│ranking-de-horas",
+        "🎯│treinamentos",
     ),
     "community": (
         "💬│chat-geral",
@@ -354,6 +383,7 @@ class ProvisionClient(discord.Client):
             await self.delete_empty_legacy_categories(guild)
             await self.configure_database(guild)
             await self.publish_layout_messages(guild)
+            await self.archive_consolidated_member_channels(guild)
             print("PROVISION_OK")
         except Exception:
             traceback.print_exc()
@@ -594,16 +624,12 @@ class ProvisionClient(discord.Client):
             if channel:
                 await self.set_member_only(guild, channel)
 
-        for name in (
-            "⏱️│controle-de-serviço",
-            "👥│efetivo-em-serviço",
-            "📥│solicitações",
-            "📈│carreira",
-            "⚖️│disciplina",
-            "📊│atividade-semanal",
-            "🏆│ranking-de-horas",
-        ):
-            await self.set_member_only(guild, self.text_channel(name))
+        # Apenas a Central permanece como área geral do efetivo. Painéis legados
+        # são arquivados e herdam as permissões privadas da categoria Auditoria.
+        central = guild.get_channel(MEMBER_CENTRAL_CHANNEL_ID)
+        if not isinstance(central, discord.TextChannel):
+            central = self.text_channel("🏠│central-do-membro")
+        await self.set_member_only(guild, central)
 
         chat_general = guild.get_channel(1201450207917899786)
         if chat_general:
@@ -758,6 +784,11 @@ class ProvisionClient(discord.Client):
             "grace_period_seconds": 60,
             "weekly_goal_minutes": 360,
         }
+        central = guild.get_channel(MEMBER_CENTRAL_CHANNEL_ID)
+        if not isinstance(central, discord.TextChannel):
+            central = self.text_channel("🏠│central-do-membro")
+        for key in CONSOLIDATED_MEMBER_PANEL_SETTINGS:
+            setting_values[key] = central.id
         async with self.database.transaction() as connection:
             for key, value in setting_values.items():
                 await self.settings.set(guild.id, key, value, actor_id, connection)
@@ -828,12 +859,10 @@ class ProvisionClient(discord.Client):
 
     async def publish_layout_messages(self, guild: discord.Guild) -> None:
         registration = self.text_channel("📝│cadastro")
-        point = self.text_channel("⏱️│controle-de-serviço")
-        service = self.text_channel("👥│efetivo-em-serviço")
-        requests = self.text_channel("📥│solicitações")
-        career = self.text_channel("📈│carreira")
-        discipline = self.text_channel("⚖️│disciplina")
-        activity = self.text_channel("📊│atividade-semanal")
+        central = guild.get_channel(MEMBER_CENTRAL_CHANNEL_ID)
+        if not isinstance(central, discord.TextChannel):
+            central = self.text_channel("🏠│central-do-membro")
+        point = service = requests = career = discipline = activity = training = central
 
         await self.upsert_panel_message(
             guild,
@@ -905,19 +934,31 @@ class ProvisionClient(discord.Client):
             ActivityPanelView(),
         )
 
-        central = self.text_channel("🏠│central-do-membro")
         navigation = discord.ui.View(timeout=None)
         links = (
             ("Cadastro", "📝", registration),
-            ("Controle de serviço", "⏱️", point),
-            ("Efetivo", "👥", service),
-            ("Solicitações", "📥", requests),
-            ("Carreira", "📈", career),
-            ("Disciplina", "⚖️", discipline),
-            ("Atividade", "📊", activity),
-            ("Ranking", "🏆", self.text_channel("🏆│ranking-de-horas")),
-            ("Treinamentos", "🎓", self.text_channel("🎯│treinamentos")),
+            ("Controle de serviço", "⏱️", central),
+            ("Efetivo", "👥", central),
+            ("Solicitações", "📥", central),
+            ("Carreira", "📈", central),
+            ("Disciplina", "⚖️", central),
+            ("Atividade", "📊", central),
+            ("Ranking", "🏆", central),
+            ("Treinamentos", "🎓", central),
         )
+        exception_links = (
+            ("Promoções", "⬆️", "career_promotion_channel_id"),
+            ("Progressão automática", "📈", "career_automatic_progression_channel_id"),
+            ("Rebaixamentos", "⬇️", "career_demotion_channel_id"),
+            ("Upamentos", "🎖️", "officer_upamento_channel_id"),
+            ("Desligamentos", "⚔️", "dismissal_log_channel_id"),
+            ("ADVs ativas", "⚠️", "discipline_adv_channel_id"),
+        )
+        for label, emoji, setting_key in exception_links:
+            channel_id = await self.settings.get(guild.id, setting_key)
+            target = guild.get_channel(int(channel_id)) if channel_id else None
+            if isinstance(target, discord.TextChannel):
+                links = (*links, (label, emoji, target))
         for label, emoji, target in links:
             navigation.add_item(
                 discord.ui.Button(
@@ -942,7 +983,8 @@ class ProvisionClient(discord.Client):
             navigation,
         )
 
-        training = self.text_channel("🎯│treinamentos")
+        # Legacy training channel remains archived; active panel lives in Central.
+        training = central
         training_panel = await self.settings.get_panel(guild.id, "TRAINING")
         if not training_panel:
             legacy_panel = await self.settings.get_panel(guild.id, "TRAINING_LANDING")
@@ -970,6 +1012,7 @@ class ProvisionClient(discord.Client):
                     await self.settings.upsert_panel(
                         guild.id, "RECRUITMENT", recruitment.id, int(legacy_panel["message_id"])
                     )
+
             await self.upsert_panel_message(
                 guild,
                 "RECRUITMENT",
@@ -1021,6 +1064,27 @@ class ProvisionClient(discord.Client):
             ),
             RecruitmentAdminPanelView(),
         )
+
+    async def archive_consolidated_member_channels(self, guild: discord.Guild) -> None:
+        """Move legacy member panels to the private audit/archive area.
+
+        Messages are never deleted; active panel settings point to the existing
+        Central do Membro channel before this operation runs.
+        """
+        archive = self.categories.get("audit")
+        if archive is None:
+            return
+        for channel_id in CONSOLIDATED_MEMBER_CHANNEL_IDS:
+            channel = guild.get_channel(channel_id)
+            if not isinstance(channel, discord.TextChannel) or channel.id == MEMBER_CENTRAL_CHANNEL_ID:
+                continue
+            if channel.category_id == archive.id:
+                continue
+            await channel.edit(
+                category=archive,
+                sync_permissions=True,
+                reason=f"{REASON} - historico da Central do Membro",
+            )
 
 
 def parse_args() -> argparse.Namespace:

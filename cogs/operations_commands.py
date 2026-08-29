@@ -2797,24 +2797,40 @@ class OperationsCommands(commands.Cog):
 
     async def _member_links(self, guild: discord.Guild) -> list[tuple[str, str, str]]:
         channels = await self._registry(guild.id)
-        definitions = (
-            ("Ponto", "⏱️", "point.panel"),
-            ("Solicitações", "📥", "member.requests"),
-            ("Carreira", "📈", "member.career"),
-            ("Disciplina", "⚖️", "member.discipline"),
-            ("Atividade", "📊", "member.activity"),
-            ("Ranking", "🏆", "member.ranking"),
-            ("Treinamentos", "🎓", "courses.panel"),
-        )
-        return [
-            (
-                label,
-                emoji,
-                f"https://discord.com/channels/{guild.id}/{channels[key]}",
+        links: list[tuple[str, str, str]] = []
+        central_id = channels.get("member.central")
+        if central_id:
+            central_url = f"https://discord.com/channels/{guild.id}/{central_id}"
+            links.extend(
+                (
+                    ("Ponto", "⏱️", central_url),
+                    ("Solicitações", "📥", central_url),
+                    ("Carreira", "📈", central_url),
+                    ("Disciplina", "⚖️", central_url),
+                    ("Atividade", "📊", central_url),
+                    ("Ranking", "🏆", central_url),
+                    ("Treinamentos", "🎓", central_url),
+                )
             )
-            for label, emoji, key in definitions
-            if key in channels
-        ]
+        exception_definitions = (
+            ("Promoções", "⬆️", "career_promotion_channel_id"),
+            ("Progressão automática", "📈", "career_automatic_progression_channel_id"),
+            ("Rebaixamentos", "⬇️", "career_demotion_channel_id"),
+            ("Upamentos", "🎖️", "officer_upamento_channel_id"),
+            ("Desligamentos", "⚔️", "dismissal_log_channel_id"),
+            ("ADVs ativas", "⚠️", "discipline_adv_channel_id"),
+        )
+        for label, emoji, setting_key in exception_definitions:
+            channel_id = await self.services.settings.get(guild.id, setting_key)
+            if channel_id:
+                links.append(
+                    (
+                        label,
+                        emoji,
+                        f"https://discord.com/channels/{guild.id}/{int(channel_id)}",
+                    )
+                )
+        return links
 
     async def refresh_panels(self, guild: discord.Guild) -> None:
         channels = await self._registry(guild.id)

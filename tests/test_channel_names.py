@@ -14,7 +14,12 @@ from choque.channel_names import (
     format_small_caps_channel_name,
     normalize_channel_label,
 )
-from scripts.remodel_discord_layout import CATEGORY_SPECS, CHANNEL_SPECS
+from scripts.provision_discord_layout import (
+    CONSOLIDATED_MEMBER_CHANNEL_IDS,
+    CONSOLIDATED_MEMBER_PANEL_SETTINGS,
+    MEMBER_CENTRAL_CHANNEL_ID,
+)
+from scripts.remodel_discord_layout import CATEGORY_SPECS, CHANNEL_BY_KEY, CHANNEL_SPECS
 
 
 def test_small_caps_pilot_uses_visible_hyphens_between_words() -> None:
@@ -80,3 +85,31 @@ def test_phase12_layout_has_stable_unique_identifiers() -> None:
     assert all(spec.category in set(category_keys) for spec in CHANNEL_SPECS)
     assert all("·" not in spec.visual_name and "•" not in spec.visual_name for spec in CHANNEL_SPECS)
     assert all("│" not in spec.visual_name for spec in CHANNEL_SPECS)
+
+
+def test_member_central_consolidation_keeps_legacy_channels_archived() -> None:
+    assert MEMBER_CENTRAL_CHANNEL_ID == 1540546961114013706
+    assert CHANNEL_BY_KEY["member.central"].known_id == MEMBER_CENTRAL_CHANNEL_ID
+    assert set(CONSOLIDATED_MEMBER_PANEL_SETTINGS) == {
+        "point_panel_channel_id",
+        "service_panel_channel_id",
+        "requests_panel_channel_id",
+        "absence_panel_channel_id",
+        "career_panel_channel_id",
+        "discipline_panel_channel_id",
+        "training_panel_channel_id",
+        "activity_panel_channel_id",
+        "ranking_panel_channel_id",
+    }
+    legacy_specs = {
+        "member.requests",
+        "member.career",
+        "member.discipline",
+        "member.activity",
+        "member.ranking",
+        "point.panel",
+        "point.active",
+        "courses.panel",
+    }
+    assert all(CHANNEL_BY_KEY[key].category == "audit" for key in legacy_specs)
+    assert all(CHANNEL_BY_KEY[key].known_id in CONSOLIDATED_MEMBER_CHANNEL_IDS for key in legacy_specs)

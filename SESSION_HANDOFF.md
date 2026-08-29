@@ -1,5 +1,15 @@
 # SESSION_HANDOFF.md
 
+## Central do Membro consolidada — implementação local — 2026-08-29
+
+- O canal oficial `Central do Membro` (`1540546961114013706`) passa a receber os painéis gerais
+  de ponto, efetivo, solicitações, carreira, disciplina, treinamentos, atividade e ranking.
+- Canais legados mantêm mensagens e são movidos para Auditoria; não há exclusão. Os seis fluxos
+  que continuam separados são Promoções, Progressão automática, Rebaixamentos, Upamentos,
+  Desligamentos e ADVs ativas, expostos por atalhos na Central.
+- Registry/layout, roteamento de configurações e painel de Operações foram atualizados. Ainda sem
+  aplicação no Discord, commit, push, promoção para `main` ou deploy neste checkpoint.
+
 ## Política de desligamento do efetivo — implementação local — 2026-08-29
 
 - Migration 59 cria a fila idempotente `personnel_automatic_dismissals`, registrando a regra,

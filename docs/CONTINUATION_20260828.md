@@ -136,3 +136,16 @@ boletins técnicos não recebem novos controles. Histórico financeiro antigo n�
   arquivos alterados. A suíte Ruff ampla ainda tem um aviso preexistente em `cogs/config_ui.py`
   (`MILITARY_RANK_PREFIXES` importado e não usado), fora deste corte.
 - O recurso continua 2D e não reabre Neural Core/QG3D. Ainda não houve commit, promoção ou deploy.
+
+## Neural Core e QG 3D demonstrativos — incremento local — 2026-08-28
+
+- A navegação de Inteligência agora inclui `/neural-core` e `/qg3d`, ambos protegidos por
+  `reports.view` e acessíveis somente no contexto autenticado do Centro de Comando.
+- Neural Core usa SVG 2D com seis entidades e sete relações explicitamente documentadas entre
+  módulos (Centro de Comando, Efetivo, Recrutamento, Patrulhas, Relatórios e Auditoria), filtro,
+  seleção, descrição e tabela. O aviso de demonstração impede interpretar a topologia como dado
+  individual ou decisão automática.
+- QG 3D usa CSS 3D leve, com estações abstratas, perspectiva, piso em grade, seleção, controle de
+  movimento reduzido e tabela 2D equivalente. Não representa coordenadas, geolocalização ou pessoas.
+- Esses protótipos não criam endpoint nem persistência nova e não substituem um futuro DTO factual.
+  Permanecem demonstrativos até aprovação de relações, finalidade, dados e revisão de segurança.

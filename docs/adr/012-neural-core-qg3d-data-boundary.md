@@ -12,7 +12,8 @@ relação operacional nova.
 
 ## Decisão
 
-- Nenhuma tela Neural Core, grafo, mapa de calor ou QG 3D entra em produção neste corte.
+- Nenhum grafo factual, mapa espacial ou QG 3D operacional entra em produção neste corte. Protótipos
+  demonstrativos locais podem existir, desde que identificados como simulação e sem decisões.
 - Relações futuras devem nascer de um DTO server-side allowlisted, escopado por guild e permissão,
   com `generated_at`, origem, cardinalidade bounded e classificação de sensibilidade. O navegador
   nunca consulta SQLite nem Discord diretamente.
@@ -27,14 +28,14 @@ relação operacional nova.
 
 ## Consequências
 
-O trabalho de P6 termina como contrato e gate, não como placeholder visual. Analytics e relatórios
-continuam usando os agregados canônicos já comprovados, com visualização 2D e exportação bounded.
+O trabalho de P6 mantém o contrato e o gate; os protótipos visuais locais não são fonte operacional.
+Analytics e relatórios continuam usando os agregados canônicos já comprovados, com visualização 2D e exportação bounded.
 Para reabrir P6, primeiro é necessário um caso de uso aprovado, DTO RED/GREEN, revisão de segurança,
 paridade 2D e medição de performance; sem isso, a ausência de uma tela é o estado correto.
 
 ## Evidência atual
 
-`ActivityService.weekly_history` e `/v1/reports` são os únicos contratos novos desta retomada e
-fornecem agregados temporais, não um grafo. A busca no código não encontrou módulo Neural Core,
-topologia relacional ou dimensão espacial canônica. Nenhuma decisão de produção, migration, deploy,
-push ou segredo é necessária para este ADR.
+`ActivityService.weekly_history` e `/v1/reports` fornecem agregados temporais, não um grafo. Os
+protótipos `/neural-core` e `/qg3d` usam somente dados estáticos de demonstração; não criam DTO,
+migration ou persistência operacional. Nenhuma decisão de produção, deploy, push ou segredo é
+necessária para este ADR.

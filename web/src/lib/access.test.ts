@@ -127,7 +127,7 @@ describe("functional access context", () => {
       access: { profile: "ADMINISTRADOR", permissions: ["*"], authorization_version: 9 },
     });
     const commandRoutes = [
-      "/analytics", "/audit", "/career", "/changes", "/dashboard", "/discipline",
+      "/analytics", "/audit", "/career", "/changes", "/dashboard", "/discipline", "/neural-core", "/qg3d",
       "/identity", "/identity/discord", "/inbox", "/maintenance", "/members", "/patrols", "/profile",
       "/qualifications", "/readiness", "/recruitment", "/recruitment/ai",
       "/recruitment/blocks", "/recruitment/campaign", "/recruitment/form",

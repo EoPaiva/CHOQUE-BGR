@@ -222,6 +222,8 @@ const ROUTE_RULES: RouteRule[] = [
   { path: "/registration", permissions: ["registration.view"] },
   { path: "/reports", permissions: ["reports.view"] },
   { path: "/analytics", permissions: ["reports.view"] },
+  { path: "/neural-core", permissions: ["reports.view"] },
+  { path: "/qg3d", permissions: ["reports.view"] },
   { path: "/requests", permissions: ["admin.inbox.view"] },
   { path: "/security", permissions: ["security.manage"] },
   { path: "/settings", permissions: ["settings.manage"] },

@@ -1,0 +1,26 @@
+.scene { overflow: hidden; background: linear-gradient(145deg, rgba(19,44,34,.64), var(--surface-800) 58%, rgba(11,17,19,.98)); }
+.notice { display: grid; gap: 4px; margin: 16px 18px 0; padding: 11px 13px; border-left: 2px solid var(--warning); background: rgba(67,51,23,.22); color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.notice strong { color: var(--warning); font: 600 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; }
+.viewport { position: relative; min-height: 520px; margin: 0 18px; overflow: hidden; isolation: isolate; perspective: 900px; border: 1px solid var(--line); background: #080e11; }
+.room { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(6deg); }
+.backWall { position: absolute; inset: 0 0 39%; background: linear-gradient(135deg, rgba(20,37,41,.72), rgba(10,17,20,.95)); border-bottom: 1px solid rgba(88,131,111,.25); }
+.backWall::after { content: ""; position: absolute; inset: 12% 9%; border: 1px solid rgba(39,199,107,.2); background: linear-gradient(rgba(39,199,107,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(39,199,107,.05) 1px, transparent 1px); background-size: 28px 28px; box-shadow: inset 0 0 50px rgba(39,199,107,.06); }
+.floor { position: absolute; left: -12%; right: -12%; bottom: -25%; height: 64%; transform: rotateX(60deg); transform-origin: center top; background: linear-gradient(rgba(39,199,107,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(39,199,107,.1) 1px, transparent 1px), radial-gradient(ellipse at center, rgba(39,199,107,.18), transparent 58%); background-size: 34px 34px, 34px 34px, 100% 100%; border-top: 1px solid rgba(39,199,107,.26); }
+.beam { position: absolute; top: -20%; left: 48%; width: 2px; height: 140%; transform: rotate(16deg); background: linear-gradient(transparent, rgba(39,199,107,.45), transparent); opacity: .65; }
+.stations { position: absolute; inset: 0; transform-style: preserve-3d; }
+.station { position: absolute; transform: translate(-50%, -50%) translateZ(50px); display: grid; gap: 6px; min-width: 144px; padding: 14px 15px 12px; border: 1px solid var(--line-strong); background: rgba(12,21,24,.9); color: var(--text); text-align: left; cursor: pointer; box-shadow: 0 12px 24px rgba(0,0,0,.35), 0 0 18px rgba(39,199,107,.08); transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.station span { font: 700 13px var(--font-mono); letter-spacing: .08em; }
+.station small { color: var(--text-muted); font-size: 11px; }
+.station i { display: block; width: 100%; height: 2px; margin-top: 5px; background: var(--success); box-shadow: 0 0 9px currentColor; }
+.station.amber i { background: var(--warning); }
+.station.blue i { background: #61a8ff; }
+.station:hover, .station:focus-visible, .selected { border-color: var(--success); outline: none; transform: translate(-50%, -50%) translateZ(72px) scale(1.05); box-shadow: 0 0 0 2px rgba(39,199,107,.18), 0 16px 30px rgba(0,0,0,.42), 0 0 24px rgba(39,199,107,.2); }
+.animated .room { animation: roomPulse 8s ease-in-out infinite alternate; }
+.detail { display: grid; gap: 6px; min-height: 68px; margin: 14px 18px 0; padding: 13px 15px; border-left: 2px solid var(--success); background: rgba(0,0,0,.16); font-size: 12px; }
+.detail span { color: var(--text-muted); }
+.table { margin-top: 14px; border-top: 1px solid var(--line); }
+.table summary { padding: 14px 18px; color: var(--text-muted); cursor: pointer; font-size: 12px; }
+@keyframes roomPulse { from { transform: rotateX(6deg) rotateZ(-.25deg) scale(1); } to { transform: rotateX(6deg) rotateZ(.25deg) scale(1.015); } }
+@media (prefers-reduced-motion: reduce) { .animated .room { animation: none; } .station { transition: none; } }
+@media (max-width: 640px) { .toolbar { align-items: stretch; flex-direction: column; } .viewport { min-height: 450px; margin-inline: 14px; } .station { min-width: 108px; padding: 10px; } .station span { font-size: 10px; } .station small { font-size: 9px; } .detail { margin-inline: 14px; } }

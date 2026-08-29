@@ -43,7 +43,7 @@ separada e exclui perguntas pessoais da evidência técnica enviada ao analisado
 
 ## Evidência fresca deste corte
 
-- `tests/test_recruitment.py` e `tests/test_recruitment_analysis.py`: **66 testes focados passaram**.
+- `tests/test_recruitment.py` e `tests/test_recruitment_analysis.py`: **67 testes focados passaram**.
 - `git diff --check`: passou.
 - O restante da suíte ampla ainda não foi repetido após a troca da versão do formulário.
 - Não foram lidos segredos, tokens, bancos reais, logs privados ou configurações dos Discords.
@@ -54,7 +54,7 @@ separada e exclui perguntas pessoais da evidência técnica enviada ao analisado
    fontes oficiais e rubricas, sem alterar snapshots já usados.
 2. Implementar o catálogo versionado de conhecimento BGR/RP/CHOQUE e incluir a versão
    no payload/snapshot da análise.
-3. Auditar vagas/lista de espera e o contrato de pendências em fixtures locais.
+3. Auditar contrato de pendências em fixtures locais; a fila de espera persistente já foi adicionada (migration 058, leitura administrativa e entrada idempotente auditada).
 4. Rodar suíte ampla, E2E local com Playwright e revisão independente; só então preparar
    o checklist de Discord/produção com autorização específica.
 

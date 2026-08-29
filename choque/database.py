@@ -4659,6 +4659,32 @@ CREATE TRIGGER career_reason_events_no_delete BEFORE DELETE ON career_notificati
 BEGIN SELECT RAISE(ABORT, 'career reason history is append-only'); END;
 """
 
+MIGRATION_058 = """
+-- Fila de espera persistente para campanhas sem vaga imediata. A candidatura
+-- continua no seu estado canônico; esta tabela registra apenas a posição e o
+-- ciclo de convocação, permitindo reordenação auditada sem perder o histórico.
+CREATE TABLE recruitment_waitlist_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    campaign_id INTEGER NOT NULL REFERENCES recruitment_campaigns(id) ON DELETE RESTRICT,
+    application_id INTEGER NOT NULL REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+    status TEXT NOT NULL DEFAULT 'WAITING' CHECK (
+        status IN ('WAITING','CONVOCATION_SENT','ADMITTED','CANCELLED')
+    ),
+    priority INTEGER NOT NULL DEFAULT 0 CHECK (priority >= 0),
+    reason TEXT,
+    created_by INTEGER,
+    admitted_by INTEGER,
+    admitted_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, application_id)
+);
+
+CREATE INDEX ix_recruitment_waitlist_queue
+ON recruitment_waitlist_entries(guild_id, campaign_id, status, priority DESC, created_at, id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4717,6 +4743,7 @@ MIGRATIONS = (
     (55, MIGRATION_055),
     (56, MIGRATION_056),
     (57, MIGRATION_057),
+    (58, MIGRATION_058),
 )
 
 

@@ -2022,6 +2022,94 @@ class RecruitmentService:
         )
         return [dict(row) for row in rows]
 
+    async def list_waitlist(
+        self,
+        source_guild_id: int,
+        *,
+        status: str | None = "WAITING",
+        campaign_id: int | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, object]]:
+        """Return the durable recruitment waitlist across authorized data guilds."""
+        guild_ids = await self.administrative_guild_ids(source_guild_id)
+        placeholders = ",".join("?" for _ in guild_ids)
+        filters = [f"w.guild_id IN ({placeholders})"]
+        params: list[object] = [*guild_ids]
+        if status:
+            normalized = status.strip().upper()
+            if normalized not in {"WAITING", "CONVOCATION_SENT", "ADMITTED", "CANCELLED"}:
+                raise ValidationError("Status da fila de espera inválido.")
+            filters.append("w.status=?")
+            params.append(normalized)
+        if campaign_id is not None:
+            filters.append("w.campaign_id=?")
+            params.append(campaign_id)
+        params.append(max(1, min(int(limit), 500)))
+        rows = await self.database.fetchall(
+            f"""
+            SELECT w.*, a.protocol, a.candidate_nick, a.discord_id, a.bgr_id,
+                   c.name AS campaign_name
+            FROM recruitment_waitlist_entries w
+            JOIN recruitment_applications a ON a.id=w.application_id
+            JOIN recruitment_campaigns c ON c.id=w.campaign_id
+            WHERE {' AND '.join(filters)}
+            ORDER BY w.priority DESC, w.created_at, w.id
+            LIMIT ?
+            """,
+            tuple(params),
+        )
+        return [dict(row) for row in rows]
+
+    @block_source_cutover_writes("Recrutamento")
+    async def enqueue_waitlist(
+        self,
+        guild_id: int,
+        application_id: int,
+        actor_id: int,
+        *,
+        priority: int = 0,
+        reason: str | None = None,
+    ) -> dict[str, object]:
+        """Add application to waitlist idempotently, preserving application status."""
+        if priority < 0:
+            raise ValidationError("Prioridade da fila não pode ser negativa.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_applications WHERE guild_id=? AND id=?",
+                (guild_id, application_id),
+            )
+            application = await cursor.fetchone()
+            if not application:
+                raise NotFoundError("Candidatura não encontrada.")
+            if application["status"] in {"REJECTED", "WITHDRAWN", "EXPIRED"}:
+                raise ConflictError("Candidatura encerrada não pode entrar na fila de espera.")
+            await connection.execute(
+                """
+                INSERT INTO recruitment_waitlist_entries(
+                    guild_id,campaign_id,application_id,priority,reason,created_by,created_at,updated_at
+                ) VALUES (?,?,?,?,?,?,?,?)
+                ON CONFLICT(guild_id,application_id) DO UPDATE SET
+                    priority=excluded.priority, reason=excluded.reason, updated_at=excluded.updated_at
+                """,
+                (guild_id, application["campaign_id"], application_id, priority,
+                 reason.strip() if reason else None, actor_id, now, now),
+            )
+            await self.audit.record(
+                guild_id,
+                "RECRUITMENT_WAITLIST_ENQUEUED",
+                actor_id=actor_id,
+                target_id=int(application["discord_id"]),
+                after={"application_id": application_id, "priority": priority},
+                reason=reason,
+                connection=connection,
+            )
+        row = await self.database.fetchone(
+            "SELECT * FROM recruitment_waitlist_entries WHERE guild_id=? AND application_id=?",
+            (guild_id, application_id),
+        )
+        return dict(row)
+
     async def statistics(self, guild_id: int) -> dict[str, object]:
         rows = await self.database.fetchall(
             """

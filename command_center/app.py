@@ -689,6 +689,11 @@ class RecruitmentDecisionBody(RecruitmentSubmitBody):
     candidate_message: str = Field(min_length=3, max_length=2000)
 
 
+class RecruitmentWaitlistBody(StrictBody):
+    priority: int = Field(default=0, ge=0, le=1000)
+    reason: str | None = Field(default=None, max_length=2000)
+
+
 class RecruitmentNoteBody(StrictBody):
     note: str = Field(min_length=3, max_length=4000)
 
@@ -4071,6 +4076,36 @@ async def recruitment_admin_applications(
         request.app.state.services.recruitment.administrative_statistics(actor.guild_id),
     )
     return plain({"applications": applications, "statistics": statistics})
+
+
+@app.get("/v1/admin/recruitment/waitlist")
+async def recruitment_admin_waitlist(
+    request: Request,
+    actor: Actor,
+    status_filter: str | None = Query(default="WAITING", alias="status"),
+    campaign_id: int | None = Query(default=None, ge=1),
+) -> Any:
+    require_permission(actor, "recruitment.view")
+    return plain({"entries": await request.app.state.services.recruitment.list_waitlist(
+        actor.guild_id, status=status_filter, campaign_id=campaign_id
+    )})
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/waitlist")
+async def recruitment_admin_enqueue_waitlist(
+    request: Request,
+    application_id: int,
+    body: RecruitmentWaitlistBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.review")
+    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
+        actor.guild_id, application_id
+    )
+    return plain(await request.app.state.services.recruitment.enqueue_waitlist(
+        data_guild_id, application_id, actor.discord_id,
+        priority=body.priority, reason=body.reason,
+    ))
 
 
 @app.get("/v1/admin/recruitment/applications/{application_id}")

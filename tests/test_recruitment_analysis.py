@@ -298,6 +298,30 @@ async def test_local_provider_does_not_map_criteria_from_candidate_keyword_stuff
 
 
 @pytest.mark.asyncio
+async def test_personal_recruitment_answers_are_not_sent_as_technical_evidence(analysis_bundle):
+    analysis = analysis_bundle["analysis"]
+    database = analysis_bundle["database"]
+    settings = analysis_bundle["settings"]
+    provider = analysis_bundle["provider"]
+    await settings.set(GUILD_ID, "recruitment_ai_enabled", True, ADMIN_ID)
+    application = await submitted_application(analysis_bundle)
+    assert await analysis.process_pending() == 1
+    assert provider.payloads
+    payload = provider.payloads[-1]
+    assert len(payload["questions"]) == 15
+    assert {item["group"] for item in payload["questions"]} == {"ROLEPLAY", "BGR"}
+    assert len(payload["personalQuestions"]) == 2
+    assert all(item["technical"] is False for item in payload["personalQuestions"])
+    assert all(item["technical"] is True for item in payload["questions"])
+    # The persisted application still retains the two answers for the human reviewer.
+    stored = await database.fetchone(
+        "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
+        (application["id"],),
+    )
+    assert int(stored["total"]) == 17
+
+
+@pytest.mark.asyncio
 async def test_local_provider_completes_job_without_changing_human_status(analysis_bundle):
     settings = analysis_bundle["settings"]
     analysis = analysis_bundle["analysis"]

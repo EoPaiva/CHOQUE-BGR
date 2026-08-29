@@ -2072,7 +2072,7 @@ def test_candidate_can_read_only_their_completed_review_through_api(api_client) 
     assert incomplete.status_code == 409
     assert review.status_code == 200
     assert review.json()["application"]["candidate_nick"] == "Candidato_Revisao"
-    assert len(review.json()["questions"]) == 10
+    assert len(review.json()["questions"]) == 17
     assert denied.status_code == 404
 
 

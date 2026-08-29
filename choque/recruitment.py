@@ -50,7 +50,7 @@ QUESTION_TYPES = {
     "MULTI_SELECT",
 }
 
-DEFAULT_FORM_REVISION = 2
+DEFAULT_FORM_REVISION = 3
 LEGACY_DEFAULT_GROUP_CODES = (
     "IDENTIFICATION",
     "AVAILABILITY",
@@ -67,12 +67,9 @@ LEGACY_DEFAULT_GROUP_CODES = (
     "Q_CODES",
 )
 GROUPS = (
-    ("MOTIVATION", "Motivação", 1, 1),
-    ("ROLEPLAY", "Conhecimento de Roleplay", 2, 2),
-    ("Q_CODES", "Códigos Q", 3, 4),
-    ("COMMUNICATION", "Comunicação operacional", 4, 1),
-    ("CONDUCT", "Conduta policial", 5, 1),
-    ("CHOQUE", "Postura CHOQUE", 6, 1),
+    ("ROLEPLAY", "Aplicação de Roleplay", 1, 5),
+    ("PERSONAL", "Conhecimento do candidato", 2, 2),
+    ("BGR", "Regras oficiais BGR", 3, 10),
 )
 
 
@@ -110,16 +107,26 @@ def _question(
 
 
 DEFAULT_QUESTIONS = (
-    _question(1, "MOTIVATION", "Por que você deseja ingressar na CHOQUE?", security="NORMAL"),
-    _question(2, "ROLEPLAY", "Explique o que é Roleplay e por que ele deve ser preservado em uma ação policial.", security="NORMAL"),
-    _question(3, "ROLEPLAY", "Qual situação representa Meta Gaming?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Usar no personagem uma informação obtida fora do RP", "Pedir apoio pelo rádio durante uma ocorrência", "Registrar uma denúncia após a ação", "Seguir a ordem de um superior")),
-    _question(4, "Q_CODES", "No rádio policial, o código QAP significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Na escuta ou disponível", "Localização atual", "Mensagem entendida", "Pedido de apoio urgente")),
-    _question(5, "Q_CODES", "No rádio policial, o código QSL significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Mensagem entendida", "Na escuta ou disponível", "Localização atual", "Encerrar comunicação")),
-    _question(6, "Q_CODES", "No rádio policial, o código QTH significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Localização atual", "Mensagem entendida", "Aguardar no local", "Abordagem iniciada")),
-    _question(7, "Q_CODES", "No rádio policial, o código QRR é usado para:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Solicitar apoio urgente", "Informar localização", "Confirmar entendimento", "Permanecer em silêncio")),
-    _question(8, "COMMUNICATION", "Durante uma ocorrência, vários policiais falam ao mesmo tempo no rádio. Qual é a conduta correta?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Manter objetividade e respeitar a prioridade da comunicação", "Falar mais alto para ser ouvido", "Ignorar o comandante da patrulha", "Usar o chat externo para decidir a ação")),
-    _question(9, "CONDUCT", "Um jogador provoca a equipe e tenta quebrar o Roleplay durante uma abordagem. Como você agiria?", security="NORMAL"),
-    _question(10, "CHOQUE", "Como você deve agir ao discordar de uma ordem durante a operação, sem quebrar a hierarquia nem o Roleplay?", security="NORMAL"),
+    # Five applied RP scenarios. These are technical and are scored by the analyst.
+    _question(1, "ROLEPLAY", "Durante uma abordagem, o suspeito tenta provocar sua equipe e quebrar o Roleplay. Como você agiria?", security="NORMAL"),
+    _question(2, "ROLEPLAY", "Explique como você separa informações IC e OOC ao tomar decisões durante uma ocorrência.", security="NORMAL"),
+    _question(3, "ROLEPLAY", "Um amigo envia pelo Discord a localização de um personagem. Como você evita Meta Gaming nessa situação?", security="NORMAL"),
+    _question(4, "ROLEPLAY", "Durante uma perseguição, qual atitude evita Power Gaming e preserva uma reação plausível do personagem?", security="NORMAL"),
+    _question(5, "ROLEPLAY", "Sua equipe comete um erro que prejudica a cena. Descreva como corrigiria a situação sem abandonar o RP.", security="NORMAL"),
+    # Two personal questions are intentionally excluded from the automatic score.
+    _question(6, "PERSONAL", "Por que você deseja ingressar na CHOQUE e o que espera aprender?", security="NORMAL"),
+    _question(7, "PERSONAL", "Qual é sua disponibilidade semanal para treinamentos e operações?", security="NORMAL"),
+    # Ten operational BGR questions. Rule references are documented in the knowledge-base manifest.
+    _question(8, "BGR", "Após desconectar durante uma ação por queda de conexão ou crash, qual é o prazo público para retornar ao servidor?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Até 5 minutos", "Até 30 segundos", "Até 15 minutos", "Não há prazo")),
+    _question(9, "BGR", "Qual situação caracteriza Meta Gaming segundo as regras básicas do BGR?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Usar no personagem informação obtida fora do Roleplay", "Pedir apoio por um meio disponível dentro do RP", "Registrar uma denúncia após a ação", "Seguir uma ordem válida do superior")),
+    _question(10, "BGR", "Qual ação é exemplo de Power Gaming?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Continuar a ação ignorando danos graves de uma colisão", "Dirigir respeitando as limitações da cena", "Pedir que a equipe preserve a cena", "Aguardar a conclusão de uma ação")),
+    _question(11, "BGR", "O que caracteriza RDM?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Matar alguém sem justificativa válida e coerente no RP", "Prender alguém após uma abordagem justificada", "Registrar uma denúncia com provas", "Fugir de uma área segura")),
+    _question(12, "BGR", "Qual prática é estritamente proibida por violar a integridade física e moral no Roleplay?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Dark RP, como assédio, tortura ou discriminação", "Relatar uma ocorrência à administração", "Usar canais oficiais de suporte", "Cooperar com uma ação de RP")),
+    _question(13, "BGR", "Uma ação de combate ao crime dentro de uma área segura só é justificável quando:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Há indícios de crime ou necessidade de proteger pessoas", "A equipe quer iniciar uma perseguição sem motivo", "O jogador provoca a guarnição", "A ação foi combinada fora do servidor")),
+    _question(14, "BGR", "Qual prática é proibida segundo as regras públicas do BGR?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Divulgar outro servidor de RP, MTA ou Discord", "Registrar uma denúncia pelos canais oficiais", "Solicitar ajuda em uma ocorrência", "Participar de treinamento autorizado")),
+    _question(15, "BGR", "Em uma denúncia, o envio do relato significa automaticamente que o denunciado será punido?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Não; a decisão final cabe à administração após análise", "Sim, toda denúncia gera punição imediata", "Sim, se houver discussão no chat", "Não; denúncias nunca são analisadas")),
+    _question(16, "BGR", "Como deve agir quem identifica uma falha ou bug que pode dar vantagem indevida?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Comunicar imediatamente à administração e não usar a falha", "Usar a falha apenas uma vez", "Ensinar a falha para a equipe", "Usar a falha se ninguém estiver olhando")),
+    _question(17, "BGR", "Qual situação pode levar a punição grave ou banimento permanente no BGR?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Uso de cheats, hacks ou macros para obter vantagem", "Participação em patrulha autorizada", "Uso correto dos canais de denúncia", "Treinamento concluído")),
 )
 
 
@@ -353,7 +360,7 @@ class RecruitmentService:
                         """
                         UPDATE recruitment_campaigns
                         SET form_version_id=?, updated_at=?
-                        WHERE guild_id=? AND status!='ARCHIVED'
+                        WHERE guild_id=? AND status IN ('DRAFT','SCHEDULED')
                         """,
                         (version_id, now, guild_id),
                     )

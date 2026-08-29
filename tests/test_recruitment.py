@@ -231,8 +231,11 @@ async def _start(
 async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]
-    assert len(DEFAULT_QUESTIONS) == 10
-    assert sum(group[3] for group in GROUPS) == 10
+    assert len(DEFAULT_QUESTIONS) == 17
+    assert sum(group[3] for group in GROUPS) == 17
+    assert sum(question["group"] == "ROLEPLAY" for question in DEFAULT_QUESTIONS) == 5
+    assert sum(question["group"] == "PERSONAL" for question in DEFAULT_QUESTIONS) == 2
+    assert sum(question["group"] == "BGR" for question in DEFAULT_QUESTIONS) == 10
     questions = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_questions WHERE guild_id=?",
         (GUILD_ID,),
@@ -242,8 +245,8 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (application["id"],),
     )
-    assert int(questions["total"]) == 10
-    assert int(assigned["total"]) == 10
+    assert int(questions["total"]) == 17
+    assert int(assigned["total"]) == 17
     assert all(
         question["min_length"] in {None, 10}
         for question in DEFAULT_QUESTIONS
@@ -251,6 +254,42 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
     assert application["protocol"].startswith("AL-")
     assert application["guild_membership_verified_at"]
     assert application["consent_accepted_at"]
+
+
+@pytest.mark.asyncio
+async def test_new_seed_does_not_replace_an_open_campaign_form(recruitment_bundle) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    campaign = await service.current_campaign(GUILD_ID)
+    assert campaign
+    old_version_id = int(campaign["form_version_id"])
+    await database.execute(
+        "UPDATE recruitment_form_versions SET settings_json='{\"seed_revision\":2}' WHERE id=?",
+        (old_version_id,),
+    )
+    await service.update_campaign(
+        GUILD_ID,
+        int(campaign["id"]),
+        ADMIN_ID,
+        {
+            "name": campaign["name"],
+            "status": "OPEN",
+            "opens_at": None,
+            "closes_at": None,
+            "cooldown_days": 30,
+            "minimum_age": 15,
+            "maximum_applications": None,
+            "initial_rank_id": campaign["initial_rank_id"],
+            "candidate_role_id": None,
+            "interview_channel_id": None,
+        },
+    )
+
+    seeded = await service.ensure_defaults(GUILD_ID, ADMIN_ID)
+    current = await service.current_campaign(GUILD_ID)
+
+    assert int(current["form_version_id"]) == old_version_id
+    assert int(seeded["form_version_id"]) != old_version_id
 
 
 @pytest.mark.asyncio
@@ -334,7 +373,7 @@ async def test_question_is_hidden_until_idempotent_server_start(recruitment_bund
     ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
     assert ready["status"] == "NOT_STARTED"
     assert ready["completed"] == 0
-    assert ready["total"] == 10
+    assert ready["total"] == 17
     assert "question" not in ready
     started = await service.start_question(
         GUILD_ID, CANDIDATE_ID, int(application["id"]), int(ready["id"])
@@ -356,8 +395,8 @@ async def test_question_is_hidden_until_idempotent_server_start(recruitment_bund
     )
     complete = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
     assert complete["complete"] is True
-    assert complete["completed"] == 10
-    assert complete["total"] == 10
+    assert complete["completed"] == 17
+    assert complete["total"] == 17
 
 
 @pytest.mark.asyncio
@@ -568,8 +607,8 @@ async def test_candidate_review_is_owned_complete_and_exposes_only_public_fields
         "guild_membership_required": False,
         "guild_membership_verified": True,
     }
-    assert review["progress"] == {"completed": 10, "total": 10}
-    assert len(review["questions"]) == 10
+    assert review["progress"] == {"completed": 17, "total": 17}
+    assert len(review["questions"]) == 17
     assert review["questions"][-1]["correction_allowed"] is True
     assert all(
         question["correction_allowed"] is False
@@ -1840,8 +1879,8 @@ async def test_group_distribution_is_versioned_and_new_form_changes_only_new_app
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (second["id"],),
     )
-    assert int(first_total["total"]) == 10
-    assert int(second_total["total"]) == 9
+    assert int(first_total["total"]) == 17
+    assert int(second_total["total"]) == 13
 
 
 @pytest.mark.asyncio

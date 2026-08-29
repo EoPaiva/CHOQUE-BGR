@@ -53,6 +53,32 @@ def test_dimension_statistics_groups_valid_segments_without_exposing_ids():
     assert all("member_ids" not in item and "session_ids" not in item for item in result["rank"])
 
 
+def test_temporal_heatmap_splits_segments_by_local_day_and_hour():
+    zone = ZoneInfo("America/Sao_Paulo")
+    start = instant("2026-08-01T00:00", "America/Sao_Paulo")
+    end = instant("2026-08-03T00:00", "America/Sao_Paulo")
+    result = analytics_module.temporal_heatmap(
+        [
+            {
+                "kind": "segment",
+                "member_id": 7,
+                "shift_id": 42,
+                "start_at": instant("2026-08-01T23:30", "America/Sao_Paulo"),
+                "end_at": instant("2026-08-02T01:30", "America/Sao_Paulo"),
+            }
+        ],
+        start,
+        end,
+        zone,
+    )
+    cells = {(cell["date"], cell["hour"]): cell for cell in result["cells"]}
+    assert cells[("2026-08-01", 23)]["value_ms"] == 30 * 60 * 1000
+    assert cells[("2026-08-02", 0)]["value_ms"] == HOUR
+    assert cells[("2026-08-02", 1)]["value_ms"] == 30 * 60 * 1000
+    assert cells[("2026-08-02", 0)]["member_count"] == 1
+    assert result["truncated"] is False
+
+
 def test_new_member_funnel_counts_thresholds_and_thirty_day_continuation():
     day = 86_400_000
     now = 40 * day

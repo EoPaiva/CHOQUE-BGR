@@ -15,7 +15,7 @@ implementação anterior; não descrevem o estado operacional atual.
 | 3 — Performance | Adiada | Auditoria LCP/CLS, bundle global e revisão geral de polling. |
 | 4 — Lacunas funcionais | Publicada e verificada | Sino factual, gráfico principal, saúde Bot/DB/API/Web, Readiness, filas e dossiê. |
 | 5 — Prompts em execução | Lacunas conhecidas publicadas; cobertura integral aberta | Financeiro Discord e notificações de carreira corrigidos; os prompts mestres não foram certificados integralmente. |
-| 6 — Visualizações | Análise concluída | Parecer no ADR 013; nenhuma implementação avançada. Neural Core/QG 3D continuam condicionados ao ADR 012. |
+| 6 — Visualizações | Heatmap temporal 2D implementado localmente | Heatmap factual e gráfico de linha interativo entregues; Neural Core/QG 3D continuam condicionados ao ADR 012. |
 
 ## Limites e aceite
 
@@ -28,7 +28,7 @@ implementação anterior; não descrevem o estado operacional atual.
   dossiê usa apenas os históricos já autorizados. Verificar RBAC, guild, erros e contratos Web.
 - F5: não considerar um prompt concluído por haver apenas tabelas, testes ou um painel;
   mapear requisito, entrada alcançável, serviço, persistência e evidência.
-- F6: registrar dimensões existentes, limites, privacidade e gates de entrada; não implementar heatmap.
+- F6: registrar dimensões existentes, limites, privacidade e gates de entrada; heatmap temporal limitado a 31 dias implementado, sem mapa espacial.
 
 ## Direção visual
 
@@ -124,3 +124,15 @@ boletins técnicos não recebem novos controles. Histórico financeiro antigo n�
   restauração, promoção e rollout compatível Web/API/bot v57. Rebind altera boletins existentes;
   aprovar esse efeito no rollout. Não fazer rollback cego de código após novas revisões de patente,
   pois a versão anterior desconhece o bloqueio de progressão e a natureza das revisões.
+## Heatmap temporal e gráficos operacionais — incremento local validado — 2026-08-28
+
+- O endpoint de Analytics passou a entregar um heatmap factual de horas válidas por dia e hora,
+  limitado aos últimos 31 dias, com fuso explícito, sinalização de truncamento e contagens agregadas
+  de militares/sessões. Identificadores e eventos brutos não saem do serviço.
+- A tela `/analytics` ganhou mapa interativo com intensidade, hover/foco, fixação por clique/toque,
+  legenda e tabela acessível. O gráfico de desempenho em Relatórios e Centro de Comando passou de
+  barras para linha/área com pontos, guia e rótulos espaçados, preservando filtros e fallback tabular.
+- Validação: 735 testes Python, 253 testes Web, typecheck e build Next.js passaram; Ruff passou nos
+  arquivos alterados. A suíte Ruff ampla ainda tem um aviso preexistente em `cogs/config_ui.py`
+  (`MILITARY_RANK_PREFIXES` importado e não usado), fora deste corte.
+- O recurso continua 2D e não reabre Neural Core/QG3D. Ainda não houve commit, promoção ou deploy.

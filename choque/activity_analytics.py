@@ -12,6 +12,7 @@ from .shift_validation import countable_shift_clause
 DAY_MS = 86_400_000
 MAX_RECORDS = 50_000
 MAX_BUCKETS = 400
+MAX_HEATMAP_DAYS = 31
 PRESETS = {"24h": 1, "7d": 7, "30d": 30, "90d": 90, "180d": 180, "365d": 365}
 HOUR_MS = 3_600_000
 SESSION_BANDS = (
@@ -111,6 +112,74 @@ def session_statistics(rows, start: int, end: int) -> dict[str, object]:
         "median_ms": median,
         "max_ms": longest,
         "distribution": distribution,
+    }
+
+
+def temporal_heatmap(rows, start: int, end: int, zone: ZoneInfo) -> dict[str, object]:
+    """Aggregate valid service intervals into local calendar day × hour cells.
+
+    The projection deliberately uses only validated segments.  Member and session
+    identifiers are kept in-memory to produce counts and never leave this service.
+    Long/all-time queries are bounded to the trailing month so the response remains
+    safe to render; the truncation is explicit in the contract.
+    """
+    heatmap_start = max(start, end - MAX_HEATMAP_DAYS * DAY_MS)
+    cells: dict[tuple[str, int], dict[str, object]] = {}
+    for row in rows:
+        if row["kind"] != "segment":
+            continue
+        cursor = max(heatmap_start, int(row["start_at"]))
+        segment_end = min(end, int(row["end_at"]))
+        while cursor < segment_end:
+            local = datetime.fromtimestamp(cursor / 1000, zone)
+            local_hour = local.replace(minute=0, second=0, microsecond=0)
+            next_at = int((local_hour + timedelta(hours=1)).timestamp() * 1000)
+            if next_at <= cursor:
+                next_at = cursor + HOUR_MS
+            piece_end = min(segment_end, next_at)
+            key = (local.date().isoformat(), local.hour)
+            cell = cells.setdefault(
+                key,
+                {"value_ms": 0, "member_ids": set(), "session_ids": set()},
+            )
+            cell["value_ms"] = int(cell["value_ms"]) + piece_end - cursor
+            cell["member_ids"].add(row["member_id"])
+            cell["session_ids"].add(row["shift_id"])
+            cursor = piece_end
+
+    first_date = datetime.fromtimestamp(heatmap_start / 1000, zone).date()
+    last_date = datetime.fromtimestamp(max(heatmap_start, end - 1) / 1000, zone).date()
+    dates = []
+    current = first_date
+    while current <= last_date:
+        dates.append(
+            {
+                "key": current.isoformat(),
+                "label": current.strftime("%d/%m"),
+                "weekday": current.weekday(),
+            }
+        )
+        current += timedelta(days=1)
+    serialized = [
+        {
+            "date": date_key,
+            "hour": hour,
+            "value_ms": int(cell["value_ms"]),
+            "member_count": len(cell["member_ids"]),
+            "session_count": len(cell["session_ids"]),
+        }
+        for (date_key, hour), cell in sorted(cells.items())
+    ]
+    return {
+        "metric": "valid_segment_ms",
+        "unit": "milliseconds",
+        "start_at": heatmap_start,
+        "end_at": end,
+        "truncated": heatmap_start > start,
+        "dates": dates,
+        "hours": list(range(24)),
+        "cells": serialized,
+        "max_value_ms": max((cell["value_ms"] for cell in serialized), default=0),
     }
 
 
@@ -754,6 +823,7 @@ async def activity_analytics(
     dimensions = await activity_dimension_statistics(
         database, guild_id, rows, start_at, end_at
     )
+    heatmap = temporal_heatmap(rows, start_at, end_at, zone)
     delta = summary["total_ms"] - previous["total_ms"]
     return {
         "generated_at": now,
@@ -780,6 +850,7 @@ async def activity_analytics(
         "form_processing": forms,
         "administrative_profiles": profiles,
         "dimensions": dimensions,
+        "heatmap": heatmap,
         "periods": periods,
         "comparison": None
         if period == "all"

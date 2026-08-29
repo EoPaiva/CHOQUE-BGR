@@ -13,10 +13,22 @@ export type FormProcessing = { total: number; processors: { responsible_id: stri
 export type AdministrativeProfile = { responsible_id: string; total: number; categories: Record<string, number> };
 export type AnalyticsPulse = { active_now: number; today_total_ms: number; today_segment_ms: number; as_of: number; basis: string };
 export type AnalyticsDimension = { label: string; segment_ms: number; member_count: number; session_count: number };
+export type HeatmapCell = { date: string; hour: number; value_ms: number; member_count: number; session_count: number };
+export type ActivityHeatmap = {
+  metric: "valid_segment_ms";
+  unit: "milliseconds";
+  start_at: number;
+  end_at: number;
+  truncated: boolean;
+  dates: { key: string; label: string; weekday: number }[];
+  hours: number[];
+  cells: HeatmapCell[];
+  max_value_ms: number;
+};
 export type AnalyticsData = {
   generated_at: number; timezone: string; origin: string; coverage: string;
   period: string; granularity: string; start_at: number; end_at: number; has_records: boolean;
-  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; records?: AnalyticsRecords; anomalies?: AnalyticsAnomaly[]; administrative_activity?: AdministrativeActivity; tag_activity?: TagActivity; form_processing?: FormProcessing; administrative_profiles?: AdministrativeProfile[]; pulse?: AnalyticsPulse; dimensions?: { rank: AnalyticsDimension[]; position: AnalyticsDimension[] }; periods: AnalyticsPeriod[];
+  summary: AnalyticsSummary; session_stats?: SessionStats; new_member_activity?: NewMemberActivity; retention?: RetentionData; records?: AnalyticsRecords; anomalies?: AnalyticsAnomaly[]; administrative_activity?: AdministrativeActivity; tag_activity?: TagActivity; form_processing?: FormProcessing; administrative_profiles?: AdministrativeProfile[]; pulse?: AnalyticsPulse; dimensions?: { rank: AnalyticsDimension[]; position: AnalyticsDimension[] }; heatmap?: ActivityHeatmap; periods: AnalyticsPeriod[];
   comparison: null | { start_at: number; end_at: number; previous: AnalyticsSummary; delta_ms: number; change_percent: number | null };
 };
 export function analyticsTime(value: number, timezone: string) {

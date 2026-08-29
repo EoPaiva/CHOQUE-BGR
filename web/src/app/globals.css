@@ -143,7 +143,6 @@ code { font-family: var(--font-mono), monospace; }
 .weekly-service-chart svg text { fill: var(--text-muted); font: 10px var(--font-mono); }
 .chart-axis { stroke: var(--text-muted); }
 .chart-gridline { stroke: var(--line); }
-.chart-service-bar { fill: var(--success); }
 .operational-performance-chart { min-width: 0; overflow: hidden; }
 .operational-performance-chart { border-color: var(--line-strong); background: linear-gradient(145deg,rgba(19,35,28,.72),rgba(16,23,25,.96) 55%,rgba(13,18,20,.98)); box-shadow: 0 14px 30px rgba(0,0,0,.14); }
 .operational-performance-chart > .section-header { min-height: 70px; background: linear-gradient(90deg,rgba(39,199,107,.08),transparent 58%); }
@@ -157,9 +156,11 @@ code { font-family: var(--font-mono), monospace; }
 .performance-chart-wrap svg text { fill: var(--text-muted); font: 10px var(--font-mono); }
 .performance-point { outline: none; cursor: pointer; }
 .performance-point:focus-visible { filter: drop-shadow(0 0 5px var(--success)); }
-.performance-point .chart-service-bar { fill: #2bc875; opacity: .78; transition: opacity .12s ease, fill .12s ease, filter .12s ease; }
-.performance-point:hover .chart-service-bar,.performance-point.is-active .chart-service-bar { fill: #43df84; opacity: 1; }
-.chart-service-point { fill: var(--success); stroke: var(--surface); stroke-width: 1.5; }
+.performance-area { pointer-events: none; }
+.performance-line { fill: none; stroke: var(--success); stroke-width: 2.3; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 5px rgba(39,199,107,.18)); }
+.performance-hit { fill: transparent; }
+.chart-service-point { fill: var(--surface); stroke: var(--success); stroke-width: 2; transition: r .12s ease, fill .12s ease; }
+.performance-point:hover .chart-service-point,.performance-point.is-active .chart-service-point { fill: var(--success); }
 .chart-crosshair { stroke: var(--success); stroke-dasharray: 3 4; opacity: .65; }
 .performance-chart-tooltip { display: grid; gap: 3px; position: absolute; top: 16px; right: 24px; min-width: 170px; padding: 10px 12px; border: 1px solid var(--line-strong); background: rgba(15,24,26,.96); color: var(--text); box-shadow: 0 8px 20px rgba(0,0,0,.26); font-size: 12px; }
 .performance-chart-tooltip strong { font: 600 11px var(--font-mono); }

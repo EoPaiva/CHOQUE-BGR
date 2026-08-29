@@ -843,6 +843,10 @@ def test_analytics_permission_scope_and_bounded_query(api_client) -> None:
     assert isinstance(data["administrative_profiles"], list)
     assert all(set(item) == {"responsible_id", "total", "categories"} for item in data["administrative_profiles"])
     assert set(data["pulse"]) == {"active_now", "today_total_ms", "today_segment_ms", "as_of", "basis"}
+    assert set(data["heatmap"]) == {"metric", "unit", "start_at", "end_at", "truncated", "dates", "hours", "cells", "max_value_ms"}
+    assert data["heatmap"]["metric"] == "valid_segment_ms"
+    assert len(data["heatmap"]["dates"]) <= 31
+    assert all(set(cell) == {"date", "hour", "value_ms", "member_count", "session_count"} for cell in data["heatmap"]["cells"])
     assert "discord_id" not in response.text and "member_id" not in response.text
     for query in ("period=bad", "granularity=bad", "period=custom&start=2026-02-30&end=2026-03-01", "period=365d&granularity=hour"):
         invalid = client.get(f"/v1/analytics/activity?{query}", headers=_headers(ADMIN_DISCORD_ID))

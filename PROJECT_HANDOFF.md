@@ -1269,6 +1269,9 @@ Discord como verdade operacional, formato `[ABREVIAÇÃO] NOME [ID]`, histórico
 debounce, locks descartáveis, políticas de múltiplos/sem cargo, enforcement e reconciliação de
 startup. O rollout real reconciliou 3/3 membros. Há apenas uma configuração externa pendente: mover
 o cargo do bot acima de Comandante Geral para que o Discord permita alterar o apelido desse usuário.
+Os grupos funcionais `PRAÇA`/`PRAÇAS`, `PRAÇA GRADUADO(S)` e `OFICIAL/OFICIAIS` são prefixos
+visuais (`[PR]`, `[PG]`, `[OF]`) e têm prioridade sobre a patente individual; o listener também
+reconhece o nome vivo do cargo para cobrir variações de grafia não persistidas no registry.
 
 ### Matriz de qualificação e dossiê
 

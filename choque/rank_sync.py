@@ -439,7 +439,12 @@ class RankSyncService:
         return sorted(resolved, key=lambda item: (-item[2], item[0]))
 
     async def _nickname_prefix_for_roles(
-        self, guild_id: int, rank_prefix: str, role_ids: set[int]
+        self,
+        guild_id: int,
+        rank_prefix: str,
+        role_ids: set[int],
+        *,
+        role_names: dict[int, str] | None = None,
     ) -> str:
         """Apply the approved Companheiro de Farda identity prefix.
 
@@ -450,6 +455,21 @@ class RankSyncService:
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id and int(companion_role_id) in role_ids:
             return "COMP.F"
+
+        # Prefer the live Discord labels when available. This keeps nickname
+        # synchronization working even if the persisted registry/mapping was
+        # created with a different spelling (for example PRAÇA vs PRAÇAS).
+        live_groups = [
+            (
+                functional_nickname_prefix_priority_for_name(name),
+                functional_nickname_prefix_for_name(name),
+            )
+            for role_id, name in (role_names or {}).items()
+            if role_id in role_ids and functional_nickname_prefix_for_name(name)
+        ]
+        if live_groups:
+            live_groups.sort(key=lambda item: -item[0])
+            return str(live_groups[0][1])
 
         # Group roles are presentation-only. Resolve their names from the
         # canonical mapping/registry and let the most specific group drive the
@@ -650,6 +670,7 @@ class RankSyncService:
         role_ids: set[int],
         *,
         missing_policy: str,
+        role_names: dict[int, str] | None = None,
     ) -> _DesiredIdentity:
         guild_id = int(member["guild_id"])
         cursor = await connection.execute(
@@ -745,7 +766,7 @@ class RankSyncService:
 
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         nickname_prefix = await self._nickname_prefix_for_roles(
-            guild_id, rank_prefix, role_ids
+            guild_id, rank_prefix, role_ids, role_names=role_names
         )
         relevant_ids = {
             int(row["discord_role_id"])
@@ -1661,6 +1682,7 @@ class RankSyncService:
         source: str,
         actor_id: int | None,
         correlation_id: str,
+        role_names: dict[int, str] | None = None,
     ) -> RankSyncResult:
         missing_policy = str(
             await self.settings.get(guild_id, "missing_rank_role_policy", "KEEP_LAST")
@@ -1682,7 +1704,11 @@ class RankSyncService:
                 connection, int(member["id"])
             )
             desired = await self._resolve_desired_identity(
-                connection, member, role_ids, missing_policy=missing_policy
+                connection,
+                member,
+                role_ids,
+                missing_policy=missing_policy,
+                role_names=role_names,
             )
             before = self._snapshot(
                 member,
@@ -2369,6 +2395,7 @@ class RankSyncService:
                 source=source,
                 actor_id=actor_id,
                 correlation_id=operation_correlation_id,
+                role_names={int(role.id): str(role.name) for role in target.roles},
             )
             if not result.registered:
                 return result

@@ -1,12 +1,16 @@
 import { Clock3, Network, ShieldCheck, UserRound } from "lucide-react";
 
-import { MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
-import { getAccessContext } from "@/lib/api";
-import { dateTime, isoDateTime } from "@/lib/format";
+import { DataTable, EmptyState, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
+import { commandCenterFetch, getAccessContext } from "@/lib/api";
+import { dateTime, duration, isoDateTime, label } from "@/lib/format";
+
+type Row = Record<string, unknown>;
 
 export default async function ProfilePage() {
   const context = await getAccessContext();
   const { member, access } = context;
+  const dossierResponse = await commandCenterFetch<{ dossier: { valid_hours_ms: number; patrol_statistics: Row; qualifications: Row[]; punishments: Row[]; flags: Row[]; personnel_actions: Row[] } }>(`/v1/members/${String(member.discord_id)}`);
+  const dossier = dossierResponse.dossier;
 
   return <>
     <PageHeader
@@ -52,6 +56,27 @@ export default async function ProfilePage() {
           <div><span>Discord ID</span><code>{member.discord_id}</code></div>
           <div><span>Versão de autorização</span><code>v{access.authorization_version}</code></div>
         </div>
+      </section>
+      <section className="command-section">
+        <SectionHeader index="04" title="Atividade e histórico" meta="Dados do domínio canônico" />
+        <MetricStrip items={[
+          { label: "HORAS VÁLIDAS", value: duration(Number(dossier.valid_hours_ms)) },
+          { label: "PATRULHAS", value: String(dossier.patrol_statistics.total ?? 0) },
+          { label: "ADVS / MEDIDAS", value: String(dossier.punishments.length), tone: dossier.punishments.length ? "warning" : undefined },
+          { label: "ALERTAS OPERACIONAIS", value: String(dossier.flags.length), tone: dossier.flags.length ? "warning" : undefined },
+        ]} />
+      </section>
+      <section className="command-section">
+        <SectionHeader index="05" title="Cursos e qualificações" meta={`${dossier.qualifications.length} registro(s)`} />
+        {dossier.qualifications.length ? <DataTable caption="Meus cursos e qualificações" rows={dossier.qualifications} columns={[
+          { key: "course_name", label: "CURSO", render: (row) => <strong>{String(row.course_name ?? "—")}</strong> },
+          { key: "result", label: "RESULTADO", render: (row) => <Status value={row.result} /> },
+          { key: "recorded_at", label: "REGISTRO", render: (row) => row.recorded_at ? dateTime(Number(row.recorded_at)) : "—" },
+        ]} /> : <EmptyState title="Nenhuma qualificação registrada" detail="Cursos concluídos aparecerão aqui após a decisão do instrutor." />}
+      </section>
+      <section className="command-section">
+        <SectionHeader index="06" title="Linha funcional" meta={`${dossier.personnel_actions.length} movimentação(ões)`} />
+        {dossier.personnel_actions.length ? <div className="timeline">{dossier.personnel_actions.slice(0, 8).map((row) => <div key={String(row.id)}><time dateTime={isoDateTime(row.created_at)}>{dateTime(Number(row.created_at))}</time><span /><div><strong>{label(row.action_type)}</strong><p>{String(row.reason ?? "Sem observação")}</p></div></div>)}</div> : <EmptyState title="Nenhuma movimentação recente" detail="Promoções e alterações funcionais confirmadas serão registradas nesta linha." />}
       </section>
     </div>
   </>;

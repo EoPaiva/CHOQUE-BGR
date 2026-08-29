@@ -1,9 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ getAccessContext: vi.fn() }));
+const api = vi.hoisted(() => ({ getAccessContext: vi.fn(), commandCenterFetch: vi.fn() }));
 
-vi.mock("@/lib/api", () => ({ getAccessContext: api.getAccessContext }));
+vi.mock("@/lib/api", () => ({ getAccessContext: api.getAccessContext, commandCenterFetch: api.commandCenterFetch }));
 
 import ProfilePage from "./page";
 
@@ -23,6 +23,9 @@ describe("functional identity profile", () => {
         discord_synced_at: Date.parse("2026-08-27T05:29:00.000Z"),
       },
       access: { profile_name: "ALTO COMANDO", authorization_version: 7 },
+    });
+    api.commandCenterFetch.mockResolvedValue({
+      dossier: { valid_hours_ms: 0, patrol_statistics: {}, qualifications: [], punishments: [], flags: [], personnel_actions: [] },
     });
 
     render(await ProfilePage());

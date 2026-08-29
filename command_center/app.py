@@ -2806,11 +2806,28 @@ async def audit(
     request: Request,
     actor: Actor,
     limit: int = Query(100, ge=1, le=250),
+    action: str = Query(default="", max_length=100),
+    actor_id: str = Query(default="", max_length=30),
+    search: str = Query(default="", max_length=100),
 ) -> Any:
     require_permission(actor, "decisions.view")
+    filters = ["guild_id=?"]
+    params: list[object] = [actor.guild_id]
+    if action.strip():
+        filters.append("action=?")
+        params.append(action.strip().upper())
+    if actor_id.strip().isdigit():
+        filters.append("actor_id=?")
+        params.append(int(actor_id.strip()))
+    if search.strip():
+        filters.append("(action LIKE ? OR reason LIKE ? OR correlation_id LIKE ?)")
+        term = f"%{search.strip()}%"
+        params.extend([term, term, term])
+    params.append(limit)
     rows = await request.app.state.services.database.fetchall(
-        "SELECT * FROM audit_logs WHERE guild_id=? ORDER BY created_at DESC, id DESC LIMIT ?",
-        (actor.guild_id, limit),
+        f"SELECT * FROM audit_logs WHERE {' AND '.join(filters)} "
+        "ORDER BY created_at DESC, id DESC LIMIT ?",
+        tuple(params),
     )
     return plain(rows)
 
@@ -3293,8 +3310,6 @@ async def maintenance(
 @app.get("/v1/recruitment/current")
 async def recruitment_current(request: Request, caller: Internal) -> Any:
     services = request.app.state.services
-    await services.recruitment.ensure_defaults(caller.guild_id)
-    await services.recruitment_analysis.ensure_defaults(caller.guild_id)
     campaign = await services.recruitment.current_campaign(caller.guild_id)
     if not campaign:
         return {"campaign": None}
@@ -3316,8 +3331,6 @@ async def recruitment_current(request: Request, caller: Internal) -> Any:
 
 @app.get("/v1/recruitment/eligibility")
 async def recruitment_eligibility(request: Request, candidate: Candidate) -> Any:
-    await request.app.state.services.recruitment.ensure_defaults(candidate.guild_id)
-    await request.app.state.services.recruitment_analysis.ensure_defaults(candidate.guild_id)
     result = await request.app.state.services.recruitment.eligibility(
         candidate.guild_id, candidate.discord_id
     )
@@ -3356,6 +3369,10 @@ async def recruitment_start_application(
             age=body.age,
             idempotency_key=body.idempotency_key,
             consent_accepted=body.consent_accepted,
+            # Candidate requests can only be produced by the BFF identity
+            # adapter. The web layer now accepts only an Auth.js Discord
+            # session; guild membership remains an independent fact.
+            account_ownership_verified=True,
             guild_membership_verified=candidate.guild_verified,
         )
     )

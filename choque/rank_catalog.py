@@ -55,14 +55,22 @@ MILITARY_RANK_ALIASES = {
 FUNCTIONAL_NICKNAME_PREFIXES = {
     "praca": "[PR]",
     "pracas": "[PR]",
+    "praca graduado": "[PG]",
+    "praca graduados": "[PG]",
+    "pracas graduado": "[PG]",
     "pracas graduados": "[PG]",
+    "oficial": "[OF]",
     "oficiais": "[OF]",
 }
 
 FUNCTIONAL_NICKNAME_PREFIX_PRIORITIES = {
     "praca": 100,
     "pracas": 100,
+    "praca graduado": 200,
+    "praca graduados": 200,
+    "pracas graduado": 200,
     "pracas graduados": 200,
+    "oficial": 300,
     "oficiais": 300,
 }
 

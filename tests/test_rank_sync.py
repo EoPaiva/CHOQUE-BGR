@@ -562,6 +562,20 @@ async def test_functional_group_prefix_uses_highest_group_as_visual_identity(
     )
 
 
+@pytest.mark.parametrize(
+    ("role_name", "expected"),
+    [
+        ("PRA" + chr(0x00C7) + "A", "[PR]"),
+        ("PRA" + chr(0x00C7) + "A GRADUADOS", "[PG]"),
+        ("OFICIAL", "[OF]"),
+    ],
+)
+def test_functional_group_prefix_accepts_live_role_name_variants(role_name, expected):
+    from choque.rank_catalog import functional_nickname_prefix_for_name
+
+    assert functional_nickname_prefix_for_name(role_name) == expected
+
+
 @pytest.mark.asyncio
 async def test_08_startup_reconciliation_uses_discord_as_truth(service_bundle):
     ranks, _ = await seed_ranks(service_bundle, current_level=1)

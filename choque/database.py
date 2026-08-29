@@ -4685,6 +4685,36 @@ CREATE INDEX ix_recruitment_waitlist_queue
 ON recruitment_waitlist_entries(guild_id, campaign_id, status, priority DESC, created_at, id);
 """
 
+MIGRATION_059 = """
+-- Regras de desligamento do efetivo: a decisão automática fica registrada
+-- antes de qualquer chamada ao Discord, e a sincronização de cargos/apelido
+-- pode ser repetida com segurança após reinício ou falha de permissão.
+CREATE TABLE personnel_automatic_dismissals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    rule_code TEXT NOT NULL CHECK (
+        rule_code IN ('TAG_NOT_REQUESTED_2D','RECRUIT_NO_POINT_2D','SOLDIER_NO_POINT_2D')
+    ),
+    cycle_started_at INTEGER NOT NULL,
+    punishment_id INTEGER NOT NULL REFERENCES punishments(id) ON DELETE RESTRICT,
+    reason TEXT NOT NULL,
+    discord_sync_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
+        discord_sync_status IN ('PENDING','SYNCED','FAILED')
+    ),
+    sync_attempts INTEGER NOT NULL DEFAULT 0 CHECK (sync_attempts >= 0),
+    last_sync_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, member_id, rule_code, cycle_started_at),
+    UNIQUE(punishment_id)
+);
+
+CREATE INDEX ix_personnel_automatic_dismissals_sync
+ON personnel_automatic_dismissals(guild_id, discord_sync_status, updated_at, id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4744,6 +4774,7 @@ MIGRATIONS = (
     (56, MIGRATION_056),
     (57, MIGRATION_057),
     (58, MIGRATION_058),
+    (59, MIGRATION_059),
 )
 
 

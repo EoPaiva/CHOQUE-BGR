@@ -14,6 +14,7 @@ from .database import Database
 from .dismissals import enqueue_dismissal_notification
 from .errors import ConflictError, NotFoundError, ValidationError
 from .models import MemberStatus, PunishmentType
+from .rank_catalog import normalize_rank_name
 from .settings import SettingsService
 from .shift_validation import countable_shift_clause
 from .shifts import ShiftService
@@ -612,10 +613,11 @@ class ActivityService:
         return result
 
     async def scan_absence_alerts(self, guild_id: int) -> list[dict[str, object]]:
-        """Create each 3/7/10-day alert once and return pending deliveries.
+        """Create each 3/7/10-day command alert once and return pending deliveries.
 
-        The cycle key is the member's last real activity timestamp. A later
-        activity naturally starts a new cycle without deleting history.
+        The cycle is anchored on the latest countable point (falling back to
+        the latest activity/join for legacy records). Reaching a later point
+        naturally starts a new cycle without deleting history.
         """
         now = self.clock()
         identity_source_guild_id = await self.settings.get(guild_id, "identity_source_guild_id")
@@ -636,10 +638,29 @@ class ActivityService:
             cursor = await connection.execute(
                 """
                 SELECT m.id AS member_id, m.discord_id, m.mta_nick,
-                       COALESCE(m.last_activity_at, m.joined_at) AS cycle_started_at,
+                       m.joined_at, m.last_activity_at,
+                       r.name AS rank_name,
+                       CASE WHEN r.id IS NULL THEN COALESCE((
+                           SELECT MAX(COALESCE(s.ended_at, s.started_at))
+                           FROM shifts s
+                           WHERE s.guild_id=m.guild_id AND s.member_id=m.id
+                             AND {countable}
+                       ), m.last_activity_at, m.joined_at) ELSE COALESCE((
+                           SELECT MAX(COALESCE(s3.ended_at, s3.started_at))
+                           FROM shifts s3
+                           WHERE s3.guild_id=m.guild_id AND s3.member_id=m.id
+                             AND {countable3}
+                       ), m.joined_at) END AS cycle_started_at,
+                       (
+                           SELECT MAX(COALESCE(s2.ended_at, s2.started_at))
+                           FROM shifts s2
+                           WHERE s2.guild_id=m.guild_id AND s2.member_id=m.id
+                             AND {countable2}
+                       ) AS last_point_at,
                        COALESCE(su.unit_code, NULLIF(m.unit, 'BGR')) AS unit_code,
                        COALESCE(ac.disabled, 0) AS alerts_disabled
                 FROM members m
+                LEFT JOIN ranks r ON r.id=m.rank_id AND r.guild_id=m.guild_id
                 LEFT JOIN special_unit_memberships su
                   ON su.canonical_guild_id=m.guild_id AND su.member_id=m.id
                  AND su.status='ACTIVE'
@@ -647,8 +668,12 @@ class ActivityService:
                   ON ac.guild_id=m.guild_id AND ac.member_id=m.id
                 WHERE m.guild_id=? AND m.status='ACTIVE'
                 ORDER BY m.id
-                """,
-                (guild_id,),
+                """.format(
+                    countable=countable_shift_clause("s", "validation_segment"),
+                    countable2=countable_shift_clause("s2", "validation_segment2"),
+                    countable3=countable_shift_clause("s3", "validation_segment3"),
+                ),
+                (now, now, now, guild_id),
             )
             members = await cursor.fetchall()
             for member in members:
@@ -675,6 +700,20 @@ class ActivityService:
                         (terminal, now, guild_id, member_id),
                     )
                     continue
+                # Recrutas e soldados são tratados pela regra automática de
+                # desligamento; o alerta humano fica reservado às demais
+                # patentes. Registros sem patente continuam visíveis para o
+                # Comando até que a identidade seja completada.
+                if normalize_rank_name(str(member["rank_name"] or "")) in {"recruta", "soldado"}:
+                    await connection.execute(
+                        """
+                        UPDATE activity_absence_alerts
+                        SET status='DISABLED', updated_at=?
+                        WHERE guild_id=? AND member_id=? AND status='PENDING'
+                        """,
+                        (now, guild_id, member_id),
+                    )
+                    continue
                 days = max(0, (now - cycle_started_at) // DAY_MS)
                 for threshold in (3, 7, 10):
                     if days < threshold:
@@ -699,16 +738,200 @@ class ActivityService:
                     )
             cursor = await connection.execute(
                 """
-                SELECT aa.*, m.mta_nick, r.name AS rank_name
+                SELECT aa.*, m.mta_nick, m.last_activity_at, r.name AS rank_name,
+                       (
+                           SELECT MAX(COALESCE(s.ended_at, s.started_at))
+                           FROM shifts s
+                           WHERE s.guild_id=m.guild_id AND s.member_id=m.id
+                             AND {countable}
+                       ) AS last_point_at
                 FROM activity_absence_alerts aa
                 JOIN members m ON m.id=aa.member_id
                 LEFT JOIN ranks r ON r.id=m.rank_id
                 WHERE aa.guild_id=? AND aa.status='PENDING'
                 ORDER BY aa.created_at, aa.threshold_days, aa.id
-                """,
-                (guild_id,),
+                """.format(countable=countable_shift_clause("s", "validation_segment")),
+                (now, guild_id),
             )
-            return [dict(row) for row in await cursor.fetchall()]
+            rows = [dict(row) for row in await cursor.fetchall()]
+            return rows
+
+    async def enforce_dismissal_rules(self, guild_id: int) -> list[dict[str, object]]:
+        """Apply the two-day automatic rules exactly once per member/cycle.
+
+        The database transition and punishment ledger are committed before the
+        Discord role/nickname operation. ``personnel_automatic_dismissals`` is
+        the durable retry queue consumed by the Discord cog.
+        """
+        now = self.clock()
+        identity_source_guild_id = await self.settings.get(guild_id, "identity_source_guild_id")
+        if identity_source_guild_id and int(identity_source_guild_id) != guild_id:
+            return []
+        countable = countable_shift_clause("s", "validation_segment")
+        created: list[dict[str, object]] = []
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                f"""
+                SELECT m.id AS member_id, m.discord_id, m.joined_at,
+                       m.tag_status, r.name AS rank_name,
+                       COALESCE((
+                           SELECT MAX(COALESCE(s.ended_at, s.started_at))
+                           FROM shifts s
+                           WHERE s.guild_id=m.guild_id AND s.member_id=m.id
+                             AND {countable}
+                       ), m.joined_at) AS last_point_at,
+                       EXISTS(
+                           SELECT 1 FROM tag_requests tr
+                           WHERE tr.guild_id=m.guild_id AND tr.member_id=m.id
+                       ) AS has_tag_request,
+                       EXISTS(
+                           SELECT 1 FROM absence_requests ar
+                           WHERE ar.guild_id=m.guild_id AND ar.member_id=m.id
+                             AND ar.status='APPROVED' AND ar.starts_at<=? AND ar.ends_at>?
+                       ) AS justified
+                FROM members m
+                LEFT JOIN ranks r ON r.id=m.rank_id AND r.guild_id=m.guild_id
+                WHERE m.guild_id=? AND m.status='ACTIVE'
+                ORDER BY m.id
+                """,
+                (now, now, now, guild_id),
+            )
+            members = await cursor.fetchall()
+            for member in members:
+                if bool(member["justified"]):
+                    continue
+                joined_at = int(member["joined_at"])
+                last_point_at = int(member["last_point_at"] or joined_at)
+                if now - joined_at < 2 * DAY_MS:
+                    continue
+                rank = normalize_rank_name(str(member["rank_name"] or ""))
+                if not bool(member["has_tag_request"]):
+                    rule_code = "TAG_NOT_REQUESTED_2D"
+                    anchor = joined_at
+                    reason = (
+                        "Desligamento automático: membro registrado há 2 dias sem solicitar a tag."
+                    )
+                elif rank in {"recruta", "soldado"} and now - last_point_at >= 2 * DAY_MS:
+                    rule_code = (
+                        "RECRUIT_NO_POINT_2D"
+                        if rank == "recruta"
+                        else "SOLDIER_NO_POINT_2D"
+                    )
+                    anchor = last_point_at
+                    reason = (
+                        "Desligamento automático: Recruta/Soldado há 2 dias sem registro de ponto."
+                    )
+                else:
+                    continue
+
+                member_id = int(member["member_id"])
+                discord_id = int(member["discord_id"])
+                cursor = await connection.execute(
+                    """
+                    SELECT 1 FROM personnel_automatic_dismissals
+                    WHERE guild_id=? AND member_id=? AND rule_code=? AND cycle_started_at=?
+                    """,
+                    (guild_id, member_id, rule_code, anchor),
+                )
+                if await cursor.fetchone() is not None:
+                    continue
+                cursor = await connection.execute(
+                    """
+                    SELECT 1 FROM punishments
+                    WHERE guild_id=? AND member_id=? AND punishment_type='DISMISSAL'
+                      AND status IN ('SCHEDULED','ACTIVE')
+                    """,
+                    (guild_id, member_id),
+                )
+                if await cursor.fetchone() is not None:
+                    continue
+                cursor = await connection.execute(
+                    """
+                    INSERT INTO punishments(
+                        guild_id, member_id, discord_id, punishment_type, reason,
+                        previous_member_status, starts_at, ends_at, created_by, created_at
+                    ) VALUES (?, ?, ?, 'DISMISSAL', ?, 'ACTIVE', ?, NULL, 0, ?)
+                    """,
+                    (guild_id, member_id, discord_id, reason, now, now),
+                )
+                punishment_id = int(cursor.lastrowid)
+                await connection.execute(
+                    "UPDATE members SET status='DISMISSED', updated_at=? WHERE id=? AND status='ACTIVE'",
+                    (now, member_id),
+                )
+                await connection.execute(
+                    """
+                    INSERT INTO personnel_automatic_dismissals(
+                        guild_id, member_id, discord_id, rule_code, cycle_started_at,
+                        punishment_id, reason, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (guild_id, member_id, discord_id, rule_code, anchor, punishment_id, reason, now, now),
+                )
+                await self.audit.record(
+                    guild_id,
+                    "PERSONNEL_AUTOMATIC_MEMBER_DISMISSED",
+                    actor_id=0,
+                    target_id=discord_id,
+                    before={"status": MemberStatus.ACTIVE.value},
+                    after={
+                        "status": MemberStatus.DISMISSED.value,
+                        "rule_code": rule_code,
+                        "cycle_started_at": anchor,
+                    },
+                    reason=reason,
+                    connection=connection,
+                )
+                await enqueue_dismissal_notification(
+                    connection,
+                    guild_id=guild_id,
+                    subject_id=punishment_id,
+                    discord_id=discord_id,
+                    actor_id=0,
+                    occurred_at=now,
+                    source="DIRECT_STATUS_CHANGE",
+                    correlation_id=f"dismissal-notification-automatic-{punishment_id}",
+                )
+                created.append({
+                    "member_id": member_id,
+                    "discord_id": discord_id,
+                    "rule_code": rule_code,
+                    "punishment_id": punishment_id,
+                    "reason": reason,
+                })
+        for item in created:
+            await self.shifts.finalize_role_loss(
+                guild_id,
+                int(item["discord_id"]),
+                reason="PERSONNEL_AUTOMATIC_DISMISSAL",
+            )
+        return created
+
+    async def pending_automatic_dismissal_syncs(self, guild_id: int) -> list[dict[str, object]]:
+        rows = await self.database.fetchall(
+            """
+            SELECT * FROM personnel_automatic_dismissals
+            WHERE guild_id=? AND discord_sync_status IN ('PENDING','FAILED')
+            ORDER BY updated_at, id
+            """,
+            (guild_id,),
+        )
+        return [dict(row) for row in rows]
+
+    async def mark_automatic_dismissal_synced(
+        self, guild_id: int, dismissal_id: int, *, error: str | None = None
+    ) -> None:
+        now = self.clock()
+        status = "FAILED" if error else "SYNCED"
+        await self.database.execute(
+            """
+            UPDATE personnel_automatic_dismissals
+            SET discord_sync_status=?, sync_attempts=sync_attempts+1,
+                last_sync_error=?, updated_at=?
+            WHERE guild_id=? AND id=?
+            """,
+            (status, error, now, guild_id, dismissal_id),
+        )
 
     async def mark_absence_alert_delivered(
         self, guild_id: int, alert_id: int, channel_id: int, message_id: int

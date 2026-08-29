@@ -1,5 +1,21 @@
 # SESSION_HANDOFF.md
 
+## Política de desligamento do efetivo — implementação local — 2026-08-29
+
+- Migration 59 cria a fila idempotente `personnel_automatic_dismissals`, registrando a regra,
+  punição, auditoria e estado de sincronização Discord antes de efeitos externos.
+- `ActivityService.enforce_dismissal_rules` aplica: membro registrado sem qualquer solicitação de
+  tag após 2 dias; Recruta/Soldado sem ponto válido por 2 dias desde a entrada ou último ponto.
+  Afastamento aprovado suspende a avaliação. Patentes superiores nunca são desligadas pela rotina.
+- `scan_absence_alerts` passou a ancorar patentes conhecidas no último ponto válido e inclui no
+  alerta patente, último ponto e última atividade. O botão existente continua exigindo confirmação
+  autorizada do Comando.
+- O cog de atividade repete `sync_member_status_roles` para cada desligamento automático pendente,
+  removendo cargos gerenciados e restaurando o apelido pelo fluxo padrão; falhas permanecem na fila.
+- Validação local: 15 testes de atividade, 69 testes relacionados (atividade, banco, rank sync e
+  notificações) e Ruff passaram. Ainda não houve commit/push, migration real, deploy ou alteração
+  no Discord. Promoção para `main` requer gates completos e autorização explícita.
+
 ## Promoção autorizada para main — 2026-08-28
 
 O proprietário pediu subir para `main` se não houver problemas. O corte de Analytics abaixo será

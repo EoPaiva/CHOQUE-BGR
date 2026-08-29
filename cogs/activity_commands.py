@@ -924,8 +924,9 @@ class ActivityCommands(commands.Cog):
                 self.bot.config.branding,
                 title="📊 Gestão de Atividade",
                 description=(
-                    "Acompanhe metas, inatividade e relatórios. Os dados apoiam decisões humanas; "
-                    "o módulo não pune ou desliga membros automaticamente."
+                    "Acompanhe metas, inatividade e relatórios. Recrutas e Soldados sem ponto "
+                    "por 2 dias seguem a regra automática; patentes superiores geram alerta "
+                    "para decisão humana do Comando."
                 ),
             ),
             view=ActivityAdminView(),
@@ -968,10 +969,48 @@ class ActivityCommands(commands.Cog):
     async def weekly_close_loop(self) -> None:
         for guild in self.bot.guilds:
             try:
+                automatic = await self.services.activity.enforce_dismissal_rules(guild.id)
+                if automatic:
+                    LOGGER.info(
+                        "Desligamentos automáticos aplicados na guild %s: %s",
+                        guild.id,
+                        len(automatic),
+                    )
+                await self.deliver_automatic_dismissal_syncs(guild)
                 await self.services.activity.close_completed_weeks(guild.id)
                 await self.deliver_absence_alerts(guild)
             except Exception:
                 LOGGER.exception("Falha no fechamento semanal da guild %s", guild.id)
+
+    async def deliver_automatic_dismissal_syncs(self, guild: discord.Guild) -> int:
+        """Retry the standard Discord cleanup after the DB decision commits."""
+        synced = 0
+        for item in await self.services.activity.pending_automatic_dismissal_syncs(guild.id):
+            target = guild.get_member(int(item["discord_id"]))
+            if target is None:
+                try:
+                    target = await guild.fetch_member(int(item["discord_id"]))
+                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    continue
+            if target.bot:
+                await self.services.activity.mark_automatic_dismissal_synced(
+                    guild.id, int(item["id"]), error="Conta de bot ignorada"
+                )
+                continue
+            warning = await sync_member_status_roles(self.bot, guild, target, "DISMISSED")
+            await self.services.activity.mark_automatic_dismissal_synced(
+                guild.id, int(item["id"]), error=warning
+            )
+            if warning:
+                LOGGER.warning(
+                    "Falha ao sincronizar desligamento automático %s na guild %s: %s",
+                    item["discord_id"],
+                    guild.id,
+                    warning,
+                )
+            else:
+                synced += 1
+        return synced
 
     async def deliver_absence_alerts(self, guild: discord.Guild) -> int:
         delivered = 0
@@ -1018,14 +1057,26 @@ class ActivityCommands(commands.Cog):
                 continue
             threshold = int(alert["threshold_days"])
             title, color = labels[threshold]
+            last_activity = alert.get("last_activity_at")
+            last_activity_label = (
+                discord_timestamp(int(last_activity), "d") if last_activity else "não registrada"
+            )
+            last_point = alert.get("last_point_at")
+            last_point_label = (
+                discord_timestamp(int(last_point), "d") if last_point else "não registrado"
+            )
+            rank_name = str(alert.get("rank_name") or "Patente não informada")
             embed = discord.Embed(
                 title=title,
                 description=(
                     f"O membro <@{alert['discord_id']}> está há **{threshold} dias** "
-                    "sem atividade registrada na corporação.\n\n"
-                    f"**Última atividade:** {discord_timestamp(int(alert['cycle_started_at']), 'd')}\n"
+                    "sem registro de ponto válido.\n\n"
+                    f"**Patente:** {rank_name}\n"
+                    f"**Último ponto:** {last_point_label}\n"
+                    f"**Última atividade:** {last_activity_label}\n"
                     f"**Unidade:** `{unit_code or 'GERAL'}`\n\n"
-                    "O aviso não aplica punição automaticamente. A decisão de desligar "
+                    "Patentes acima de Recruta/Soldado não são desligadas automaticamente. "
+                    "A decisão de desligar "
                     "exige confirmação humana e é registrada no cadastro principal."
                 ),
                 color=color,

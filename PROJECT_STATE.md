@@ -16,7 +16,8 @@ Discord, com Centro de Comando Web sobre as mesmas regras de domínio.
 continuam humanas; toda mutação relevante é autorizada no backend, persistida com auditoria e
 sincronizada com o Discord de forma recuperável.
 
-**Status geral:** sistema em produção, atualizado para migration **57** em 28/08/2026.
+**Status geral:** sistema em produção na migration **58**; a branch `Desenvolvimento` contém a
+ migration **59** da política de desligamento, ainda não promovida nem executada em produção.
 Revisões de carreira, motivo público versionado e recovery de boletins publicados após backup
 frio, restore drill e ensaio de migração em cópia. Integridade/FK, processos e HTTP verificados.
 Código `f3cd9e3` promovido por PR13 (`08104d7`); Web READY no domínio principal.
@@ -132,7 +133,10 @@ cargo apresentado pela interface não constitui autorização.
 ### D004 — Decisão humana em fluxos sensíveis
 
 Recrutamento, punições, promoções, transferências e avaliações assistidas não podem produzir decisão
-administrativa automática. Análises e indicadores são apenas evidência para um responsável humano.
+administrativa automática. A única exceção explícita é a política de desligamento do efetivo:
+somente ausência de tag por 2 dias ou Recruta/Soldado sem ponto por 2 dias pode gerar desligamento
+automático, sempre com auditoria, punição e fila de sincronização Discord; patentes superiores
+geram apenas alerta para confirmação humana.
 
 ### D005 — Identidade por IDs estáveis
 
@@ -165,7 +169,9 @@ isolado.
 - Não executar efeitos externos antes do commit transacional correspondente.
 - Não rodar duas instâncias contra o mesmo SQLite.
 - Não inferir permissão, patente ou identidade por texto/nome visual.
-- Não reduzir patente automaticamente nem aplicar punição/desligamento por indicador.
+- Não reduzir patente automaticamente nem aplicar punição/desligamento por indicador de atividade;
+  a exceção de desligamento automático por tag ausente ou falta de ponto de Recruta/Soldado segue
+  a regra D004 e não se baseia em score.
 - Não representar dados simulados como produção.
 - Não remover funções existentes em reformulações visuais.
 - Alterações de schema exigem migration segura, backup e teste sobre cópia antes do rollout.

@@ -985,6 +985,13 @@ class ActivityCommands(commands.Cog):
     async def deliver_automatic_dismissal_syncs(self, guild: discord.Guild) -> int:
         """Retry the standard Discord cleanup after the DB decision commits."""
         synced = 0
+        linked_guilds = []
+        for candidate in self.bot.guilds:
+            if candidate.id == guild.id:
+                continue
+            source_id = await self.services.settings.get(candidate.id, "identity_source_guild_id")
+            if source_id and int(source_id) == guild.id:
+                linked_guilds.append(candidate)
         for item in await self.services.activity.pending_automatic_dismissal_syncs(guild.id):
             target = guild.get_member(int(item["discord_id"]))
             if target is None:
@@ -998,6 +1005,27 @@ class ActivityCommands(commands.Cog):
                 )
                 continue
             warning = await sync_member_status_roles(self.bot, guild, target, "DISMISSED")
+            if not warning:
+                for linked_guild in linked_guilds:
+                    linked_target = linked_guild.get_member(int(item["discord_id"]))
+                    if linked_target is None:
+                        try:
+                            linked_target = await linked_guild.fetch_member(int(item["discord_id"]))
+                        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                            warning = "Membro indisponível no servidor vinculado."
+                            break
+                    if linked_target.bot:
+                        continue
+                    warning = await sync_member_status_roles(
+                        self.bot, linked_guild, linked_target, "DISMISSED"
+                    )
+                    if warning:
+                        break
+                    await self.services.database.execute(
+                        "UPDATE members SET status='DISMISSED', updated_at=? "
+                        "WHERE guild_id=? AND discord_id=?",
+                        (self.services.activity.clock(), linked_guild.id, int(item["discord_id"])),
+                    )
             await self.services.activity.mark_automatic_dismissal_synced(
                 guild.id, int(item["id"]), error=warning
             )

@@ -12,6 +12,7 @@ from discord.ext import commands, tasks
 from choque.embeds import branded_embed
 from choque.errors import NotFoundError, PermissionDenied, ValidationError
 from choque.models import PersonnelActionType, PunishmentType
+from choque.source_labels import source_label
 from choque.time_utils import discord_timestamp, format_duration, period_bounds, utc_now_ms
 from cogs.config_ui import respond_error
 from cogs.member_sync import sync_member_status_roles, sync_rank_to_discord, sync_registered_member
@@ -795,7 +796,7 @@ class GateRegistrationSelect(discord.ui.Select):
                 f"**ID BGR:** {record['bgr_id'] or '—'}\n"
                 f"**Situação:** `{record['status']}`\n"
                 f"**Conflito:** `{record['conflict_code'] or 'NENHUM'}`\n"
-                f"**Origem:** `{record['source']}`"
+                f"**Origem:** {source_label(record['source'])}"
             ),
         )
         await interaction.response.edit_message(

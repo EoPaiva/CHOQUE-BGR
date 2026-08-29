@@ -13,6 +13,7 @@ from choque.dismissals import backfill_historical_dismissals, dismissal_public_r
 from choque.embeds import branded_embed
 from choque.errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from choque.models import PersonnelActionType
+from choque.source_labels import source_label
 from choque.time_utils import discord_timestamp, format_duration, period_bounds
 from cogs.career_publication_delivery import CareerPublicationDelivery
 from cogs.career_publication_ui import CareerPublicationView
@@ -188,7 +189,7 @@ async def build_history_embed(
             f"Responsável: "
             f"{'<@' + str(row['actor_id']) + '>' if row['actor_id'] else 'Sistema/Discord'} • "
             f"{discord_timestamp(row['created_at'], 'R')}\n"
-            f"Origem: `{row['source']}` • Motivo: {row['reason']}"
+            f"Origem: {source_label(row['source'])} • Motivo: {row['reason']}"
         )
         for row in rows
     ]
@@ -726,7 +727,7 @@ class CareerCommands(commands.Cog):
                 f"<@{payload['discord_id']}> • **{payload.get('from_rank_name') or 'Sem patente'}** "
                 f"→ **{payload.get('to_rank_name') or 'Sem patente'}**\n"
                 f"**Responsável:** {responsible}\n"
-                f"**Origem:** {payload.get('source') or 'Não informada'}\n"
+                f"**Origem:** {source_label(payload.get('source'))}\n"
             )
             if payload.get("occurred_at"):
                 description += f"**Data:** {discord_timestamp(int(payload['occurred_at']), 'F')}\n"

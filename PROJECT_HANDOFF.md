@@ -2963,6 +2963,13 @@ Programa Web. Tudo continua na ordem de
 - Validação: **727 pytest**, Ruff nos arquivos alterados e `git diff --check` verdes. Nenhuma
   migration, segredo ou produção foi tocado neste corte.
 
+# Checkpoint de desenvolvimento — Rótulos de origem — 2026-08-28
+
+- Eventos técnicos como `DISCORD_ROLE_CHANGE` permanecem com o valor original no banco e na
+  auditoria, mas as interfaces agora exibem rótulos humanos em português, como “Alteração direta
+  de cargo no Discord”. Valores desconhecidos continuam intactos para rastreabilidade.
+- Validação: 15 testes direcionados, Ruff e `git diff --check` verdes.
+
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
 
 - P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.

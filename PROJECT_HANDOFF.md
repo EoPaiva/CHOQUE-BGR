@@ -2957,7 +2957,10 @@ Programa Web. Tudo continua na ordem de
   `CMDG`, entre outras), sem fuzzy matching de cargos funcionais.
 - A projeção de identidade agora deriva o prefixo canônico quando um registro antigo/manual está
   sem `ranks.prefix`, garantindo o nick `[ABREVIAÇÃO] NOME [ID]` durante a reconciliação Discord.
-- Validação: **725 pytest**, Ruff nos arquivos alterados e `git diff --check` verdes. Nenhuma
+- Os agrupadores `Praça`, `Praças Graduados` e `Oficiais` continuam fora da carreira/RBAC, mas
+  fornecem respectivamente `[PR]`, `[PG]` e `[OF]` quando o membro ainda não possui patente
+  individual. A precedência visual é `OF > PG > PR`; uma patente individual sempre prevalece.
+- Validação: **727 pytest**, Ruff nos arquivos alterados e `git diff --check` verdes. Nenhuma
   migration, segredo ou produção foi tocado neste corte.
 
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27

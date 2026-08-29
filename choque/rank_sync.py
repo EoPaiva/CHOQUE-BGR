@@ -14,7 +14,11 @@ import discord
 
 from .audit import AuditService
 from .database import Database
-from .rank_catalog import rank_prefix_for_name
+from .rank_catalog import (
+    functional_nickname_prefix_for_name,
+    functional_nickname_prefix_priority_for_name,
+    rank_prefix_for_name,
+)
 from .rbac import PROFILE_METADATA
 from .settings import SettingsService
 from .time_utils import utc_now_ms
@@ -376,7 +380,63 @@ class RankSyncService:
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id:
             rank_ids.add(int(companion_role_id))
+        rank_ids.update(
+            role_id
+            for role_id, _, _ in await self._functional_nickname_roles(guild_id)
+        )
         return rank_ids
+
+    async def _functional_nickname_roles(
+        self, guild_id: int, role_ids: set[int] | None = None
+    ) -> list[tuple[int, str, int]]:
+        """Resolve presentation-only group roles without turning them into ranks."""
+
+        if role_ids is not None and not role_ids:
+            return []
+        role_filter = ""
+        mapping_params: list[int] = [guild_id]
+        registry_params: list[int] = [guild_id]
+        if role_ids is not None:
+            placeholders = ",".join("?" for _ in role_ids)
+            role_filter = f" AND discord_role_id IN ({placeholders})"
+            mapping_params.extend(sorted(role_ids))
+            registry_filter = f" AND resource_id IN ({placeholders})"
+            registry_params.extend(sorted(role_ids))
+        else:
+            registry_filter = ""
+        rows = await self.database.fetchall(
+            f"""
+            SELECT discord_role_id, display_name AS role_name, priority
+            FROM discord_role_mappings
+            WHERE guild_id=? AND enabled=1{role_filter}
+            UNION ALL
+            SELECT resource_id AS discord_role_id, name AS role_name, 0 AS priority
+            FROM discord_resource_registry
+            WHERE guild_id=? AND resource_type='ROLE' AND active=1{registry_filter}
+            ORDER BY priority DESC, discord_role_id ASC
+            """,
+            (*mapping_params, *registry_params),
+        )
+        resolved: list[tuple[int, str, int]] = []
+        seen: set[int] = set()
+        for row in rows:
+            role_id = int(row["discord_role_id"])
+            if role_id in seen:
+                continue
+            prefix = functional_nickname_prefix_for_name(str(row["role_name"] or ""))
+            if not prefix:
+                continue
+            seen.add(role_id)
+            resolved.append(
+                (
+                    role_id,
+                    prefix,
+                    functional_nickname_prefix_priority_for_name(
+                        str(row["role_name"] or "")
+                    ),
+                )
+            )
+        return sorted(resolved, key=lambda item: (-item[2], item[0]))
 
     async def _nickname_prefix_for_roles(
         self, guild_id: int, rank_prefix: str, role_ids: set[int]
@@ -390,6 +450,14 @@ class RankSyncService:
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id and int(companion_role_id) in role_ids:
             return "COMP.F"
+        if rank_prefix:
+            return rank_prefix
+
+        # Group roles are presentation-only. Resolve their names from the
+        # canonical mapping/registry, but never project them as ranks or RBAC.
+        group_roles = await self._functional_nickname_roles(guild_id, role_ids)
+        if group_roles:
+            return group_roles[0][1]
         return rank_prefix
 
     async def role_change_is_relevant(
@@ -691,6 +759,12 @@ class RankSyncService:
         )
         if companion_role_id and int(companion_role_id) in role_ids:
             relevant_ids.add(int(companion_role_id))
+        relevant_ids.update(
+            role_id
+            for role_id, _, _ in await self._functional_nickname_roles(
+                guild_id, role_ids
+            )
+        )
 
         position_rows = [
             row

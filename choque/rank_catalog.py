@@ -50,6 +50,22 @@ MILITARY_RANK_ALIASES = {
     "cmd": "comandante", "cmdg": "comandante geral",
 }
 
+# Group roles are not ranks and must never enter career ordering. They can,
+# however, provide a visible prefix when a member has no individual rank yet.
+FUNCTIONAL_NICKNAME_PREFIXES = {
+    "praca": "[PR]",
+    "pracas": "[PR]",
+    "pracas graduados": "[PG]",
+    "oficiais": "[OF]",
+}
+
+FUNCTIONAL_NICKNAME_PREFIX_PRIORITIES = {
+    "praca": 100,
+    "pracas": 100,
+    "pracas graduados": 200,
+    "oficiais": 300,
+}
+
 
 def normalize_rank_name(name: str) -> str:
     """Normalize human, accented and Discord small-caps rank labels."""
@@ -76,3 +92,18 @@ def rank_prefix_for_name(name: str) -> str | None:
     compact = normalized.replace(" ", "")
     canonical = MILITARY_RANK_ALIASES.get(compact, compact)
     return MILITARY_RANK_PREFIXES.get(canonical)
+
+
+def functional_nickname_prefix_for_name(name: str) -> str | None:
+    """Return a prefix for a non-rank grouping role, if explicitly known."""
+
+    normalized = normalize_rank_name(name)
+    if not normalized:
+        return None
+    return FUNCTIONAL_NICKNAME_PREFIXES.get(normalized)
+
+
+def functional_nickname_prefix_priority_for_name(name: str) -> int:
+    """Return deterministic precedence among overlapping grouping roles."""
+
+    return FUNCTIONAL_NICKNAME_PREFIX_PRIORITIES.get(normalize_rank_name(name), 0)

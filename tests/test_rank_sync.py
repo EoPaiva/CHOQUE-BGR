@@ -501,6 +501,68 @@ async def test_blank_rank_prefix_is_repaired_from_canonical_rank_name(service_bu
 
 
 @pytest.mark.asyncio
+async def test_functional_group_role_provides_visual_prefix_without_becoming_rank(
+    service_bundle,
+):
+    group_role = FakeRole(88_001, "Praças Graduados")
+    await service_bundle["database"].execute(
+        """
+        INSERT INTO discord_resource_registry(
+            guild_id, resource_id, resource_type, name, position, active, updated_at
+        ) VALUES (?, ?, 'ROLE', ?, 1, 1, 1)
+        """,
+        (GUILD_ID, group_role.id, group_role.name),
+    )
+    guild = FakeGuild([group_role])
+    member = FakeMember(guild, DISCORD_ID, [group_role], nick="sem patente")
+
+    result = await service_bundle["rank_sync"].sync_from_member(
+        member, source="DISCORD_ROLE_CHANGE"
+    )
+
+    assert result.rank_id is None
+    assert result.expected_nickname == "[PG] Choque_User [77]"
+    assert member.nick == "[PG] Choque_User [77]"
+    assert group_role.id in result.relevant_role_ids
+    assert await service_bundle["rank_sync"].role_change_is_relevant(
+        GUILD_ID, set(), {group_role.id}
+    )
+
+
+@pytest.mark.asyncio
+async def test_functional_group_prefix_uses_highest_group_without_replacing_rank(
+    service_bundle,
+):
+    roles = [
+        FakeRole(88_101, "Praça"),
+        FakeRole(88_102, "Praças Graduados"),
+        FakeRole(88_103, "Oficiais"),
+    ]
+    for position, role in enumerate(roles, start=1):
+        await service_bundle["database"].execute(
+            """
+            INSERT INTO discord_resource_registry(
+                guild_id, resource_id, resource_type, name, position, active, updated_at
+            ) VALUES (?, ?, 'ROLE', ?, ?, 1, 1)
+            """,
+            (GUILD_ID, role.id, role.name, position),
+        )
+
+    assert (
+        await service_bundle["rank_sync"]._nickname_prefix_for_roles(
+            GUILD_ID, "", {role.id for role in roles}
+        )
+        == "[OF]"
+    )
+    assert (
+        await service_bundle["rank_sync"]._nickname_prefix_for_roles(
+            GUILD_ID, "[SD]", {role.id for role in roles}
+        )
+        == "[SD]"
+    )
+
+
+@pytest.mark.asyncio
 async def test_08_startup_reconciliation_uses_discord_as_truth(service_bundle):
     ranks, _ = await seed_ranks(service_bundle, current_level=1)
     guild = FakeGuild(list(ranks.values()))

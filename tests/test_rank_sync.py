@@ -530,7 +530,7 @@ async def test_functional_group_role_provides_visual_prefix_without_becoming_ran
 
 
 @pytest.mark.asyncio
-async def test_functional_group_prefix_uses_highest_group_without_replacing_rank(
+async def test_functional_group_prefix_uses_highest_group_as_visual_identity(
     service_bundle,
 ):
     roles = [
@@ -558,7 +558,7 @@ async def test_functional_group_prefix_uses_highest_group_without_replacing_rank
         await service_bundle["rank_sync"]._nickname_prefix_for_roles(
             GUILD_ID, "[SD]", {role.id for role in roles}
         )
-        == "[SD]"
+        == "[OF]"
     )
 
 

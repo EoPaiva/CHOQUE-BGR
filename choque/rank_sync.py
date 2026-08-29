@@ -450,11 +450,10 @@ class RankSyncService:
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id and int(companion_role_id) in role_ids:
             return "COMP.F"
-        if rank_prefix:
-            return rank_prefix
 
         # Group roles are presentation-only. Resolve their names from the
-        # canonical mapping/registry, but never project them as ranks or RBAC.
+        # canonical mapping/registry and let the most specific group drive the
+        # visible prefix. They never project as ranks or RBAC.
         group_roles = await self._functional_nickname_roles(guild_id, role_ids)
         if group_roles:
             return group_roles[0][1]

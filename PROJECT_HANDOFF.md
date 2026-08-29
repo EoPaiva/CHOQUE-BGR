@@ -2958,9 +2958,9 @@ Programa Web. Tudo continua na ordem de
 - A projeção de identidade agora deriva o prefixo canônico quando um registro antigo/manual está
   sem `ranks.prefix`, garantindo o nick `[ABREVIAÇÃO] NOME [ID]` durante a reconciliação Discord.
 - Os agrupadores `Praça`, `Praças Graduados` e `Oficiais` continuam fora da carreira/RBAC, mas
-  fornecem respectivamente `[PR]`, `[PG]` e `[OF]` quando o membro ainda não possui patente
-  individual. A precedência visual é `OF > PG > PR`; uma patente individual sempre prevalece.
-- Validação: **727 pytest**, Ruff nos arquivos alterados e `git diff --check` verdes. Nenhuma
+  fornecem respectivamente `[PR]`, `[PG]` e `[OF]`. A precedência estritamente visual é
+  `COMP.F > OF > PG > PR > patente individual`; patente, nível e permissões não são alterados.
+- Validação: **730 pytest**, Ruff nos arquivos alterados e `git diff --check` verdes. Nenhuma
   migration, segredo ou produção foi tocado neste corte.
 
 # Checkpoint de desenvolvimento — Rótulos de origem — 2026-08-28

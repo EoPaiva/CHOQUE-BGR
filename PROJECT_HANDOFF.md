@@ -1,5 +1,14 @@
 # PROJECT HANDOFF
 
+## Link oficial no PV de aprovação — publicado em 2026-08-29
+
+- Toda aprovação de candidatura agora inclui no PV do candidato o convite oficial
+  `https://choquebgr.online/discord`, além das orientações existentes de ingresso e setagem.
+- Teste dedicado do worker de outbox passou; `tests/test_recruitment.py` ficou verde (48 testes).
+- Commit `ed2d956` foi publicado na Discloud `choque-bgr-api` após backup
+  `C:\Users\mateu\AppData\Local\Temp\choque-bgr-approval-link-20260829-043016`.
+- Healthcheck pós-restart respondeu HTTP 200 e o container permaneceu Online.
+
 ## Correção de acesso administrativo via Discord — incremento local — 2026-08-28
 
 - O cookie de sessão Web foi rotacionado para invalidar JWTs emitidos antes do claim de

@@ -2992,3 +2992,13 @@ Programa Web. Tudo continua na ordem de
 - Próximo: contrato P4.3 de Transferências, TRF-ID e dossiê mínimo, separando a decisão com patente
   autorizada (`ticket.review`) da aprovação do cadastro (`recruitment.review`). O Inbox genérico
   continua protegido contra aprovação de transferência sem seleção de patente.
+
+# Checkpoint de desenvolvimento — Fila de espera de recrutamento — 2026-08-29
+
+- Migration 058 adiciona `recruitment_waitlist_entries`, preservando candidatura e histórico enquanto
+  registra prioridade, convocação, admissão ou cancelamento.
+- API administrativa: `GET /v1/admin/recruitment/waitlist` e `POST
+  /v1/admin/recruitment/applications/{application_id}/waitlist`, com RBAC, validação, idempotência e
+  auditoria.
+- Validação: **737 pytest**, Ruff, compileall e `git diff --check` verdes. Nenhuma migration real,
+  segredo, Discord, push ou deploy foi executado.

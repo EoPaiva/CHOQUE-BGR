@@ -1192,7 +1192,11 @@ class PersonnelService:
                     guild_id,
                     member_id,
                     now,
-                    fallback=restore_status.get(member_id, MemberStatus.ACTIVE.value),
+                    fallback=(
+                        MemberStatus.DISMISSED.value
+                        if member["status"] == MemberStatus.DISMISSED.value
+                        else restore_status.get(member_id, MemberStatus.ACTIVE.value)
+                    ),
                 )
                 if member["status"] == new_status:
                     continue
@@ -1246,5 +1250,15 @@ class PersonnelService:
             (guild_id, member_id, now, now),
         )
         if await cursor.fetchone():
+            # A direct administrative dismissal has precedence over an active
+            # justified absence.  Without this guard the periodic absence
+            # reconciler could silently downgrade a dismissed member back to
+            # AWAY, leaving the Discord roles/nickname out of sync.
+            if fallback == MemberStatus.DISMISSED.value:
+                return MemberStatus.DISMISSED.value
             return MemberStatus.AWAY.value
-        return fallback if fallback == MemberStatus.RESERVE.value else MemberStatus.ACTIVE.value
+        return (
+            fallback
+            if fallback in {MemberStatus.RESERVE.value, MemberStatus.DISMISSED.value}
+            else MemberStatus.ACTIVE.value
+        )

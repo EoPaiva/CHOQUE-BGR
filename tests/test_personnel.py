@@ -201,6 +201,33 @@ async def test_revoking_dismissal_restores_member(service_bundle):
 
 
 @pytest.mark.asyncio
+async def test_direct_dismissal_wins_over_active_absence(service_bundle):
+    personnel = service_bundle["personnel"]
+    members = service_bundle["members"]
+    clock = service_bundle["clock"]
+
+    absence_id = await personnel.submit_absence(
+        GUILD_ID,
+        DISCORD_ID,
+        clock.value,
+        clock.value + 7 * 86_400_000,
+        "Afastamento aprovado",
+    )
+    await personnel.review_absence(
+        GUILD_ID, absence_id, True, actor_id=999, reason="Aprovado"
+    )
+    await service_bundle["database"].execute(
+        "UPDATE members SET status='DISMISSED' WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    )
+
+    changes = await personnel.expire_due(GUILD_ID)
+
+    assert changes == []
+    assert (await members.get(GUILD_ID, DISCORD_ID))["status"] == "DISMISSED"
+
+
+@pytest.mark.asyncio
 async def test_concurrent_absence_review_produces_one_decision(service_bundle):
     personnel = service_bundle["personnel"]
     clock = service_bundle["clock"]

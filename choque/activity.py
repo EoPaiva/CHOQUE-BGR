@@ -21,6 +21,7 @@ from .shifts import ShiftService
 from .time_utils import utc_now_ms
 
 DAY_MS = 86_400_000
+AUTOMATIC_DISMISSAL_MAX_BATCH = 10
 
 
 def period_bounds_at(period: str, timezone_name: str, now_ms: int) -> tuple[int, int]:
@@ -767,19 +768,23 @@ class ActivityService:
         identity_source_guild_id = await self.settings.get(guild_id, "identity_source_guild_id")
         if identity_source_guild_id and int(identity_source_guild_id) != guild_id:
             return []
-        countable = countable_shift_clause("s", "validation_segment")
+        # This policy is intentionally narrower than the general absence
+        # alerts below: only Recrutas/Soldados with zero valid point hours
+        # after the two-day grace period may be dismissed automatically.
+        countable = countable_shift_clause("s2", "validation_segment2")
         created: list[dict[str, object]] = []
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
                 f"""
                 SELECT m.id AS member_id, m.discord_id, m.joined_at,
-                       m.tag_status, r.name AS rank_name,
+                       r.name AS rank_name,
                        COALESCE((
-                           SELECT MAX(COALESCE(s.ended_at, s.started_at))
-                           FROM shifts s
-                           WHERE s.guild_id=m.guild_id AND s.member_id=m.id
+                           SELECT SUM(MAX(0, COALESCE(ss.ended_at, ?) - ss.started_at))
+                           FROM shift_segments ss
+                           JOIN shifts s2 ON s2.id=ss.shift_id
+                           WHERE s2.guild_id=m.guild_id AND s2.member_id=m.id
                              AND {countable}
-                       ), m.joined_at) AS last_point_at,
+                       ), 0) AS total_point_ms,
                        EXISTS(
                            SELECT 1 FROM tag_requests tr
                            WHERE tr.guild_id=m.guild_id AND tr.member_id=m.id
@@ -794,35 +799,51 @@ class ActivityService:
                 WHERE m.guild_id=? AND m.status='ACTIVE'
                 ORDER BY m.id
                 """,
-                (now, now, now, guild_id),
+                (now, now, now, now, guild_id),
             )
             members = await cursor.fetchall()
+            eligible_count = 0
+            for candidate in members:
+                if bool(candidate["justified"]):
+                    continue
+                if now - int(candidate["joined_at"]) < 2 * DAY_MS:
+                    continue
+                candidate_rank = normalize_rank_name(str(candidate["rank_name"] or ""))
+                if (
+                    candidate_rank in {"recruta", "soldado"}
+                    and not bool(candidate["has_tag_request"])
+                    and int(candidate["total_point_ms"] or 0) == 0
+                ):
+                    eligible_count += 1
+            if eligible_count > AUTOMATIC_DISMISSAL_MAX_BATCH:
+                await self.audit.record(
+                    guild_id,
+                    "PERSONNEL_AUTOMATIC_DISMISSAL_GUARD_TRIGGERED",
+                    actor_id=0,
+                    before={"eligible_count": eligible_count},
+                    after={"action": "NO_DISMISSALS_APPLIED", "max_batch": AUTOMATIC_DISMISSAL_MAX_BATCH},
+                    reason="Lote automático acima do limite de segurança; revisão humana necessária.",
+                    connection=connection,
+                )
+                return []
             for member in members:
                 if bool(member["justified"]):
                     continue
                 joined_at = int(member["joined_at"])
-                last_point_at = int(member["last_point_at"] or joined_at)
                 if now - joined_at < 2 * DAY_MS:
                     continue
                 rank = normalize_rank_name(str(member["rank_name"] or ""))
-                if not bool(member["has_tag_request"]):
-                    rule_code = "TAG_NOT_REQUESTED_2D"
-                    anchor = joined_at
-                    reason = (
-                        "Desligamento automático: membro registrado há 2 dias sem solicitar a tag."
-                    )
-                elif rank in {"recruta", "soldado"} and now - last_point_at >= 2 * DAY_MS:
-                    rule_code = (
-                        "RECRUIT_NO_POINT_2D"
-                        if rank == "recruta"
-                        else "SOLDIER_NO_POINT_2D"
-                    )
-                    anchor = last_point_at
-                    reason = (
-                        "Desligamento automático: Recruta/Soldado há 2 dias sem registro de ponto."
-                    )
-                else:
+                if (
+                    rank not in {"recruta", "soldado"}
+                    or bool(member["has_tag_request"])
+                    or int(member["total_point_ms"] or 0) > 0
+                ):
                     continue
+                rule_code = "RECRUIT_NO_POINT_2D" if rank == "recruta" else "SOLDIER_NO_POINT_2D"
+                anchor = joined_at
+                reason = (
+                    "Desligamento automático: Recruta/Soldado há mais de 2 dias com zero horas válidas de ponto."
+                )
 
                 member_id = int(member["member_id"])
                 discord_id = int(member["discord_id"])

@@ -222,6 +222,20 @@ def test_dismissal_embed_is_formal_and_uses_recorded_timestamp() -> None:
     )
 
 
+def test_automatic_dismissal_correction_embed_is_an_apology() -> None:
+    cog = object.__new__(CareerCommands)
+    cog.bot = SimpleNamespace(config=SimpleNamespace(branding=Branding()))
+
+    embed = cog._notification_embed(
+        "DISMISSAL",
+        {"source": "AUTOMATIC_DISMISSAL_CORRECTION", "discord_id": 456},
+    )
+
+    assert embed.title == "⚠️ Correção de desligamento"
+    assert "regra incorreta" in (embed.description or "")
+    assert "situação na Corporação foi restaurada" in (embed.description or "")
+
+
 def test_dismissal_channel_is_registered_and_configurable() -> None:
     assert SettingsService.DEFAULTS["dismissal_log_channel_id"] is None
     channel = CHANNEL_BY_KEY["superiors.dismissals"]

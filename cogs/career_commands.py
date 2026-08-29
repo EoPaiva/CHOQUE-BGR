@@ -677,6 +677,18 @@ class CareerCommands(commands.Cog):
         self, notification_type: str, payload: dict[str, object]
     ) -> discord.Embed:
         if notification_type == "DISMISSAL":
+            if payload.get("source") == "AUTOMATIC_DISMISSAL_CORRECTION":
+                embed = branded_embed(
+                    self.bot.config.branding,
+                    title="⚠️ Correção de desligamento",
+                    description=(
+                        "O desligamento automático registrado hoje foi aplicado por uma regra incorreta do bot. "
+                        "A decisão foi revogada e sua situação na Corporação foi restaurada.\n\n"
+                        "Pedimos desculpas pelo transtorno. Nenhuma ação sua é necessária."
+                    ),
+                )
+                embed.set_footer(text="Correção registrada para transparência e auditoria.")
+                return embed
             embed = branded_embed(
                 self.bot.config.branding,
                 title="⚔️ DESLIGAMENTO DE EFETIVO",

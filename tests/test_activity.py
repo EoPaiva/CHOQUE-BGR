@@ -525,7 +525,7 @@ async def test_activity_rules_validate_and_are_audited(service_bundle):
 
 
 @pytest.mark.asyncio
-async def test_automatic_dismissal_for_registered_member_without_tag_is_idempotent(service_bundle):
+async def test_automatic_dismissal_ignores_members_without_a_recruit_or_soldier_rank(service_bundle):
     activity = service_bundle["activity"]
     database = service_bundle["database"]
     clock = service_bundle["clock"]
@@ -536,26 +536,38 @@ async def test_automatic_dismissal_for_registered_member_without_tag_is_idempote
     )
 
     first = await activity.enforce_dismissal_rules(GUILD_ID)
-    second = await activity.enforce_dismissal_rules(GUILD_ID)
 
-    assert len(first) == 1
-    assert first[0]["rule_code"] == "TAG_NOT_REQUESTED_2D"
-    assert second == []
+    assert first == []
     member = await database.fetchone(
         "SELECT status FROM members WHERE guild_id=? AND discord_id=?",
         (GUILD_ID, DISCORD_ID),
     )
-    assert member["status"] == "DISMISSED"
-    punishment = await database.fetchone(
-        "SELECT punishment_type, created_by FROM punishments WHERE guild_id=?",
-        (GUILD_ID,),
+    assert member["status"] == "ACTIVE"
+
+
+@pytest.mark.asyncio
+async def test_automatic_dismissal_does_not_remove_recruit_with_any_valid_point(service_bundle):
+    activity = service_bundle["activity"]
+    database = service_bundle["database"]
+    clock = service_bundle["clock"]
+    now = clock.value
+    async with database.transaction() as connection:
+        cursor = await connection.execute(
+            "INSERT INTO ranks(guild_id, name, prefix, level, created_at) VALUES (?, 'Recruta', '[REC]', 1, ?)",
+            (GUILD_ID, now),
+        )
+        rank_id = int(cursor.lastrowid)
+        await connection.execute(
+            "UPDATE members SET rank_id=?, joined_at=?, status='ACTIVE' WHERE guild_id=? AND discord_id=?",
+            (rank_id, now - 3 * DAY_MS, GUILD_ID, DISCORD_ID),
+        )
+    await seed_closed_shift(service_bundle, started_at=now - DAY_MS, duration_minutes=1)
+
+    assert await activity.enforce_dismissal_rules(GUILD_ID) == []
+    member = await database.fetchone(
+        "SELECT status FROM members WHERE guild_id=? AND discord_id=?", (GUILD_ID, DISCORD_ID)
     )
-    assert dict(punishment) == {"punishment_type": "DISMISSAL", "created_by": 0}
-    queued = await database.fetchone(
-        "SELECT rule_code, discord_sync_status FROM personnel_automatic_dismissals WHERE guild_id=?",
-        (GUILD_ID,),
-    )
-    assert dict(queued) == {"rule_code": "TAG_NOT_REQUESTED_2D", "discord_sync_status": "PENDING"}
+    assert member["status"] == "ACTIVE"
 
 
 @pytest.mark.asyncio
@@ -579,9 +591,34 @@ async def test_recruit_without_point_is_dismissed_after_two_days_when_tag_was_re
             """,
             (rank_id, now - 2 * DAY_MS, GUILD_ID, DISCORD_ID),
         )
+    result = await activity.enforce_dismissal_rules(GUILD_ID)
+
+    assert [item["rule_code"] for item in result] == ["RECRUIT_NO_POINT_2D"]
+    member = await database.fetchone(
+        "SELECT status FROM members WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    )
+    assert member["status"] == "DISMISSED"
+
+
+@pytest.mark.asyncio
+async def test_automatic_dismissal_keeps_recruit_with_tag_request_even_without_point(service_bundle):
+    activity = service_bundle["activity"]
+    database = service_bundle["database"]
+    clock = service_bundle["clock"]
+    now = clock.value
+    async with database.transaction() as connection:
+        cursor = await connection.execute(
+            "INSERT INTO ranks(guild_id, name, prefix, level, created_at) VALUES (?, 'Soldado', '[SD]', 2, ?)",
+            (GUILD_ID, now),
+        )
+        rank_id = int(cursor.lastrowid)
+        await connection.execute(
+            "UPDATE members SET rank_id=?, joined_at=?, status='ACTIVE' WHERE guild_id=? AND discord_id=?",
+            (rank_id, now - 3 * DAY_MS, GUILD_ID, DISCORD_ID),
+        )
         member = await connection.execute(
-            "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
-            (GUILD_ID, DISCORD_ID),
+            "SELECT id FROM members WHERE guild_id=? AND discord_id=?", (GUILD_ID, DISCORD_ID)
         )
         member_id = int((await member.fetchone())["id"])
         await connection.execute(
@@ -594,11 +631,8 @@ async def test_recruit_without_point_is_dismissed_after_two_days_when_tag_was_re
             (GUILD_ID, member_id, DISCORD_ID, now - DAY_MS, DISCORD_ID, now - DAY_MS, now - DAY_MS),
         )
 
-    result = await activity.enforce_dismissal_rules(GUILD_ID)
-
-    assert [item["rule_code"] for item in result] == ["RECRUIT_NO_POINT_2D"]
+    assert await activity.enforce_dismissal_rules(GUILD_ID) == []
     member = await database.fetchone(
-        "SELECT status FROM members WHERE guild_id=? AND discord_id=?",
-        (GUILD_ID, DISCORD_ID),
+        "SELECT status FROM members WHERE guild_id=? AND discord_id=?", (GUILD_ID, DISCORD_ID)
     )
-    assert member["status"] == "DISMISSED"
+    assert member["status"] == "ACTIVE"

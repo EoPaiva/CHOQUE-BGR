@@ -13,7 +13,7 @@ from urllib.parse import unquote
 
 from fastapi import Header, HTTPException, Request, status
 
-from choque.source_cutover import validated_source_cutover
+from choque.source_cutover import linked_recruitment_target, validated_source_cutover
 
 LOGGER = logging.getLogger(__name__)
 SIGNATURE_VERSION = "choque-v1"
@@ -145,7 +145,10 @@ async def authenticate_request(
         cutover = await validated_source_cutover(
             services.database, authorization_guild_id
         )
-        if not cutover.active or cutover.target_guild_id != guild_id:
+        linked_target = await linked_recruitment_target(
+            services.database, authorization_guild_id, guild_id
+        )
+        if (not cutover.active or cutover.target_guild_id != guild_id) and not linked_target:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
                 "Servidor de recrutamento não vinculado à origem autorizadora.",

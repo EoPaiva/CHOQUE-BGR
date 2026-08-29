@@ -1908,6 +1908,23 @@ class RecruitmentService:
             """
         )
         guild_ids = {int(source_guild_id)}
+        # The web admin can address the REC guild directly while the formal
+        # cutover flag is still disabled.  In that case promote its explicit
+        # identity source to the read scope so the queue remains complete.
+        source_row = await self.database.fetchone(
+            """
+            SELECT value_json FROM guild_settings
+            WHERE guild_id=? AND setting_key='identity_source_guild_id'
+            """,
+            (int(source_guild_id),),
+        )
+        if source_row:
+            try:
+                linked_source = int(json.loads(str(source_row["value_json"])))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                linked_source = 0
+            if linked_source > 0:
+                guild_ids.add(linked_source)
         for row in rows:
             try:
                 configured_source = int(json.loads(str(row["value_json"])))

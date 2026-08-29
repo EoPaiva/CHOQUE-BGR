@@ -10,6 +10,7 @@ from choque.errors import ValidationError
 from choque.recruitment import RecruitmentService
 from choque.settings import SettingsService
 from choque.source_cutover import (
+    linked_recruitment_target,
     require_source_cutover_writable,
     source_cutover_is_read_only,
     validated_source_cutover,
@@ -172,6 +173,44 @@ async def test_source_cutover_requires_explicit_bidirectional_link() -> None:
 
     assert state.active is False
     assert state.reason == "target_not_linked"
+
+
+@pytest.mark.asyncio
+async def test_linked_recruitment_target_is_available_before_formal_cutover() -> None:
+    database = SimpleNamespace(
+        fetchone=AsyncMock(
+            side_effect=[
+                {"value_json": json.dumps(123)},
+                {"value_json": json.dumps(999)},
+            ]
+        )
+    )
+
+    assert await linked_recruitment_target(database, 123, 456) is True
+    assert await linked_recruitment_target(database, 123, 457) is False
+    database.fetchone.assert_any_await(
+        "SELECT value_json FROM guild_settings WHERE guild_id=? AND setting_key=?",
+        (456, "identity_source_guild_id"),
+    )
+
+
+@pytest.mark.asyncio
+async def test_recruitment_admin_scope_expands_from_rec_to_identity_source() -> None:
+    database = SimpleNamespace(
+        fetchall=AsyncMock(
+            return_value=[
+                {"guild_id": 456, "value_json": json.dumps(123)},
+            ]
+        ),
+        fetchone=AsyncMock(return_value={"value_json": json.dumps(123)}),
+    )
+    service = RecruitmentService(
+        database,
+        SimpleNamespace(settings=None),
+        token_secret="test-secret",
+    )
+
+    assert await service.administrative_guild_ids(456) == [123, 456]
 
 
 @pytest.mark.asyncio

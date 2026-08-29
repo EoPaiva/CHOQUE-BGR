@@ -2950,6 +2950,16 @@ Programa Web. Tudo continua na ordem de
 - O commit deste corte ainda precisa ser criado/publicado na branch `Desenvolvimento` e passar pelo
   gate de promoção.
 
+# Checkpoint de desenvolvimento — Prefixos de patente — 2026-08-28
+
+- O reconhecimento de cargos de patente foi centralizado em `choque/rank_catalog.py` e passou a
+  aceitar nomes compactos, small caps, ordinais e abreviações exatas (`SUBTENENTE`, `3º SGT`,
+  `CMDG`, entre outras), sem fuzzy matching de cargos funcionais.
+- A projeção de identidade agora deriva o prefixo canônico quando um registro antigo/manual está
+  sem `ranks.prefix`, garantindo o nick `[ABREVIAÇÃO] NOME [ID]` durante a reconciliação Discord.
+- Validação: **725 pytest**, Ruff nos arquivos alterados e `git diff --check` verdes. Nenhuma
+  migration, segredo ou produção foi tocado neste corte.
+
 # Checkpoint de desenvolvimento — ADV e Cursos/Treinamentos — 2026-08-27
 
 - P4.1: contrato `acee147`, DTO mínimo `4950f32`, RED Web `4e307ca`, painel/baselines `215803e`.

@@ -14,6 +14,7 @@ import discord
 
 from .audit import AuditService
 from .database import Database
+from .rank_catalog import rank_prefix_for_name
 from .rbac import PROFILE_METADATA
 from .settings import SettingsService
 from .time_utils import utc_now_ms
@@ -604,7 +605,9 @@ class RankSyncService:
         if selected_rank:
             rank_id = int(selected_rank["id"])
             rank_name = str(selected_rank["name"])
-            rank_prefix = str(selected_rank["prefix"] or "")
+            rank_prefix = str(selected_rank["prefix"] or "").strip()
+            if not rank_prefix:
+                rank_prefix = rank_prefix_for_name(rank_name) or ""
             rank_level = int(selected_rank["level"])
             rank_role_id = int(selected_rank["discord_role_id"])
             rank_profile_code = str(selected_rank["rbac_profile"] or "MEMBRO")
@@ -624,7 +627,9 @@ class RankSyncService:
                 if member["current_rank_name"] is not None
                 else None
             )
-            rank_prefix = str(member["current_rank_prefix"] or "")
+            rank_prefix = str(member["current_rank_prefix"] or "").strip()
+            if not rank_prefix and rank_name:
+                rank_prefix = rank_prefix_for_name(rank_name) or ""
             rank_level = (
                 int(member["current_rank_level"])
                 if member["current_rank_level"] is not None
@@ -2354,7 +2359,9 @@ class RankSyncService:
             )
             nickname_prefix = await self._nickname_prefix_for_roles(
                 guild_id,
-                str(member["rank_prefix"] or ""),
+                str(member["rank_prefix"] or "").strip()
+                or rank_prefix_for_name(str(member["rank_name"] or ""))
+                or "",
                 {int(role.id) for role in target.roles},
             )
             result = RankSyncResult(

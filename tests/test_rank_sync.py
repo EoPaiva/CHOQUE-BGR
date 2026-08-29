@@ -484,6 +484,23 @@ async def test_07_manual_nickname_is_restored_when_enforcement_is_enabled(servic
 
 
 @pytest.mark.asyncio
+async def test_blank_rank_prefix_is_repaired_from_canonical_rank_name(service_bundle):
+    ranks, rank_ids = await seed_ranks(service_bundle, current_level=2)
+    await service_bundle["database"].execute(
+        "UPDATE ranks SET prefix='' WHERE id=?", (rank_ids[2],)
+    )
+    guild = FakeGuild(list(ranks.values()))
+    member = FakeMember(guild, DISCORD_ID, [ranks[2]], nick="sem patente")
+
+    result = await service_bundle["rank_sync"].sync_from_member(
+        member, source="DISCORD_ROLE_CHANGE"
+    )
+
+    assert result.expected_nickname == "[SD] Choque_User [77]"
+    assert member.nick == "[SD] Choque_User [77]"
+
+
+@pytest.mark.asyncio
 async def test_08_startup_reconciliation_uses_discord_as_truth(service_bundle):
     ranks, _ = await seed_ranks(service_bundle, current_level=1)
     guild = FakeGuild(list(ranks.values()))

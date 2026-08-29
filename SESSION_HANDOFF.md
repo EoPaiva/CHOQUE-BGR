@@ -1,5 +1,15 @@
 # SESSION_HANDOFF.md
 
+## Próxima pendência — Neural Core demonstrativo — 2026-08-29
+
+- Criar no site um menu visual 2D chamado **Neural Core**, inspirado em uma rede orgânica de nós,
+  para demonstrar o fluxo entre domínio, Site, API, banco, outbox e Bot Discord.
+- Primeiro corte: modo demonstração claramente identificado, eventos simulados, estados visuais,
+  painel de detalhes, responsividade, teclado e `prefers-reduced-motion`.
+- Não inventar telemetria real nem relações operacionais. A etapa posterior deverá definir DTO/API
+  allowlisted, RBAC e sinais verificáveis antes de conectar produção.
+- Estado: **não iniciado**. Não publicar nem alterar produção nesta pendência sem validação e gates.
+
 ## Central do Membro consolidada — implementação local — 2026-08-29
 
 - O canal oficial `Central do Membro` (`1540546961114013706`) passa a receber os painéis gerais

@@ -48,6 +48,13 @@ export async function createCourseDefinition(formData: FormData) {
   revalidatePath("/course-system");
 }
 
+const deactivateSchema = z.object({ course_id: z.coerce.number().int().positive() });
+export async function deactivateCourse(formData: FormData) {
+  const input = deactivateSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/course-system/courses/${input.course_id}`, { method: "DELETE" });
+  revalidatePath("/course-system");
+}
+
 const scheduleSchema = z.object({
   course_id: z.coerce.number().int().positive(),
   weekday: z.coerce.number().int().min(0).max(6),
@@ -91,6 +98,44 @@ export async function saveCourseBooster(formData: FormData) {
       promotion_enabled: input.promotion_enabled === "true",
       booster_role_id: optionalNumber(input.booster_role_id),
       max_rank_level: optionalNumber(input.max_rank_level),
+    }),
+  });
+  revalidatePath("/course-system");
+}
+
+const promotionRuleSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  required_course_id: z.coerce.number().int().positive(),
+  applies_to: z.string().trim().min(1).max(80),
+});
+export async function createPromotionRule(formData: FormData) {
+  const input = promotionRuleSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch("/v1/course-system/promotion-rules", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  revalidatePath("/course-system");
+}
+
+const instructorSchema = z.object({
+  discord_id: z.string().trim().regex(/^\d{15,22}$/),
+  display_name: z.string().trim().min(1).max(120),
+  reserve_mode: z.enum(["true", "false"]),
+  availability: z.string().max(1000).optional(),
+});
+export async function saveCourseInstructor(formData: FormData) {
+  const input = instructorSchema.parse(Object.fromEntries(formData));
+  let availability: Record<string, unknown> = {};
+  if (input.availability?.trim()) {
+    availability = JSON.parse(input.availability) as Record<string, unknown>;
+  }
+  await commandCenterFetch("/v1/course-system/instructors", {
+    method: "POST",
+    body: JSON.stringify({
+      discord_id: input.discord_id,
+      display_name: input.display_name,
+      reserve_mode: input.reserve_mode === "true",
+      availability,
     }),
   });
   revalidatePath("/course-system");

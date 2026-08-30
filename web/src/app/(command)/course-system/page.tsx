@@ -1,7 +1,7 @@
 import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime } from "@/lib/format";
-import { createCourseCategory, createCourseDefinition, createCourseSchedule, saveCourseBooster } from "./actions";
+import { createCourseCategory, createCourseDefinition, createCourseSchedule, createPromotionRule, deactivateCourse, saveCourseBooster, saveCourseInstructor } from "./actions";
 
 type Row = Record<string, unknown>;
 
@@ -65,6 +65,21 @@ export default async function CourseSystemPage() {
           <label>Patente máxima (nível)<input defaultValue={String(data.booster?.max_rank_level ?? "")} name="max_rank_level" inputMode="numeric" /></label>
           <button className="button button-secondary" type="submit">Salvar Booster</button>
         </form>
+        <form action={saveCourseInstructor} className="campaign-form">
+          <h3>Instrutor</h3>
+          <label>Discord ID<input name="discord_id" inputMode="numeric" pattern="[0-9]{15,22}" required /></label>
+          <label>Nome de exibição<input name="display_name" required /></label>
+          <label>Modo reserva<select name="reserve_mode"><option value="false">Não</option><option value="true">Sim</option></select></label>
+          <label>Disponibilidade (JSON)<textarea name="availability" placeholder='{"days":[1,3],"periods":["NIGHT"]}' rows={2} /></label>
+          <button className="button button-secondary" type="submit">Salvar instrutor</button>
+        </form>
+        <form action={createPromotionRule} className="campaign-form">
+          <h3>Requisito de promoção</h3>
+          <label>Nome da regra<input name="name" required placeholder="Regras Gerais para promoção" /></label>
+          <label>Curso obrigatório<select name="required_course_id" required>{data.courses.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
+          <label>Aplicar a<input defaultValue="ALL" name="applies_to" required /></label>
+          <button className="button button-secondary" type="submit">Criar regra</button>
+        </form>
       </div>
     </section>
     <div className="dashboard-grid">
@@ -91,6 +106,7 @@ export default async function CourseSystemPage() {
           { key: "duration_minute", label: "DURAÇÃO", render: (row) => `${String(row.duration_minute)} min` },
           { key: "capacity", label: "VAGAS" },
           { key: "presence_min_percent", label: "PRESENÇA", render: (row) => `${String(row.presence_min_percent)}%` },
+          { key: "action", label: "AÇÃO", render: (row) => row.active ? <form action={deactivateCourse}><input name="course_id" type="hidden" value={String(row.id)} /><button className="button button-danger compact" type="submit">Desativar</button></form> : "INATIVO" },
         ]} />
       </section>
       <section className="command-section"><SectionHeader index="04" title="Requisitos de promoção" />

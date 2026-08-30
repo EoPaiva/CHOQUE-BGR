@@ -328,6 +328,26 @@ async def test_rank_change_reuses_rank_sync_and_nickname(service_bundle):
 
 
 @pytest.mark.asyncio
+async def test_special_unit_command_role_projects_nickname_abbreviation(service_bundle):
+    database = service_bundle["database"]
+    await database.execute(
+        """
+        INSERT INTO special_unit_guild_resources(
+            unit_code, guild_id, command_role_id, updated_at
+        ) VALUES ('TATICO', ?, ?, 1)
+        """,
+        (GUILD_ID, 73_001),
+    )
+
+    prefix = await service_bundle["rank_sync"]._nickname_prefix_for_roles(
+        GUILD_ID, "[CEL]", {73_001}
+    )
+
+    assert prefix == "CMD-T"
+    assert await service_bundle["rank_sync"].relevant_role_ids(GUILD_ID) >= {73_001}
+
+
+@pytest.mark.asyncio
 async def test_rank_mapping_is_canonical_over_legacy_rank_role_field(service_bundle):
     catalog = await _seed_identity_catalog(service_bundle)
     database = service_bundle["database"]
@@ -413,9 +433,7 @@ async def test_member_absence_revokes_positions_and_is_idempotent(service_bundle
         None,
         source="DISCORD_ROLE_CHANGE",
     )
-    absent = await service.mark_discord_absent(
-        GUILD_ID, DISCORD_ID, source="DISCORD_MEMBER_REMOVE"
-    )
+    absent = await service.mark_discord_absent(GUILD_ID, DISCORD_ID, source="DISCORD_MEMBER_REMOVE")
     repeated = await service.mark_discord_absent(
         GUILD_ID, DISCORD_ID, source="STARTUP_RECONCILIATION"
     )
@@ -468,9 +486,7 @@ async def test_preview_then_apply_bulk_job_persists_evidence(service_bundle):
         None,
         source="STARTUP_RECONCILIATION",
     )
-    guild = FakeGuild(
-        [catalog["rank_member"], catalog["member"], catalog["commander"]]
-    )
+    guild = FakeGuild([catalog["rank_member"], catalog["member"], catalog["commander"]])
     FakeMember(
         guild,
         DISCORD_ID,
@@ -581,9 +597,7 @@ async def test_rank_sync_persists_every_access_mapping_and_composes_denies(servi
         """,
         (GUILD_ID, DISCORD_ID),
     )
-    access = await service_bundle["permissions"].resolve_member_access(
-        GUILD_ID, DISCORD_ID
-    )
+    access = await service_bundle["permissions"].resolve_member_access(GUILD_ID, DISCORD_ID)
 
     assert result.access_profile == "ROLE_ALPHA"
     assert [(row["code"], row["source_role_id"]) for row in projected] == [
@@ -604,9 +618,7 @@ async def test_live_role_check_keeps_member_grant_and_member_deny(service_bundle
         DISCORD_ID,
         [catalog["rank_member"], catalog["member"]],
     )
-    await service_bundle["rank_sync"].sync_from_member(
-        member, source="STARTUP_RECONCILIATION"
-    )
+    await service_bundle["rank_sync"].sync_from_member(member, source="STARTUP_RECONCILIATION")
     row = await service_bundle["database"].fetchone(
         "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
         (GUILD_ID, DISCORD_ID),
@@ -714,9 +726,7 @@ async def test_apply_rejects_preview_when_mapping_catalog_changed(service_bundle
         None,
         source="STARTUP_RECONCILIATION",
     )
-    guild = FakeGuild(
-        [catalog["rank_member"], catalog["member"], catalog["commander"]]
-    )
+    guild = FakeGuild([catalog["rank_member"], catalog["member"], catalog["commander"]])
     FakeMember(
         guild,
         DISCORD_ID,
@@ -773,9 +783,7 @@ async def test_apply_rejects_member_when_roles_changed_after_preview(service_bun
         None,
         source="STARTUP_RECONCILIATION",
     )
-    guild = FakeGuild(
-        [catalog["rank_member"], catalog["member"], catalog["commander"]]
-    )
+    guild = FakeGuild([catalog["rank_member"], catalog["member"], catalog["commander"]])
     member = FakeMember(
         guild,
         DISCORD_ID,
@@ -851,9 +859,7 @@ async def test_duplicate_concurrent_role_reconciliations_are_idempotent(service_
 
 
 @pytest.mark.asyncio
-async def test_identity_projection_rolls_back_when_event_insert_fails(
-    service_bundle, monkeypatch
-):
+async def test_identity_projection_rolls_back_when_event_insert_fails(service_bundle, monkeypatch):
     catalog = await _seed_identity_catalog(service_bundle)
     service = service_bundle["rank_sync"]
     database = service_bundle["database"]

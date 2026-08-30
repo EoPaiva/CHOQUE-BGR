@@ -18,6 +18,14 @@ from .rbac import PROFILE_METADATA
 from .settings import SettingsService
 from .time_utils import utc_now_ms
 
+COMMAND_UNIT_NICKNAME_ABBREVIATIONS = {
+    "TATICO": "CMD-T",
+    "CORA": "CMD-C",
+    "ELITE": "CMD-E",
+    "CORREGEDORIA": "CMD-G",
+    "ROCAM": "CMD-R",
+}
+
 
 @dataclass(frozen=True, slots=True)
 class IdentityPosition:
@@ -80,8 +88,7 @@ class IdentityPreview:
                 self.positions_changed,
                 self.access_changed,
                 self.presence_changed,
-                self.before.get("discord_roles_hash")
-                != self.after.get("discord_roles_hash"),
+                self.before.get("discord_roles_hash") != self.after.get("discord_roles_hash"),
                 self.before.get("rank_sync_status") != self.after.get("rank_sync_status"),
             )
         )
@@ -355,9 +362,7 @@ class RankSyncService:
             (guild_id, rank_id),
         )
         return (
-            int(rank["discord_role_id"])
-            if rank and rank["discord_role_id"] is not None
-            else None
+            int(rank["discord_role_id"]) if rank and rank["discord_role_id"] is not None else None
         )
 
     async def relevant_role_ids(self, guild_id: int) -> set[int]:
@@ -375,6 +380,14 @@ class RankSyncService:
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id:
             rank_ids.add(int(companion_role_id))
+        special_rows = await self.database.fetchall(
+            """
+            SELECT command_role_id FROM special_unit_guild_resources
+            WHERE guild_id=? AND command_role_id IS NOT NULL
+            """,
+            (guild_id,),
+        )
+        rank_ids.update(int(row["command_role_id"]) for row in special_rows)
         return rank_ids
 
     async def _nickname_prefix_for_roles(
@@ -386,6 +399,22 @@ class RankSyncService:
         not modeled as a rank and therefore does not alter rank, RBAC or career
         state.
         """
+        special_rows = await self.database.fetchall(
+            """
+            SELECT unit_code, command_role_id FROM special_unit_guild_resources
+            WHERE guild_id=? AND command_role_id IS NOT NULL
+            ORDER BY unit_code
+            """,
+            (guild_id,),
+        )
+        for row in special_rows:
+            if int(row["command_role_id"]) in role_ids:
+                abbreviation = COMMAND_UNIT_NICKNAME_ABBREVIATIONS.get(
+                    str(row["unit_code"]).upper()
+                )
+                if abbreviation:
+                    return abbreviation
+
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id and int(companion_role_id) in role_ids:
             return "COMP.F"
@@ -500,9 +529,7 @@ class RankSyncService:
                 (guild_id, code, name, priority, now, now),
             )
 
-    async def _member_row(
-        self, connection: aiosqlite.Connection, guild_id: int, discord_id: int
-    ):
+    async def _member_row(self, connection: aiosqlite.Connection, guild_id: int, discord_id: int):
         cursor = await connection.execute(
             """
             SELECT m.*, r.name AS current_rank_name, r.prefix AS current_rank_prefix,
@@ -672,13 +699,8 @@ class RankSyncService:
             mappings = list(await cursor.fetchall())
 
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
-        nickname_prefix = await self._nickname_prefix_for_roles(
-            guild_id, rank_prefix, role_ids
-        )
-        relevant_ids = {
-            int(row["discord_role_id"])
-            for row in matched_rank_roles
-        }
+        nickname_prefix = await self._nickname_prefix_for_roles(guild_id, rank_prefix, role_ids)
+        relevant_ids = {int(row["discord_role_id"]) for row in matched_rank_roles}
         relevant_ids.update(
             int(row["discord_role_id"])
             for row in mappings
@@ -712,8 +734,7 @@ class RankSyncService:
             (
                 row
                 for row in unique_position_rows
-                if bool(row["is_primary_position_candidate"])
-                and bool(row["is_primary_candidate"])
+                if bool(row["is_primary_position_candidate"]) and bool(row["is_primary_candidate"])
             ),
             None,
         )
@@ -723,9 +744,7 @@ class RankSyncService:
                 id=int(row["position_id"]),
                 code=str(row["position_code"]),
                 name=str(row["position_name"]),
-                priority=max(
-                    int(row["mapping_priority"]), int(row["position_priority"])
-                ),
+                priority=max(int(row["mapping_priority"]), int(row["position_priority"])),
                 source_role_id=int(row["discord_role_id"]),
                 is_primary=int(row["position_id"]) == primary_position_id,
             )
@@ -742,8 +761,7 @@ class RankSyncService:
                 source_role_id=int(row["discord_role_id"]),
             )
             for row in mappings
-            if str(row["mapping_type"]) == "ACCESS"
-            and row["mapped_profile_id"] is not None
+            if str(row["mapping_type"]) == "ACCESS" and row["mapped_profile_id"] is not None
         )
 
         candidate_profile_ids: set[int] = {
@@ -893,9 +911,7 @@ class RankSyncService:
             "primary_position_id": desired.primary_position_id,
             "primary_position_code": primary.code if primary else None,
             "positions": [position.as_dict() for position in desired.positions],
-            "access_profiles": [
-                profile.as_dict() for profile in desired.access_profiles
-            ],
+            "access_profiles": [profile.as_dict() for profile in desired.access_profiles],
             "access_profile_id": desired.access_profile_id,
             "access_profile": desired.access_profile_code,
             "authorization_version": int(member["authorization_version"] or 1),
@@ -990,12 +1006,8 @@ class RankSyncService:
                 if not member:
                     return None
                 positions = await self._current_positions(connection, int(member["id"]))
-                access_profiles = await self._current_access_profiles(
-                    connection, int(member["id"])
-                )
-                state = self._snapshot(
-                    member, positions, access_profiles=access_profiles
-                )
+                access_profiles = await self._current_access_profiles(connection, int(member["id"]))
+                state = self._snapshot(member, positions, access_profiles=access_profiles)
                 state["member_id"] = int(member["id"])
                 state["discord_id"] = discord_id
                 return state
@@ -1184,9 +1196,7 @@ class RankSyncService:
             "SELECT member_id, result FROM identity_reconciliation_job_items WHERE job_id=?",
             (job_id,),
         )
-        existing_results = {
-            int(row["member_id"]): str(row["result"]) for row in existing_rows
-        }
+        existing_results = {int(row["member_id"]): str(row["result"]) for row in existing_rows}
         terminal_results = (
             {"UNCHANGED", "DIVERGENT", "REVIEW_REQUIRED"}
             if mode == "PREVIEW"
@@ -1199,13 +1209,9 @@ class RankSyncService:
                 if existing_results.get(member_id) in terminal_results:
                     continue
                 source_item = source_items.get(member_id)
-                before = (
-                    json.loads(str(source_item["before_json"])) if source_item else {}
-                )
+                before = json.loads(str(source_item["before_json"])) if source_item else {}
                 role_ids = (
-                    tuple(json.loads(str(source_item["role_ids_json"])))
-                    if source_item
-                    else ()
+                    tuple(json.loads(str(source_item["role_ids_json"]))) if source_item else ()
                 )
                 await self._upsert_reconciliation_item(
                     job_id,
@@ -1218,9 +1224,7 @@ class RankSyncService:
                     role_ids=role_ids,
                     roles_hash=(str(source_item["roles_hash"] or "") if source_item else None),
                     discord_present=(
-                        bool(source_item["discord_present_snapshot"])
-                        if source_item
-                        else False
+                        bool(source_item["discord_present_snapshot"]) if source_item else False
                     ),
                 )
             return await self._finalize_reconciliation_job(
@@ -1283,9 +1287,7 @@ class RankSyncService:
                         "positions": [],
                         "access_profiles": [],
                         "access_profile": (
-                            "CANDIDATO"
-                            if before.get("member_status") == "PENDING"
-                            else "MEMBRO"
+                            "CANDIDATO" if before.get("member_status") == "PENDING" else "MEMBRO"
                         ),
                         "authorization_version": int(before["authorization_version"])
                         + int(
@@ -1323,10 +1325,7 @@ class RankSyncService:
                             expected_roles_hash=roles_hash,
                             correlation_id=operation_correlation_id,
                         )
-                        after = (
-                            await self.identity_state(guild.id, discord_id)
-                            or preview.after
-                        )
+                        after = await self.identity_state(guild.id, discord_id) or preview.after
                         item_result = "APPLIED" if result.db_changed else "UNCHANGED"
                     else:
                         after = preview.after
@@ -1397,9 +1396,7 @@ class RankSyncService:
             review += int(result == "REVIEW_REQUIRED")
             failed += int(result == "FAILED")
             absent += int(after.get("identity_sync_status") == "DISCORD_ABSENT")
-            divergent_positions += int(
-                before.get("positions") != after.get("positions")
-            )
+            divergent_positions += int(before.get("positions") != after.get("positions"))
             divergent_ranks += int(
                 before.get("rank_id") != after.get("rank_id")
                 or before.get("rank_sync_status") != after.get("rank_sync_status")
@@ -1734,9 +1731,7 @@ class RankSyncService:
                     ),
                 )
 
-            desired_mapping_ids = {
-                profile.source_mapping_id for profile in desired.access_profiles
-            }
+            desired_mapping_ids = {profile.source_mapping_id for profile in desired.access_profiles}
             if desired_mapping_ids:
                 placeholders = ",".join("?" for _ in desired_mapping_ids)
                 await connection.execute(
@@ -1811,10 +1806,7 @@ class RankSyncService:
                         now,
                     ),
                 )
-                if (
-                    rank_event_type in {"PROMOTION", "DEMOTION"}
-                    and source == "DISCORD_ROLE_CHANGE"
-                ):
+                if rank_event_type in {"PROMOTION", "DEMOTION"} and source == "DISCORD_ROLE_CHANGE":
                     movement_reason = (
                         "Promoção determinada pelo Comando, em conformidade com a "
                         "organização do efetivo."
@@ -2227,9 +2219,7 @@ class RankSyncService:
                         connection=connection,
                     )
 
-            current_rank_id = (
-                int(member["rank_id"]) if member["rank_id"] is not None else None
-            )
+            current_rank_id = int(member["rank_id"]) if member["rank_id"] is not None else None
             canonical_rank_role_id = (
                 await self.rank_role_id_for_rank(guild_id, current_rank_id)
                 if current_rank_id is not None
@@ -2277,12 +2267,11 @@ class RankSyncService:
         operation_correlation_id = _operation_correlation_id(correlation_id)
         async with self._member_lock(guild_id, target.id):
             role_ids = {int(role.id) for role in target.roles}
-            if expected_roles_hash is not None and _role_snapshot_hash(
-                role_ids, present=True
-            ) != expected_roles_hash:
-                raise RuntimeError(
-                    "Preview obsoleto: cargos Discord mudaram antes da aplicação"
-                )
+            if (
+                expected_roles_hash is not None
+                and _role_snapshot_hash(role_ids, present=True) != expected_roles_hash
+            ):
+                raise RuntimeError("Preview obsoleto: cargos Discord mudaram antes da aplicação")
             result = await self._sync_from_discord_unlocked(
                 guild_id,
                 target.id,

@@ -332,11 +332,20 @@ const campaignSchema = z.object({
   initialRankId: z.string().optional(),
   candidateRoleId: z.string().optional(),
   interviewChannelId: z.string().optional(),
+  passingScore: z.coerce.number().int().min(0).max(100),
+  groupMinimums: z.string().optional(),
 });
 
 export async function updateRecruitmentCampaign(formData: FormData) {
   const input = campaignSchema.parse(Object.fromEntries(formData));
   const timestamp = (value?: string) => value ? new Date(value).getTime() : null;
+  const groupMinimums = Object.fromEntries(
+    (input.groupMinimums ?? "").split(",").map((item) => item.trim()).filter(Boolean).map((item) => {
+      const [code, value] = item.split("=").map((part) => part.trim());
+      if (!code || !value || !/^\d+$/.test(value) || Number(value) > 100) throw new Error("Mínimos por grupo inválidos. Use CODIGO=70.");
+      return [code.toUpperCase(), Number(value)];
+    }),
+  );
   await commandCenterFetch(`/v1/admin/recruitment/campaign/${input.campaignId}`, {
     method: "PUT",
     body: JSON.stringify({
@@ -350,6 +359,8 @@ export async function updateRecruitmentCampaign(formData: FormData) {
       initial_rank_id: input.initialRankId ? Number(input.initialRankId) : null,
       candidate_role_id: input.candidateRoleId ? Number(input.candidateRoleId) : null,
       interview_channel_id: input.interviewChannelId ? Number(input.interviewChannelId) : null,
+      passing_score: input.passingScore,
+      group_minimums: groupMinimums,
     }),
   });
   revalidatePath("/recruitment/campaign");

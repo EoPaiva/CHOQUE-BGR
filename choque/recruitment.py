@@ -3109,6 +3109,18 @@ class RecruitmentService:
         closes_at = values.get("closes_at")
         if opens_at and closes_at and int(closes_at) <= int(opens_at):
             raise ValidationError("O encerramento deve ocorrer depois da abertura.")
+        passing_score = int(values.get("passing_score", 70))
+        if not 0 <= passing_score <= 100:
+            raise ValidationError("Nota mínima geral deve ficar entre 0 e 100.")
+        group_minimums = values.get("group_minimums", {}) or {}
+        if not isinstance(group_minimums, Mapping):
+            raise ValidationError("Mínimos por grupo inválidos.")
+        normalized_group_minimums = {}
+        for code, minimum in group_minimums.items():
+            value = int(minimum)
+            if not 0 <= value <= 100:
+                raise ValidationError("Mínimos por grupo devem ficar entre 0 e 100.")
+            normalized_group_minimums[str(code).strip().upper()] = value
         if status in {"SCHEDULED", "OPEN"}:
             form = await self.database.fetchone(
                 """
@@ -3134,13 +3146,15 @@ class RecruitmentService:
                 UPDATE recruitment_campaigns
                 SET name=?, status=?, opens_at=?, closes_at=?, cooldown_days=?, minimum_age=?,
                     maximum_applications=?, initial_rank_id=?, candidate_role_id=?,
-                    interview_channel_id=?, updated_at=? WHERE guild_id=? AND id=?
+                    interview_channel_id=?, passing_score=?, group_minimums_json=?, updated_at=?
+                    WHERE guild_id=? AND id=?
                 """,
                 (
                     str(values["name"]).strip(), status, values.get("opens_at"), values.get("closes_at"),
                     int(values["cooldown_days"]), int(values["minimum_age"]),
                     values.get("maximum_applications"), values.get("initial_rank_id"),
-                    values.get("candidate_role_id"), values.get("interview_channel_id"), now,
+                    values.get("candidate_role_id"), values.get("interview_channel_id"),
+                    passing_score, json.dumps(normalized_group_minimums, ensure_ascii=False, sort_keys=True), now,
                     guild_id, campaign_id,
                 ),
             )

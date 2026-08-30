@@ -4639,6 +4639,12 @@ CREATE INDEX ix_recruitment_question_evaluations_application
 ON recruitment_question_evaluations(application_id, evaluated_at DESC);
 """
 
+MIGRATION_061 = """
+ALTER TABLE recruitment_campaigns ADD COLUMN passing_score INTEGER NOT NULL DEFAULT 70
+    CHECK (passing_score BETWEEN 0 AND 100);
+ALTER TABLE recruitment_campaigns ADD COLUMN group_minimums_json TEXT NOT NULL DEFAULT '{}';
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4700,6 +4706,7 @@ MIGRATIONS = (
     (58, MIGRATION_058),
     (59, MIGRATION_059),
     (60, MIGRATION_060),
+    (61, MIGRATION_061),
 )
 
 

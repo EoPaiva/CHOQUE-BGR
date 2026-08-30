@@ -579,6 +579,8 @@ class RecruitmentCampaignBody(StrictBody):
     initial_rank_id: int | None = None
     candidate_role_id: int | None = None
     interview_channel_id: int | None = None
+    passing_score: int = Field(default=70, ge=0, le=100)
+    group_minimums: dict[str, int] = Field(default_factory=dict, max_length=20)
 
 
 class RecruitmentQuestionAdminBody(StrictBody):

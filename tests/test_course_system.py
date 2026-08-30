@@ -66,3 +66,35 @@ async def test_course_system_reschedule_requires_reconfirmation_and_booster_is_i
     await courses.save_booster_config(123, 456, enabled=True, booster_role_id=999)
     reward = await courses.record_booster_reward(123, 456, reward_type="ROLE", boost_count=1)
     assert reward["boost_count"] == 1
+
+
+async def test_course_presence_uses_join_leave_intervals(service_bundle):
+    db = service_bundle["database"]
+    clock = service_bundle["clock"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    course = await courses.create_course(
+        123, 456, internal_code="presenca", name="Presença", presence_min_percent=80
+    )
+    await courses.create_schedule_rule(
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=2,
+    )
+    generated = await courses.generate_classes(
+        123, 456, starts_at=1699833600000, ends_at=1700438400000
+    )
+    class_id = generated[0]["id"]
+    await courses.enroll_in_class(123, class_id, 456)
+    await courses.snapshot_presence(123, class_id, [456], actor_id=456)
+    clock.advance(30 * 60 * 1000)
+    await courses.record_attendance_event(123, class_id, 456, "LEAVE")
+    clock.advance(30 * 60 * 1000)
+    await courses.finish_class(123, class_id, 456)
+    row = (await courses.class_roster(123, class_id))[0]
+    assert row["total_presence_ms"] == 30 * 60 * 1000
+    assert row["presence_percent"] == 50
+    assert row["result_status"] == "ABSENT"

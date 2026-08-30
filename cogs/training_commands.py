@@ -1615,6 +1615,25 @@ class TrainingCommands(commands.Cog):
                 pass
 
     @commands.Cog.listener()
+    async def on_member_update(self, before: discord.Member, after: discord.Member) -> None:
+        if self.bot.check_mode or before.premium_since == after.premium_since:
+            return
+        decision = await self.services.course_system.booster_decision(
+            after.guild.id, after.id, 1 if after.premium_since else 0
+        )
+        role_id = decision.get("booster_role_id")
+        role = after.guild.get_role(int(role_id)) if role_id else None
+        if role is None:
+            return
+        try:
+            if decision["grant_role"] and role not in after.roles:
+                await after.add_roles(role, reason="Booster CHOQUE ativo")
+            elif not decision["grant_role"] and role in after.roles:
+                await after.remove_roles(role, reason="Booster CHOQUE removido")
+        except discord.DiscordException:
+            return
+
+    @commands.Cog.listener()
     async def on_ready(self) -> None:
         if self.bot.check_mode:
             return

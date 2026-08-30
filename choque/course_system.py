@@ -1134,7 +1134,7 @@ class CourseManagementService:
                             ),
                         )
             await db.execute(
-                "UPDATE course_classes SET status='IN_PROGRESS',started_at=?,next_action='Registrar resultados',version=version+1,updated_at=? WHERE id=? AND status IN ('SCHEDULED','CHANGED','POSTPONED')",
+                "UPDATE course_classes SET status='IN_PROGRESS',started_at=?,next_action='Registrar resultados',version=version+1,updated_at=? WHERE id=? AND status IN ('SCHEDULED','CHANGED','POSTPONED','WAITING_INSTRUCTOR')",
                 (now, now, class_id),
             )
         return {"class_id": class_id, "present": sorted(ids), "total": len(rows)}
@@ -1366,17 +1366,41 @@ class CourseManagementService:
                 )
             ).fetchall()
             for row in rows:
+                events = await (
+                    await db.execute(
+                        "SELECT event_type, occurred_at FROM course_attendance_events WHERE class_id=? AND discord_id=? AND occurred_at>=? AND occurred_at<=? ORDER BY occurred_at,id",
+                        (class_id, row["discord_id"], started, now),
+                    )
+                ).fetchall()
+                total_presence = 0
+                open_at = None
+                for event in events:
+                    event_type = str(event["event_type"])
+                    timestamp = max(started, min(now, int(event["occurred_at"])))
+                    if event_type in {"SNAPSHOT_PRESENT", "JOIN", "RECONNECT"}:
+                        if open_at is None:
+                            open_at = timestamp
+                    elif event_type == "LEAVE" and open_at is not None:
+                        total_presence += max(0, timestamp - open_at)
+                        open_at = None
+                if open_at is not None:
+                    total_presence += max(0, now - open_at)
+                presence_percent = min(100.0, (total_presence * 100.0) / duration_ms)
                 result = results.get(int(row["discord_id"]))
                 if result not in {"APPROVED", "FAILED", "ABSENT", "CANCELLED"}:
-                    result = "APPROVED" if row["attendance_status"] == "PRESENT" else "ABSENT"
-                status = (
-                    "PRESENT"
-                    if result == "APPROVED" and row["attendance_status"] == "NOT_VERIFIED"
-                    else row["attendance_status"]
-                )
+                    result = (
+                        "APPROVED"
+                        if presence_percent >= float(cls["presence_min_percent"] or 80)
+                        else "ABSENT"
+                    )
+                if result == "APPROVED" and presence_percent < float(
+                    cls["presence_min_percent"] or 80
+                ):
+                    result = "FAILED"
+                status = "PRESENT" if total_presence > 0 else "ABSENT"
                 await db.execute(
-                    "UPDATE course_class_enrollments SET result_status=?,attendance_status=?,presence_percent=CASE WHEN ?='PRESENT' THEN 100 ELSE presence_percent END,total_presence_ms=CASE WHEN ?='PRESENT' THEN ? ELSE total_presence_ms END,updated_at=? WHERE id=?",
-                    (result, status, status, status, duration_ms, now, row["id"]),
+                    "UPDATE course_class_enrollments SET result_status=?,attendance_status=?,presence_percent=?,total_presence_ms=?,updated_at=? WHERE id=?",
+                    (result, status, presence_percent, total_presence, now, row["id"]),
                 )
                 if result == "APPROVED":
                     await db.execute(
@@ -1575,6 +1599,38 @@ class CourseManagementService:
             "reward_type": reward_type,
             "boost_count": boost_count,
             "idempotency_key": key,
+        }
+
+    async def booster_decision(
+        self, guild_id: int, discord_id: int, boost_count: int
+    ) -> dict[str, Any]:
+        """Return deterministic Booster actions; caller applies Discord roles/rank sync."""
+        config = await self.booster_config(guild_id)
+        if not config or not bool(config["enabled"]):
+            return {
+                "enabled": False,
+                "boost_count": boost_count,
+                "grant_role": False,
+                "promote": False,
+            }
+        grant_role = boost_count >= int(config["boosts_for_role"])
+        promote = bool(config["promotion_enabled"]) and boost_count >= int(
+            config["boosts_for_promotion"]
+        )
+        prior = await self.database.fetchone(
+            "SELECT 1 FROM course_booster_rewards WHERE guild_id=? AND discord_id=? AND reward_type='PROMOTION'",
+            (guild_id, discord_id),
+        )
+        if prior:
+            promote = False
+        return {
+            "enabled": True,
+            "boost_count": boost_count,
+            "booster_role_id": config["booster_role_id"],
+            "grant_role": grant_role,
+            "promote": promote,
+            "rank_increment": int(config["rank_increment"]),
+            "max_rank_level": config["max_rank_level"],
         }
 
     configure_booster = save_booster_config

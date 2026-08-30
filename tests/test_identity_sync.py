@@ -6,7 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from choque.rank_sync import COMMAND_UNIT_NICKNAME_ABBREVIATIONS
+from choque.rank_sync import (
+    COMMAND_UNIT_FIXED_ROLE_IDS,
+    COMMAND_UNIT_NICKNAME_ABBREVIATIONS,
+)
 
 from .conftest import DISCORD_ID, GUILD_ID
 
@@ -358,6 +361,15 @@ def test_special_unit_command_abbreviations_reserve_cmd_g_for_general() -> None:
         "ROCAM": "CMD-R",
     }
     assert "CMD-G" not in COMMAND_UNIT_NICKNAME_ABBREVIATIONS.values()
+
+
+@pytest.mark.asyncio
+async def test_fixed_goa_command_role_projects_nickname_without_resource_row(service_bundle):
+    prefix = await service_bundle["rank_sync"]._nickname_prefix_for_roles(
+        GUILD_ID, "[CEL]", {COMMAND_UNIT_FIXED_ROLE_IDS["GOA"]}
+    )
+
+    assert prefix == "CMD-A"
 
 
 @pytest.mark.asyncio

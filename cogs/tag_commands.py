@@ -1946,6 +1946,17 @@ class TagCommands(commands.Cog):
                 f"Motivo: {str(claimed['terminal_reason'])}",
                 embed=request_embed(self.bot, claimed),
             )
+        except discord.NotFound:
+            # A member that left the guild can never receive this terminal DM.
+            # Finish the durable delivery instead of retrying it every minute.
+            await self.services.tags.mark_terminal_notification_delivered(
+                int(claimed["id"]), delivery_message_id=None
+            )
+            LOGGER.info(
+                "Decisão da tag %s encerrada: membro não pertence mais ao servidor.",
+                claimed["id"],
+            )
+            return False
         except discord.DiscordException as exc:
             await self.services.tags.mark_terminal_notification_failed(
                 int(claimed["id"]), error=str(exc)

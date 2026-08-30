@@ -12,11 +12,18 @@ vi.mock("@/lib/api", () => ({
 vi.mock("../actions", () => ({
   addRecruitmentAdaptation: vi.fn(),
   addRecruitmentNote: vi.fn(),
+  changeRecruitmentAssignment: vi.fn(),
+  confirmRecruitmentDecision: vi.fn(),
   assignRecruitmentApplication: vi.fn(),
   decideRecruitmentApplication: vi.fn(),
   evaluateRecruitmentInterview: vi.fn(),
+  linkRecruitmentIdentity: vi.fn(),
   reanalyzeRecruitmentApplication: vi.fn(),
+  recommendRecruitmentDecision: vi.fn(),
   recordRecruitmentAnalysisFeedback: vi.fn(),
+  recordRecruitmentPractical: vi.fn(),
+  recordRecruitmentTheoryEvaluation: vi.fn(),
+  recordRecruitmentInterviewResponse: vi.fn(),
   scheduleRecruitmentInterview: vi.fn(),
 }));
 
@@ -37,6 +44,7 @@ function dossier(status: string, assignedTo: number | null = null) {
       version: 1,
       assigned_to: assignedTo,
       submitted_at: status === "DRAFT" ? null : Date.now(),
+      discord_account_verified_at: null as number | null,
     },
     questions: [],
     interviews: [],
@@ -80,5 +88,25 @@ describe("recruitment assignment state", () => {
 
     expect(screen.queryByRole("button", { name: "Assumir análise" })).not.toBeInTheDocument();
     expect(screen.getByText("456")).toBeInTheDocument();
+  });
+
+  it("does not claim OAuth proof for a legacy application", async () => {
+    await renderDossier("SUBMITTED");
+
+    expect(screen.getByText("Registro legado; confirmação não persistida")).toBeInTheDocument();
+    expect(screen.queryByText("Conta Discord confirmada no servidor oficial")).not.toBeInTheDocument();
+  });
+
+  it("shows persisted OAuth proof for a newly verified application", async () => {
+    const verified = dossier("SUBMITTED");
+    verified.application.discord_account_verified_at = Date.now();
+    mocks.recruitmentAdminFetch.mockResolvedValue(verified);
+    render(
+      await RecruitmentDossierPage({
+        params: Promise.resolve({ id: "96" }),
+      } as never),
+    );
+
+    expect(screen.getByText("Conta Discord confirmada no servidor oficial")).toBeInTheDocument();
   });
 });

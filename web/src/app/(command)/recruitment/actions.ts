@@ -101,6 +101,25 @@ export async function changeRecruitmentAssignment(formData: FormData) {
   revalidatePath("/recruitment");
 }
 
+const identityLinkSchema = versioned.extend({
+  discordId: z.string().trim().regex(/^\d{15,22}$/),
+  discordUsername: z.string().trim().max(100).optional(),
+});
+
+export async function linkRecruitmentIdentity(formData: FormData) {
+  const input = identityLinkSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/identity`, {
+    method: "POST",
+    body: JSON.stringify({
+      expected_version: input.expectedVersion,
+      discord_id: Number(input.discordId),
+      discord_username: input.discordUsername || null,
+    }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+  revalidatePath("/recruitment");
+}
+
 const interviewSchema = versioned.extend({
   scheduledAt: z.coerce.date(),
   interviewerId: z.coerce.number().int().positive(),

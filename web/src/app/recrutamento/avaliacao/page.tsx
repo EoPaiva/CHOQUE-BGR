@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { CandidateQuestion, type ReadyQuestion } from "@/components/candidate-question";
 import { recruitmentCandidateFetch } from "@/lib/api";
-import { getRecruitmentCandidateIdentity } from "@/lib/identity";
+import { getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "@/lib/identity";
 
 export const metadata: Metadata = {
   title: "Avaliação de alistamento",
@@ -15,15 +15,19 @@ export const metadata: Metadata = {
 type Application = { id: number; protocol: string; status: string };
 
 export default async function RecruitmentAssessmentPage() {
-  const identity = await getRecruitmentCandidateIdentity();
+  const identity = await getRecruitmentGuestIdentity() ?? await getRecruitmentCandidateIdentity();
   if (!identity) redirect("/recrutamento");
   const current = await recruitmentCandidateFetch<{ application: Application } | null>(
     "/v1/me/recruitment/application",
+    {},
+    { preferGuest: true },
   );
   if (!current) redirect("/recrutamento");
   if (current.application.status !== "DRAFT") redirect("/minha-candidatura");
   const ready = await recruitmentCandidateFetch<ReadyQuestion>(
     `/v1/recruitment/applications/${current.application.id}/next-question`,
+    {},
+    { preferGuest: true },
   );
   return (
     <main className="assessment-shell">

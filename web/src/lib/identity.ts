@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { cookies } from "next/headers";
 
@@ -27,8 +27,16 @@ function signGuest(payload: string) {
   return createHmac("sha256", guestSecret()).update(payload).digest("base64url");
 }
 
-export async function setRecruitmentGuestIdentity(discordId: string, username: string) {
-  const payload = Buffer.from(JSON.stringify({ discordId, username, issuedAt: Math.floor(Date.now() / 1000) })).toString("base64url");
+function anonymousDiscordId() {
+  // Keep the surrogate within Number's exact integer range while retaining
+  // the Discord snowflake shape required by the existing core contract.
+  return (1_000_000_000_000_000 + randomBytes(6).readUIntBE(0, 6)).toString();
+}
+
+export async function setRecruitmentGuestIdentity() {
+  const discordId = anonymousDiscordId();
+  const username = `candidato-anonimo-${randomBytes(4).toString("hex")}`;
+  const payload = Buffer.from(JSON.stringify({ kind: "ANONYMOUS", discordId, username, issuedAt: Math.floor(Date.now() / 1000) })).toString("base64url");
   (await cookies()).set(RECRUITMENT_GUEST_COOKIE, `${payload}.${signGuest(payload)}`, {
     httpOnly: true,
     sameSite: "lax",
@@ -49,8 +57,8 @@ export async function getRecruitmentGuestIdentity(): Promise<CandidateIdentity |
   const right = Buffer.from(expected);
   if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
   try {
-    const value = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { discordId?: string; username?: string; issuedAt?: number };
-    if (!value.discordId?.match(/^\d{15,22}$/) || !value.issuedAt) return null;
+    const value = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { kind?: string; discordId?: string; username?: string; issuedAt?: number };
+    if (value.kind !== "ANONYMOUS" || !value.discordId?.match(/^\d{15,22}$/) || !value.username?.startsWith("candidato-anonimo-") || !value.issuedAt) return null;
     return { discordId: value.discordId, sessionIssuedAt: value.issuedAt, guildVerified: false, username: String(value.username || `discord-${value.discordId}`).slice(0, 100), globalName: null, avatar: null };
   } catch { return null; }
 }

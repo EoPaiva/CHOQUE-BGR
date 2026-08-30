@@ -475,9 +475,12 @@ class QualificationChangeBody(StrictBody):
 class RecruitmentStartBody(StrictBody):
     candidate_nick: str = Field(min_length=2, max_length=80)
     bgr_id: str = Field(min_length=1, max_length=40)
+    declared_discord_id: int | None = Field(default=None, gt=0)
+    declared_discord_username: str | None = Field(default=None, min_length=2, max_length=100)
     age: int = Field(ge=13, le=100)
     consent_accepted: bool
     idempotency_key: str = Field(min_length=12, max_length=100)
+    anonymous_entry: bool = False
 
 
 class RecruitmentQuestionBody(StrictBody):
@@ -501,6 +504,11 @@ class RecruitmentAssignBody(RecruitmentSubmitBody):
 class RecruitmentAssignmentChangeBody(RecruitmentSubmitBody):
     reviewer_id: int | None = Field(default=None, gt=0)
     reason: str = Field(min_length=3, max_length=2000)
+
+
+class RecruitmentIdentityLinkBody(RecruitmentSubmitBody):
+    discord_id: int = Field(gt=0)
+    discord_username: str | None = Field(default=None, max_length=100)
 
 
 class RecruitmentInterviewBody(RecruitmentSubmitBody):
@@ -3462,6 +3470,9 @@ async def recruitment_start_application(
             idempotency_key=body.idempotency_key,
             consent_accepted=body.consent_accepted,
             guild_membership_verified=candidate.guild_verified,
+            anonymous_entry=body.anonymous_entry,
+            declared_discord_id=body.declared_discord_id,
+            declared_discord_username=body.declared_discord_username,
         )
     )
 
@@ -3833,6 +3844,26 @@ async def recruitment_admin_note(
         actor.guild_id, application_id, actor.discord_id, body.note
     )
     return {"id": note_id}
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/identity")
+async def recruitment_admin_link_identity(
+    request: Request,
+    application_id: int,
+    body: RecruitmentIdentityLinkBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.review")
+    return plain(
+        await request.app.state.services.recruitment.link_application_identity(
+            actor.guild_id,
+            application_id,
+            actor.discord_id,
+            body.discord_id,
+            expected_version=body.expected_version,
+            discord_username=body.discord_username,
+        )
+    )
 
 
 @app.post("/v1/admin/recruitment/applications/{application_id}/adaptations")

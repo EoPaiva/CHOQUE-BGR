@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { recruitmentCandidateFetch } from "@/lib/api";
-import { getRecruitmentCandidateIdentity } from "@/lib/identity";
+import { getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "@/lib/identity";
 
 import { withdrawRecruitmentApplication } from "../recrutamento/actions";
 
@@ -18,6 +18,8 @@ type ApplicationState = {
   progress: { total: number; completed: number };
   history: { event_type: string; public_message: string; created_at: number }[];
 };
+
+const OFFICIAL_DISCORD_INVITE = "https://discord.gg/KxjZ5agWak";
 
 const publicStatusLabels: Record<string, string> = {
   DRAFT: "Preenchimento",
@@ -43,9 +45,9 @@ function journeyIndex(status: string): number {
 }
 
 export default async function MyRecruitmentApplicationPage() {
-  const identity = await getRecruitmentCandidateIdentity();
+  const identity = await getRecruitmentGuestIdentity() ?? await getRecruitmentCandidateIdentity();
   const data = identity
-    ? await recruitmentCandidateFetch<ApplicationState | null>("/v1/me/recruitment/application")
+    ? await recruitmentCandidateFetch<ApplicationState | null>("/v1/me/recruitment/application", {}, { preferGuest: true })
     : null;
   const status = data ? String(data.application.status) : "";
   const activeJourneyIndex = journeyIndex(status);
@@ -66,6 +68,12 @@ export default async function MyRecruitmentApplicationPage() {
               </li>
             ))}
           </ol>
+          {Boolean(data.application.anonymous_entry) && data.application.status !== "DRAFT" && <section className="candidate-blocked" aria-labelledby="discord-verification-title">
+            <strong id="discord-verification-title">AGUARDANDO DISCORD</strong>
+            <p>Para prosseguir, entre no servidor oficial da CHOQUE e confirme sua identidade pelo painel de recrutamento.</p>
+            <p>Seu código de confirmação: <strong>{String(data.application.verification_code ?? "indisponível")}</strong></p>
+            <a className="button button-primary" href={OFFICIAL_DISCORD_INVITE} rel="noreferrer" target="_blank">Entrar no Discord oficial</a>
+          </section>}
           {data.application.status === "DRAFT" && <Link className="button button-primary candidate-continue" href="/recrutamento/avaliacao">Continuar avaliação</Link>}
           {["DRAFT","SUBMITTED","UNDER_REVIEW","INTERVIEW_PENDING","INTERVIEW_SCHEDULED","INTERVIEW_COMPLETED","FINAL_REVIEW"].includes(String(data.application.status)) && <form action={withdrawRecruitmentApplication} className="candidate-withdraw"><input name="applicationId" type="hidden" value={String(data.application.id)} /><input name="expectedVersion" type="hidden" value={String(data.application.version)} /><label>Se não deseja mais participar, digite <strong>RETIRAR</strong> para confirmar.<input autoComplete="off" name="confirmation" required /></label><button className="button button-danger" type="submit">Retirar candidatura</button></form>}
           <section className="candidate-history"><header><FileCheck2 /><div><h2>Linha do tempo</h2><p>Somente comunicações destinadas ao candidato aparecem aqui.</p></div></header>{data.history.length ? data.history.map((event, index) => <article key={`${event.created_at}-${index}`}><Clock3 size={15} /><div><strong>{event.public_message}</strong><time>{new Date(event.created_at).toLocaleString("pt-BR")}</time></div></article>) : <p className="muted">Nenhuma atualização pública registrada.</p>}</section>

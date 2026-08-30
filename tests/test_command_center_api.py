@@ -269,6 +269,7 @@ def _signed_headers(
     body: str = "",
     nonce: str | None = None,
     issued_at: int | None = None,
+    guild_verified: bool = True,
 ) -> dict[str, str]:
     correlation_id = str(uuid.uuid4())
     timestamp = int(time.time())
@@ -293,7 +294,7 @@ def _signed_headers(
             username,
             global_name,
             "",
-            "true" if discord_id else "false",
+            "true" if discord_id and guild_verified else "false",
         )
     )
     signature = hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
@@ -304,7 +305,7 @@ def _signed_headers(
         "X-Request-Nonce": request_nonce,
         "X-Request-Signature": signature,
         "X-Session-Issued-At": str(session_issued_at if discord_id else 0),
-        "X-Discord-Guild-Verified": "true" if discord_id else "false",
+        "X-Discord-Guild-Verified": "true" if discord_id and guild_verified else "false",
     }
     if discord_id:
         headers.update(
@@ -1033,7 +1034,7 @@ def test_admin_configures_calls_and_rbac_by_registry_id(api_client) -> None:
     assert audit_count == 2
 
 
-def test_candidate_flow_uses_oauth_identity_and_does_not_require_member_record(api_client) -> None:
+def test_candidate_flow_uses_signed_guest_identity_and_does_not_require_member_record(api_client) -> None:
     client, _, _ = api_client
     headers = _headers(CANDIDATE_DISCORD_ID)
     current = client.get("/v1/recruitment/current", headers=headers)
@@ -1058,6 +1059,110 @@ def test_candidate_flow_uses_oauth_identity_and_does_not_require_member_record(a
     mine = client.get("/v1/me/recruitment/application", headers=headers)
     assert mine.status_code == 200
     assert mine.json()["application"]["id"] == started.json()["id"]
+
+
+def test_signed_external_candidate_is_allowed_but_admin_access_is_denied(api_client) -> None:
+    client, _, _ = api_client
+    discord_id = CANDIDATE_DISCORD_ID + 100
+    payload = json.dumps(
+        {
+            "candidate_nick": "Candidato_Externo",
+            "bgr_id": "external-5601",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "external-candidate-signed-key",
+        },
+        separators=(",", ":"),
+    )
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers={
+            **_signed_headers(
+                "POST",
+                "/v1/recruitment/applications/start",
+                discord_id=discord_id,
+                body=payload,
+                guild_verified=False,
+            ),
+            "Content-Type": "application/json",
+        },
+        content=payload,
+    )
+    admin_denied = client.get(
+        "/v1/context",
+        headers=_signed_headers(
+            "GET",
+            "/v1/context",
+            discord_id=discord_id,
+            guild_verified=False,
+        ),
+    )
+
+    assert started.status_code == 200, started.text
+    assert started.json()["guild_membership_verified_at"] is None
+    assert admin_denied.status_code == 403
+
+
+def test_anonymous_candidate_requires_administrative_identity_link(api_client) -> None:
+    client, database_path, _ = api_client
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=_headers(CANDIDATE_DISCORD_ID + 50),
+        json={
+            "candidate_nick": "Candidato_Anonimo",
+            "bgr_id": "external-5651",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "anonymous-candidate-key",
+            "anonymous_entry": True,
+        },
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["anonymous_entry"] == 1
+    application_id = int(started.json()["id"])
+    linked = client.post(
+        f"/v1/admin/recruitment/applications/{application_id}/identity",
+        headers=_headers(ADMIN_DISCORD_ID),
+        json={
+            "expected_version": 1,
+            "discord_id": CANDIDATE_DISCORD_ID + 51,
+            "discord_username": "confirmado",
+        },
+    )
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["anonymous_entry"] == 0
+    assert linked.json()["discord_id"] == CANDIDATE_DISCORD_ID + 51
+    with sqlite3.connect(database_path) as connection:
+        event = connection.execute(
+            "SELECT event_type FROM recruitment_history WHERE application_id=? ORDER BY id DESC LIMIT 1",
+            (application_id,),
+        ).fetchone()
+    assert event == ("DISCORD_IDENTITY_LINKED",)
+
+
+def test_recruitment_get_requests_never_initialize_defaults(
+    api_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = api_client
+
+    async def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("GET de recrutamento tentou escrever defaults")
+
+    monkeypatch.setattr(app.state.services.recruitment, "ensure_defaults", fail_if_called)
+    monkeypatch.setattr(
+        app.state.services.recruitment_analysis,
+        "ensure_defaults",
+        fail_if_called,
+    )
+
+    current = client.get("/v1/recruitment/current", headers=_headers(CANDIDATE_DISCORD_ID))
+    eligibility = client.get(
+        "/v1/recruitment/eligibility",
+        headers=_headers(CANDIDATE_DISCORD_ID),
+    )
+
+    assert current.status_code == 200
+    assert eligibility.status_code == 200
 
 
 def test_candidate_cannot_read_another_candidate_and_instructor_cannot_approve(

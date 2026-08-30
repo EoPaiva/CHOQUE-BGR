@@ -499,6 +499,36 @@ class DirectIndicationModal(ErrorModal, title="Entrada por indicação"):
         )
 
 
+class RecruitmentDiscordVerificationModal(ErrorModal, title="Confirmar identidade Discord"):
+    protocol = discord.ui.TextInput(
+        label="Protocolo da candidatura",
+        placeholder="AL-00001",
+        min_length=8,
+        max_length=20,
+    )
+    code = discord.ui.TextInput(
+        label="Código exibido no portal",
+        placeholder="8 caracteres",
+        min_length=8,
+        max_length=8,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        actor = await require_guild_user(interaction)
+        application = await get_bot(interaction).services.recruitment.confirm_discord_identity(
+            actor.guild.id,
+            actor.id,
+            str(self.protocol),
+            str(self.code),
+            discord_username=str(actor),
+        )
+        await interaction.response.send_message(
+            f"✅ Identidade confirmada para a candidatura **{application['protocol']}**. "
+            "O Comando já pode prosseguir com a análise.",
+            ephemeral=True,
+        )
+
+
 class RecruitmentPanelView(ErrorView):
     def __init__(self, public_url: str | None = None) -> None:
         super().__init__(timeout=None)
@@ -604,6 +634,16 @@ class RecruitmentPanelView(ErrorView):
         self, interaction: discord.Interaction, _: discord.ui.Button
     ) -> None:
         await interaction.response.send_modal(DirectIndicationModal())
+
+    @discord.ui.button(
+        label="Confirmar Discord",
+        emoji="🔐",
+        style=discord.ButtonStyle.secondary,
+        custom_id="choque:recruitment:verify-discord:v1",
+        row=1,
+    )
+    async def verify_discord(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.send_modal(RecruitmentDiscordVerificationModal())
 
     @discord.ui.button(
         label="Requisitos",

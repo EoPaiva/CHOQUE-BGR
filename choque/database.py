@@ -4697,6 +4697,22 @@ MIGRATION_064 = """
 ALTER TABLE recruitment_questions ADD COLUMN expected_answer TEXT;
 """
 
+MIGRATION_065 = """
+ALTER TABLE recruitment_applications ADD COLUMN anonymous_entry INTEGER NOT NULL DEFAULT 0
+    CHECK (anonymous_entry IN (0,1));
+CREATE INDEX ix_recruitment_anonymous_entry
+ON recruitment_applications(guild_id, anonymous_entry, status);
+"""
+
+MIGRATION_066 = """
+ALTER TABLE recruitment_applications ADD COLUMN declared_discord_id INTEGER;
+ALTER TABLE recruitment_applications ADD COLUMN declared_discord_username TEXT;
+ALTER TABLE recruitment_applications ADD COLUMN discord_verification_nonce TEXT;
+ALTER TABLE recruitment_applications ADD COLUMN discord_verification_expires_at INTEGER;
+CREATE INDEX ix_recruitment_declared_discord
+ON recruitment_applications(guild_id, declared_discord_id, status);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4762,6 +4778,8 @@ MIGRATIONS = (
     (62, MIGRATION_062),
     (63, MIGRATION_063),
     (64, MIGRATION_064),
+    (65, MIGRATION_065),
+    (66, MIGRATION_066),
 )
 
 

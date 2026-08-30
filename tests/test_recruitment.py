@@ -251,6 +251,47 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
 
 
 @pytest.mark.asyncio
+async def test_discord_identity_requires_submitted_application_and_matches_declaration(recruitment_bundle) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await service.start_application(
+        GUILD_ID,
+        9_001_001_001_001_001,
+        discord_username="candidato-anonimo",
+        discord_global_name=None,
+        discord_avatar=None,
+        candidate_nick="Candidato Anônimo",
+        bgr_id="identity-1842",
+        age=19,
+        idempotency_key="identity-proof-key",
+        consent_accepted=True,
+        guild_membership_verified=False,
+        anonymous_entry=True,
+        declared_discord_id=CANDIDATE_ID,
+        declared_discord_username="Candidato#0001",
+    )
+    code = service.discord_verification_code(
+        int(application["id"]), str(application["discord_verification_nonce"])
+    )
+    with pytest.raises(ConflictError, match="Finalize"):
+        await service.confirm_discord_identity(
+            GUILD_ID, CANDIDATE_ID, str(application["protocol"]), code,
+            discord_username="Candidato#0001",
+        )
+    await database.execute(
+        "UPDATE recruitment_applications SET status='SUBMITTED', stage='REVIEW' WHERE id=?",
+        (application["id"],),
+    )
+    confirmed = await service.confirm_discord_identity(
+        GUILD_ID, CANDIDATE_ID, str(application["protocol"]), code,
+        discord_username="Candidato#0001",
+    )
+    assert confirmed["anonymous_entry"] == 0
+    assert confirmed["discord_id"] == CANDIDATE_ID
+    assert confirmed["guild_membership_verified_at"]
+
+
+@pytest.mark.asyncio
 async def test_practical_assessment_is_scored_and_keeps_human_decision(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]

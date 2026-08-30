@@ -13,7 +13,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { recruitmentCandidateFetch, recruitmentPublicFetch } from "@/lib/api";
-import { getRecruitmentCandidateIdentity } from "@/lib/identity";
+import { getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "@/lib/identity";
 
 import { startRecruitmentApplication } from "./actions";
 
@@ -32,6 +32,7 @@ type Campaign = {
   closes_at: number | null;
   minimum_age: number;
   maximum_applications: number | null;
+  question_count: number;
 };
 
 type Eligibility = {
@@ -54,13 +55,13 @@ const steps = [
   {
     number: "01",
     title: "Identificação",
-    description: "Informe somente os dados necessários para localizar sua ficha no Discord e no BGR.",
+    description: "Informe somente os dados necessários para abrir sua ficha no BGR.",
     meta: "cerca de 2 min",
   },
   {
     number: "02",
     title: "Avaliação operacional",
-    description: "Responda 10 questões curtas sobre Roleplay policial, comunicação e códigos Q.",
+    description: "Responda às questões da campanha sobre Roleplay policial, regras e postura.",
     meta: "cerca de 6 a 9 min",
   },
   {
@@ -72,13 +73,13 @@ const steps = [
 ];
 
 export default async function RecruitmentLandingPage() {
-  const identity = await getRecruitmentCandidateIdentity();
+  const identity = await getRecruitmentGuestIdentity() ?? await getRecruitmentCandidateIdentity();
   let campaign: Campaign | null = null;
   let eligibility: Eligibility | null = null;
   let unavailable = "";
   try {
     campaign = (await recruitmentPublicFetch<{ campaign: Campaign | null }>("/v1/recruitment/current")).campaign;
-    if (identity) eligibility = await recruitmentCandidateFetch<Eligibility>("/v1/recruitment/eligibility");
+    if (identity) eligibility = await recruitmentCandidateFetch<Eligibility>("/v1/recruitment/eligibility", {}, { preferGuest: true });
   } catch {
     unavailable = "A Central de Recrutamento não respondeu. Nenhuma candidatura foi iniciada ou alterada.";
   }
@@ -139,7 +140,7 @@ export default async function RecruitmentLandingPage() {
             <li><Check size={15} /> Nick e ID utilizados no BGR</li>
             <li><Check size={15} /> Noções de RP policial e códigos Q</li>
           </ul>
-          <p>10 QUESTÕES <i /> 3 ETAPAS <i /> 1 PROTOCOLO</p>
+          <p>{campaign?.question_count ?? 0} QUESTÕES <i /> 3 ETAPAS <i /> 1 PROTOCOLO</p>
         </aside>
         <a className="enlistment-scroll" href="#como-funciona"><ArrowDown size={16} /> Entenda o processo</a>
       </section>
@@ -188,13 +189,13 @@ export default async function RecruitmentLandingPage() {
               </div>
             ) : open && (!identity || eligibility?.eligible === true) ? (
               <form action={startRecruitmentApplication} className="candidate-start-form">
-                <label className="wide-field">ID do Discord<input autoComplete="off" inputMode="numeric" name="discordId" pattern="[0-9]{15,22}" required placeholder="Ex.: 123456789012345678" /></label>
-                <label>Usuário no Discord<input autoComplete="username" name="discordUsername" placeholder="usuario" required minLength={2} maxLength={100} /></label>
+                <label>ID do Discord<input inputMode="numeric" name="discordId" placeholder="Ex.: 123456789012345678" required pattern="[0-9]{15,22}" /></label>
+                <label>Nome no Discord<input autoComplete="username" name="discordUsername" placeholder="Seu nome ou usuário no Discord" required minLength={2} maxLength={100} /></label>
                 <label>Nick no servidor BGR<input autoComplete="nickname" name="candidateNick" placeholder="Seu nick no jogo" required minLength={2} maxLength={80} /></label>
                 <label>ID no servidor BGR<input inputMode="numeric" name="bgrId" placeholder="Seu ID" required maxLength={40} /></label>
                 <label>Idade<input inputMode="numeric" name="age" required min={13} max={100} type="number" /></label>
                 <label className="consent-field"><input name="consent" required type="checkbox" value="accepted" /><span>Confirmo que os dados são verdadeiros e autorizo seu uso somente para recrutamento, auditoria e ingresso na CHOQUE - BGR.</span></label>
-                <button className="enlistment-primary-action" type="submit">Avançar para as 10 questões <ArrowRight size={17} /></button>
+                <button className="enlistment-primary-action" type="submit">Avançar para a avaliação <ArrowRight size={17} /></button>
               </form>
             ) : (
               <div className="candidate-blocked"><strong>{open ? "Candidatura não pode ser iniciada" : "Candidatura indisponível"}</strong>{eligibility?.reasons.map((reason) => <p key={reason}>{reasonLabels[reason] ?? reason}</p>)}{eligibility?.cooldown_until && <p>Nova tentativa a partir de <time>{new Date(eligibility.cooldown_until).toLocaleString("pt-BR")}</time>.</p>}</div>

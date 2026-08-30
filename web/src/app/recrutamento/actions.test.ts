@@ -35,8 +35,8 @@ import { startRecruitmentApplication } from "./actions";
 
 function validFormData() {
   const formData = new FormData();
-  formData.set("discordId", "689953336941609088");
-  formData.set("discordUsername", "candidato");
+  formData.set("discordId", "123456789012345678");
+  formData.set("discordUsername", "Candidato#0001");
   formData.set("candidateNick", "Candidato BGR");
   formData.set("bgrId", "3270");
   formData.set("age", "18");
@@ -57,10 +57,11 @@ describe("candidate recruitment start", () => {
     await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
       "REDIRECT:/recrutamento/avaliacao",
     );
-    expect(mocks.setGuestIdentity).toHaveBeenCalledWith(
-      "689953336941609088",
-      "candidato",
-    );
+    expect(mocks.setGuestIdentity).toHaveBeenCalledWith();
+    const body = mocks.candidateFetch.mock.calls[0][1].body as string;
+    expect(body).toContain('"declared_discord_id":"123456789012345678"');
+    expect(body).toContain('"declared_discord_username":"Candidato#0001"');
+    expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({ preferGuest: true });
   });
 
   it("returns a cooldown conflict to the landing page instead of React error 441", async () => {

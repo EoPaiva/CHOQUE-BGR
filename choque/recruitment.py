@@ -188,6 +188,12 @@ class RecruitmentService:
         self.clock = clock
         self.analysis_service = None
 
+    @staticmethod
+    def discord_verification_code(application_id: int, nonce: str) -> str:
+        """Return the short code shown to the candidate and confirmed in Discord."""
+        digest = hashlib.sha256(f"{application_id}:{nonce}".encode()).hexdigest()
+        return digest[:8].upper()
+
     @block_source_cutover_writes("Recrutamento")
     async def ensure_defaults(self, guild_id: int, actor_id: int | None = None) -> dict[str, int]:
         now = self.clock()
@@ -727,6 +733,9 @@ class RecruitmentService:
         idempotency_key: str,
         consent_accepted: bool,
         guild_membership_verified: bool | None,
+        anonymous_entry: bool = False,
+        declared_discord_id: int | None = None,
+        declared_discord_username: str | None = None,
     ) -> dict[str, object]:
         nick = candidate_nick.strip()
         bgr = bgr_id.strip()
@@ -735,6 +744,9 @@ class RecruitmentService:
             raise ValidationError("Nick, ID BGR e chave de idempotência são obrigatórios.")
         if not consent_accepted:
             raise ValidationError("É necessário aceitar os termos e o aviso de privacidade.")
+        if declared_discord_id is not None and declared_discord_id <= 0:
+            raise ValidationError("Discord ID declarado inválido.")
+        declared_username = (declared_discord_username or "").strip()[:100] or None
         existing = await self.database.fetchone(
             "SELECT * FROM recruitment_applications WHERE guild_id=? AND idempotency_key=?",
             (guild_id, key),
@@ -761,6 +773,7 @@ class RecruitmentService:
             raise ConflictError("Candidatura indisponível por bloqueio administrativo.")
         now = self.clock()
         public_id = str(uuid.uuid4())
+        verification_nonce = secrets.token_hex(16) if anonymous_entry else None
         try:
             async with self.database.transaction() as connection:
                 campaign_cursor = await connection.execute(
@@ -799,14 +812,18 @@ class RecruitmentService:
                     INSERT INTO recruitment_applications(
                         guild_id, public_id, campaign_id, form_version_id, discord_id,
                         discord_username, discord_global_name, discord_avatar, bgr_id,
+                        anonymous_entry, declared_discord_id, declared_discord_username,
+                        discord_verification_nonce, discord_verification_expires_at,
                         guild_membership_verified_at, consent_accepted_at,
                         candidate_nick, age, idempotency_key, started_at, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         guild_id, public_id, campaign["id"], campaign["form_version_id"],
                         discord_id, discord_username[:100], (discord_global_name or "")[:100] or None,
-                        (discord_avatar or "")[:500] or None, bgr[:40],
+                        (discord_avatar or "")[:500] or None, bgr[:40], int(bool(anonymous_entry)),
+                        declared_discord_id, declared_username, verification_nonce,
+                        now + 86_400_000 if verification_nonce else None,
                         now if guild_membership_verified else None, now,
                         nick[:80], age, key[:100],
                         now, now, now,
@@ -1095,11 +1112,110 @@ class RecruitmentService:
             """,
             (row["id"],),
         )
+        application_payload = dict(row)
+        if int(row["anonymous_entry"] or 0) and row["discord_verification_nonce"]:
+            application_payload["verification_code"] = self.discord_verification_code(
+                int(row["id"]), str(row["discord_verification_nonce"])
+            )
         return {
-            "application": dict(row),
+            "application": application_payload,
             "progress": dict(progress),
             "history": [dict(item) for item in history],
         }
+
+    @block_source_cutover_writes("Recrutamento")
+    async def confirm_discord_identity(
+        self,
+        guild_id: int,
+        discord_id: int,
+        protocol: str,
+        code: str,
+        *,
+        discord_username: str,
+    ) -> dict[str, object]:
+        normalized_protocol = protocol.strip().upper()
+        normalized_code = code.strip().upper()
+        if not normalized_protocol or not re.fullmatch(r"AL-\d{5,}", normalized_protocol):
+            raise ValidationError("Protocolo de candidatura inválido.")
+        if not re.fullmatch(r"[A-F0-9]{8}", normalized_code):
+            raise ValidationError("Código de confirmação inválido.")
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_applications WHERE guild_id=? AND protocol=?",
+                (guild_id, normalized_protocol),
+            )
+            application = await cursor.fetchone()
+            if not application:
+                raise NotFoundError("Candidatura não encontrada.")
+            if not int(application["anonymous_entry"] or 0):
+                if int(application["discord_id"]) == discord_id:
+                    return dict(application)
+                raise ConflictError("Esta candidatura já está vinculada a outra conta Discord.")
+            if application["status"] in {"APPROVED", "REJECTED", "WITHDRAWN", "EXPIRED"}:
+                raise ConflictError("A candidatura não aceita mais confirmação de identidade.")
+            if application["status"] == "DRAFT":
+                raise ConflictError("Finalize todas as respostas antes de confirmar o Discord.")
+            if not application["discord_verification_nonce"] or (
+                application["discord_verification_expires_at"]
+                and self.clock() > int(application["discord_verification_expires_at"])
+            ):
+                raise ConflictError("O código expirou. Solicite uma nova candidatura.")
+            expected_code = self.discord_verification_code(
+                int(application["id"]), str(application["discord_verification_nonce"])
+            )
+            if not hmac.compare_digest(normalized_code, expected_code):
+                raise ConflictError("Código de confirmação incorreto.")
+            declared_id = application["declared_discord_id"]
+            if declared_id is None or int(declared_id) != discord_id:
+                raise ConflictError("Este Discord não corresponde ao ID informado na candidatura.")
+            active_member = await connection.execute(
+                "SELECT id FROM members WHERE guild_id=? AND discord_id=? AND status!='DISMISSED' LIMIT 1",
+                (guild_id, discord_id),
+            )
+            if await active_member.fetchone():
+                raise ConflictError("Este Discord já possui vínculo ativo no efetivo.")
+            active_application = await connection.execute(
+                """
+                SELECT id FROM recruitment_applications
+                WHERE guild_id=? AND discord_id=? AND id<>?
+                  AND status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','INTERVIEW_PENDING',
+                                 'INTERVIEW_SCHEDULED','INTERVIEW_COMPLETED','FINAL_REVIEW')
+                LIMIT 1
+                """,
+                (guild_id, discord_id, int(application["id"])),
+            )
+            if await active_application.fetchone():
+                raise ConflictError("Este Discord já possui outra candidatura ativa.")
+            now = self.clock()
+            updated = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET discord_id=?, discord_username=?, discord_account_verified_at=?,
+                    guild_membership_verified_at=?, anonymous_entry=0,
+                    stage=CASE WHEN status='SUBMITTED' THEN 'REVIEW' ELSE stage END,
+                    discord_verification_nonce=NULL, discord_verification_expires_at=NULL,
+                    updated_at=?, version=version+1
+                WHERE guild_id=? AND id=? AND anonymous_entry=1 AND version=?
+                """,
+                (
+                    discord_id, discord_username.strip()[:100] or f"discord-{discord_id}", now,
+                    now, now, guild_id, int(application["id"]), int(application["version"]),
+                ),
+            )
+            if updated.rowcount != 1:
+                raise ConflictError("A candidatura foi alterada simultaneamente.")
+            await self._history(
+                connection, guild_id, int(application["id"]), "DISCORD_IDENTITY_VERIFIED",
+                discord_id, "Identidade Discord confirmada no servidor oficial.",
+                {"discord_id": discord_id},
+            )
+            await self.audit.record(
+                guild_id, "RECRUITMENT_DISCORD_IDENTITY_VERIFIED", actor_id=discord_id,
+                target_id=discord_id,
+                after={"application_id": int(application["id"]), "discord_id": discord_id},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (int(application["id"]),)))
 
     async def next_question(self, guild_id: int, discord_id: int, application_id: int) -> dict[str, object]:
         application = await self._owned_application(guild_id, discord_id, application_id)
@@ -1466,7 +1582,12 @@ class RecruitmentService:
             if not application:
                 raise NotFoundError("Candidatura não encontrada.")
             if application["status"] == "SUBMITTED":
-                return dict(application)
+                payload = dict(application)
+                if int(application["anonymous_entry"] or 0) and application["discord_verification_nonce"]:
+                    payload["verification_code"] = self.discord_verification_code(
+                        int(application["id"]), str(application["discord_verification_nonce"])
+                    )
+                return payload
             if application["status"] != "DRAFT" or int(application["version"]) != expected_version:
                 raise ConflictError("A candidatura foi atualizada. Recarregue antes de enviar.")
             cursor = await connection.execute(
@@ -1483,7 +1604,8 @@ class RecruitmentService:
             )
             cursor = await connection.execute(
                 """
-                UPDATE recruitment_applications SET status='SUBMITTED', stage='REVIEW',
+                UPDATE recruitment_applications SET status='SUBMITTED',
+                    stage=CASE WHEN anonymous_entry=1 THEN 'AGUARDANDO_DISCORD' ELSE 'REVIEW' END,
                     submitted_at=?, updated_at=?, version=version+1
                 WHERE id=? AND status='DRAFT' AND version=?
                 """,
@@ -1493,7 +1615,12 @@ class RecruitmentService:
                 raise ConflictError("A candidatura foi enviada simultaneamente.")
             await self._history(
                 connection, guild_id, application_id, "APPLICATION_SUBMITTED", discord_id,
-                "Candidatura recebida.", {},
+                (
+                    "Candidatura recebida. Entre no Discord oficial e confirme sua identidade para prosseguir."
+                    if int(application["anonymous_entry"] or 0)
+                    else "Candidatura recebida."
+                ),
+                {"official_discord": "https://discord.gg/KxjZ5agWak"},
             )
             await self._notification(
                 connection, guild_id, application_id, "RECRUITMENT_APPLICATION_SUBMITTED",
@@ -1515,7 +1642,12 @@ class RecruitmentService:
                 await self.analysis_service.enqueue_automatic_if_enabled(
                     guild_id, application_id, connection
                 )
-        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+        submitted = dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+        if int(submitted["anonymous_entry"] or 0) and submitted["discord_verification_nonce"]:
+            submitted["verification_code"] = self.discord_verification_code(
+                int(submitted["id"]), str(submitted["discord_verification_nonce"])
+            )
+        return submitted
 
     async def _flag_similar_responses(
         self,
@@ -2704,6 +2836,8 @@ class RecruitmentService:
     async def _approve_member(
         self, connection: aiosqlite.Connection, application: Mapping[str, object], actor_id: int, now: int
     ) -> int:
+        if int(application["anonymous_entry"] or 0):
+            raise ConflictError("Vincule a conta Discord da candidatura antes de aprovar.")
         cursor = await connection.execute(
             "SELECT initial_rank_id FROM recruitment_campaigns WHERE id=?", (application["campaign_id"],)
         )
@@ -3351,6 +3485,89 @@ class RecruitmentService:
                 connection=connection,
             )
             return int(cursor.lastrowid)
+
+    @block_source_cutover_writes("Recrutamento")
+    async def link_application_identity(
+        self,
+        guild_id: int,
+        application_id: int,
+        actor_id: int,
+        discord_id: int,
+        *,
+        expected_version: int,
+        discord_username: str | None = None,
+    ) -> dict[str, object]:
+        if discord_id <= 0:
+            raise ValidationError("Discord ID inválido.")
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_applications WHERE guild_id=? AND id=?",
+                (guild_id, application_id),
+            )
+            application = await cursor.fetchone()
+            if not application:
+                raise NotFoundError("Candidatura não encontrada.")
+            if application["status"] in {"APPROVED", "REJECTED", "WITHDRAWN", "EXPIRED"}:
+                raise ConflictError("A identidade só pode ser vinculada antes da decisão final.")
+            if not int(application["anonymous_entry"] or 0):
+                if int(application["discord_id"]) == discord_id:
+                    return dict(application)
+                raise ConflictError("Esta candidatura já possui identidade Discord vinculada.")
+            if int(application["version"]) != expected_version:
+                raise ConflictError("A candidatura foi alterada. Recarregue o dossiê antes de vincular.")
+            member = await connection.execute(
+                "SELECT id FROM members WHERE guild_id=? AND discord_id=? AND status!='DISMISSED' LIMIT 1",
+                (guild_id, discord_id),
+            )
+            if await member.fetchone():
+                raise ConflictError("Este Discord já possui vínculo ativo no efetivo.")
+            active = await connection.execute(
+                """
+                SELECT id FROM recruitment_applications
+                WHERE guild_id=? AND discord_id=? AND id<>?
+                  AND status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','INTERVIEW_PENDING',
+                                 'INTERVIEW_SCHEDULED','INTERVIEW_COMPLETED','FINAL_REVIEW')
+                LIMIT 1
+                """,
+                (guild_id, discord_id, application_id),
+            )
+            if await active.fetchone():
+                raise ConflictError("Este Discord já possui outra candidatura ativa.")
+            now = self.clock()
+            username = (discord_username or "").strip()[:100] or f"discord-{discord_id}"
+            updated = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET discord_id=?, discord_username=?, discord_account_verified_at=?,
+                    guild_membership_verified_at=?, anonymous_entry=0,
+                    stage=CASE WHEN status='SUBMITTED' THEN 'REVIEW' ELSE stage END,
+                    discord_verification_nonce=NULL, discord_verification_expires_at=NULL,
+                    updated_at=?, version=version+1
+                WHERE guild_id=? AND id=? AND version=? AND anonymous_entry=1
+                """,
+                (discord_id, username, now, now, now, guild_id, application_id, expected_version),
+            )
+            if updated.rowcount != 1:
+                raise ConflictError("A candidatura foi alterada simultaneamente.")
+            await self._history(
+                connection,
+                guild_id,
+                application_id,
+                "DISCORD_IDENTITY_LINKED",
+                actor_id,
+                "Conta Discord vinculada por revisão administrativa.",
+                {"discord_id": discord_id},
+            )
+            await self.audit.record(
+                guild_id,
+                "RECRUITMENT_DISCORD_IDENTITY_LINKED",
+                actor_id=actor_id,
+                target_id=discord_id,
+                before={"discord_id": application["discord_id"], "anonymous_entry": 1},
+                after={"discord_id": discord_id, "anonymous_entry": 0},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
 
     @block_source_cutover_writes("Recrutamento")
     async def update_campaign(

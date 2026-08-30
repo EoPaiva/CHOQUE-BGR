@@ -4715,6 +4715,14 @@ CREATE INDEX ix_personnel_automatic_dismissals_sync
 ON personnel_automatic_dismissals(guild_id, discord_sync_status, updated_at, id);
 """
 
+MIGRATION_060 = """
+-- A unidade aérea mantém a estrutura operacional de membro, auxiliar e comando.
+INSERT OR IGNORE INTO special_units(code, display_name, sort_order, created_at, updated_at)
+VALUES ('GOA', 'GRUPAMENTO DE OPERAÇÕES AÉREAS — GOA', 50,
+        CAST(strftime('%s','now') AS INTEGER)*1000,
+        CAST(strftime('%s','now') AS INTEGER)*1000);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4775,6 +4783,7 @@ MIGRATIONS = (
     (57, MIGRATION_057),
     (58, MIGRATION_058),
     (59, MIGRATION_059),
+    (60, MIGRATION_060),
 )
 
 

@@ -25,7 +25,7 @@ from .time_utils import utc_now_ms
 
 COMMAND_UNIT_NICKNAME_ABBREVIATIONS = {
     "TATICO": "CMD-T",
-    "CORA": "CMD-C",
+    "GOA": "CMD-C",
     "ELITE": "CMD-E",
     "CORREGEDORIA": "CMD-G",
     "ROCAM": "CMD-R",

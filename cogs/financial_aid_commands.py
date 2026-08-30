@@ -1969,21 +1969,14 @@ class FinancialAidCommands(commands.Cog):
                 )
             configured_roles[honor_key] = role
 
-        protected_tokens = ("admin", "comando", "comandante", "subcomandante", "propriet")
-        protected_positions = [
-            role.position
-            for role in guild.roles
-            if role.position < bot_member.top_role.position
-            and any(token in role.name.casefold() for token in protected_tokens)
-        ]
-        ceiling = bot_member.top_role.position - 1
-        if protected_positions:
-            ceiling = min(ceiling, min(protected_positions) - 1)
         tier_order = ("APOIADOR", "COLABORADOR", "BENFEITOR", "PATRONO")
         movable = [configured_roles[key] for key in tier_order if key in configured_roles]
-        if movable and ceiling >= len(movable):
+        # Symbolic honors must remain at the bottom of the role list. This
+        # keeps them visibly separate from command/rank/access roles while
+        # still placing them above @everyone (position 0).
+        if movable and bot_member.top_role.position > len(movable):
             positions = {
-                role: ceiling - (len(movable) - index - 1)
+                role: index + 1
                 for index, role in enumerate(movable)
             }
             try:

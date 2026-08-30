@@ -20,9 +20,11 @@ from .time_utils import utc_now_ms
 
 COMMAND_UNIT_NICKNAME_ABBREVIATIONS = {
     "TATICO": "CMD-T",
-    "GOA": "CMD-C",
+    # CMD-C is reserved for the Corregedoria command. GOA uses CMD-A
+    # (Aéreas) so every command unit keeps a unique nickname prefix.
+    "GOA": "CMD-A",
     "ELITE": "CMD-E",
-    "CORREGEDORIA": "CMD-G",
+    "CORREGEDORIA": "CMD-C",
     "ROCAM": "CMD-R",
 }
 

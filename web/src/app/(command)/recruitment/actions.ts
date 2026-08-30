@@ -486,6 +486,21 @@ export async function publishRecruitmentForm() {
   revalidatePath("/recruitment/campaign");
 }
 
+const interviewQuestionSchema = z.object({
+  stableKey: z.string().trim().min(2).max(50).regex(/^[A-Za-z0-9_]+$/),
+  prompt: z.string().trim().min(5).max(1000),
+  category: z.string().trim().min(2).max(50),
+});
+
+export async function createRecruitmentInterviewQuestion(formData: FormData) {
+  const input = interviewQuestionSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch("/v1/admin/recruitment/interview-questions", {
+    method: "POST",
+    body: JSON.stringify({ stable_key: input.stableKey.toUpperCase(), prompt: input.prompt, category: input.category.toUpperCase() }),
+  });
+  revalidatePath("/recruitment/form");
+}
+
 const blockSchema = z.object({
   discordId: z.string().optional(),
   bgrId: z.string().trim().max(40).optional(),

@@ -145,6 +145,19 @@ DEFAULT_QUESTIONS = (
     _question(20, "MENTALITY", "Qual é a principal função de um policial dentro de um servidor de RP?"),
 )
 
+DEFAULT_INTERVIEW_QUESTIONS = (
+    ("IQ01", "Aprofunde o raciocínio apresentado na prova sobre uma situação de RP.", "RP"),
+    ("IQ02", "Você e seu superior discordam durante uma ocorrência. Como resolve?", "HIERARQUIA"),
+    ("IQ03", "Dois policiais discutem durante uma operação. Como você reage?", "TRABALHO_EM_EQUIPE"),
+    ("IQ04", "Como conduz cidadão que provoca sua guarnição para gerar denúncia?", "CONTROLE_EMOCIONAL"),
+    ("IQ05", "Você percebe erro do parceiro durante abordagem. Corrige quando e como?", "CONDUTA"),
+    ("IQ06", "Como reage ao receber crítica de um oficial?", "MATURIDADE"),
+    ("IQ07", "O que pesa mais: ganhar ação ou manter RP correto?", "MENTALIDADE"),
+    ("IQ08", "Por que deseja ingressar na corporação?", "MOTIVAÇÃO"),
+    ("IQ09", "Como lida com pressão e decisões rápidas?", "MATURIDADE"),
+    ("IQ10", "É aceitável encobrir erro de companheiro? Explique.", "INTEGRIDADE"),
+)
+
 
 def calculate_question_time(question: Mapping[str, object], extra_time_percent: int = 0) -> int:
     if not question.get("timer_enabled"):
@@ -265,6 +278,16 @@ class RecruitmentService:
                         now,
                         now,
                     ),
+                )
+            for stable_key, prompt, category in DEFAULT_INTERVIEW_QUESTIONS:
+                await connection.execute(
+                    """
+                    INSERT INTO recruitment_interview_question_bank(
+                        guild_id, stable_key, prompt, category, created_by, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(guild_id, stable_key) DO NOTHING
+                    """,
+                    (guild_id, stable_key, prompt, category, actor_id, now, now),
                 )
             cursor = await connection.execute(
                 """
@@ -1784,7 +1807,7 @@ class RecruitmentService:
         )
         if not application:
             raise NotFoundError("Candidatura não encontrada.")
-        questions, integrity, interviews, evaluations, practical, notes, adaptations, history, theory_evaluations = await self._dossier_rows(
+        questions, integrity, interviews, evaluations, practical, notes, adaptations, history, theory_evaluations, interview_questions = await self._dossier_rows(
             application_id
         )
         evaluations_by_question = {
@@ -1858,6 +1881,7 @@ class RecruitmentService:
             },
             "interviews": [dict(row) for row in interviews],
             "evaluations": [dict(row) for row in evaluations],
+            "interview_questions": [dict(row) for row in interview_questions],
             "practical_assessments": [dict(row) for row in practical],
             "notes": [dict(row) for row in notes],
             "adaptations": [dict(row) for row in adaptations],
@@ -1878,6 +1902,14 @@ class RecruitmentService:
             self.database.fetchall("SELECT * FROM recruitment_adaptations WHERE application_id=? ORDER BY created_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_history WHERE application_id=? ORDER BY created_at,id", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_question_evaluations WHERE application_id=? ORDER BY evaluated_at", (application_id,)),
+            self.database.fetchall(
+                """
+                SELECT iq.* FROM recruitment_interview_questions iq
+                JOIN recruitment_interviews i ON i.id=iq.interview_id
+                WHERE i.application_id=? ORDER BY iq.interview_id, iq.ordinal
+                """,
+                (application_id,),
+            ),
         )
 
     @block_source_cutover_writes("Recrutamento")
@@ -2121,7 +2153,7 @@ class RecruitmentService:
             self._prevent_self_review(application, actor_id)
             if application["status"] not in {"SUBMITTED", "UNDER_REVIEW", "INTERVIEW_PENDING"}:
                 raise ConflictError("A candidatura não está pronta para entrevista.")
-            await connection.execute(
+            cursor = await connection.execute(
                 """
                 INSERT INTO recruitment_interviews(
                     guild_id, application_id, scheduled_at, interviewer_id, notes, created_at
@@ -2129,6 +2161,23 @@ class RecruitmentService:
                 """,
                 (guild_id, application_id, scheduled_at, interviewer_id, (notes or "")[:1000] or None, now),
             )
+            interview_id = int(cursor.lastrowid)
+            bank_cursor = await connection.execute(
+                """
+                SELECT id, prompt FROM recruitment_interview_question_bank
+                WHERE guild_id=? AND active=1 ORDER BY id
+                """,
+                (guild_id,),
+            )
+            for ordinal, bank_question in enumerate(await bank_cursor.fetchall(), start=1):
+                await connection.execute(
+                    """
+                    INSERT INTO recruitment_interview_questions(
+                        guild_id, interview_id, bank_question_id, ordinal, prompt_snapshot
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (guild_id, interview_id, bank_question["id"], ordinal, bank_question["prompt"]),
+                )
             await self._set_application_status(
                 connection, application, "INTERVIEW_SCHEDULED", actor_id, "INTERVIEW_SCHEDULED", now
             )
@@ -3254,6 +3303,46 @@ class RecruitmentService:
                 (guild_id,),
             )
         ]
+
+    async def interview_questions_for_admin(self, guild_id: int) -> list[dict[str, object]]:
+        return [
+            dict(row)
+            for row in await self.database.fetchall(
+                "SELECT * FROM recruitment_interview_question_bank WHERE guild_id=? ORDER BY category, id",
+                (guild_id,),
+            )
+        ]
+
+    @block_source_cutover_writes("Recrutamento")
+    async def create_interview_question(
+        self, guild_id: int, actor_id: int, *, stable_key: str, prompt: str, category: str
+    ) -> dict[str, object]:
+        key = stable_key.strip().upper()
+        text = prompt.strip()
+        group = category.strip().upper() or "GENERAL"
+        if not re.fullmatch(r"[A-Z0-9_]{2,50}", key):
+            raise ValidationError("Identificador de pergunta de entrevista inválido.")
+        if len(text) < 5 or len(text) > 1000:
+            raise ValidationError("Pergunta de entrevista deve ter entre 5 e 1000 caracteres.")
+        now = self.clock()
+        try:
+            async with self.database.transaction() as connection:
+                cursor = await connection.execute(
+                    """
+                    INSERT INTO recruitment_interview_question_bank(
+                        guild_id, stable_key, prompt, category, created_by, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (guild_id, key, text, group, actor_id, now, now),
+                )
+                question_id = int(cursor.lastrowid)
+                await self.audit.record(
+                    guild_id, "RECRUITMENT_INTERVIEW_QUESTION_CREATED", actor_id=actor_id,
+                    after={"question_id": question_id, "stable_key": key}, connection=connection,
+                )
+        except aiosqlite.IntegrityError as exc:
+            raise ConflictError("Já existe uma pergunta de entrevista com esse identificador.") from exc
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_interview_question_bank WHERE id=?", (question_id,)))
 
     @staticmethod
     def _validate_question_values(values: Mapping[str, object]) -> tuple[str, str, str, str]:

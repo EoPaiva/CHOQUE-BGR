@@ -620,6 +620,12 @@ class RecruitmentQuestionGroupBody(StrictBody):
     active: bool = True
 
 
+class RecruitmentInterviewQuestionBody(StrictBody):
+    stable_key: str = Field(min_length=2, max_length=50)
+    prompt: str = Field(min_length=5, max_length=1000)
+    category: str = Field(default="GENERAL", min_length=2, max_length=50)
+
+
 class RecruitmentAiConfigurationBody(StrictBody):
     enabled: bool
     auto_analyze: bool
@@ -3923,6 +3929,24 @@ async def recruitment_admin_question_groups(request: Request, actor: Actor) -> A
     require_permission(actor, "recruitment.form.manage")
     await request.app.state.services.recruitment.ensure_defaults(actor.guild_id, actor.discord_id)
     return plain(await request.app.state.services.recruitment.groups_for_admin(actor.guild_id))
+
+
+@app.get("/v1/admin/recruitment/interview-questions")
+async def recruitment_admin_interview_questions(request: Request, actor: Actor) -> Any:
+    require_permission(actor, "recruitment.form.manage")
+    await request.app.state.services.recruitment.ensure_defaults(actor.guild_id, actor.discord_id)
+    return plain(await request.app.state.services.recruitment.interview_questions_for_admin(actor.guild_id))
+
+
+@app.post("/v1/admin/recruitment/interview-questions")
+async def recruitment_admin_create_interview_question(
+    request: Request, body: RecruitmentInterviewQuestionBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.form.manage")
+    return plain(await request.app.state.services.recruitment.create_interview_question(
+        actor.guild_id, actor.discord_id, stable_key=body.stable_key,
+        prompt=body.prompt, category=body.category,
+    ))
 
 
 @app.post("/v1/admin/recruitment/questions")

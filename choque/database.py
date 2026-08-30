@@ -4645,6 +4645,36 @@ ALTER TABLE recruitment_campaigns ADD COLUMN passing_score INTEGER NOT NULL DEFA
 ALTER TABLE recruitment_campaigns ADD COLUMN group_minimums_json TEXT NOT NULL DEFAULT '{}';
 """
 
+MIGRATION_062 = """
+CREATE TABLE recruitment_interview_question_bank (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    stable_key TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'GENERAL',
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, stable_key)
+);
+
+CREATE TABLE recruitment_interview_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    interview_id INTEGER NOT NULL REFERENCES recruitment_interviews(id) ON DELETE RESTRICT,
+    bank_question_id INTEGER REFERENCES recruitment_interview_question_bank(id) ON DELETE RESTRICT,
+    ordinal INTEGER NOT NULL,
+    prompt_snapshot TEXT NOT NULL,
+    answer_notes TEXT,
+    asked_at INTEGER,
+    UNIQUE(interview_id, ordinal)
+);
+
+CREATE INDEX ix_recruitment_interview_questions_interview
+ON recruitment_interview_questions(interview_id, ordinal);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4707,6 +4737,7 @@ MIGRATIONS = (
     (59, MIGRATION_059),
     (60, MIGRATION_060),
     (61, MIGRATION_061),
+    (62, MIGRATION_062),
 )
 
 

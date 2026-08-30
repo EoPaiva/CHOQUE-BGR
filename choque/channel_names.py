@@ -115,7 +115,11 @@ def format_small_caps_channel_name(value: str, emoji: str | None = None) -> str:
 
 def format_small_caps_text(value: str) -> str:
     """Apply the approved Small Caps glyphs without channel separators."""
-    normalized = " ".join(str(value).strip().split())
+    compact = " ".join(str(value).strip().split())
+    decomposed = unicodedata.normalize("NFKD", compact)
+    normalized = "".join(
+        character for character in decomposed if not unicodedata.combining(character)
+    )
     if not normalized:
         raise ValueError("O texto não pode ficar vazio após a normalização.")
     return normalized.casefold().translate(_SMALL_CAPS_TRANSLATION)

@@ -26,6 +26,7 @@ def test_small_caps_pilot_uses_visible_hyphens_between_words() -> None:
 def test_role_name_uses_same_small_caps_font_without_channel_separator() -> None:
     assert format_role_name("COMANDANTE GERAL", "👑") == "👑 ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ ɢᴇʀᴀʟ"
     assert format_role_name("SUB COMANDANTE", "⭐") == "⭐ ꜱᴜʙ ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ"
+    assert format_role_name("TÁTICO", "🚓") == "🚓 ᴛᴀᴛɪᴄᴏ"
 
 
 def test_legacy_italic_formatter_remains_available_for_rollback() -> None:

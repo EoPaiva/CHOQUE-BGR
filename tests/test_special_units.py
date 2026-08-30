@@ -328,6 +328,6 @@ async def test_worker_converges_roles_without_touching_unmanaged_roles(tmp_path)
 
 def test_special_unit_roles_use_function_emoji_and_project_small_caps_font():
     assert special_unit_role_name("ROCAM", "MEMBER") == "🏍️ ʀᴏᴄᴀᴍ"
-    assert special_unit_role_name("TATICO", "COMMAND") == "🚓 ᴄᴏᴍᴀɴᴅᴏ • ᴛáᴛɪᴄᴏ"
+    assert special_unit_role_name("TATICO", "COMMAND") == "🚓 ᴄᴏᴍᴀɴᴅᴏ • ᴛᴀᴛɪᴄᴏ"
     assert special_unit_role_name("ELITE", "ASSISTANT") == "💀 ᴀᴜxɪʟɪᴀʀ • ᴇʟɪᴛᴇ"
     assert special_unit_role_name("CORREGEDORIA", "COMMAND") == "⚖️ ᴄᴏᴍᴀɴᴅᴏ • ᴄᴏʀʀᴇɢᴇᴅᴏʀɪᴀ"

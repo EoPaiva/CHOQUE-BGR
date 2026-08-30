@@ -2370,6 +2370,52 @@ class RecruitmentService:
                 raise
             if application["status"] not in {"UNDER_REVIEW", "INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
                 raise ConflictError("A candidatura não está em decisão final.")
+            if approved:
+                campaign_cursor = await connection.execute(
+                    "SELECT passing_score, group_minimums_json FROM recruitment_campaigns WHERE id=?",
+                    (application["campaign_id"],),
+                )
+                campaign = await campaign_cursor.fetchone()
+                question_cursor = await connection.execute(
+                    """
+                    SELECT aq.question_snapshot_json, qe.score
+                    FROM recruitment_application_questions aq
+                    LEFT JOIN recruitment_question_evaluations qe ON qe.application_question_id=aq.id
+                    WHERE aq.application_id=? AND aq.final_answer_json IS NOT NULL
+                    """,
+                    (application_id,),
+                )
+                question_rows = await question_cursor.fetchall()
+                scored_rows = [row for row in question_rows if row["score"] is not None]
+                if scored_rows and len(scored_rows) == len(question_rows):
+                    weighted_total = sum(
+                        float(json.loads(str(row["question_snapshot_json"])).get("weight", 1))
+                        for row in scored_rows
+                    )
+                    overall = sum(
+                        float(row["score"]) / 5 * float(json.loads(str(row["question_snapshot_json"])).get("weight", 1))
+                        for row in scored_rows
+                    ) / weighted_total * 100 if weighted_total else 0
+                    passing_score = int(campaign["passing_score"] if campaign else 70)
+                    if overall < passing_score:
+                        raise ConflictError(
+                            f"Nota teórica {overall:.1f}% abaixo do mínimo configurado ({passing_score}%)."
+                        )
+                    try:
+                        group_minimums = json.loads(str(campaign["group_minimums_json"] or "{}")) if campaign else {}
+                    except json.JSONDecodeError:
+                        group_minimums = {}
+                    group_scores: dict[str, list[float]] = {}
+                    for row in scored_rows:
+                        snapshot = json.loads(str(row["question_snapshot_json"]))
+                        group = str(snapshot.get("group_code") or snapshot.get("group") or "OUTROS").upper()
+                        group_scores.setdefault(group, []).append(float(row["score"]) / 5 * 100)
+                    for group, minimum in group_minimums.items():
+                        values = group_scores.get(str(group).upper())
+                        if values and sum(values) / len(values) < int(minimum):
+                            raise ConflictError(
+                                f"Nota do grupo {str(group).upper()} abaixo do mínimo configurado ({int(minimum)}%)."
+                            )
             cursor = await connection.execute(
                 """
                 UPDATE recruitment_applications

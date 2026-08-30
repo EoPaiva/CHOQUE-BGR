@@ -22,6 +22,14 @@ UNIT_DISPLAY = {
     "CORREGEDORIA": "CORREGEDORIA",
     "GOA": "GRUPAMENTO DE OPERAÇÕES AÉREAS — GOA",
 }
+# Rótulo curto dos cargos; o nome institucional completo fica nos painéis e na categoria.
+UNIT_ROLE_LABELS = {
+    "ROCAM": "ROCAM",
+    "TATICO": "TÁTICO",
+    "ELITE": "ELITE",
+    "CORREGEDORIA": "CORREGEDORIA",
+    "GOA": "GOA",
+}
 UNIT_COLORS = {
     "ROCAM": 0x1F6FEB,
     "TATICO": 0xC0392B,
@@ -47,7 +55,7 @@ GOA_ROLE_IDS = {
 def special_unit_role_name(code: str, level: str) -> str:
     """Return the canonical emoji + Small Caps name for a unit role."""
     prefix = {"MEMBER": "", "ASSISTANT": "AUXILIAR • ", "COMMAND": "COMANDO • "}[level]
-    return f"{UNIT_EMOJIS[code]} {format_small_caps_text(prefix + UNIT_DISPLAY[code])}"
+    return f"{UNIT_EMOJIS[code]} {format_small_caps_text(prefix + UNIT_ROLE_LABELS[code])}"
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:

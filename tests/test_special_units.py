@@ -331,3 +331,6 @@ def test_special_unit_roles_use_function_emoji_and_project_small_caps_font():
     assert special_unit_role_name("TATICO", "COMMAND") == "🚓 ᴄᴏᴍᴀɴᴅᴏ • ᴛᴀᴛɪᴄᴏ"
     assert special_unit_role_name("ELITE", "ASSISTANT") == "💀 ᴀᴜxɪʟɪᴀʀ • ᴇʟɪᴛᴇ"
     assert special_unit_role_name("CORREGEDORIA", "COMMAND") == "⚖️ ᴄᴏᴍᴀɴᴅᴏ • ᴄᴏʀʀᴇɢᴇᴅᴏʀɪᴀ"
+    assert special_unit_role_name("GOA", "MEMBER") == "🚁 ɢᴏᴀ"
+    assert special_unit_role_name("GOA", "ASSISTANT") == "🚁 ᴀᴜxɪʟɪᴀʀ • ɢᴏᴀ"
+    assert special_unit_role_name("GOA", "COMMAND") == "🚁 ᴄᴏᴍᴀɴᴅᴏ • ɢᴏᴀ"

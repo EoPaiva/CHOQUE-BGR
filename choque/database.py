@@ -4675,6 +4675,24 @@ CREATE INDEX ix_recruitment_interview_questions_interview
 ON recruitment_interview_questions(interview_id, ordinal);
 """
 
+MIGRATION_063 = """
+CREATE TABLE recruitment_decision_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    application_id INTEGER NOT NULL REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+    recommendation TEXT NOT NULL CHECK (recommendation IN ('APPROVE','REJECT')),
+    reason TEXT NOT NULL,
+    recommended_by INTEGER NOT NULL,
+    recommended_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','CONFIRMED','CANCELLED')),
+    confirmed_by INTEGER,
+    confirmed_at INTEGER,
+    UNIQUE(application_id)
+);
+CREATE INDEX ix_recruitment_decision_reviews_pending
+ON recruitment_decision_reviews(guild_id, status, recommended_at);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4738,6 +4756,7 @@ MIGRATIONS = (
     (60, MIGRATION_060),
     (61, MIGRATION_061),
     (62, MIGRATION_062),
+    (63, MIGRATION_063),
 )
 
 

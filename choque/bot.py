@@ -106,6 +106,7 @@ class ChoqueBot(commands.Bot):
         tickets = TicketService(database, settings, audit, members)
         rank_sync = RankSyncService(database, settings, audit)
         operations = OperationsService(database, settings, audit, shifts)
+        operations.personnel = personnel
         duty_patrols = DutyPatrolService(database, settings, audit, shifts, operations)
         recruitment = RecruitmentService(
             database,

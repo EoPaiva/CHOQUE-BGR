@@ -541,6 +541,15 @@ class RecruitmentDecisionBody(RecruitmentSubmitBody):
     candidate_message: str = Field(min_length=3, max_length=2000)
 
 
+class RecruitmentDecisionRecommendationBody(RecruitmentSubmitBody):
+    approved: bool
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class RecruitmentDecisionConfirmationBody(RecruitmentSubmitBody):
+    candidate_message: str = Field(min_length=3, max_length=2000)
+
+
 class RecruitmentNoteBody(StrictBody):
     note: str = Field(min_length=3, max_length=4000)
 
@@ -3733,6 +3742,28 @@ async def recruitment_admin_approve(
             candidate_message=body.candidate_message,
         )
     )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/recommend")
+async def recruitment_admin_recommend(
+    request: Request, application_id: int, body: RecruitmentDecisionRecommendationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.approve")
+    return plain(await request.app.state.services.recruitment.recommend_decision(
+        actor.guild_id, application_id, actor.discord_id,
+        approved=body.approved, reason=body.reason,
+    ))
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/confirm")
+async def recruitment_admin_confirm(
+    request: Request, application_id: int, body: RecruitmentDecisionConfirmationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.approve")
+    return plain(await request.app.state.services.recruitment.confirm_recommended_decision(
+        actor.guild_id, application_id, actor.discord_id, body.expected_version,
+        candidate_message=body.candidate_message,
+    ))
 
 
 @app.post("/v1/admin/recruitment/applications/{application_id}/practical")

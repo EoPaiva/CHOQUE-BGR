@@ -71,6 +71,7 @@ class CommandCenterServices:
         tickets = TicketService(database, settings, audit, members)
         rank_sync = RankSyncService(database, settings, audit)
         operations = OperationsService(database, settings, audit, shifts)
+        operations.personnel = personnel
         recruitment_secret = (
             os.getenv("RECRUITMENT_TOKEN_SECRET")
             or os.getenv("COMMAND_CENTER_INTERNAL_SECRET")

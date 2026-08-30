@@ -10,6 +10,7 @@ from .audit import AuditService
 from .channel_names import normalize_stylized_label
 from .database import Database
 from .errors import ConflictError, NotFoundError, ValidationError
+from .models import PersonnelActionType
 from .settings import SettingsService
 from .shifts import ShiftService
 from .time_utils import utc_now_ms
@@ -44,6 +45,7 @@ class OperationsService:
         self.audit = audit
         self.shifts = shifts
         self.clock = clock
+        self.personnel = None
 
     async def _member_in_tx(self, connection: aiosqlite.Connection, guild_id: int, discord_id: int):
         cursor = await connection.execute(
@@ -3040,6 +3042,26 @@ class OperationsService:
                 )
                 status = "ACTIVE"
             else:
+                if normalized == "EFFECTIVE" and self.personnel is not None:
+                    target_rank_id = await self.settings.get(guild_id, "recruit_effective_rank_id")
+                    if target_rank_id is None:
+                        rank_cursor = await connection.execute(
+                            "SELECT id FROM ranks WHERE guild_id=? AND active=1 AND level>? ORDER BY level LIMIT 1",
+                            (guild_id, int(member["rank_level"] or 0)),
+                        )
+                        next_rank = await rank_cursor.fetchone()
+                        target_rank_id = int(next_rank["id"]) if next_rank else None
+                    if target_rank_id is not None:
+                        await self.personnel.change_rank_to(
+                            guild_id,
+                            discord_id,
+                            int(target_rank_id),
+                            PersonnelActionType.PROMOTION,
+                            actor_id,
+                            note,
+                            source="RECRUITMENT_EFFECTIVE",
+                            enqueue_discord_sync=True,
+                        )
                 status = "COMPLETED" if normalized == "EFFECTIVE" else "CANCELLED"
                 await connection.execute(
                     "UPDATE recruit_followups SET status=?, decision=?, decision_reason=?, decided_by=?, decided_at=? WHERE id=? AND status='ACTIVE'",

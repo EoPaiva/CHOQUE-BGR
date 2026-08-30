@@ -1807,6 +1807,10 @@ class RecruitmentService:
         )
         if not application:
             raise NotFoundError("Candidatura não encontrada.")
+        decision_review = await self.database.fetchone(
+            "SELECT * FROM recruitment_decision_reviews WHERE guild_id=? AND application_id=?",
+            (guild_id, application_id),
+        )
         questions, integrity, interviews, evaluations, practical, notes, adaptations, history, theory_evaluations, interview_questions = await self._dossier_rows(
             application_id
         )
@@ -1887,6 +1891,7 @@ class RecruitmentService:
             "adaptations": [dict(row) for row in adaptations],
             "history": [dict(row) for row in history],
             "theory_evaluations": [dict(row) for row in theory_evaluations],
+            "decision_review": dict(decision_review) if decision_review else None,
         }
 
     async def _dossier_rows(self, application_id: int):
@@ -2364,6 +2369,79 @@ class RecruitmentService:
                 connection=connection,
             )
         return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def recommend_decision(
+        self, guild_id: int, application_id: int, actor_id: int, *, approved: bool, reason: str
+    ) -> dict[str, object]:
+        note = reason.strip()
+        if len(note) < 3:
+            raise ValidationError("Informe o motivo da recomendação.")
+        now = self.clock()
+        recommendation = "APPROVE" if approved else "REJECT"
+        async with self.database.transaction() as connection:
+            application = await connection.execute(
+                "SELECT * FROM recruitment_applications WHERE guild_id=? AND id=?",
+                (guild_id, application_id),
+            )
+            row = await application.fetchone()
+            if not row:
+                raise NotFoundError("Candidatura não encontrada.")
+            self._prevent_self_review(row, actor_id)
+            if row["status"] not in {"UNDER_REVIEW", "INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
+                raise ConflictError("A candidatura não está pronta para recomendação.")
+            await connection.execute(
+                """
+                INSERT INTO recruitment_decision_reviews(
+                    guild_id, application_id, recommendation, reason,
+                    recommended_by, recommended_at, status
+                ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING')
+                ON CONFLICT(application_id) DO UPDATE SET
+                    recommendation=excluded.recommendation, reason=excluded.reason,
+                    recommended_by=excluded.recommended_by, recommended_at=excluded.recommended_at,
+                    status='PENDING', confirmed_by=NULL, confirmed_at=NULL
+                """,
+                (guild_id, application_id, recommendation, note[:2000], actor_id, now),
+            )
+            await self._history(
+                connection, guild_id, application_id, "DECISION_RECOMMENDED", actor_id,
+                None, {"recommendation": recommendation, "reason": note[:2000]},
+            )
+            await self.audit.record(
+                guild_id, "RECRUITMENT_DECISION_RECOMMENDED", actor_id=actor_id,
+                target_id=int(row["discord_id"]), after={"recommendation": recommendation},
+                reason=note, connection=connection,
+            )
+        return dict(await self.database.fetchone(
+            "SELECT * FROM recruitment_decision_reviews WHERE application_id=?", (application_id,)
+        ))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def confirm_recommended_decision(
+        self, guild_id: int, application_id: int, actor_id: int, expected_version: int,
+        *, candidate_message: str,
+    ) -> dict[str, object]:
+        review = await self.database.fetchone(
+            "SELECT * FROM recruitment_decision_reviews WHERE guild_id=? AND application_id=? AND status='PENDING'",
+            (guild_id, application_id),
+        )
+        if not review:
+            raise NotFoundError("Nenhuma recomendação pendente para confirmar.")
+        if int(review["recommended_by"]) == actor_id:
+            raise PermissionDenied("A confirmação deve ser feita por outro responsável.")
+        result = await self.decide(
+            guild_id, application_id, actor_id, expected_version,
+            approved=review["recommendation"] == "APPROVE",
+            internal_reason=str(review["reason"]),
+            candidate_message=candidate_message,
+            origin="DOUBLE_VALIDATION",
+        )
+        now = self.clock()
+        await self.database.execute(
+            "UPDATE recruitment_decision_reviews SET status='CONFIRMED', confirmed_by=?, confirmed_at=? WHERE id=? AND status='PENDING'",
+            (actor_id, now, review["id"]),
+        )
+        return result
 
     @block_source_cutover_writes("Recrutamento")
     async def decide(

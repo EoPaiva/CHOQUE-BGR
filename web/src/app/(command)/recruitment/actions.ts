@@ -148,6 +148,34 @@ export async function recordRecruitmentTheoryEvaluation(formData: FormData) {
   revalidatePath(`/recruitment/${input.applicationId}`);
 }
 
+const decisionRecommendationSchema = versioned.extend({
+  approved: z.enum(["true", "false"]),
+  reason: z.string().trim().min(3).max(2000),
+});
+
+export async function recommendRecruitmentDecision(formData: FormData) {
+  const input = decisionRecommendationSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/recommend`, {
+    method: "POST",
+    body: JSON.stringify({ expected_version: input.expectedVersion, approved: input.approved === "true", reason: input.reason }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+}
+
+const decisionConfirmationSchema = versioned.extend({
+  candidateMessage: z.string().trim().min(3).max(2000),
+});
+
+export async function confirmRecruitmentDecision(formData: FormData) {
+  const input = decisionConfirmationSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/confirm`, {
+    method: "POST",
+    body: JSON.stringify({ expected_version: input.expectedVersion, candidate_message: input.candidateMessage }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+  revalidatePath("/recruits");
+}
+
 const evaluationSchema = versioned.extend({
   interviewId: z.coerce.number().int().positive(),
   communication: z.enum(["EXCELLENT", "GOOD", "REGULAR", "INSUFFICIENT"]),

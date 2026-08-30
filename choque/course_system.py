@@ -204,6 +204,11 @@ class CourseManagementService:
         enrollment_status: str = "OPEN",
         presence_min_percent: float = 80.0,
         prerequisite_course_id: int | None = None,
+        minimum_rank_level: int | None = None,
+        minimum_valid_hours_ms: int = 0,
+        minimum_tenure_days: int = 0,
+        require_no_active_suspension: bool = True,
+        require_no_active_adv: bool = False,
     ) -> dict[str, Any]:
         code, name = internal_code.strip().lower(), name.strip()
         if not code or not name:
@@ -230,8 +235,8 @@ class CourseManagementService:
                 raise ConflictError("Curso já cadastrado.")
             try:
                 cur = await db.execute(
-                    """INSERT INTO course_catalog(guild_id,internal_code,name,description,course_role_id,course_role_name,passing_score,cooldown_days,enrollment_status,notes,source_channel_id,source_message_id,source_content_sha256,active,created_at,updated_at,duration_minute,capacity,presence_min_percent,category_id,prerequisite_course_id)
-                    VALUES(?,?,?,?,?,?,?,0,?,?,?, ?,?,1,?,?,?,?,?,?,?)""",
+                    """INSERT INTO course_catalog(guild_id,internal_code,name,description,course_role_id,course_role_name,passing_score,cooldown_days,enrollment_status,notes,source_channel_id,source_message_id,source_content_sha256,active,created_at,updated_at,duration_minute,capacity,presence_min_percent,category_id,prerequisite_course_id,minimum_rank_level,minimum_valid_hours_ms,minimum_tenure_days,require_no_active_suspension,require_no_active_adv)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (
                         guild_id,
                         code,
@@ -240,11 +245,13 @@ class CourseManagementService:
                         course_role_id,
                         course_role_name,
                         passing_score,
+                        0,
                         enrollment_status,
                         None,
                         source_channel,
                         source_message,
                         digest,
+                        1,
                         now,
                         now,
                         duration_minute,
@@ -252,6 +259,11 @@ class CourseManagementService:
                         presence_min_percent,
                         category_id,
                         prerequisite_course_id,
+                        minimum_rank_level,
+                        minimum_valid_hours_ms,
+                        minimum_tenure_days,
+                        int(require_no_active_suspension),
+                        int(require_no_active_adv),
                     ),
                 )
             except aiosqlite.IntegrityError as exc:
@@ -276,6 +288,118 @@ class CourseManagementService:
             + where
             + " ORDER BY c.name",
             (guild_id,),
+        )
+
+    @block_source_cutover_writes("Cursos")
+    async def duplicate_course(
+        self,
+        guild_id: int,
+        course_id: int,
+        actor_id: int,
+        *,
+        internal_code: str,
+        name: str | None = None,
+    ) -> dict[str, Any]:
+        """Copy a course definition without copying its history or enrollments."""
+        source = await self.database.fetchone(
+            "SELECT * FROM course_catalog WHERE guild_id=? AND id=?", (guild_id, course_id)
+        )
+        if not source:
+            raise NotFoundError("Curso não encontrado.")
+        return await self.create_course(
+            guild_id,
+            actor_id,
+            internal_code=internal_code,
+            name=name or f"{source['name']} (cópia)",
+            description=str(source["description"] or ""),
+            category_id=source["category_id"],
+            duration_minute=int(source["duration_minute"] or 60),
+            capacity=int(source["capacity"] or 20),
+            passing_score=int(source["passing_score"]),
+            course_role_name=str(source["course_role_name"] or ""),
+            enrollment_status=str(source["enrollment_status"]),
+            presence_min_percent=float(source["presence_min_percent"] or 80),
+            prerequisite_course_id=source["prerequisite_course_id"],
+            minimum_rank_level=source["minimum_rank_level"],
+            minimum_valid_hours_ms=int(source["minimum_valid_hours_ms"] or 0),
+            minimum_tenure_days=int(source["minimum_tenure_days"] or 0),
+            require_no_active_suspension=bool(source["require_no_active_suspension"]),
+            require_no_active_adv=bool(source["require_no_active_adv"]),
+        )
+
+    async def promotion_rules(self, guild_id: int, *, active_only: bool = False):
+        return await self.database.fetchall(
+            """SELECT r.*, c.name AS required_course_name
+               FROM course_promotion_rules r
+               LEFT JOIN course_catalog c ON c.id=r.required_course_id
+               WHERE r.guild_id=?"""
+            + (" AND r.active=1" if active_only else "")
+            + " ORDER BY r.effective_from DESC, r.id DESC",
+            (guild_id,),
+        )
+
+    @block_source_cutover_writes("Regras de promoção")
+    async def create_promotion_rule(
+        self,
+        guild_id: int,
+        actor_id: int,
+        *,
+        name: str,
+        required_course_id: int,
+        applies_to: str = "ALL",
+        block_automatic: bool = True,
+        block_manual: bool = True,
+        effective_from: int | None = None,
+        effective_to: int | None = None,
+    ) -> dict[str, Any]:
+        if (
+            not name.strip()
+            or effective_to is not None
+            and effective_from
+            and effective_to <= effective_from
+        ):
+            raise ValidationError("Nome ou vigência da regra inválidos.")
+        course = await self.database.fetchone(
+            "SELECT id FROM course_catalog WHERE guild_id=? AND id=?",
+            (guild_id, required_course_id),
+        )
+        if not course:
+            raise NotFoundError("Curso obrigatório não encontrado.")
+        now = self.clock()
+        start = effective_from or now
+        async with self.database.transaction() as db:
+            cur = await db.execute(
+                """INSERT INTO course_promotion_rules
+                   (guild_id,name,required_course_id,applies_to,block_automatic,block_manual,
+                    effective_from,effective_to,created_by,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    guild_id,
+                    name.strip(),
+                    required_course_id,
+                    applies_to.strip() or "ALL",
+                    int(block_automatic),
+                    int(block_manual),
+                    start,
+                    effective_to,
+                    actor_id,
+                    now,
+                    now,
+                ),
+            )
+            rule_id = int(cur.lastrowid)
+            await self.audit.record(
+                guild_id,
+                "COURSE_PROMOTION_RULE_CREATED",
+                actor_id=actor_id,
+                target_id=rule_id,
+                after={"required_course_id": required_course_id, "applies_to": applies_to},
+                connection=db,
+            )
+        return dict(
+            await self.database.fetchone(
+                "SELECT * FROM course_promotion_rules WHERE id=?", (rule_id,)
+            )
         )
 
     @block_source_cutover_writes("Cursos")
@@ -477,6 +601,14 @@ class CourseManagementService:
             raise ValidationError("Regra de agenda inválida.")
         now = self.clock()
         async with self.database.transaction() as db:
+            course = await (
+                await db.execute(
+                    "SELECT id FROM course_catalog WHERE guild_id=? AND id=? AND active=1",
+                    (guild_id, course_id),
+                )
+            ).fetchone()
+            if not course:
+                raise NotFoundError("Curso ativo não encontrado.")
             for instructor_id, capability in (
                 (primary_instructor_id, "can_primary"),
                 (auxiliary_instructor_id, "can_auxiliary"),
@@ -603,6 +735,10 @@ class CourseManagementService:
                         )
                         + int(rule["start_minute"]) * 60_000
                     )
+                    if rule["effective_from"] is not None and at < int(rule["effective_from"]):
+                        continue
+                    if rule["effective_to"] is not None and at >= int(rule["effective_to"]):
+                        continue
                     if at < starts_at or at >= ends_at or await self._is_blocked(db, guild_id, at):
                         continue
                     exists = await (
@@ -738,6 +874,94 @@ class CourseManagementService:
             await self.database.fetchone("SELECT * FROM course_classes WHERE id=?", (class_id,))
         )
 
+    @block_source_cutover_writes("Turmas")
+    async def duplicate_class(
+        self, guild_id: int, class_id: int, actor_id: int, *, scheduled_at: int | None = None
+    ) -> dict[str, Any]:
+        """Create an independent copy of a class; recurring rule and history stay untouched."""
+        source = await self.database.fetchone(
+            "SELECT * FROM course_classes WHERE guild_id=? AND id=?", (guild_id, class_id)
+        )
+        if not source:
+            raise NotFoundError("Turma não encontrada.")
+        at = int(scheduled_at or source["scheduled_at"])
+        now = self.clock()
+        async with self.database.transaction() as db:
+            cur = await db.execute(
+                """INSERT INTO course_classes
+                   (guild_id,course_id,schedule_rule_id,scheduled_at,duration_minute,capacity,
+                    primary_instructor_id,auxiliary_instructor_id,status,extra,original_scheduled_at,
+                    original_primary_instructor_id,original_auxiliary_instructor_id,next_action,
+                    channel_id,voice_channel_id,created_by,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    guild_id,
+                    source["course_id"],
+                    None,
+                    at,
+                    source["duration_minute"],
+                    source["capacity"],
+                    source["primary_instructor_id"],
+                    source["auxiliary_instructor_id"],
+                    "SCHEDULED" if source["primary_instructor_id"] else "WAITING_INSTRUCTOR",
+                    1,
+                    at,
+                    source["primary_instructor_id"],
+                    source["auxiliary_instructor_id"],
+                    "Aguardar confirmação do instrutor"
+                    if source["primary_instructor_id"]
+                    else "Encontrar instrutor",
+                    source["channel_id"],
+                    source["voice_channel_id"],
+                    actor_id,
+                    now,
+                    now,
+                ),
+            )
+            new_id = int(cur.lastrowid)
+            await db.execute(
+                "INSERT INTO course_class_history(guild_id,class_id,action,actor_id,after_json,origin,created_at) VALUES(?,?,?,?,?,?,?)",
+                (
+                    guild_id,
+                    new_id,
+                    "DUPLICATED",
+                    actor_id,
+                    json.dumps({"source_class_id": class_id}),
+                    "ADMIN",
+                    now,
+                ),
+            )
+        return dict(
+            await self.database.fetchone("SELECT * FROM course_classes WHERE id=?", (new_id,))
+        )
+
+    @block_source_cutover_writes("Turmas")
+    async def duplicate_week(
+        self,
+        guild_id: int,
+        actor_id: int,
+        *,
+        starts_at: int,
+        ends_at: int,
+        target_starts_at: int,
+    ) -> list[dict[str, Any]]:
+        """Copy all classes in a week to another week as independent classes."""
+        source_rows = await self.classes(guild_id, starts_at=starts_at, ends_at=ends_at)
+        delta = target_starts_at - starts_at
+        copied = []
+        for row in source_rows:
+            if str(row["status"]) == "CANCELLED":
+                continue
+            copied.append(
+                await self.duplicate_class(
+                    guild_id,
+                    int(row["id"]),
+                    actor_id,
+                    scheduled_at=int(row["scheduled_at"]) + delta,
+                )
+            )
+        return copied
+
     async def classes(
         self,
         guild_id: int,
@@ -861,6 +1085,7 @@ class CourseManagementService:
     ):
         rows = await self.classes(guild_id, starts_at=starts_at, ends_at=ends_at)
         pending = []
+        normalized_rows = []
         for row in rows:
             if row["primary_instructor_id"] is None:
                 pending.append({"type": "NO_INSTRUCTOR", "class_id": int(row["id"])})
@@ -870,8 +1095,16 @@ class CourseManagementService:
             )
             row = dict(row)
             row["enrolled_count"] = int(count["n"])
+            confirmation = await self.database.fetchone(
+                """SELECT 1 FROM course_class_confirmations
+                   WHERE class_id=? AND role='PRIMARY' AND status='PENDING'""",
+                (row["id"],),
+            )
+            if confirmation:
+                pending.append({"type": "INSTRUCTOR_CONFIRMATION", "class_id": int(row["id"])})
+            normalized_rows.append(row)
         return {
-            "classes": [dict(r) for r in rows],
+            "classes": normalized_rows,
             "pending": pending,
             "pending_count": len(pending),
         }
@@ -909,7 +1142,13 @@ class CourseManagementService:
     async def _class_with_course(self, db: aiosqlite.Connection, guild_id: int, class_id: int):
         return await (
             await db.execute(
-                "SELECT c.*, cc.name AS course_name, cc.presence_min_percent, cc.passing_score, cc.active AS course_active FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id WHERE c.guild_id=? AND c.id=?",
+                """SELECT c.*, cc.name AS course_name, cc.presence_min_percent,
+                          cc.passing_score, cc.active AS course_active, cc.course_role_id,
+                          cc.prerequisite_course_id, cc.minimum_rank_level,
+                          cc.minimum_valid_hours_ms, cc.minimum_tenure_days,
+                          cc.require_no_active_suspension, cc.require_no_active_adv
+                   FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id
+                   WHERE c.guild_id=? AND c.id=?""",
                 (guild_id, class_id),
             )
         ).fetchone()
@@ -962,6 +1201,28 @@ class CourseManagementService:
             ).fetchone()
             if not member:
                 raise ValidationError("Somente membros ativos podem se inscrever.")
+            current_roles = {int(role_id) for role_id in role_ids}
+            if int(cls["course_role_id"] or 0) in current_roles:
+                raise ConflictError("Membro já possui a certificação deste curso.")
+            prerequisite_id = cls["prerequisite_course_id"]
+            if prerequisite_id:
+                completed = await (
+                    await db.execute(
+                        "SELECT 1 FROM course_qualifications WHERE guild_id=? AND member_id=? AND course_id=? AND result='APPROVED' LIMIT 1",
+                        (guild_id, member["id"], prerequisite_id),
+                    )
+                ).fetchone()
+                if not completed:
+                    raise ValidationError("Pré-requisito do curso ainda não foi concluído.")
+            if cls["minimum_rank_level"] is not None:
+                rank = await (
+                    await db.execute(
+                        "SELECT COALESCE(level,-1) AS level FROM ranks WHERE id=? AND guild_id=?",
+                        (member["rank_id"], guild_id),
+                    )
+                ).fetchone()
+                if not rank or int(rank["level"]) < int(cls["minimum_rank_level"]):
+                    raise ValidationError("Patente mínima para este curso não atendida.")
             existing = await (
                 await db.execute(
                     "SELECT * FROM course_class_enrollments WHERE class_id=? AND member_id=?",
@@ -1044,6 +1305,18 @@ class CourseManagementService:
                     (now, next_row["id"]),
                 )
                 promoted = int(next_row["discord_id"])
+                await db.execute(
+                    "INSERT INTO course_class_notifications(guild_id,class_id,discord_id,notification_type,payload_json,available_at,created_at) VALUES(?,?,?,?,?,?,?)",
+                    (
+                        guild_id,
+                        class_id,
+                        promoted,
+                        "WAITLIST_PROMOTED",
+                        json.dumps({"class_id": class_id}),
+                        now,
+                        now,
+                    ),
+                )
             await self.audit.record(
                 guild_id,
                 "COURSE_CLASS_ENROLLMENT_CANCELLED",
@@ -1326,6 +1599,14 @@ class CourseManagementService:
             ).fetchone()
             if not row:
                 raise NotFoundError("Membro não está inscrito na turma.")
+            cls = await (
+                await db.execute(
+                    "SELECT status FROM course_classes WHERE guild_id=? AND id=?",
+                    (guild_id, class_id),
+                )
+            ).fetchone()
+            if not cls or cls["status"] != "IN_PROGRESS":
+                raise ConflictError("A chamada só pode ser registrada durante a turma.")
             await db.execute(
                 "INSERT INTO course_attendance_events(guild_id,class_id,member_id,discord_id,event_type,occurred_at) VALUES(?,?,?,?,?,?)",
                 (guild_id, class_id, row["member_id"], discord_id, event_type, now),
@@ -1357,6 +1638,8 @@ class CourseManagementService:
             cls = await self._class_with_course(db, guild_id, class_id)
             if not cls:
                 raise NotFoundError("Turma não encontrada.")
+            if cls["status"] != "IN_PROGRESS":
+                raise ConflictError("Somente turmas em andamento podem ser finalizadas.")
             started = int(cls["started_at"] or now)
             duration_ms = max(1, now - started)
             rows = await (

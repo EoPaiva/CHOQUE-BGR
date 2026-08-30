@@ -98,3 +98,26 @@ async def test_course_presence_uses_join_leave_intervals(service_bundle):
     assert row["total_presence_ms"] == 30 * 60 * 1000
     assert row["presence_percent"] == 50
     assert row["result_status"] == "ABSENT"
+
+
+async def test_course_configuration_and_copy_are_independent(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    source = await courses.create_course(
+        123,
+        456,
+        internal_code="base",
+        name="Base",
+        minimum_rank_level=2,
+        minimum_tenure_days=10,
+        require_no_active_adv=True,
+    )
+    copied = await courses.duplicate_course(
+        123, source["id"], 456, internal_code="base-copy", name="Base Copy"
+    )
+    assert copied["name"] == "Base Copy"
+    assert copied["minimum_rank_level"] == 2
+    assert copied["require_no_active_adv"] == 1
+    await courses.update_course(123, copied["id"], 456, name="Changed")
+    assert (await courses.courses(123, active_only=True))[0] is not None

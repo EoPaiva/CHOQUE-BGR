@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 from zoneinfo import ZoneInfo
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from choque.course_catalog_seed import COURSE_DISPLAY_NAMES, HISTORICAL_COURSES
 from choque.embeds import branded_embed
@@ -1200,6 +1200,8 @@ class TrainingCommands(commands.Cog):
         self.bot.add_view(CourseInstructorCentralView())
 
     async def cog_load(self) -> None:
+        if not self._refresh_course_schedule_loop.is_running():
+            self._refresh_course_schedule_loop.start()
         for row in await self.services.training.persistent_events():
             self.bot.add_view(TrainingEventView(int(row["id"])), message_id=int(row["message_id"]))
         rows = await self.services.database.fetchall(
@@ -1219,6 +1221,30 @@ class TrainingCommands(commands.Cog):
                 ),
                 message_id=int(row["message_id"]),
             )
+
+    async def cog_unload(self) -> None:
+        self._refresh_course_schedule_loop.cancel()
+
+    @tasks.loop(hours=1)
+    async def _refresh_course_schedule_loop(self) -> None:
+        if self.bot.check_mode:
+            return
+        for guild in self.bot.guilds:
+            if await source_cutover_is_read_only(self.services.database, guild.id):
+                continue
+            now = self.services.course_system.clock()
+            start, _ = self._week_window(now)
+            await self.services.course_system.generate_classes(
+                guild.id, 0, starts_at=start, ends_at=start + 14 * 86_400_000
+            )
+            schedule_id = await self.services.settings.get(guild.id, "course_schedule_channel_id")
+            channel = guild.get_channel(int(schedule_id)) if schedule_id else None
+            if isinstance(channel, discord.TextChannel):
+                await self.publish_weekly_course_schedule(guild, channel)
+
+    @_refresh_course_schedule_loop.before_loop
+    async def _wait_for_ready(self) -> None:
+        await self.bot.wait_until_ready()
 
     async def open_admin(self, interaction: discord.Interaction) -> None:
         await require_training_admin(interaction)
@@ -1565,6 +1591,8 @@ class TrainingCommands(commands.Cog):
                     payload = json.loads(str(row["payload_json"]))
                     if row["notification_type"] == "RECONFIRMATION_REQUIRED":
                         text = f"Sua turma foi reagendada. Confirme participação novamente. Nova data: <t:{int(payload.get('scheduled_at', 0)) // 1000}:f>."
+                    elif row["notification_type"] == "WAITLIST_PROMOTED":
+                        text = "Uma vaga foi liberada e você saiu da fila de espera. Sua inscrição está confirmada na turma."
                     else:
                         text = f"Sua turma foi cancelada. Motivo: {payload.get('reason', 'não informado')}."
                     await member.send(text)

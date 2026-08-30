@@ -381,6 +381,11 @@ class CourseCreateBody(StrictBody):
     enrollment_status: str = "OPEN"
     presence_min_percent: float = Field(default=80, ge=0, le=100)
     prerequisite_course_id: int | None = None
+    minimum_rank_level: int | None = Field(default=None, ge=0, le=999)
+    minimum_valid_hours_ms: int = Field(default=0, ge=0)
+    minimum_tenure_days: int = Field(default=0, ge=0, le=36500)
+    require_no_active_suspension: bool = True
+    require_no_active_adv: bool = False
 
 
 class CourseUpdateBody(StrictBody):
@@ -395,6 +400,11 @@ class CourseUpdateBody(StrictBody):
     enrollment_status: str | None = None
     presence_min_percent: float | None = Field(default=None, ge=0, le=100)
     prerequisite_course_id: int | None = None
+    minimum_rank_level: int | None = Field(default=None, ge=0, le=999)
+    minimum_valid_hours_ms: int | None = Field(default=None, ge=0)
+    minimum_tenure_days: int | None = Field(default=None, ge=0, le=36500)
+    require_no_active_suspension: bool | None = None
+    require_no_active_adv: bool | None = None
     active: bool | None = None
     expected_version: int | None = None
 
@@ -483,6 +493,31 @@ class BoosterConfigurationBody(StrictBody):
     boosts_for_promotion: int = Field(default=2, ge=1)
     rank_increment: int = Field(default=1, ge=1)
     max_rank_level: int | None = None
+
+
+class CourseDuplicateBody(StrictBody):
+    internal_code: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, max_length=160)
+
+
+class DuplicateClassBody(StrictBody):
+    scheduled_at: int | None = None
+
+
+class DuplicateWeekBody(StrictBody):
+    starts_at: int
+    ends_at: int
+    target_starts_at: int
+
+
+class PromotionRuleBody(StrictBody):
+    name: str = Field(min_length=2, max_length=160)
+    required_course_id: int = Field(gt=0)
+    applies_to: str = Field(default="ALL", min_length=1, max_length=80)
+    block_automatic: bool = True
+    block_manual: bool = True
+    effective_from: int | None = None
+    effective_to: int | None = None
 
 
 class DecisionBody(StrictBody):
@@ -2484,6 +2519,7 @@ async def course_system_dashboard(request: Request, actor: Actor) -> Any:
             "courses": await services.courses(actor.guild_id),
             "instructors": await services.instructors(actor.guild_id),
             "schedule": await services.schedule_rules(actor.guild_id),
+            "promotion_rules": await services.promotion_rules(actor.guild_id),
             "dashboard": await services.dashboard(actor.guild_id),
             "booster": await services.booster_config(actor.guild_id),
         }
@@ -2506,6 +2542,22 @@ async def create_course_definition(request: Request, body: CourseCreateBody, act
     return plain(
         await request.app.state.services.course_system.create_course(
             actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.post("/v1/course-system/courses/{course_id}/duplicate")
+async def duplicate_course_definition(
+    request: Request, course_id: int, body: CourseDuplicateBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.duplicate_course(
+            actor.guild_id,
+            course_id,
+            actor.discord_id,
+            internal_code=body.internal_code,
+            name=body.name,
         )
     )
 
@@ -2600,6 +2652,48 @@ async def generate_course_classes(request: Request, body: GenerateClassesBody, a
                 actor.guild_id, actor.discord_id, **body.model_dump()
             )
         }
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/duplicate")
+async def duplicate_course_class(
+    request: Request, class_id: int, body: DuplicateClassBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.duplicate_class(
+            actor.guild_id, class_id, actor.discord_id, scheduled_at=body.scheduled_at
+        )
+    )
+
+
+@app.post("/v1/course-system/weeks/duplicate")
+async def duplicate_course_week(request: Request, body: DuplicateWeekBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        {
+            "classes": await request.app.state.services.course_system.duplicate_week(
+                actor.guild_id, actor.discord_id, **body.model_dump()
+            )
+        }
+    )
+
+
+@app.get("/v1/course-system/promotion-rules")
+async def list_course_promotion_rules(request: Request, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(await request.app.state.services.course_system.promotion_rules(actor.guild_id))
+
+
+@app.post("/v1/course-system/promotion-rules")
+async def create_course_promotion_rule(
+    request: Request, body: PromotionRuleBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.create_promotion_rule(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
     )
 
 

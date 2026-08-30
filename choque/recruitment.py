@@ -1330,6 +1330,23 @@ class RecruitmentService:
                 "QUESTION_TIMEOUT" if expired else "QUESTION_SUBMITTED", now,
                 duration_ms=max(0, now - int(row["started_at"])),
             )
+            elapsed_ms = max(0, now - int(row["started_at"]))
+            expected_ms = (
+                max(0, int(row["expires_at"]) - int(row["started_at"]))
+                if row["expires_at"]
+                else 0
+            )
+            if (
+                not expired
+                and isinstance(text_value, str)
+                and len(text_value.strip()) >= 80
+                and elapsed_ms < max(5_000, round(expected_ms * 0.15))
+            ):
+                await self._integrity(
+                    connection, guild_id, application_id, application_question_id,
+                    "UNUSUAL_INPUT_PATTERN", now, duration_ms=elapsed_ms,
+                    metadata={"reason": "LONG_RESPONSE_TOO_FAST", "characters": len(text_value)},
+                )
         return {"saved": True, "submitted": True, "expired": expired, "status": status}
 
     def _validate_answer(self, snapshot: Mapping[str, object], answer: object) -> object:

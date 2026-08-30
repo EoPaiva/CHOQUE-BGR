@@ -498,6 +498,11 @@ class RecruitmentAssignBody(RecruitmentSubmitBody):
     pass
 
 
+class RecruitmentAssignmentChangeBody(RecruitmentSubmitBody):
+    reviewer_id: int | None = Field(default=None, gt=0)
+    reason: str = Field(min_length=3, max_length=2000)
+
+
 class RecruitmentInterviewBody(RecruitmentSubmitBody):
     scheduled_at: int
     interviewer_id: int
@@ -3594,6 +3599,26 @@ async def recruitment_admin_assign(
     return plain(
         await request.app.state.services.recruitment.assign(
             actor.guild_id, application_id, actor.discord_id, body.expected_version
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/assignment-change")
+async def recruitment_admin_assignment_change(
+    request: Request,
+    application_id: int,
+    body: RecruitmentAssignmentChangeBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.assign")
+    return plain(
+        await request.app.state.services.recruitment.change_assignment(
+            actor.guild_id,
+            application_id,
+            actor.discord_id,
+            body.expected_version,
+            reviewer_id=body.reviewer_id,
+            reason=body.reason,
         )
     )
 

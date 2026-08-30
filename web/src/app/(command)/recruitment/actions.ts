@@ -78,6 +78,29 @@ export async function assignRecruitmentApplication(
   return { kind: "success", message: "Candidatura assumida com sucesso." };
 }
 
+const assignmentChangeSchema = versioned.extend({
+  reviewerId: z.string().trim().optional(),
+  reason: z.string().trim().min(3).max(2000),
+});
+
+export async function changeRecruitmentAssignment(formData: FormData) {
+  const input = assignmentChangeSchema.parse(Object.fromEntries(formData));
+  const reviewerId = input.reviewerId ? Number(input.reviewerId) : null;
+  if (reviewerId !== null && (!Number.isInteger(reviewerId) || reviewerId <= 0)) {
+    throw new Error("Novo responsável inválido.");
+  }
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/assignment-change`, {
+    method: "POST",
+    body: JSON.stringify({
+      expected_version: input.expectedVersion,
+      reviewer_id: reviewerId,
+      reason: input.reason,
+    }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+  revalidatePath("/recruitment");
+}
+
 const interviewSchema = versioned.extend({
   scheduledAt: z.coerce.date(),
   interviewerId: z.coerce.number().int().positive(),

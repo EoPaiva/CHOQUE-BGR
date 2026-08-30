@@ -1822,6 +1822,107 @@ class RecruitmentService:
         return result
 
     @block_source_cutover_writes("Recrutamento")
+    async def change_assignment(
+        self,
+        guild_id: int,
+        application_id: int,
+        actor_id: int,
+        expected_version: int,
+        *,
+        reviewer_id: int | None,
+        reason: str,
+    ) -> dict[str, object]:
+        normalized_reason = reason.strip()
+        if len(normalized_reason) < 3:
+            raise ValidationError("Informe o motivo da alteração de responsável.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application = await self._application_for_update(
+                connection, guild_id, application_id, expected_version
+            )
+            self._prevent_self_review(application, actor_id)
+            if application["status"] not in ACTIVE_APPLICATION_STATUSES or application["status"] == "DRAFT":
+                raise ConflictError("A candidatura não aceita alteração de responsável.")
+            current_reviewer = application["assigned_to"]
+            if current_reviewer is None:
+                raise ConflictError("A candidatura não possui responsável para alterar.")
+            if reviewer_id is not None:
+                if reviewer_id <= 0:
+                    raise ValidationError("Novo responsável inválido.")
+                if reviewer_id == int(application["discord_id"]):
+                    raise ValidationError("O candidato não pode revisar a própria candidatura.")
+                if reviewer_id == int(current_reviewer):
+                    raise ConflictError("O novo responsável já está atribuído à candidatura.")
+            action = "APPLICATION_TRANSFERRED" if reviewer_id is not None else "APPLICATION_RELEASED"
+            cursor = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET assigned_to=?, assigned_at=?, updated_at=?, version=version+1
+                WHERE id=? AND version=? AND assigned_to=?
+                """,
+                (
+                    reviewer_id,
+                    now if reviewer_id is not None else None,
+                    now,
+                    application_id,
+                    expected_version,
+                    current_reviewer,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("A candidatura foi atualizada simultaneamente.")
+            metadata = {
+                "from_reviewer_id": int(current_reviewer),
+                "to_reviewer_id": reviewer_id,
+                "reason": normalized_reason[:2000],
+            }
+            await self._history(
+                connection, guild_id, application_id, action, actor_id, None, metadata
+            )
+            await connection.execute(
+                """
+                INSERT INTO recruitment_reviews(
+                    guild_id, application_id, reviewer_id, action, reason,
+                    from_status, to_status, application_version, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    guild_id,
+                    application_id,
+                    actor_id,
+                    action,
+                    normalized_reason[:2000],
+                    application["status"],
+                    application["status"],
+                    expected_version + 1,
+                    now,
+                ),
+            )
+            await self.audit.record(
+                guild_id,
+                f"RECRUITMENT_{action}",
+                actor_id=actor_id,
+                target_id=int(application["discord_id"]),
+                before={"assigned_to": int(current_reviewer)},
+                after={"assigned_to": reviewer_id},
+                reason=normalized_reason,
+                connection=connection,
+            )
+            await self._review_card_notification(
+                connection,
+                guild_id,
+                application_id,
+                application["status"],
+                expected_version + 1,
+                now,
+            )
+        return dict(
+            await self.database.fetchone(
+                "SELECT * FROM recruitment_applications WHERE id=?", (application_id,)
+            )
+        )
+
+    @block_source_cutover_writes("Recrutamento")
     async def schedule_interview(
         self,
         guild_id: int,

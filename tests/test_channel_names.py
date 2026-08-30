@@ -16,6 +16,12 @@ from choque.channel_names import (
     normalize_channel_label,
 )
 from scripts.remodel_discord_layout import CATEGORY_SPECS, CHANNEL_SPECS
+from scripts.standardize_auxiliary_roles import (
+    AUXILIARY_ROLE_EMOJIS,
+)
+from scripts.standardize_auxiliary_roles import (
+    desired_role_names as desired_auxiliary_role_names,
+)
 from scripts.standardize_rank_roles import RANK_ROLE_EMOJIS, desired_role_names
 
 
@@ -35,6 +41,13 @@ def test_rank_roles_have_stable_function_emojis_and_small_caps_names() -> None:
     assert len(names) == len(RANK_ROLE_EMOJIS)
     assert names["coronel"] == "🎖️ ᴄᴏʀᴏɴᴇʟ"
     assert names["recruta"] == "🆕 ʀᴇᴄʀᴜᴛᴀ"
+
+
+def test_auxiliary_roles_cover_courses_and_functional_roles() -> None:
+    names = desired_auxiliary_role_names()
+    assert len(names) == len(AUXILIARY_ROLE_EMOJIS)
+    assert names["p1 tatico"] == "🎓 ᴘ1 ᴛᴀᴛɪᴄᴏ"
+    assert names["dev discord"] == "🛠️ ᴅᴇᴠ ᴅɪꜱᴄᴏʀᴅ"
 
 
 def test_legacy_italic_formatter_remains_available_for_rollback() -> None:

@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+# ruff: noqa: E402, I001
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from choque.channel_names import format_role_name, normalize_stylized_label
+from choque.config import AppConfig
+
+API_BASE = "https://discord.com/api/v10"
+
+AUXILIARY_ROLE_EMOJIS = {
+    "cidadao": ("🧑‍🤝‍🧑", "CIDADÃO"),
+    "aposentado": ("🕰️", "APOSENTADO"),
+    "membro choque": ("👥", "MEMBRO CHOQUE"),
+    "comp f": ("🤝", "COMP.F"),
+    "ausente": ("🟠", "AUSENTE"),
+    "sentinela choque bgr": ("🛡️", "SENTINELA • CHOQUE BGR"),
+    "aguardando cadastro": ("📝", "AGUARDANDO CADASTRO"),
+    "candidato": ("📨", "CANDIDATO"),
+    "aguardando set": ("⏳", "AGUARDANDO SET"),
+    "tag setada": ("✅", "TAG SETADA"),
+    "aprovado edital": ("✅", "APROVADO EDITAL"),
+    "responsavel transferencia": ("🔄", "RESPONSÁVEL TRANSFERÊNCIA"),
+    "responsavel exoneracao": ("🚫", "RESPONSÁVEL EXONERAÇÃO"),
+    "responsavel rebaixamento": ("📉", "RESPONSÁVEL REBAIXAMENTO"),
+    "responsavel upamento": ("📈", "RESPONSÁVEL UPAMENTO"),
+    "responsavel advertencia": ("⚠️", "RESPONSÁVEL ADVERTÊNCIA"),
+    "responsavel tag in game": ("🏷️", "RESPONSÁVEL TAG IN GAME"),
+    "responsavel recrutamento": ("🧑‍💼", "RESPONSÁVEL RECRUTAMENTO"),
+    "responsavel edital": ("📜", "RESPONSÁVEL EDITAL"),
+    "responsavel ausencias": ("📅", "RESPONSÁVEL AUSÊNCIAS"),
+    "exonerado": ("🚫", "EXONERADO"),
+    "adv 3": ("⚠️", "ADV ³"),
+    "adv 2": ("⚠️", "ADV ²"),
+    "adv 1": ("⚠️", "ADV ¹"),
+    "adv verbal": ("🗣️", "ADV-VERBAL"),
+    "p1 tatico": ("🎓", "P1 TÁTICO"),
+    "p1 oficial": ("🎓", "P1 OFICIAL"),
+    "atirador de elite": ("🎯", "ATIRADOR DE ELITE"),
+    "membro aguia": ("🦅", "MEMBRO ÁGUIA"),
+    "membro rocam": ("🏍️", "MEMBRO ROCAM"),
+    "cursando p1": ("📚", "CURSANDO P1"),
+    "cursando rocam": ("📚", "CURSANDO ROCAM"),
+    "cursando aguia": ("📚", "CURSANDO ÁGUIA"),
+    "cursando atirador de elite": ("📚", "CURSANDO ATIRADOR DE ELITE"),
+    "modulacao": ("🧩", "MODULAÇÃO"),
+    "instrutor de cursos": ("👨‍🏫", "INSTRUTOR DE CURSOS"),
+    "abordagem basica": ("🛂", "ABORDAGEM BÁSICA"),
+    "abordagem avancada": ("🛂", "ABORDAGEM AVANÇADA"),
+    "rocam elite": ("🏍️", "ROCAM ELITE"),
+    "medalha bravura": ("🏅", "MEDALHA BRAVURA"),
+    "medalha do pacificador": ("🕊️", "MEDALHA DO PACIFICADOR"),
+    "medalha de guerra": ("🎖️", "MEDALHA DE GUERRA"),
+    "medalha praca mais distinta": ("🏆", "MEDALHA PRAÇA MAIS DISTINTA"),
+    "medalha sargento": ("🎖️", "MEDALHA SARGENTO"),
+    "medalha honra": ("🏵️", "MEDALHA HONRA"),
+    "medalha sheriff": ("⭐", "MEDALHA SHERIFF"),
+    "medalha distincao": ("🏆", "MEDALHA DISTINÇÃO"),
+    "bizonho": ("🐣", "BIZONHO"),
+    "dev discord": ("🛠️", "DEV DISCORD"),
+    "disponivel patrulhamento": ("🚓", "DISPONÍVEL PATRULHAMENTO"),
+}
+
+
+def discord_request(path: str, token: str):
+    request = Request(
+        f"{API_BASE}{path}",
+        method="GET",
+        headers={
+            "Authorization": f"Bot {token}",
+            "User-Agent": "CHOQUE-BGR-AuxiliaryRoleStandardizer/1.0",
+        },
+    )
+    with urlopen(request, timeout=20) as response:  # noqa: S310 - fixed Discord API base
+        return json.load(response)
+
+
+def desired_role_names() -> dict[str, str]:
+    return {
+        key: format_role_name(label, emoji) for key, (emoji, label) in AUXILIARY_ROLE_EMOJIS.items()
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Audita emojis dos cargos funcionais auxiliares.")
+    parser.parse_args()
+    config = AppConfig.load()
+    if not config.token or not config.default_guild_id:
+        raise RuntimeError("DISCORD_TOKEN e DEFAULT_GUILD_ID são obrigatórios.")
+    roles = discord_request(f"/guilds/{config.default_guild_id}/roles", config.token)
+    desired = desired_role_names()
+    changes = []
+    for role in roles:
+        key = normalize_stylized_label(str(role["name"]))
+        target = desired.get(key)
+        if target and str(role["name"]) != target:
+            changes.append((role["id"], role["name"], target))
+    for role_id, before, after in changes:
+        print(f"ROLE_RENAME_PENDING role_id={role_id} before={before!r} after={after!r}")
+    print(f"AUXILIARY_ROLE_STANDARDIZATION_DRY_RUN changes={len(changes)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    raise SystemExit(main())

@@ -121,6 +121,12 @@ def format_small_caps_text(value: str) -> str:
     return normalized.casefold().translate(_SMALL_CAPS_TRANSLATION)
 
 
+def format_role_name(value: str, emoji: str | None = None) -> str:
+    """Return a role label using the same Small Caps visual language."""
+    styled = format_small_caps_text(value)
+    return f"{emoji} {styled}" if emoji else styled
+
+
 def format_channel_name(value: str, emoji: str | None = None) -> str:
     """Return the approved CHOQUE channel style used by every creation path."""
 

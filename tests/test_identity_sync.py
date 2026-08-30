@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from choque.rank_sync import COMMAND_UNIT_NICKNAME_ABBREVIATIONS
+
 from .conftest import DISCORD_ID, GUILD_ID
 
 
@@ -345,6 +347,17 @@ async def test_special_unit_command_role_projects_nickname_abbreviation(service_
 
     assert prefix == "CMD-T"
     assert await service_bundle["rank_sync"].relevant_role_ids(GUILD_ID) >= {73_001}
+
+
+def test_special_unit_command_abbreviations_reserve_cmd_g_for_general() -> None:
+    assert COMMAND_UNIT_NICKNAME_ABBREVIATIONS == {
+        "TATICO": "CMD-T",
+        "GOA": "CMD-A",
+        "ELITE": "CMD-E",
+        "CORREGEDORIA": "CMD-C",
+        "ROCAM": "CMD-R",
+    }
+    assert "CMD-G" not in COMMAND_UNIT_NICKNAME_ABBREVIATIONS.values()
 
 
 @pytest.mark.asyncio

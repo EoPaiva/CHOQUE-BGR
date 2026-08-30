@@ -1594,7 +1594,7 @@ class TrainingCommands(commands.Cog):
         self.bot.add_view(CourseInstructorCentralView())
 
     async def cog_load(self) -> None:
-        if not self._refresh_course_schedule_loop.is_running():
+        if not self.bot.check_mode and not self._refresh_course_schedule_loop.is_running():
             self._refresh_course_schedule_loop.start()
         for row in await self.services.training.persistent_events():
             self.bot.add_view(TrainingEventView(int(row["id"])), message_id=int(row["message_id"]))

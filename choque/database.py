@@ -4579,6 +4579,17 @@ VALUES ('GOA', 'GRUPAMENTO DE OPERAÇÕES AÉREAS — GOA', 50,
         CAST(strftime('%s','now') AS INTEGER)*1000);
 """
 
+MIGRATION_057 = """
+ALTER TABLE recruit_followups ADD COLUMN ends_at INTEGER;
+ALTER TABLE recruit_followups ADD COLUMN decision TEXT;
+ALTER TABLE recruit_followups ADD COLUMN decision_reason TEXT;
+ALTER TABLE recruit_followups ADD COLUMN decided_by INTEGER;
+ALTER TABLE recruit_followups ADD COLUMN decided_at INTEGER;
+
+CREATE INDEX ix_recruit_followups_status_ends
+ON recruit_followups(guild_id, status, ends_at);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4636,6 +4647,7 @@ MIGRATIONS = (
     (54, MIGRATION_054),
     (55, MIGRATION_055),
     (56, MIGRATION_056),
+    (57, MIGRATION_057),
 )
 
 

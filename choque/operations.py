@@ -2949,6 +2949,18 @@ class OperationsService:
             "SELECT COUNT(*) AS total FROM recruit_evaluations WHERE guild_id=? AND member_id=?",
             (guild_id, member["id"]),
         )
+        followup = await self.database.fetchone(
+            "SELECT * FROM recruit_followups WHERE guild_id=? AND member_id=? AND status='ACTIVE' ORDER BY started_at DESC LIMIT 1",
+            (guild_id, member["id"]),
+        )
+        experience_days = max(1, int(await self.settings.get(guild_id, "recruit_experience_days", 7)))
+        experience_ends_at = (
+            int(followup["ends_at"])
+            if followup and followup["ends_at"]
+            else int(followup["started_at"]) + experience_days * DAY_MS
+            if followup
+            else None
+        )
         required_courses = [
             str(value)
             for value in await self.settings.get(guild_id, "recruit_required_courses", [])
@@ -2983,11 +2995,68 @@ class OperationsService:
             "valid_hours_ms": valid_hours_ms,
             "patrols": int(patrol_row["total"] if patrol_row else 0),
             "evaluations": int(evaluation_row["total"] if evaluation_row else 0),
+            "experience": {
+                "active": bool(followup),
+                "started_at": int(followup["started_at"]) if followup else None,
+                "ends_at": experience_ends_at,
+                "days_configured": experience_days,
+                "status": str(followup["status"]) if followup else None,
+            },
             "qualifications": qualifications,
             "missing_courses": missing_courses,
             "requirements": requirements,
             "eligible_for_effective_review": all(requirements.values()),
         }
+
+    async def decide_recruit_experience(
+        self,
+        guild_id: int,
+        discord_id: int,
+        actor_id: int,
+        outcome: str,
+        reason: str,
+    ) -> dict[str, object]:
+        normalized = outcome.strip().upper()
+        if normalized not in {"EFFECTIVE", "EXTEND", "REJECT"}:
+            raise ValidationError("Decisão de experiência inválida.")
+        note = reason.strip()
+        if len(note) < 3:
+            raise ValidationError("Informe o motivo da decisão de experiência.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            member = await self._member_in_tx(connection, guild_id, discord_id)
+            cursor = await connection.execute(
+                "SELECT * FROM recruit_followups WHERE guild_id=? AND member_id=? AND status='ACTIVE' ORDER BY started_at DESC LIMIT 1",
+                (guild_id, member["id"]),
+            )
+            followup = await cursor.fetchone()
+            if not followup:
+                raise ConflictError("Este membro não possui experiência ativa.")
+            if normalized == "EXTEND":
+                days = max(1, int(await self.settings.get(guild_id, "recruit_experience_days", 7)))
+                await connection.execute(
+                    "UPDATE recruit_followups SET ends_at=?, decision=NULL, decision_reason=NULL, decided_by=NULL, decided_at=NULL WHERE id=? AND status='ACTIVE'",
+                    (now + days * DAY_MS, followup["id"]),
+                )
+                status = "ACTIVE"
+            else:
+                status = "COMPLETED" if normalized == "EFFECTIVE" else "CANCELLED"
+                await connection.execute(
+                    "UPDATE recruit_followups SET status=?, decision=?, decision_reason=?, decided_by=?, decided_at=? WHERE id=? AND status='ACTIVE'",
+                    (status, normalized, note, actor_id, now, followup["id"]),
+                )
+            await self._event(
+                connection, guild_id, "RECRUIT_EXPERIENCE_DECIDED", "MEMBER", int(member["id"]),
+                f"recruit-experience:{followup['id']}:{normalized}:{now}",
+                {"discord_id": discord_id, "followup_id": int(followup["id"]), "outcome": normalized, "reason": note, "actor_id": actor_id},
+            )
+            await self.audit.record(
+                guild_id, "RECRUIT_EXPERIENCE_DECIDED", actor_id=actor_id, target_id=discord_id,
+                before={"status": followup["status"]},
+                after={"status": status, "decision": normalized, "followup_id": int(followup["id"])},
+                reason=note, connection=connection,
+            )
+        return await self.recruit_profile(guild_id, discord_id)
 
     async def recruits(self, guild_id: int) -> list[dict[str, object]]:
         configured = {

@@ -536,6 +536,16 @@ class RecruitmentAdaptationBody(StrictBody):
     reason: str = Field(min_length=3, max_length=2000)
 
 
+class RecruitExperienceDecisionBody(StrictBody):
+    outcome: str = Field(min_length=5, max_length=20)
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class RecruitEvaluationBody(StrictBody):
+    outcome: str = Field(min_length=3, max_length=30)
+    observation: str = Field(min_length=3, max_length=2000)
+
+
 class RecruitmentCampaignBody(StrictBody):
     name: str = Field(min_length=3, max_length=150)
     status: str
@@ -2253,6 +2263,32 @@ async def manage_qualification(
 async def recruits(request: Request, actor: Actor) -> Any:
     require_permission(actor, "recruitment.review")
     return plain(await request.app.state.services.operations.recruits(actor.guild_id))
+
+
+@app.post("/v1/recruits/{discord_id}/evaluations")
+async def recruit_evaluation(
+    request: Request, discord_id: int, body: RecruitEvaluationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.review")
+    evaluation_id = await request.app.state.services.operations.add_recruit_evaluation(
+        actor.guild_id, discord_id, actor.discord_id, body.outcome, body.observation
+    )
+    return {"id": evaluation_id}
+
+
+@app.post("/v1/recruits/{discord_id}/experience-decision")
+async def recruit_experience_decision(
+    request: Request,
+    discord_id: int,
+    body: RecruitExperienceDecisionBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.review")
+    return plain(
+        await request.app.state.services.operations.decide_recruit_experience(
+            actor.guild_id, discord_id, actor.discord_id, body.outcome, body.reason
+        )
+    )
 
 
 @app.get("/v1/trainings")

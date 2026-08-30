@@ -194,6 +194,7 @@ class SettingsService:
         "recruit_min_evaluations": 2,
         "recruit_required_courses": [],
         "recruit_rank_names": ["RECRUTA"],
+        "recruit_experience_days": 7,
         "recruitment_stale_warning_hours": 24,
         "recruitment_review_sla_hours": 72,
         "recruitment_ai_enabled": False,

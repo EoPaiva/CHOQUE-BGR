@@ -1340,10 +1340,11 @@ class WebActionWorker:
             "RECRUITMENT_ANALYSIS_COMPLETED",
         }:
             return await self._refresh_recruitment_review_card(row, application)
-        member = guild.get_member(int(application["discord_id"]))
+        candidate_discord_id = int(application["declared_discord_id"] or application["discord_id"])
+        member = guild.get_member(candidate_discord_id)
         if not member:
             try:
-                member = await guild.fetch_member(int(application["discord_id"]))
+                member = await guild.fetch_member(candidate_discord_id)
             except discord.DiscordException:
                 member = None
         if event_type == "RECRUITMENT_INTERVIEW_SCHEDULED":
@@ -1359,7 +1360,7 @@ class WebActionWorker:
                         await self.audit.record(
                             int(row["guild_id"]),
                             "CANDIDATE_ROLE_ASSIGNED",
-                            target_id=int(application["discord_id"]),
+                            target_id=candidate_discord_id,
                             after={"application_id": int(application["id"]), "role_id": role.id},
                         )
                 embed = self._recruitment_embed(
@@ -1496,13 +1497,14 @@ class WebActionWorker:
             review_sla_hours = await self.audit.settings.get(
                 int(row["guild_id"]), "recruitment_review_sla_hours", 72
             )
-            mention = f"<@{int(application['discord_id'])}>" if approved else None
+            candidate_discord_id = int(application["declared_discord_id"] or application["discord_id"])
+            mention = f"<@{candidate_discord_id}>" if approved else None
             embed = self._recruitment_public_embed(application, int(review_sla_hours))
             allowed_mentions = (
                 discord.AllowedMentions(
                     everyone=False,
                     roles=False,
-                    users=[discord.Object(id=int(application["discord_id"]))],
+                    users=[discord.Object(id=candidate_discord_id)],
                     replied_user=False,
                 )
                 if approved
@@ -1717,12 +1719,13 @@ class WebActionWorker:
         )
         embed = self._recruitment_public_embed(application, review_sla_hours)
         approved = str(application["status"]) == "APPROVED"
-        mention = f"<@{int(application['discord_id'])}>" if approved else None
+        candidate_discord_id = int(application["declared_discord_id"] or application["discord_id"])
+        mention = f"<@{candidate_discord_id}>" if approved else None
         allowed_mentions = (
             discord.AllowedMentions(
                 everyone=False,
                 roles=False,
-                users=[discord.Object(id=int(application["discord_id"]))],
+                users=[discord.Object(id=candidate_discord_id)],
                 replied_user=False,
             )
             if approved

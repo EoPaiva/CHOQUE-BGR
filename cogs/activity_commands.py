@@ -562,25 +562,17 @@ async def require_absence_alert_responsible(
     if source_id == actor.guild.id:
         actor = await require_activity_admin(interaction)
     else:
-        linked_source = await bot.services.settings.get(
-            actor.guild.id, "identity_source_guild_id"
-        )
+        linked_source = await bot.services.settings.get(actor.guild.id, "identity_source_guild_id")
         if not linked_source or int(linked_source) != source_id:
             raise PermissionDenied("Este servidor não administra esse cadastro de pessoal.")
         configured_roles = await bot.services.settings.get(
             actor.guild.id, "activity_absence_alert_manager_role_ids", []
         )
-        allowed = {
-            int(role_id)
-            for role_id in configured_roles
-            if str(role_id).isdigit()
-        }
+        allowed = {int(role_id) for role_id in configured_roles if str(role_id).isdigit()}
         is_owner = actor.id == actor.guild.owner_id
         is_admin = actor.guild_permissions.administrator
         if not (is_owner or is_admin or any(role.id in allowed for role in actor.roles)):
-            raise PermissionDenied(
-                "Somente a equipe autorizada do REC pode decidir este alerta."
-            )
+            raise PermissionDenied("Somente a equipe autorizada do REC pode decidir este alerta.")
     alert = await bot.services.activity.get_absence_alert(source_id, alert_id)
     if alert is None:
         raise NotFoundError("Alerta de ausência não encontrado.")
@@ -815,9 +807,7 @@ class DisableAbsenceAlertButtonV2(
                 label="Desativar alertas",
                 emoji="🔕",
                 style=discord.ButtonStyle.secondary,
-                custom_id=(
-                    f"choque:activity:absence:{source_guild_id}:{alert_id}:disable:v2"
-                ),
+                custom_id=(f"choque:activity:absence:{source_guild_id}:{alert_id}:disable:v2"),
             )
         )
         self.source_guild_id = source_guild_id
@@ -846,9 +836,7 @@ class JustifiedAbsenceButtonV2(
                 label="Registrar ausência justificada",
                 emoji="✅",
                 style=discord.ButtonStyle.success,
-                custom_id=(
-                    f"choque:activity:absence:{source_guild_id}:{alert_id}:justify:v2"
-                ),
+                custom_id=(f"choque:activity:absence:{source_guild_id}:{alert_id}:justify:v2"),
             )
         )
         self.source_guild_id = source_guild_id
@@ -877,9 +865,7 @@ class DismissInactiveMemberButton(
                 label="Desligar por inatividade",
                 emoji="🚫",
                 style=discord.ButtonStyle.danger,
-                custom_id=(
-                    f"choque:activity:absence:{source_guild_id}:{alert_id}:dismiss:v1"
-                ),
+                custom_id=(f"choque:activity:absence:{source_guild_id}:{alert_id}:dismiss:v1"),
             )
         )
         self.source_guild_id = source_guild_id
@@ -955,6 +941,14 @@ class ActivityCommands(commands.Cog):
             return
         for guild in self.bot.guilds:
             channel_id = await self.services.settings.get(guild.id, "activity_panel_channel_id")
+            layout = await self.services.settings.get(guild.id, "discord_layout_registry_v2", {})
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
+            if channel_id and central_id and int(channel_id) == int(central_id):
+                continue
             channel = guild.get_channel(int(channel_id)) if channel_id else None
             if isinstance(channel, discord.TextChannel):
                 try:
@@ -989,9 +983,7 @@ class ActivityCommands(commands.Cog):
                 guild.id, "activity_absence_alert_channel_id"
             )
             destination_guild = (
-                self.bot.get_guild(int(destination_guild_id))
-                if destination_guild_id
-                else guild
+                self.bot.get_guild(int(destination_guild_id)) if destination_guild_id else guild
             )
             if destination_guild is None:
                 continue
@@ -1011,9 +1003,7 @@ class ActivityCommands(commands.Cog):
                 if resource and resource["central_channel_id"]
                 else await self.services.settings.get(guild.id, "personnel_admin_channel_id")
             )
-            channel = (
-                destination_guild.get_channel(int(channel_id)) if channel_id else None
-            )
+            channel = destination_guild.get_channel(int(channel_id)) if channel_id else None
             if not isinstance(channel, discord.TextChannel):
                 continue
             threshold = int(alert["threshold_days"])
@@ -1038,9 +1028,7 @@ class ActivityCommands(commands.Cog):
                     [],
                 )
                 role_mentions.extend(
-                    f"<@&{int(role_id)}>"
-                    for role_id in manager_role_ids
-                    if str(role_id).isdigit()
+                    f"<@&{int(role_id)}>" for role_id in manager_role_ids if str(role_id).isdigit()
                 )
             elif resource:
                 for key in ("command_role_id", "assistant_role_id"):

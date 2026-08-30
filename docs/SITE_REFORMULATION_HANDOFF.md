@@ -162,3 +162,8 @@ Ao concluir cada corte:
 4. listar alterações não commitadas, se houver;
 5. distinguir push, deploy, restart e smoke humano;
 6. manter pendências e bloqueios explícitos, sem apagar itens da fila.
+
+Quando a sessão atingir aproximadamente 10% restante, atualizar também
+`docs/CROSS_MACHINE_CONTINUATION.md`, mesmo que apenas para confirmar que a fonte canônica, os
+comandos e a ordem de leitura continuam corretos. Não iniciar novo corte nessa faixa; usar os 5%
+seguintes para gates, revisão, correções finais, commit e push.

@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from choque.errors import ConflictError
+from choque.errors import ConflictError, NotFoundError
 from choque.models import MemberStatus
 from choque.registration_gate import RANK_COMPLIANCE_WINDOW_MS
 
@@ -167,6 +167,68 @@ async def test_registration_can_be_reopened_without_deleting_member_or_history(s
         (GUILD_ID,),
     )
     assert int(audit["total"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_registration_can_be_reactivated_by_discord_id(service_bundle):
+    gate = service_bundle["registration_gate"]
+    settings = service_bundle["settings"]
+    members = service_bundle["members"]
+    database = service_bundle["database"]
+    await settings.set(GUILD_ID, "registration_gate_enabled", True, DISCORD_ID)
+    pending = await gate.request_existing_member_review(GUILD_ID, DISCORD_ID)
+    await gate.link_existing_member(
+        int(pending["id"]),
+        member_id=int(pending["member_id"]),
+        reviewer_id=DISCORD_ID + 1,
+        reason="Cadastro conferido antes da reativação",
+    )
+    await members.change_status(
+        GUILD_ID,
+        DISCORD_ID,
+        MemberStatus.DISMISSED,
+        DISCORD_ID + 2,
+        "Desligamento de teste antes da reativação",
+    )
+    member = await database.fetchone(
+        "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    )
+    await database.execute(
+        """
+        INSERT INTO punishments(
+            guild_id, member_id, discord_id, punishment_type, reason,
+            previous_member_status, starts_at, status, created_by, created_at
+        ) VALUES (?, ?, ?, 'DISMISSAL', ?, 'ACTIVE', 1, 'ACTIVE', ?, 1)
+        """,
+        (GUILD_ID, int(member["id"]), DISCORD_ID, "Desligamento formal", DISCORD_ID + 2),
+    )
+
+    reopened = await gate.reactivate_by_discord_id(
+        GUILD_ID,
+        DISCORD_ID,
+        actor_id=DISCORD_ID + 1,
+        reason="Reativação solicitada pelo Alto Comando",
+    )
+
+    assert reopened["status"] == "REGISTERED"
+    assert reopened["member_id"] == pending["member_id"]
+    assert reopened["member_status"] == "ACTIVE"
+    punishment = await database.fetchone(
+        "SELECT status, revoked_by FROM punishments WHERE member_id=?",
+        (int(member["id"]),),
+    )
+    assert (punishment["status"], punishment["revoked_by"]) == ("REVOKED", DISCORD_ID + 1)
+    intent = await gate.registration_intent(GUILD_ID, DISCORD_ID)
+    assert (intent["mode"], intent["kind"]) == ("STATUS", "REGISTERED")
+
+    with pytest.raises(NotFoundError, match="Nenhum cadastro"):
+        await gate.reactivate_by_discord_id(
+            GUILD_ID,
+            9_999_999,
+            actor_id=DISCORD_ID + 1,
+            reason="Cadastro inexistente",
+        )
 
 
 @pytest.mark.asyncio

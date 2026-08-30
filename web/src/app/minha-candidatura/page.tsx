@@ -68,10 +68,9 @@ export default async function MyRecruitmentApplicationPage() {
               </li>
             ))}
           </ol>
-          {Boolean(data.application.anonymous_entry) && data.application.status !== "DRAFT" && <section className="candidate-blocked" aria-labelledby="discord-verification-title">
-            <strong id="discord-verification-title">AGUARDANDO DISCORD</strong>
-            <p>Para prosseguir, entre no servidor oficial da CHOQUE e confirme sua identidade pelo painel de recrutamento.</p>
-            <p>Seu código de confirmação: <strong>{String(data.application.verification_code ?? "indisponível")}</strong></p>
+          {Boolean(data.application.anonymous_entry) && data.application.status !== "DRAFT" && <section className="candidate-blocked" aria-labelledby="discord-access-title">
+            <strong id="discord-access-title">INGRESSO OBRIGATÓRIO NO DISCORD</strong>
+            <p>Para prosseguir no processo, entre no servidor oficial da CHOQUE. Não é necessário vincular ou confirmar sua conta nesta página.</p>
             <a className="button button-primary" href={OFFICIAL_DISCORD_INVITE} rel="noreferrer" target="_blank">Entrar no Discord oficial</a>
           </section>}
           {data.application.status === "DRAFT" && <Link className="button button-primary candidate-continue" href="/recrutamento/avaliacao">Continuar avaliação</Link>}

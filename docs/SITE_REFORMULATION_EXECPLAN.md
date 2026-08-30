@@ -43,16 +43,20 @@ O segundo arquivo termina incompleto após `Status com:`. Nenhum conteúdo poste
 
 ## Regra permanente de continuidade e publicação
 
-Às 08:35 (America/Sao_Paulo), ou antes de qualquer troca de máquina/sessão:
+Às 08:35 (America/Sao_Paulo), antes de qualquer troca de máquina/sessão ou quando a janela de
+contexto atingir aproximadamente 10% restante:
 
 1. parar em fronteira transacional segura;
 2. executar os gates proporcionais ao corte concluído;
-3. atualizar este plano e `SESSION_HANDOFF.md` com último passo, próxima ação, arquivos, testes,
-   riscos e pendências externas;
-4. fazer commit atômico somente do bloco íntegro;
-5. fazer push para `private/main` e confirmar o SHA remoto;
-6. nunca enviar código quebrado ou parcialmente implementado apenas para transportar trabalho;
-7. se houver trabalho parcial inevitável, preservá-lo em branch `codex/*` e descrevê-lo no handoff,
+3. parar de abrir novos cortes e atualizar os seis documentos: `PROJECT_STATE.md`,
+   `PROJECT_HANDOFF.md`, `SESSION_HANDOFF.md`, este ExecPlan,
+   `docs/SITE_REFORMULATION_HANDOFF.md` e `docs/CROSS_MACHINE_CONTINUATION.md`;
+4. reservar a faixa entre aproximadamente 10% e 5% somente para gates, revisão, reconciliação
+   remota, correções do checkpoint, commit e push;
+5. fazer commit atômico somente do bloco íntegro;
+6. fazer push para `private/main` e confirmar o SHA remoto;
+7. nunca enviar código quebrado ou parcialmente implementado apenas para transportar trabalho;
+8. se houver trabalho parcial inevitável, preservá-lo em branch `codex/*` e descrevê-lo no handoff,
    sem promovê-lo à produção.
 
 ## Estado inicial comprovado

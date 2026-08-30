@@ -463,9 +463,7 @@ class RequestPanelView(MemberView):
         custom_id="choque:requests:activity-swap:v1",
         row=1,
     )
-    async def activity_swap(
-        self, interaction: discord.Interaction, _: discord.ui.Button
-    ) -> None:
+    async def activity_swap(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         cog = get_bot(interaction).get_cog("OperationsCommands")
         if cog is None:
             raise NotFoundError("O sistema de trocas não está disponível.")
@@ -643,9 +641,7 @@ class RequestDecisionModal(ErrorModal, title="Analisar solicitação"):
             result = await bot.services.requests.review(
                 actor.guild.id, self.request_id, self.approved, actor.id, str(self.reason)
             )
-        warning = await apply_discord_result(
-            bot, actor.guild, self.discord_id, result, actor.id
-        )
+        warning = await apply_discord_result(bot, actor.guild, self.discord_id, result, actor.id)
         target = actor.guild.get_member(self.discord_id)
         if target:
             try:
@@ -752,6 +748,16 @@ class RequestCommands(commands.Cog):
             return
         for guild in self.bot.guilds:
             channel_id = await self.bot.services.settings.get(guild.id, "requests_panel_channel_id")
+            layout = await self.bot.services.settings.get(
+                guild.id, "discord_layout_registry_v2", {}
+            )
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
+            if channel_id and central_id and int(channel_id) == int(central_id):
+                continue
             if not channel_id:
                 channel_id = await self.bot.services.settings.get(
                     guild.id, "absence_panel_channel_id"

@@ -259,8 +259,10 @@ handoff.
 4. Atualizar este arquivo só para mudanças duradouras de arquitetura, regra, stack ou estrutura.
 5. Atualizar `SESSION_HANDOFF.md` nos checkpoints operacionais relevantes.
 6. Não registrar raciocínio interno, conversa, secrets ou outputs extensos.
-7. Antes de trocar de máquina ou sessão, fechar um checkpoint seguro, atualizar
-   `PROJECT_HANDOFF.md`, este arquivo, `SESSION_HANDOFF.md` e o ExecPlan; fazer o mesmo quando a
-   janela de contexto se aproximar de 10% restante, ou antecipar por sinais conservadores quando a
-   porcentagem não estiver disponível. Enviar somente blocos íntegros e validados para
-   `private/main`; o remoto público não é destino desta fila sem ordem explícita.
+7. Quando a janela de contexto se aproximar de 10% restante, parar de abrir novos cortes e atualizar
+   `PROJECT_STATE.md`, `PROJECT_HANDOFF.md`, `SESSION_HANDOFF.md`,
+   `docs/SITE_REFORMULATION_EXECPLAN.md`, `docs/SITE_REFORMULATION_HANDOFF.md` e
+   `docs/CROSS_MACHINE_CONTINUATION.md` com o estado corrente. Dos 10% aos 5% executar somente
+   gates, revisão, reconciliação remota, correções do checkpoint, commit e push. Se a porcentagem não
+   estiver disponível, antecipar por sinais conservadores. Enviar somente blocos íntegros e
+   validados para `private/main`; o remoto público não é destino desta fila sem ordem explícita.

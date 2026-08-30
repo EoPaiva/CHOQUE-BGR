@@ -1622,7 +1622,7 @@ class RecruitmentService:
             cursor = await connection.execute(
                 """
                 UPDATE recruitment_applications SET status='SUBMITTED',
-                    stage=CASE WHEN anonymous_entry=1 THEN 'AGUARDANDO_DISCORD' ELSE 'REVIEW' END,
+                    stage='REVIEW',
                     submitted_at=?, updated_at=?, version=version+1
                 WHERE id=? AND status='DRAFT' AND version=?
                 """,
@@ -1632,11 +1632,7 @@ class RecruitmentService:
                 raise ConflictError("A candidatura foi enviada simultaneamente.")
             await self._history(
                 connection, guild_id, application_id, "APPLICATION_SUBMITTED", discord_id,
-                (
-                    "Candidatura recebida. Entre no Discord oficial e confirme sua identidade para prosseguir."
-                    if int(application["anonymous_entry"] or 0)
-                    else "Candidatura recebida."
-                ),
+                "Candidatura recebida. A equipe de recrutamento fará a análise pelo protocolo informado.",
                 {"official_discord": "https://discord.gg/KxjZ5agWak"},
             )
             await self._notification(
@@ -2853,8 +2849,6 @@ class RecruitmentService:
     async def _approve_member(
         self, connection: aiosqlite.Connection, application: Mapping[str, object], actor_id: int, now: int
     ) -> int:
-        if int(application["anonymous_entry"] or 0):
-            raise ConflictError("Vincule a conta Discord da candidatura antes de aprovar.")
         discord_id = int(application["declared_discord_id"] or application["discord_id"])
         cursor = await connection.execute(
             "SELECT initial_rank_id FROM recruitment_campaigns WHERE id=?", (application["campaign_id"],)

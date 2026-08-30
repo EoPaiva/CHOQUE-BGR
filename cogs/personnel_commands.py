@@ -143,9 +143,7 @@ def build_absence_landing_embed(bot: ChoqueBot) -> discord.Embed:
     )
 
 
-async def build_registration_admin_embed(
-    bot: ChoqueBot, guild: discord.Guild
-) -> discord.Embed:
+async def build_registration_admin_embed(bot: ChoqueBot, guild: discord.Guild) -> discord.Embed:
     counts = await bot.services.registration_gate.counts(guild.id)
     legacy = await bot.services.database.fetchone(
         """
@@ -341,9 +339,7 @@ async def require_registration_permission(
 
 
 class RegistrationAdminView(AdminView):
-    @discord.ui.button(
-        label="Gerenciar cadastros", emoji="🗂️", style=discord.ButtonStyle.danger
-    )
+    @discord.ui.button(label="Gerenciar cadastros", emoji="🗂️", style=discord.ButtonStyle.danger)
     async def directory(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.directory.manage")
         result = await get_bot(interaction).services.registration_gate.directory(
@@ -355,9 +351,7 @@ class RegistrationAdminView(AdminView):
             ephemeral=True,
         )
 
-    @discord.ui.button(
-        label="Sem cadastro • 72h", emoji="⏳", style=discord.ButtonStyle.primary
-    )
+    @discord.ui.button(label="Sem cadastro • 72h", emoji="⏳", style=discord.ButtonStyle.primary)
     async def compliance(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.directory.manage")
         result = await get_bot(interaction).services.registration_gate.rank_compliance_directory(
@@ -635,9 +629,7 @@ class RegistrationDirectoryEditModal(ErrorModal, title="Editar cadastro"):
         self.unit.default = str(record["unit"] or "") or None
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        actor = await require_registration_permission(
-            interaction, "registration.directory.manage"
-        )
+        actor = await require_registration_permission(interaction, "registration.directory.manage")
         bot = get_bot(interaction)
         await interaction.response.defer(ephemeral=True)
         record = await bot.services.registration_gate.update_directory_identity(
@@ -682,9 +674,7 @@ class RegistrationDirectoryStateModal(ErrorModal, title="Alterar estado do cadas
         self.confirmation.max_length = len(literal)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        actor = await require_registration_permission(
-            interaction, "registration.directory.manage"
-        )
+        actor = await require_registration_permission(interaction, "registration.directory.manage")
         literal = "DESATIVAR" if self.action == "DEACTIVATE" else "REABRIR"
         if str(self.confirmation).strip().upper() != literal:
             raise ValidationError(f"Digite {literal} exatamente para confirmar.")
@@ -745,9 +735,9 @@ class RankRegistrationComplianceView(AdminView):
             raise NotFoundError("O processador de regularização não está disponível.")
         await interaction.response.defer(ephemeral=True)
         outcome = await cog.process_rank_compliance(interaction.guild)
-        result = await get_bot(
-            interaction
-        ).services.registration_gate.rank_compliance_directory(interaction.guild.id)
+        result = await get_bot(interaction).services.registration_gate.rank_compliance_directory(
+            interaction.guild.id
+        )
         embed = build_rank_compliance_embed(get_bot(interaction), result)
         embed.add_field(
             name="Último processamento",
@@ -918,9 +908,7 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
         gate_cog = bot.get_cog("RegistrationGateSystem")
         if gate_cog and hasattr(gate_cog, "finalize_registration_review"):
             try:
-                await gate_cog.finalize_registration_review(
-                    actor.guild, updated, actor_id=actor.id
-                )
+                await gate_cog.finalize_registration_review(actor.guild, updated, actor_id=actor.id)
             except Exception:
                 LOGGER.exception("Falha ao arquivar cadastro da Portaria %s", updated["id"])
                 message += " O arquivamento será repetido automaticamente."
@@ -929,9 +917,7 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
 
 class GateCorrectIdModal(ErrorModal, title="Corrigir ID BGR"):
     bgr_id = discord.ui.TextInput(label="Novo ID BGR", min_length=1, max_length=32)
-    reason = discord.ui.TextInput(
-        label="Motivo", style=discord.TextStyle.paragraph, max_length=500
-    )
+    reason = discord.ui.TextInput(label="Motivo", style=discord.TextStyle.paragraph, max_length=500)
 
     def __init__(self, registration_id: int) -> None:
         super().__init__()
@@ -1010,9 +996,7 @@ class GateLinkReasonModal(ErrorModal, title="Vincular identidade existente"):
         )
         if gate_cog and hasattr(gate_cog, "finalize_registration_review"):
             try:
-                await gate_cog.finalize_registration_review(
-                    actor.guild, record, actor_id=actor.id
-                )
+                await gate_cog.finalize_registration_review(actor.guild, record, actor_id=actor.id)
             except Exception:
                 LOGGER.exception("Falha ao arquivar cadastro da Portaria %s", record["id"])
         await interaction.followup.send(
@@ -1204,7 +1188,6 @@ class RegistrationSecuritySettingsView(AdminView):
             f"✉️ DM de boas-vindas {'ativada' if not current else 'desativada'}.",
             ephemeral=True,
         )
-
 
 
 def build_ranking_landing_embed(bot: ChoqueBot) -> discord.Embed:
@@ -1640,9 +1623,7 @@ class PunishmentModal(ErrorModal, title="Aplicar punição"):
                 actor.guild.id, target.id, reason=f"PUNISHMENT_{self.kind.value}"
             )
         warning = (
-            await sync_member_status_roles(
-                bot, actor.guild, target, str(result["status"])
-            )
+            await sync_member_status_roles(bot, actor.guild, target, str(result["status"]))
             if self.kind in {PunishmentType.SUSPENSION, PunishmentType.DISMISSAL}
             else None
         )
@@ -2157,8 +2138,21 @@ class PersonnelCommands(commands.Cog):
             "RANKING": "ranking_panel_channel_id",
         }
         for guild in self.bot.guilds:
+            layout = await self.services.settings.get(guild.id, "discord_layout_registry_v2", {})
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
             for panel_type, setting_key in targets.items():
                 channel_id = await self.services.settings.get(guild.id, setting_key)
+                if (
+                    panel_type == "RANKING"
+                    and channel_id
+                    and central_id
+                    and int(channel_id) == int(central_id)
+                ):
+                    continue
                 channel = guild.get_channel(int(channel_id)) if channel_id else None
                 if not isinstance(channel, discord.TextChannel):
                     continue

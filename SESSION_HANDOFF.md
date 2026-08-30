@@ -3,6 +3,48 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
+## 0.-2. Superfícies de Cursos provisionadas — 2026-08-30
+
+Por solicitação do proprietário, foram criados na categoria `𝟶𝟹・𝙲𝚄𝚁𝚂𝙾𝚂` do REC CHOQUE os
+dois canais previstos no Prompt Master de Cursos:
+
+- Cronograma público: `📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ` (`1543694594443714610`), mensagem fixa
+  `1543694598386483434`;
+- Painel privado de instrutores: `🧑‍🏫・ᴘᴀɪɴᴇʟ-ɪɴꜱᴛʀᴜᴛᴏʀᴇꜱ` (`1543694595819311234`), mensagem fixa
+  `1543694605139050498`, com os cinco botões da Central do Instrutor.
+
+As mensagens foram fixadas e a verificação ao vivo confirmou uma mensagem de conteúdo em cada
+canal. O código local também recebeu confirmação de presença, visualização de candidatos, alteração
+de auxiliar e descoberta automática dos canais por nome quando os IDs ainda não estiverem gravados.
+Ainda falta publicar/reiniciar o app com este corte para que a sincronização semanal passe a editar
+essas mensagens automaticamente; nenhum cargo foi reordenado.
+
+Na sequência, os oito instrutores do Prompt Master foram cadastrados no banco oficial do app
+`choque-bgr-api`: Miguel, Arthur, Garcia, Dantas, Samuel, Diego, Soares e Aizen. Diego ficou com
+`reserve_mode=1` e sem agenda fixa; os demais foram salvos como ativos, principais e auxiliares,
+com suas disponibilidades e prioridades nas observações. A grade de 31/08/2026 a 06/09/2026 foi
+publicada nas duas mensagens fixas com os horários fornecidos no prompt e estado `AGUARDANDO
+CONFIRMAÇÃO`. O backup pré-cadastro foi criado no runtime como
+`data/course-seed-pre-20260830T191225Z.db`.
+
+As regras recorrentes ainda não foram criadas: o prompt fornece exemplos de horários, não uma
+autorização inequívoca para transformar todos eles em agenda permanente, e a rotina de geração
+atual usa UTC. A grade publicada é, portanto, uma proposta operacional inicial; antes de ativar a
+recorrência é necessário confirmar os horários/duração/capacidade e corrigir a conversão para
+`America/Sao_Paulo`. O código local com as interfaces adicionais continua na branch de
+desenvolvimento e não foi publicado neste passo.
+
+## 0.-1. Checkpoint — Central do membro consolidada
+
+Em 2026-08-29, os painéis de Solicitações, Carreira, Disciplina, Atividade semanal e Ranking foram
+republicados em `member.central` (`1540546961114013706`). Os cinco canais antigos foram excluídos
+após snapshot; as mensagens novas e os botões foram conferidos ao vivo. O backup está em
+`data/server_layout_backups/member_central_consolidation_20260829T204930Z` e os registros locais de
+`panels`/`guild_settings` apontam para o canal unificado. `scripts/remodel_discord_layout.py`,
+`scripts/provision_discord_layout.py` e os links da Central foram ajustados para não recriar nem
+referenciar os canais removidos. Esta alteração foi operacional; ainda requer restart/smoke do bot
+que usa o banco oficial antes de ser considerada validada em produção.
+
 ## 0. Checkpoint mais recente — retomada integral dos Prompts Masters
 
 **Branch:** `main`. **Base:** `429e98c`. **Destino canônico:** somente `private/main`
@@ -23,11 +65,13 @@ assinado para o valor informado; a posse da conta não é provada. O primeiro co
 reutilizar o OAuth Discord existente, separar posse da conta de membership na guild e preservar
 candidaturas ativas sem permitir impersonação.
 
-**Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro, testar, atualizar
-`PROJECT_HANDOFF.md`, `PROJECT_STATE.md`, este handoff e o ExecPlan, commitar e enviar somente
-blocos íntegros para `private/main`. O mesmo vale quando restarem aproximadamente 10% da janela de
-contexto; se o runtime não expuser a porcentagem, antecipar o checkpoint por sinais conservadores.
-Código parcial não vai para produção; fica em branch `codex/*` com retomada exata documentada.
+**Regra de troca de máquina:** às 08:35 ou antes de sair, fechar em ponto seguro. Aos
+aproximadamente 10% restantes, parar novos cortes e atualizar `PROJECT_STATE.md`,
+`PROJECT_HANDOFF.md`, este arquivo, `docs/SITE_REFORMULATION_EXECPLAN.md`,
+`docs/SITE_REFORMULATION_HANDOFF.md` e `docs/CROSS_MACHINE_CONTINUATION.md`. Dos 10% aos 5%, fazer
+somente gates, revisão, correções, commit e push para `private/main`. Se o runtime não expuser a
+porcentagem, antecipar por sinais conservadores. Código parcial não vai para produção; fica em
+branch `codex/*` com retomada exata documentada.
 
 **Próxima ação exata:** criar testes RED contra identidade autodeclarada e implementar o vínculo do
 candidato ao Discord OAuth conforme o ADR 011 previsto no ExecPlan. Depois seguir automaticamente

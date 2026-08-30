@@ -1,6 +1,7 @@
 import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime } from "@/lib/format";
+import { createCourseCategory, createCourseDefinition, createCourseSchedule, saveCourseBooster } from "./actions";
 
 type Row = Record<string, unknown>;
 
@@ -22,6 +23,50 @@ export default async function CourseSystemPage() {
       { label: "REGRAS DE AGENDA", value: data.schedule.length },
       { label: "PENDÊNCIAS", value: data.dashboard.pending_count, tone: data.dashboard.pending_count ? "warning" : "success" },
     ]} />
+    <section className="command-section">
+      <SectionHeader index="00" title="Configuração rápida" meta="Alterações auditadas no banco de dados" />
+      <div className="dashboard-grid">
+        <form action={createCourseCategory} className="campaign-form">
+          <h3>Nova categoria</h3>
+          <label>Código<input name="code" required placeholder="especializacao" /></label>
+          <label>Nome<input name="name" required placeholder="Especialização" /></label>
+          <button className="button button-secondary" type="submit">Criar categoria</button>
+        </form>
+        <form action={createCourseDefinition} className="campaign-form">
+          <h3>Novo curso</h3>
+          <label>Código interno<input name="internal_code" required placeholder="modulacao" /></label>
+          <label>Nome<input name="name" required placeholder="Modulação" /></label>
+          <label>Categoria<select name="category_id"><option value="">Sem categoria</option>{data.categories.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
+          <label>Duração (min)<input defaultValue="60" min="1" max="1440" name="duration_minute" type="number" /></label>
+          <label>Vagas<input defaultValue="20" min="1" max="500" name="capacity" type="number" /></label>
+          <label>Presença mínima (%)<input defaultValue="80" min="0" max="100" name="presence_min_percent" step="0.1" type="number" /></label>
+          <label>ID do cargo de conclusão<input name="course_role_id" inputMode="numeric" /></label>
+          <label>Nome do cargo<input name="course_role_name" /></label>
+          <button className="button button-primary" type="submit">Criar curso</button>
+        </form>
+        <form action={createCourseSchedule} className="campaign-form">
+          <h3>Nova regra de agenda</h3>
+          <label>Curso<select name="course_id" required>{data.courses.filter((item) => item.active).map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
+          <label>Dia (0=segunda)<input defaultValue="0" min="0" max="6" name="weekday" type="number" /></label>
+          <label>Início (minutos desde 00:00)<input defaultValue="1200" min="0" max="1439" name="start_minute" type="number" /></label>
+          <label>Duração (min)<input defaultValue="60" min="1" max="1440" name="duration_minute" type="number" /></label>
+          <label>Vagas<input defaultValue="20" min="1" max="500" name="capacity" type="number" /></label>
+          <label>ID do instrutor<input name="primary_instructor_id" inputMode="numeric" /></label>
+          <label>ID do auxiliar<input name="auxiliary_instructor_id" inputMode="numeric" /></label>
+          <button className="button button-secondary" type="submit">Salvar agenda</button>
+        </form>
+        <form action={saveCourseBooster} className="campaign-form">
+          <h3>Booster</h3>
+          <label>Ativo<select defaultValue={String(Boolean(data.booster?.enabled))} name="enabled"><option value="true">Sim</option><option value="false">Não</option></select></label>
+          <label>ID do cargo Booster<input defaultValue={String(data.booster?.booster_role_id ?? "")} name="booster_role_id" inputMode="numeric" /></label>
+          <label>Boosts para promoção<input defaultValue={String(data.booster?.boosts_for_promotion ?? 2)} min="1" max="20" name="boosts_for_promotion" type="number" /></label>
+          <label>Promoção habilitada<select defaultValue={String(Boolean(data.booster?.promotion_enabled ?? true))} name="promotion_enabled"><option value="true">Sim</option><option value="false">Não</option></select></label>
+          <label>Patentes por benefício<input defaultValue={String(data.booster?.rank_increment ?? 1)} min="1" max="10" name="rank_increment" type="number" /></label>
+          <label>Patente máxima (nível)<input defaultValue={String(data.booster?.max_rank_level ?? "")} name="max_rank_level" inputMode="numeric" /></label>
+          <button className="button button-secondary" type="submit">Salvar Booster</button>
+        </form>
+      </div>
+    </section>
     <div className="dashboard-grid">
       <section className="command-section"><SectionHeader index="01" title="Turmas da semana" />
         <DataTable caption="Turmas geradas" rows={data.dashboard.classes} columns={[

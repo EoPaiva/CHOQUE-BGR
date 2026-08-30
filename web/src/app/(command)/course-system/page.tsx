@@ -1,7 +1,7 @@
 import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime } from "@/lib/format";
-import { createCourseCategory, createCourseDefinition, createCourseSchedule, createPromotionRule, deactivateCourse, saveCourseBooster, saveCourseInstructor, saveInstructorHabilitation } from "./actions";
+import { createCourseCategory, createCourseDefinition, createCourseSchedule, createPromotionRule, deactivateCourse, saveCourseBooster, saveCourseInstructor, saveInstructorHabilitation, updateCourseDefinition } from "./actions";
 
 type Row = Record<string, unknown>;
 
@@ -113,7 +113,7 @@ export default async function CourseSystemPage() {
           { key: "duration_minute", label: "DURAÇÃO", render: (row) => `${String(row.duration_minute)} min` },
           { key: "capacity", label: "VAGAS" },
           { key: "presence_min_percent", label: "PRESENÇA", render: (row) => `${String(row.presence_min_percent)}%` },
-          { key: "action", label: "AÇÃO", render: (row) => row.active ? <form action={deactivateCourse}><input name="course_id" type="hidden" value={String(row.id)} /><button className="button button-danger compact" type="submit">Desativar</button></form> : "INATIVO" },
+          { key: "action", label: "AÇÃO", render: (row) => row.active ? <div><form action={updateCourseDefinition} className="table-action-stack"><input name="course_id" type="hidden" value={String(row.id)} /><input name="expected_version" type="hidden" value={String(row.updated_at)} /><input defaultValue={String(row.name)} name="name" aria-label="Nome do curso" required /><input defaultValue={String(row.duration_minute)} name="duration_minute" aria-label="Duração" type="number" min="1" max="1440" /><input defaultValue={String(row.capacity)} name="capacity" aria-label="Vagas" type="number" min="1" max="500" /><input defaultValue={String(row.presence_min_percent)} name="presence_min_percent" aria-label="Presença mínima" type="number" min="0" max="100" step="0.1" /><button className="button button-secondary compact" type="submit">Salvar</button></form><form action={deactivateCourse}><input name="course_id" type="hidden" value={String(row.id)} /><button className="button button-danger compact" type="submit">Desativar</button></form></div> : "INATIVO" },
         ]} />
       </section>
       <section className="command-section"><SectionHeader index="04" title="Requisitos de promoção" />

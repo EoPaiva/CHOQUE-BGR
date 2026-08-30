@@ -55,6 +55,29 @@ export async function deactivateCourse(formData: FormData) {
   revalidatePath("/course-system");
 }
 
+const updateCourseSchema = z.object({
+  course_id: z.coerce.number().int().positive(),
+  expected_version: z.coerce.number().int().positive(),
+  name: z.string().trim().min(1).max(160),
+  duration_minute: z.coerce.number().int().min(1).max(1440),
+  capacity: z.coerce.number().int().min(1).max(500),
+  presence_min_percent: z.coerce.number().min(0).max(100),
+});
+export async function updateCourseDefinition(formData: FormData) {
+  const input = updateCourseSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/course-system/courses/${input.course_id}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      name: input.name,
+      duration_minute: input.duration_minute,
+      capacity: input.capacity,
+      presence_min_percent: input.presence_min_percent,
+      expected_version: input.expected_version,
+    }),
+  });
+  revalidatePath("/course-system");
+}
+
 const scheduleSchema = z.object({
   course_id: z.coerce.number().int().positive(),
   weekday: z.coerce.number().int().min(0).max(6),

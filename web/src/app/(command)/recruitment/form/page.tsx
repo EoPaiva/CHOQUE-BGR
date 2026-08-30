@@ -48,6 +48,9 @@ function QuestionFields({ question, groups }: { question?: Question; groups: Gro
     <label>Obrigatória<select defaultValue={String(question ? Boolean(question.required) : true)} name="required"><option value="true">Sim</option><option value="false">Não</option></select></label>
     <label>Segurança<select defaultValue={String(question?.security_level ?? "CONTROLLED")} name="securityLevel"><option>NORMAL</option><option>CONTROLLED</option><option>STRICT</option></select></label>
     <label>Dificuldade<select defaultValue={String(question?.difficulty ?? "MEDIUM")} name="difficulty"><option>EASY</option><option>MEDIUM</option><option>HARD</option></select></label>
+    <label>Peso (%)<input defaultValue={String(question?.weight ?? 1)} min={1} max={100} name="weight" type="number" /></label>
+    <label>Eliminatória<select defaultValue={String(question ? Boolean(question.eliminatory) : false)} name="eliminatory"><option value="true">Sim</option><option value="false">Não</option></select></label>
+    <label className="wide">Critérios de correção<textarea defaultValue={String(question?.evaluation_criteria ?? "")} name="evaluationCriteria" maxLength={4000} rows={2} placeholder="O que uma resposta boa deve demonstrar" /></label>
     <label>Mínimo<input defaultValue={String(question?.min_length ?? "")} min={0} name="minLength" type="number" /></label>
     <label>Máximo<input defaultValue={String(question?.max_length ?? "")} min={1} name="maxLength" type="number" /></label>
     <label>Esperado mínimo<input defaultValue={String(question?.expected_min_length ?? "")} min={0} name="expectedMinLength" type="number" /></label>

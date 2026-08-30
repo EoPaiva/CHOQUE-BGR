@@ -121,6 +121,33 @@ export async function scheduleRecruitmentInterview(formData: FormData) {
   revalidatePath(`/recruitment/${input.applicationId}`);
 }
 
+const theoryEvaluationSchema = versioned.extend({
+  applicationQuestionId: z.coerce.number().int().positive(),
+  score: z.coerce.number().int().min(0).max(5),
+  justification: z.string().trim().min(3).max(4000),
+  positivePoints: z.string().trim().max(3000).optional(),
+  negativePoints: z.string().trim().max(3000).optional(),
+  reviewRequired: z.enum(["true", "false"]).optional(),
+});
+
+export async function recordRecruitmentTheoryEvaluation(formData: FormData) {
+  const input = theoryEvaluationSchema.parse(Object.fromEntries(formData));
+  const points = (value?: string) => value?.split("|").map((item) => item.trim()).filter(Boolean) ?? [];
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/theory-evaluation`, {
+    method: "POST",
+    body: JSON.stringify({
+      expected_version: input.expectedVersion,
+      application_question_id: input.applicationQuestionId,
+      score: input.score,
+      justification: input.justification,
+      positive_points: points(input.positivePoints),
+      negative_points: points(input.negativePoints),
+      review_required: input.reviewRequired === "true",
+    }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+}
+
 const evaluationSchema = versioned.extend({
   interviewId: z.coerce.number().int().positive(),
   communication: z.enum(["EXCELLENT", "GOOD", "REGULAR", "INSUFFICIENT"]),
@@ -349,6 +376,9 @@ const questionSchema = z.object({
   allowBack: z.enum(["true", "false"]),
   shufflePosition: z.enum(["true", "false"]),
   difficulty: z.enum(["EASY", "MEDIUM", "HARD"]),
+  weight: z.coerce.number().int().min(1).max(100),
+  eliminatory: z.enum(["true", "false"]),
+  evaluationCriteria: z.string().trim().max(4000).optional(),
   options: z.string().max(2000).optional(),
   conditionQuestion: z.string().trim().max(50).optional(),
   conditionValue: z.string().trim().max(500).optional(),
@@ -387,6 +417,9 @@ function questionPayload(input: Omit<z.infer<typeof questionSchema>, "questionId
     allow_back: input.allowBack === "true",
     shuffle_position: input.shufflePosition === "true",
     difficulty: input.difficulty,
+    weight: input.weight,
+    eliminatory: input.eliminatory === "true",
+    evaluation_criteria: input.evaluationCriteria || null,
     options: input.options?.split("|").map((item) => item.trim()).filter(Boolean) ?? [],
     condition: conditionPayload(input.conditionQuestion, input.conditionValue),
   };

@@ -520,6 +520,15 @@ class RecruitmentEvaluationBody(RecruitmentSubmitBody):
     scores: dict[str, int] = Field(default_factory=dict, max_length=20)
 
 
+class RecruitmentTheoryEvaluationBody(RecruitmentSubmitBody):
+    application_question_id: int = Field(gt=0)
+    score: int = Field(ge=0, le=5)
+    justification: str = Field(min_length=3, max_length=4000)
+    positive_points: list[str] = Field(default_factory=list, max_length=20)
+    negative_points: list[str] = Field(default_factory=list, max_length=20)
+    review_required: bool = False
+
+
 class RecruitmentPracticalBody(RecruitmentSubmitBody):
     scenario: str = Field(min_length=3, max_length=200)
     scores: dict[str, int] = Field(min_length=1, max_length=20)
@@ -593,6 +602,9 @@ class RecruitmentQuestionAdminBody(StrictBody):
     difficulty: str
     options: list[str] = Field(default_factory=list, max_length=50)
     condition: dict[str, Any] | None = None
+    weight: int = Field(default=1, ge=1, le=100)
+    eliminatory: bool = False
+    evaluation_criteria: str | None = Field(default=None, max_length=4000)
 
 
 class RecruitmentQuestionCreateBody(RecruitmentQuestionAdminBody):
@@ -3666,6 +3678,30 @@ async def recruitment_admin_evaluate(
             result=body.result,
             observation=body.observation,
             scores=body.scores,
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/theory-evaluation")
+async def recruitment_admin_theory_evaluation(
+    request: Request,
+    application_id: int,
+    body: RecruitmentTheoryEvaluationBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.evaluate")
+    return plain(
+        await request.app.state.services.recruitment.record_theory_evaluation(
+            actor.guild_id,
+            application_id,
+            body.application_question_id,
+            actor.discord_id,
+            body.expected_version,
+            score=body.score,
+            justification=body.justification,
+            positive_points=body.positive_points,
+            negative_points=body.negative_points,
+            review_required=body.review_required,
         )
     )
 

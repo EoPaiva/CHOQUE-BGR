@@ -532,6 +532,112 @@ class RecruitmentService:
         result["question_count"] = int(question_count["total"]) if question_count else 0
         return result
 
+    @block_source_cutover_writes("Recrutamento")
+    async def record_theory_evaluation(
+        self,
+        guild_id: int,
+        application_id: int,
+        application_question_id: int,
+        evaluator_id: int,
+        expected_version: int,
+        *,
+        score: int,
+        justification: str,
+        positive_points: list[str] | None = None,
+        negative_points: list[str] | None = None,
+        review_required: bool = False,
+    ) -> dict[str, object]:
+        if not isinstance(score, int) or isinstance(score, bool) or not 0 <= score <= 5:
+            raise ValidationError("Nota teórica deve ficar entre 0 e 5.")
+        normalized = justification.strip()
+        if len(normalized) < 3:
+            raise ValidationError("Informe a justificativa da nota.")
+        positives = [str(item).strip()[:500] for item in (positive_points or []) if str(item).strip()][:20]
+        negatives = [str(item).strip()[:500] for item in (negative_points or []) if str(item).strip()][:20]
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application = await self._application_for_update(
+                connection, guild_id, application_id, expected_version
+            )
+            self._prevent_self_review(application, evaluator_id)
+            if application["status"] not in {"SUBMITTED", "UNDER_REVIEW", "INTERVIEW_PENDING"}:
+                raise ConflictError("A candidatura não aceita correção teórica.")
+            cursor = await connection.execute(
+                """
+                SELECT aq.*
+                FROM recruitment_application_questions aq
+                WHERE aq.id=? AND aq.application_id=?
+                """,
+                (application_question_id, application_id),
+            )
+            question = await cursor.fetchone()
+            if not question:
+                raise NotFoundError("Questão da candidatura não encontrada.")
+            if question["final_answer_json"] is None:
+                raise ConflictError("Questão ainda não possui resposta final.")
+            snapshot = json.loads(str(question["question_snapshot_json"]))
+            critical = bool(snapshot.get("eliminatory")) and score <= 1
+            requires_review = bool(review_required or critical)
+            await connection.execute(
+                """
+                INSERT INTO recruitment_question_evaluations(
+                    guild_id, application_id, application_question_id, evaluator_id,
+                    score, justification, positive_points_json, negative_points_json,
+                    review_required, evaluated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(application_question_id) DO UPDATE SET
+                    evaluator_id=excluded.evaluator_id, score=excluded.score,
+                    justification=excluded.justification,
+                    positive_points_json=excluded.positive_points_json,
+                    negative_points_json=excluded.negative_points_json,
+                    review_required=excluded.review_required,
+                    evaluated_at=excluded.evaluated_at
+                """,
+                (
+                    guild_id, application_id, application_question_id, evaluator_id,
+                    score, normalized[:4000], json.dumps(positives, ensure_ascii=False),
+                    json.dumps(negatives, ensure_ascii=False), int(requires_review), now,
+                ),
+            )
+            cursor = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET updated_at=?, version=version+1
+                WHERE id=? AND version=?
+                """,
+                (now, application_id, expected_version),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("A candidatura foi atualizada simultaneamente.")
+            metadata = {
+                "application_question_id": application_question_id,
+                "score": score,
+                "review_required": requires_review,
+                "critical": critical,
+            }
+            await self._history(
+                connection, guild_id, application_id, "THEORY_QUESTION_EVALUATED",
+                evaluator_id, None, metadata,
+            )
+            await self.audit.record(
+                guild_id,
+                "RECRUITMENT_THEORY_EVALUATED",
+                actor_id=evaluator_id,
+                target_id=int(application["discord_id"]),
+                after=metadata,
+                reason=normalized,
+                connection=connection,
+            )
+            await self._review_card_notification(
+                connection, guild_id, application_id, application["status"],
+                expected_version + 1, now,
+            )
+        return dict(
+            await self.database.fetchone(
+                "SELECT * FROM recruitment_applications WHERE id=?", (application_id,)
+            )
+        )
+
     async def eligibility(self, guild_id: int, discord_id: int) -> dict[str, object]:
         campaign = await self.current_campaign(guild_id)
         reasons: list[str] = []
@@ -1661,9 +1767,12 @@ class RecruitmentService:
         )
         if not application:
             raise NotFoundError("Candidatura não encontrada.")
-        questions, integrity, interviews, evaluations, practical, notes, adaptations, history = await self._dossier_rows(
+        questions, integrity, interviews, evaluations, practical, notes, adaptations, history, theory_evaluations = await self._dossier_rows(
             application_id
         )
+        evaluations_by_question = {
+            int(row["application_question_id"]): dict(row) for row in theory_evaluations
+        }
         counts = Counter(str(event["event_type"]) for event in integrity)
         attention = sum(
             counts[event]
@@ -1683,12 +1792,48 @@ class RecruitmentService:
                 events_by_question.setdefault(int(event["application_question_id"]), []).append(
                     dict(event)
                 )
+        question_views = [
+            self._question_for_admin(
+                row,
+                events_by_question.get(int(row["id"]), []),
+                evaluations_by_question.get(int(row["id"])),
+            )
+            for row in questions
+        ]
+        evaluated = [item for item in question_views if item.get("evaluation")]
+        weight_total = sum(float(item.get("weight", 1)) for item in evaluated)
+        weighted_score = (
+            sum(
+                float(item["evaluation"]["score"]) / 5 * float(item.get("weight", 1))
+                for item in evaluated
+            )
+            / weight_total
+            * 100
+            if weight_total
+            else None
+        )
+        by_group: dict[str, dict[str, float | int | None]] = {}
+        for item in evaluated:
+            group = str(item.get("group") or "OUTROS")
+            bucket = by_group.setdefault(group, {"weight": 0.0, "score": 0.0, "evaluated": 0})
+            weight = float(item.get("weight", 1))
+            bucket["weight"] = float(bucket["weight"] or 0) + weight
+            bucket["score"] = float(bucket["score"] or 0) + float(item["evaluation"]["score"]) / 5 * weight * 100
+            bucket["evaluated"] = int(bucket["evaluated"] or 0) + 1
+        for bucket in by_group.values():
+            bucket["score"] = float(bucket["score"] or 0) / float(bucket["weight"] or 1)
         return {
             "application": dict(application),
-            "questions": [
-                self._question_for_admin(row, events_by_question.get(int(row["id"]), []))
-                for row in questions
-            ],
+            "questions": question_views,
+            "theory_summary": {
+                "score": round(weighted_score, 2) if weighted_score is not None else None,
+                "evaluated": len(evaluated),
+                "total": len(question_views),
+                "review_required": any(
+                    bool(item["evaluation"].get("review_required")) for item in evaluated
+                ),
+                "by_group": by_group,
+            },
             "integrity": {
                 "classification": classification,
                 "counts": dict(counts),
@@ -1700,6 +1845,7 @@ class RecruitmentService:
             "notes": [dict(row) for row in notes],
             "adaptations": [dict(row) for row in adaptations],
             "history": [dict(row) for row in history],
+            "theory_evaluations": [dict(row) for row in theory_evaluations],
         }
 
     async def _dossier_rows(self, application_id: int):
@@ -1714,6 +1860,7 @@ class RecruitmentService:
             self.database.fetchall("SELECT * FROM recruitment_internal_notes WHERE application_id=? ORDER BY created_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_adaptations WHERE application_id=? ORDER BY created_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_history WHERE application_id=? ORDER BY created_at,id", (application_id,)),
+            self.database.fetchall("SELECT * FROM recruitment_question_evaluations WHERE application_id=? ORDER BY evaluated_at", (application_id,)),
         )
 
     @block_source_cutover_writes("Recrutamento")
@@ -1787,16 +1934,32 @@ class RecruitmentService:
         self,
         row: Mapping[str, object],
         integrity_events: list[dict[str, object]] | None = None,
+        evaluation: Mapping[str, object] | None = None,
     ) -> dict[str, object]:
         snapshot = json.loads(row["question_snapshot_json"])
-        return {
+        result = {
             "id": row["id"], "ordinal": row["ordinal"], "status": row["status"],
             "title": snapshot["title"], "security_level": snapshot["security_level"],
+            "stable_key": snapshot.get("stable_key"), "group": snapshot.get("group_code") or snapshot.get("group"),
+            "weight": int(snapshot.get("weight", 1)), "eliminatory": bool(snapshot.get("eliminatory", False)),
+            "evaluation_criteria": snapshot.get("evaluation_criteria"),
             "started_at": row["started_at"], "expires_at": row["expires_at"],
             "duration_ms": row["duration_ms"],
             "answer": json.loads(row["final_answer_json"]) if row["final_answer_json"] else None,
             "integrity_events": integrity_events or [],
         }
+        if evaluation is not None:
+            result["evaluation"] = {
+                "id": evaluation["id"],
+                "evaluator_id": evaluation["evaluator_id"],
+                "score": evaluation["score"],
+                "justification": evaluation["justification"],
+                "positive_points": json.loads(str(evaluation["positive_points_json"] or "[]")),
+                "negative_points": json.loads(str(evaluation["negative_points_json"] or "[]")),
+                "review_required": bool(evaluation["review_required"]),
+                "evaluated_at": evaluation["evaluated_at"],
+            }
+        return result
 
     @block_source_cutover_writes("Recrutamento")
     async def assign(
@@ -3042,6 +3205,9 @@ class RecruitmentService:
             raise ValidationError("O mínimo esperado não pode superar o máximo esperado.")
         if timer_mode == "FIXED" and not values.get("fixed_time_seconds"):
             raise ValidationError("Informe o tempo fixo da questão.")
+        weight = int(values.get("weight", 1))
+        if not 1 <= weight <= 100:
+            raise ValidationError("Peso da questão deve ficar entre 1 e 100.")
         options = values.get("options") or []
         if question_type in {"SINGLE_SELECT", "MULTI_SELECT"} and len(options) < 2:
             raise ValidationError("Questões de seleção exigem ao menos duas opções.")
@@ -3102,8 +3268,8 @@ class RecruitmentService:
                         expected_min_length, expected_max_length, security_level,
                         timer_enabled, timer_mode, fixed_time_seconds, allow_back,
                         shuffle_position, difficulty, options_json, condition_json,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        weight, eliminatory, evaluation_criteria, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         guild_id,
@@ -3130,6 +3296,9 @@ class RecruitmentService:
                         json.dumps(condition, ensure_ascii=False)
                         if condition
                         else None,
+                        int(values.get("weight", 1)),
+                        int(bool(values.get("eliminatory", False))),
+                        (str(values.get("evaluation_criteria") or "").strip()[:4000] or None),
                         now,
                         now,
                     ),
@@ -3232,7 +3401,7 @@ class RecruitmentService:
                     min_length=?, max_length=?, expected_min_length=?, expected_max_length=?,
                     security_level=?, timer_enabled=?, timer_mode=?, fixed_time_seconds=?,
                     allow_back=?, shuffle_position=?, difficulty=?, options_json=?,
-                    condition_json=?, updated_at=?
+                    condition_json=?, weight=?, eliminatory=?, evaluation_criteria=?, updated_at=?
                 WHERE guild_id=? AND id=?
                 """,
                 (
@@ -3247,6 +3416,9 @@ class RecruitmentService:
                     json.dumps(condition, ensure_ascii=False)
                     if condition
                     else None,
+                    int(values.get("weight", 1)),
+                    int(bool(values.get("eliminatory", False))),
+                    (str(values.get("evaluation_criteria") or "").strip()[:4000] or None),
                     now, guild_id, question_id,
                 ),
             )

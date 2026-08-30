@@ -6,7 +6,7 @@ import { label } from "@/lib/format";
 
 import { RecruitmentAssignmentForm } from "../assignment-form";
 import { RecruitmentDecisionForm } from "../decision-form";
-import { addRecruitmentAdaptation, addRecruitmentNote, changeRecruitmentAssignment, evaluateRecruitmentInterview, reanalyzeRecruitmentApplication, recordRecruitmentAnalysisFeedback, recordRecruitmentPractical, scheduleRecruitmentInterview } from "../actions";
+import { addRecruitmentAdaptation, addRecruitmentNote, changeRecruitmentAssignment, evaluateRecruitmentInterview, reanalyzeRecruitmentApplication, recordRecruitmentAnalysisFeedback, recordRecruitmentPractical, recordRecruitmentTheoryEvaluation, scheduleRecruitmentInterview } from "../actions";
 
 type AnalysisEvidence = { text?: string; description?: string; question?: string; evidenceQuestionIds?: string[]; questionIds?: string[] };
 type AnalysisResult = {
@@ -38,6 +38,7 @@ type Dossier = {
   interviews: Record<string, unknown>[];
   evaluations: Record<string, unknown>[];
   practical_assessments?: Record<string, unknown>[];
+  theory_summary?: { score: number | null; evaluated: number; total: number; review_required: boolean };
   notes?: Record<string, unknown>[];
   adaptations?: Record<string, unknown>[];
   history: Record<string, unknown>[];
@@ -57,6 +58,7 @@ export default async function RecruitmentDossierPage({ params }: PageProps<"/rec
   const application = data.application;
   const status = String(application.status);
   const open = !["APPROVED", "REJECTED", "WITHDRAWN", "EXPIRED"].includes(status);
+  const canEvaluateTheory = ["SUBMITTED", "UNDER_REVIEW", "INTERVIEW_PENDING"].includes(status);
   const canAssign = ["SUBMITTED", "UNDER_REVIEW"].includes(status) && !application.assigned_to;
   const interview = data.interviews.find((item) => item.status === "SCHEDULED");
   const latestAnalysis = data.automated_analysis?.results[0];
@@ -70,13 +72,14 @@ export default async function RecruitmentDossierPage({ params }: PageProps<"/rec
       { label: "STATUS", value: label(String(application.status)) },
       { label: "ETAPA", value: label(String(application.stage)) },
       { label: "QUESTÕES", value: data.questions.length },
+      { label: "NOTA TEÓRICA", value: data.theory_summary?.score == null ? "—" : `${data.theory_summary.score.toFixed(1)}%`, tone: data.theory_summary?.review_required ? "warning" : "success" },
       { label: "INTEGRIDADE", value: data.integrity?.classification ?? "RESTRITA", tone: data.integrity?.classification === "NORMAL" ? "success" : "warning" },
       { label: "VERSÃO", value: String(application.version) },
     ]} />
     <div className="recruitment-dossier-grid">
       <div className="recruitment-dossier-main">
         <section className="command-section"><SectionHeader index="01" title="Identificação" meta={ownershipMeta} /><dl className="decision-fields"><div><dt>Discord</dt><dd><code>{String(application.discord_id)}</code></dd></div><div><dt>Usuário</dt><dd>{String(application.discord_global_name ?? application.discord_username)}</dd></div><div><dt>Nick BGR</dt><dd>{String(application.candidate_nick)}</dd></div><div><dt>ID BGR</dt><dd>{String(application.bgr_id)}</dd></div><div><dt>Idade declarada</dt><dd>{String(application.age)}</dd></div><div><dt>Enviado</dt><dd>{application.submitted_at ? new Date(Number(application.submitted_at)).toLocaleString("pt-BR") : "Ainda em rascunho"}</dd></div></dl></section>
-        <section className="command-section"><SectionHeader index="02" title="Respostas" meta="Snapshot imutável da prova" /><div className="recruitment-answers">{data.questions.map((question) => <article key={String(question.id)}><header><code>Q{String(question.ordinal).padStart(2,"0")}</code><StatusLabel label={label(String(question.status))} tone={question.status === "SUBMITTED" ? "success" : "warning"} /></header><h3>{String(question.title)}</h3><p>{question.answer == null ? "Sem resposta final." : Array.isArray(question.answer) ? question.answer.join(", ") : String(question.answer)}</p><footer><span>Segurança {String(question.security_level)}</span><span>{Array.isArray(question.integrity_events) && question.integrity_events.length ? `${question.integrity_events.length} sinal(is) de integridade` : "Sem sinais"}</span><span>{question.duration_ms ? `${Math.round(Number(question.duration_ms) / 1000)}s utilizados` : "Sem duração"}</span></footer></article>)}</div></section>
+        <section className="command-section"><SectionHeader index="02" title="Respostas" meta="Snapshot imutável da prova" /><div className="recruitment-answers">{data.questions.map((question) => { const evaluation = question.evaluation as Record<string, unknown> | undefined; return <article key={String(question.id)}><header><code>Q{String(question.ordinal).padStart(2,"0")}</code><StatusLabel label={label(String(question.status))} tone={question.status === "SUBMITTED" ? "success" : "warning"} /></header><h3>{String(question.title)}</h3><p>{question.answer == null ? "Sem resposta final." : Array.isArray(question.answer) ? question.answer.join(", ") : String(question.answer)}</p>{evaluation && <p className="candidate-notice">Nota: {String(evaluation.score)}/5 • {String(evaluation.justification)}</p>}<footer><span>Segurança {String(question.security_level)}</span><span>{Array.isArray(question.integrity_events) && question.integrity_events.length ? `${question.integrity_events.length} sinal(is) de integridade` : "Sem sinais"}</span><span>{question.duration_ms ? `${Math.round(Number(question.duration_ms) / 1000)}s utilizados` : "Sem duração"}</span></footer>{canEvaluateTheory && question.answer != null && <form action={recordRecruitmentTheoryEvaluation} className="dossier-form"><input name="applicationId" type="hidden" value={String(application.id)} /><input name="expectedVersion" type="hidden" value={String(application.version)} /><input name="applicationQuestionId" type="hidden" value={String(question.id)} /><label>Nota (0–5)<input defaultValue={String(evaluation?.score ?? 0)} max={5} min={0} name="score" required type="number" /></label><label>Justificativa<textarea defaultValue={String(evaluation?.justification ?? "")} name="justification" required rows={2} /></label><label>Pontos positivos (separar por |)<input defaultValue={Array.isArray(evaluation?.positive_points) ? evaluation.positive_points.join(" | ") : ""} name="positivePoints" /></label><label>Pontos negativos (separar por |)<input defaultValue={Array.isArray(evaluation?.negative_points) ? evaluation.negative_points.join(" | ") : ""} name="negativePoints" /></label><label className="checkbox-row"><input defaultChecked={Boolean(evaluation?.review_required)} name="reviewRequired" type="checkbox" value="true" /> Solicitar revisão humana</label><button className="button button-secondary" type="submit">Salvar correção</button></form>}</article>; })}</div></section>
         {data.automated_analysis && <details className="command-section ai-analysis-disclosure"><summary><span><Bot size={17} /><strong>Análise automatizada</strong><small>Abra somente após revisar as respostas. A recomendação não é uma decisão.</small></span><StatusLabel label={latestAnalysis ? "DISPONÍVEL" : String(latestAnalysisJob?.status ?? "NÃO SOLICITADA")} tone={latestAnalysis ? "success" : "warning"} /></summary><div className="ai-analysis-body">
           {latestAnalysis ? <>
             <div className="ai-analysis-header"><div><span>RECOMENDAÇÃO ASSISTIVA</span><strong>{label(latestAnalysis.recommendation)}</strong><small>Confiança {label(latestAnalysis.confidence)} • decisão automática: nenhuma</small></div><div><span>{data.automated_analysis.show_score ? "ÍNDICE DE APOIO" : "VERSÕES DA ANÁLISE"}</span><strong>{data.automated_analysis.show_score ? `${latestAnalysis.overall_score.toFixed(1)} / 100` : `R${latestAnalysis.rubric_version} / C${latestAnalysis.context_version}`}</strong><small>Rubrica v{latestAnalysis.rubric_version} • contexto v{latestAnalysis.context_version}</small></div></div>

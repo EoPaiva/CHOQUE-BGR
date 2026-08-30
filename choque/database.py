@@ -4613,6 +4613,32 @@ ALTER TABLE recruitment_evaluations ADD COLUMN review_required INTEGER NOT NULL 
     CHECK (review_required IN (0,1));
 """
 
+MIGRATION_060 = """
+ALTER TABLE recruitment_questions ADD COLUMN weight INTEGER NOT NULL DEFAULT 1
+    CHECK (weight BETWEEN 1 AND 100);
+ALTER TABLE recruitment_questions ADD COLUMN eliminatory INTEGER NOT NULL DEFAULT 0
+    CHECK (eliminatory IN (0,1));
+ALTER TABLE recruitment_questions ADD COLUMN evaluation_criteria TEXT;
+
+CREATE TABLE recruitment_question_evaluations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    application_id INTEGER NOT NULL REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+    application_question_id INTEGER NOT NULL REFERENCES recruitment_application_questions(id) ON DELETE RESTRICT,
+    evaluator_id INTEGER NOT NULL,
+    score INTEGER NOT NULL CHECK (score BETWEEN 0 AND 5),
+    justification TEXT NOT NULL,
+    positive_points_json TEXT NOT NULL DEFAULT '[]',
+    negative_points_json TEXT NOT NULL DEFAULT '[]',
+    review_required INTEGER NOT NULL DEFAULT 0 CHECK (review_required IN (0,1)),
+    evaluated_at INTEGER NOT NULL,
+    UNIQUE(application_question_id)
+);
+
+CREATE INDEX ix_recruitment_question_evaluations_application
+ON recruitment_question_evaluations(application_id, evaluated_at DESC);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4673,6 +4699,7 @@ MIGRATIONS = (
     (57, MIGRATION_057),
     (58, MIGRATION_058),
     (59, MIGRATION_059),
+    (60, MIGRATION_060),
 )
 
 

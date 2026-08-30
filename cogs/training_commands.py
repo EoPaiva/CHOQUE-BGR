@@ -1619,7 +1619,7 @@ class TrainingCommands(commands.Cog):
     async def cog_unload(self) -> None:
         self._refresh_course_schedule_loop.cancel()
 
-    @tasks.loop(hours=1)
+    @tasks.loop(minutes=1)
     async def _refresh_course_schedule_loop(self) -> None:
         if self.bot.check_mode:
             return
@@ -1631,10 +1631,27 @@ class TrainingCommands(commands.Cog):
             await self.services.course_system.generate_classes(
                 guild.id, 0, starts_at=start, ends_at=start + 14 * 86_400_000
             )
+            sync = await self.services.database.fetchone(
+                "SELECT schedule_status,instructor_status FROM course_panel_sync WHERE guild_id=?",
+                (guild.id,),
+            )
+            if (
+                sync
+                and sync["schedule_status"] == "SYNCED"
+                and sync["instructor_status"] == "SYNCED"
+            ):
+                continue
             schedule_id = await self.services.settings.get(guild.id, "course_schedule_channel_id")
             channel = guild.get_channel(int(schedule_id)) if schedule_id else None
             if isinstance(channel, discord.TextChannel):
                 await self.publish_weekly_course_schedule(guild, channel)
+            instructor_id = await self.services.settings.get(
+                guild.id, "course_instructor_channel_id"
+            )
+            instructor = guild.get_channel(int(instructor_id)) if instructor_id else None
+            if isinstance(instructor, discord.TextChannel):
+                await self.publish_instructor_course_panel(guild, instructor)
+            await self.dispatch_course_notifications(guild)
 
     @_refresh_course_schedule_loop.before_loop
     async def _wait_for_ready(self) -> None:

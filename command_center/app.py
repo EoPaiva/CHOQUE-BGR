@@ -3777,6 +3777,8 @@ async def update_general_setting(
         "recruit_required_courses",
         "recruitment_public_url",
         "recruitment_stale_warning_hours",
+        "course_reconfirmation_required",
+        "course_change_notice_hours",
     }
     if body.key not in allowed:
         raise HTTPException(422, "Regra não editável por esta interface.")
@@ -3825,6 +3827,8 @@ async def update_channel_setting(
         "recruitment_approved_channel_id": "TEXT_CHANNEL",
         "recruitment_rejected_channel_id": "TEXT_CHANNEL",
         "ticket_panel_channel_id": "TEXT_CHANNEL",
+        "course_schedule_channel_id": "TEXT_CHANNEL",
+        "course_instructor_channel_id": "TEXT_CHANNEL",
     }
     expected_type = allowed.get(body.key)
     if not expected_type:

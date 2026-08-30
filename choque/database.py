@@ -5001,6 +5001,54 @@ CREATE INDEX IF NOT EXISTS ix_course_notifications_queue
 ON course_class_notifications(guild_id,status,available_at,id);
 """
 
+MIGRATION_071 = """
+-- Any database mutation marks both fixed Discord surfaces dirty. The bot's
+-- short scheduler and direct Discord handlers then reconcile the single
+-- persisted message instead of creating duplicates.
+CREATE TRIGGER IF NOT EXISTS trg_course_catalog_panel_dirty
+AFTER INSERT ON course_catalog
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    VALUES(NEW.guild_id,'DIRTY','DIRTY')
+    ON CONFLICT(guild_id) DO UPDATE SET schedule_status='DIRTY', instructor_status='DIRTY';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_course_catalog_panel_dirty_update
+AFTER UPDATE ON course_catalog
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    VALUES(NEW.guild_id,'DIRTY','DIRTY')
+    ON CONFLICT(guild_id) DO UPDATE SET schedule_status='DIRTY', instructor_status='DIRTY';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_course_class_panel_dirty
+AFTER INSERT ON course_classes
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    VALUES(NEW.guild_id,'DIRTY','DIRTY')
+    ON CONFLICT(guild_id) DO UPDATE SET schedule_status='DIRTY', instructor_status='DIRTY';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_course_class_panel_dirty_update
+AFTER UPDATE ON course_classes
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    VALUES(NEW.guild_id,'DIRTY','DIRTY')
+    ON CONFLICT(guild_id) DO UPDATE SET schedule_status='DIRTY', instructor_status='DIRTY';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_course_enrollment_panel_dirty
+AFTER INSERT ON course_class_enrollments
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    VALUES(NEW.guild_id,'DIRTY','DIRTY')
+    ON CONFLICT(guild_id) DO UPDATE SET schedule_status='DIRTY', instructor_status='DIRTY';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_course_enrollment_panel_dirty_update
+AFTER UPDATE ON course_class_enrollments
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    VALUES(NEW.guild_id,'DIRTY','DIRTY')
+    ON CONFLICT(guild_id) DO UPDATE SET schedule_status='DIRTY', instructor_status='DIRTY';
+END;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5072,6 +5120,7 @@ MIGRATIONS = (
     (68, MIGRATION_068),
     (69, MIGRATION_069),
     (70, MIGRATION_070),
+    (71, MIGRATION_071),
 )
 
 

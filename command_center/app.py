@@ -485,6 +485,13 @@ class AttendanceSnapshotBody(StrictBody):
     present_discord_ids: list[int] = []
 
 
+class AttendanceOverrideBody(StrictBody):
+    discord_id: int = Field(gt=0)
+    attendance_status: str
+    result_status: str | None = None
+    reason: str = Field(min_length=3, max_length=1000)
+
+
 class BoosterConfigurationBody(StrictBody):
     enabled: bool = False
     booster_role_id: int | None = None
@@ -2722,6 +2729,18 @@ async def course_member_history(request: Request, discord_id: int, actor: Actor)
     )
 
 
+@app.get("/v1/course-system/instructors/{discord_id}/history")
+async def course_instructor_history(request: Request, discord_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.view.self")
+    if discord_id != actor.discord_id:
+        require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.instructor_history(
+            actor.guild_id, discord_id
+        )
+    )
+
+
 @app.post("/v1/course-system/classes/{class_id}/enroll")
 async def enroll_course_class(request: Request, class_id: int, actor: Actor) -> Any:
     require_permission(actor, "training.view.self")
@@ -2762,6 +2781,24 @@ async def snapshot_course_attendance(
     return plain(
         await request.app.state.services.course_system.start_class(
             actor.guild_id, class_id, actor.discord_id, body.present_discord_ids
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/attendance/override")
+async def override_course_attendance(
+    request: Request, class_id: int, body: AttendanceOverrideBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.override_attendance(
+            actor.guild_id,
+            class_id,
+            body.discord_id,
+            actor.discord_id,
+            attendance_status=body.attendance_status,
+            result_status=body.result_status,
+            reason=body.reason,
         )
     )
 

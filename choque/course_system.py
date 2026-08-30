@@ -1809,6 +1809,73 @@ class CourseManagementService:
             )
         return {"class_id": class_id, "status": "COMPLETED", "participants": len(rows)}
 
+    @block_source_cutover_writes("Correção de presença")
+    async def override_attendance(
+        self,
+        guild_id: int,
+        class_id: int,
+        discord_id: int,
+        actor_id: int,
+        *,
+        attendance_status: str,
+        result_status: str | None = None,
+        reason: str,
+    ) -> dict[str, Any]:
+        attendance_status = attendance_status.upper()
+        if attendance_status not in {"NOT_VERIFIED", "PRESENT", "ABSENT", "LEFT_EARLY"}:
+            raise ValidationError("Status de presença inválido.")
+        if not reason.strip():
+            raise ValidationError("Motivo da correção é obrigatório.")
+        if result_status is not None:
+            result_status = result_status.upper()
+            if result_status not in {"PENDING", "APPROVED", "FAILED", "ABSENT", "CANCELLED"}:
+                raise ValidationError("Resultado inválido.")
+        now = self.clock()
+        async with self.database.transaction() as db:
+            row = await (
+                await db.execute(
+                    "SELECT * FROM course_class_enrollments WHERE guild_id=? AND class_id=? AND discord_id=?",
+                    (guild_id, class_id, discord_id),
+                )
+            ).fetchone()
+            if not row:
+                raise NotFoundError("Membro não está inscrito nesta turma.")
+            await db.execute(
+                "UPDATE course_class_enrollments SET attendance_status=?, result_status=COALESCE(?,result_status), updated_at=? WHERE id=?",
+                (attendance_status, result_status, now, row["id"]),
+            )
+            await db.execute(
+                "INSERT INTO course_attendance_events(guild_id,class_id,member_id,discord_id,event_type,occurred_at,metadata_json) VALUES(?,?,?,?,?,?,?)",
+                (
+                    guild_id,
+                    class_id,
+                    row["member_id"],
+                    discord_id,
+                    "EXCEPTION_RELEASE",
+                    now,
+                    json.dumps({"reason": reason.strip()}),
+                ),
+            )
+            await self.audit.record(
+                guild_id,
+                "COURSE_ATTENDANCE_OVERRIDDEN",
+                actor_id=actor_id,
+                target_id=discord_id,
+                after={
+                    "class_id": class_id,
+                    "attendance_status": attendance_status,
+                    "result_status": result_status,
+                },
+                reason=reason.strip(),
+                connection=db,
+            )
+        return {
+            "class_id": class_id,
+            "discord_id": discord_id,
+            "attendance_status": attendance_status,
+            "result_status": result_status,
+        }
+
     async def finalize_class(
         self,
         guild_id: int,

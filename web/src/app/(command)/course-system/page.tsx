@@ -1,7 +1,7 @@
 import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime } from "@/lib/format";
-import { createCourseCategory, createCourseDefinition, createCourseSchedule, createPromotionRule, deactivateCourse, saveCourseBooster, saveCourseInstructor } from "./actions";
+import { createCourseCategory, createCourseDefinition, createCourseSchedule, createPromotionRule, deactivateCourse, saveCourseBooster, saveCourseInstructor, saveInstructorHabilitation } from "./actions";
 
 type Row = Record<string, unknown>;
 
@@ -79,6 +79,13 @@ export default async function CourseSystemPage() {
           <label>Curso obrigatório<select name="required_course_id" required>{data.courses.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
           <label>Aplicar a<input defaultValue="ALL" name="applies_to" required /></label>
           <button className="button button-secondary" type="submit">Criar regra</button>
+        </form>
+        <form action={saveInstructorHabilitation} className="campaign-form">
+          <h3>Habilitar instrutor</h3>
+          <label>Curso<select name="course_id" required>{data.courses.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
+          <label>Instrutor<select name="instructor_id" required>{data.instructors.filter((item) => item.active).map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.display_name)}</option>)}</select></label>
+          <label>Prioridade<input defaultValue="0" min="-100" max="100" name="priority" type="number" /></label>
+          <button className="button button-secondary" type="submit">Salvar habilitação</button>
         </form>
       </div>
     </section>

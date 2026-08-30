@@ -140,3 +140,17 @@ export async function saveCourseInstructor(formData: FormData) {
   });
   revalidatePath("/course-system");
 }
+
+const habilitationSchema = z.object({
+  course_id: z.coerce.number().int().positive(),
+  instructor_id: z.coerce.number().int().positive(),
+  priority: z.coerce.number().int().min(-100).max(100),
+});
+export async function saveInstructorHabilitation(formData: FormData) {
+  const input = habilitationSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/course-system/courses/${input.course_id}/instructors`, {
+    method: "POST",
+    body: JSON.stringify({ instructor_id: input.instructor_id, priority: input.priority, active: true }),
+  });
+  revalidatePath("/course-system");
+}

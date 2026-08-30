@@ -71,13 +71,16 @@ AUXILIARY_ROLE_EMOJIS = {
 }
 
 
-def discord_request(path: str, token: str):
+def discord_request(path: str, token: str, *, method: str = "GET", body: dict | None = None):
+    payload = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
     request = Request(
         f"{API_BASE}{path}",
-        method="GET",
+        data=payload,
+        method=method,
         headers={
             "Authorization": f"Bot {token}",
             "User-Agent": "CHOQUE-BGR-AuxiliaryRoleStandardizer/1.0",
+            "Content-Type": "application/json",
         },
     )
     with urlopen(request, timeout=20) as response:  # noqa: S310 - fixed Discord API base
@@ -91,8 +94,9 @@ def desired_role_names() -> dict[str, str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audita emojis dos cargos funcionais auxiliares.")
-    parser.parse_args()
+    parser = argparse.ArgumentParser(description="Padroniza emojis dos cargos funcionais auxiliares.")
+    parser.add_argument("--apply", action="store_true", help="Aplica os renomes no Discord.")
+    args = parser.parse_args()
     config = AppConfig.load()
     if not config.token or not config.default_guild_id:
         raise RuntimeError("DISCORD_TOKEN e DEFAULT_GUILD_ID são obrigatórios.")
@@ -103,10 +107,17 @@ def main() -> int:
         key = normalize_stylized_label(str(role["name"]))
         target = desired.get(key)
         if target and str(role["name"]) != target:
+            if args.apply:
+                discord_request(
+                    f"/guilds/{config.default_guild_id}/roles/{role['id']}",
+                    config.token,
+                    method="PATCH",
+                    body={"name": target},
+                )
             changes.append((role["id"], role["name"], target))
     for role_id, before, after in changes:
         print(f"ROLE_RENAME_PENDING role_id={role_id} before={before!r} after={after!r}")
-    print(f"AUXILIARY_ROLE_STANDARDIZATION_DRY_RUN changes={len(changes)}")
+    print(f"AUXILIARY_ROLE_STANDARDIZATION_{'APPLIED' if args.apply else 'DRY_RUN'} changes={len(changes)}")
     return 0
 
 

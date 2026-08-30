@@ -4563,6 +4563,22 @@ CREATE INDEX ix_tag_member_outreach_delivery
 ON tag_member_outreach(status, available_at, id);
 """
 
+MIGRATION_055 = """
+-- Posse da conta Discord e presença na guild são garantias diferentes. Os
+-- registros anteriores permanecem NULL (legado não comprovado); somente uma
+-- nova autenticação OAuth pode preencher a garantia de posse.
+ALTER TABLE recruitment_applications
+ADD COLUMN discord_account_verified_at INTEGER;
+"""
+
+MIGRATION_056 = """
+-- A unidade aérea mantém a estrutura operacional de membro, auxiliar e comando.
+INSERT OR IGNORE INTO special_units(code, display_name, sort_order, created_at, updated_at)
+VALUES ('GOA', 'GRUPAMENTO DE OPERAÇÕES AÉREAS — GOA', 50,
+        CAST(strftime('%s','now') AS INTEGER)*1000,
+        CAST(strftime('%s','now') AS INTEGER)*1000);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4618,6 +4634,8 @@ MIGRATIONS = (
     (52, MIGRATION_052),
     (53, MIGRATION_053),
     (54, MIGRATION_054),
+    (55, MIGRATION_055),
+    (56, MIGRATION_056),
 )
 
 

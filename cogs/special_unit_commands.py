@@ -20,18 +20,27 @@ UNIT_DISPLAY = {
     "TATICO": "TÁTICO",
     "ELITE": "ELITE",
     "CORREGEDORIA": "CORREGEDORIA",
+    "GOA": "GRUPAMENTO DE OPERAÇÕES AÉREAS — GOA",
 }
 UNIT_COLORS = {
     "ROCAM": 0x1F6FEB,
     "TATICO": 0xC0392B,
     "ELITE": 0x8E44AD,
     "CORREGEDORIA": 0xD4AC0D,
+    "GOA": 0x3498DB,
 }
 UNIT_EMOJIS = {
     "ROCAM": "🏍️",
     "TATICO": "🚓",
     "ELITE": "💀",
     "CORREGEDORIA": "⚖️",
+    "GOA": "🚁",
+}
+
+GOA_ROLE_IDS = {
+    "MEMBER": 1543417837362749510,
+    "ASSISTANT": 1543418000986742865,
+    "COMMAND": 1543418116829347982,
 }
 
 
@@ -151,8 +160,7 @@ class UnitApplicationSelect(discord.ui.Select):
             placeholder="Escolha uma unidade especial",
             custom_id="choque:special-unit:apply:v1",
             options=[
-                discord.SelectOption(label=UNIT_DISPLAY[code], value=code)
-                for code in ("ROCAM", "TATICO", "ELITE", "CORREGEDORIA")
+                discord.SelectOption(label=UNIT_DISPLAY[code], value=code) for code in UNIT_CODES
             ],
         )
 
@@ -505,6 +513,18 @@ class SpecialUnitCommands(commands.Cog):
             raise ValidationError(f"O cargo `{name}` possui permissões globais indevidas.")
         return role
 
+    async def _ensure_fixed_role(
+        self, guild: discord.Guild, role_id: int, name: str, color: int
+    ) -> discord.Role:
+        role = guild.get_role(role_id)
+        if role is None:
+            return await self._ensure_role(guild, name, color)
+        if role.permissions.value != 0:
+            raise ValidationError(f"O cargo `{name}` possui permissões globais indevidas.")
+        if role.name != name:
+            await role.edit(name=name, reason="Padronização visual do cargo GOA")
+        return role
+
     async def _ensure_category(
         self, guild: discord.Guild, name: str, overwrites: dict
     ) -> discord.CategoryChannel:
@@ -553,20 +573,40 @@ class SpecialUnitCommands(commands.Cog):
 
     async def _provision_roles(self, guild: discord.Guild) -> dict[str, tuple[discord.Role, ...]]:
         roles: dict[str, tuple[discord.Role, ...]] = {}
-        for code in ("ROCAM", "TATICO", "ELITE", "CORREGEDORIA"):
+        for code in UNIT_CODES:
             color = UNIT_COLORS[code]
-            member = await self._ensure_role(guild, special_unit_role_name(code, "MEMBER"), color)
-            assistant = await self._ensure_role(
-                guild, special_unit_role_name(code, "ASSISTANT"), color
-            )
-            command = await self._ensure_role(guild, special_unit_role_name(code, "COMMAND"), color)
+            if code == "GOA":
+                member = await self._ensure_fixed_role(
+                    guild,
+                    GOA_ROLE_IDS["MEMBER"],
+                    special_unit_role_name(code, "MEMBER"),
+                    color,
+                )
+                assistant = await self._ensure_fixed_role(
+                    guild,
+                    GOA_ROLE_IDS["ASSISTANT"],
+                    special_unit_role_name(code, "ASSISTANT"),
+                    color,
+                )
+                command = await self._ensure_fixed_role(
+                    guild,
+                    GOA_ROLE_IDS["COMMAND"],
+                    special_unit_role_name(code, "COMMAND"),
+                    color,
+                )
+            else:
+                member = await self._ensure_role(
+                    guild, special_unit_role_name(code, "MEMBER"), color
+                )
+                assistant = await self._ensure_role(
+                    guild, special_unit_role_name(code, "ASSISTANT"), color
+                )
+                command = await self._ensure_role(
+                    guild, special_unit_role_name(code, "COMMAND"), color
+                )
             roles[code] = (member, assistant, command)
         if guild.me and guild.me.top_role.position > 1:
-            ordered = [
-                role
-                for code in ("ROCAM", "TATICO", "ELITE", "CORREGEDORIA")
-                for role in reversed(roles[code])
-            ]
+            ordered = [role for code in UNIT_CODES for role in reversed(roles[code])]
             top = guild.me.top_role.position - 1
             positions = {role: max(1, top - index) for index, role in enumerate(ordered)}
             try:

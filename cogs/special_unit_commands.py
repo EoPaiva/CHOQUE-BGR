@@ -518,7 +518,15 @@ class SpecialUnitCommands(commands.Cog):
                 name=name, reason="Padronização visual dos cargos de Unidades Especiais"
             )
         if role.permissions.value != 0:
-            raise ValidationError(f"O cargo `{name}` possui permissões globais indevidas.")
+            LOGGER.warning(
+                "Removendo permissões globais do cargo gerenciado `%s` (%s).",
+                name,
+                role.id,
+            )
+            await role.edit(
+                permissions=discord.Permissions.none(),
+                reason="Cargos de Unidade Especial usam apenas RBAC e overwrites",
+            )
         return role
 
     async def _ensure_fixed_role(
@@ -528,7 +536,15 @@ class SpecialUnitCommands(commands.Cog):
         if role is None:
             return await self._ensure_role(guild, name, color)
         if role.permissions.value != 0:
-            raise ValidationError(f"O cargo `{name}` possui permissões globais indevidas.")
+            LOGGER.warning(
+                "Removendo permissões globais do cargo GOA gerenciado `%s` (%s).",
+                name,
+                role.id,
+            )
+            await role.edit(
+                permissions=discord.Permissions.none(),
+                reason="Cargos de Unidade Especial usam apenas RBAC e overwrites",
+            )
         if role.name != name:
             await role.edit(name=name, reason="Padronização visual do cargo GOA")
         return role

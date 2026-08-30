@@ -4607,6 +4607,12 @@ CREATE INDEX ix_recruitment_practical_application
 ON recruitment_practical_assessments(application_id, evaluated_at DESC);
 """
 
+MIGRATION_059 = """
+ALTER TABLE recruitment_evaluations ADD COLUMN scores_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE recruitment_evaluations ADD COLUMN review_required INTEGER NOT NULL DEFAULT 0
+    CHECK (review_required IN (0,1));
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4666,6 +4672,7 @@ MIGRATIONS = (
     (56, MIGRATION_056),
     (57, MIGRATION_057),
     (58, MIGRATION_058),
+    (59, MIGRATION_059),
 )
 
 

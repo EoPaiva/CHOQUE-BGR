@@ -40,6 +40,17 @@ INTEGRITY_EVENT_TYPES = {
     "UNUSUAL_INPUT_PATTERN",
 }
 INTERVIEW_RATINGS = {"EXCELLENT", "GOOD", "REGULAR", "INSUFFICIENT"}
+INTERVIEW_SCORE_KEYS = {
+    "communication",
+    "maturity",
+    "emotional_control",
+    "hierarchy",
+    "integrity",
+    "reasoning",
+    "posture",
+    "knowledge",
+    "police_mindset",
+}
 QUESTION_TYPES = {
     "SHORT_TEXT",
     "LONG_TEXT",
@@ -1882,10 +1893,17 @@ class RecruitmentService:
         discipline: str,
         result: str,
         observation: str | None,
+        scores: Mapping[str, int] | None = None,
     ) -> dict[str, object]:
         ratings = {communication.upper(), posture.upper(), knowledge.upper(), discipline.upper()}
         if not ratings.issubset(INTERVIEW_RATINGS) or result.upper() not in {"FIT", "UNFIT", "REEVALUATE"}:
             raise ValidationError("Avaliação de entrevista inválida.")
+        numeric_scores = dict(scores or {})
+        if numeric_scores:
+            if set(numeric_scores) - INTERVIEW_SCORE_KEYS:
+                raise ValidationError("Critérios numéricos de entrevista inválidos.")
+            if any(not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 10 for value in numeric_scores.values()):
+                raise ValidationError("Notas numéricas devem estar entre 0 e 10.")
         now = self.clock()
         async with self.database.transaction() as connection:
             application = await self._application_for_update(connection, guild_id, application_id, expected_version)
@@ -1901,10 +1919,17 @@ class RecruitmentService:
                 """
                 INSERT INTO recruitment_evaluations(
                     guild_id, application_id, interview_id, evaluator_id, communication,
-                    posture, knowledge, discipline, result, observation, evaluated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    posture, knowledge, discipline, result, observation, scores_json,
+                    review_required, evaluated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (guild_id, application_id, interview_id, evaluator_id, communication.upper(), posture.upper(), knowledge.upper(), discipline.upper(), result.upper(), (observation or "")[:2000] or None, now),
+                (
+                    guild_id, application_id, interview_id, evaluator_id,
+                    communication.upper(), posture.upper(), knowledge.upper(), discipline.upper(),
+                    result.upper(), (observation or "")[:2000] or None,
+                    json.dumps(numeric_scores, ensure_ascii=False, sort_keys=True),
+                    int(result.upper() == "REEVALUATE"), now,
+                ),
             )
             await connection.execute(
                 "UPDATE recruitment_interviews SET status='COMPLETED', completed_at=? WHERE id=? AND status='SCHEDULED'",

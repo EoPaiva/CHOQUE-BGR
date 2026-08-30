@@ -512,6 +512,7 @@ class RecruitmentEvaluationBody(RecruitmentSubmitBody):
     discipline: str
     result: str
     observation: str | None = Field(default=None, max_length=2000)
+    scores: dict[str, int] = Field(default_factory=dict, max_length=20)
 
 
 class RecruitmentPracticalBody(RecruitmentSubmitBody):
@@ -3639,6 +3640,7 @@ async def recruitment_admin_evaluate(
             discipline=body.discipline,
             result=body.result,
             observation=body.observation,
+            scores=body.scores,
         )
     )
 

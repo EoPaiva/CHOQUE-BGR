@@ -773,6 +773,16 @@ class CourseManagementService:
                         ),
                     )
                     class_id = int(cur.lastrowid)
+                    if rule["primary_instructor_id"]:
+                        await db.execute(
+                            "INSERT OR IGNORE INTO course_class_confirmations(class_id,instructor_id,role,status) VALUES(?,?, 'PRIMARY','PENDING')",
+                            (class_id, rule["primary_instructor_id"]),
+                        )
+                    if rule["auxiliary_instructor_id"]:
+                        await db.execute(
+                            "INSERT OR IGNORE INTO course_class_confirmations(class_id,instructor_id,role,status) VALUES(?,?, 'AUXILIARY','PENDING')",
+                            (class_id, rule["auxiliary_instructor_id"]),
+                        )
                     await db.execute(
                         "INSERT INTO course_class_history(guild_id,class_id,action,actor_id,after_json,origin,created_at) VALUES(?,?,?,?,?,?,?)",
                         (

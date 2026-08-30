@@ -4590,6 +4590,23 @@ CREATE INDEX ix_recruit_followups_status_ends
 ON recruit_followups(guild_id, status, ends_at);
 """
 
+MIGRATION_058 = """
+CREATE TABLE recruitment_practical_assessments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    application_id INTEGER NOT NULL REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+    evaluator_id INTEGER NOT NULL,
+    scenario TEXT NOT NULL,
+    scores_json TEXT NOT NULL DEFAULT '{}',
+    result TEXT NOT NULL CHECK (result IN ('FIT','UNFIT','REEVALUATE')),
+    observation TEXT,
+    evaluated_at INTEGER NOT NULL
+);
+
+CREATE INDEX ix_recruitment_practical_application
+ON recruitment_practical_assessments(application_id, evaluated_at DESC);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4648,6 +4665,7 @@ MIGRATIONS = (
     (55, MIGRATION_055),
     (56, MIGRATION_056),
     (57, MIGRATION_057),
+    (58, MIGRATION_058),
 )
 
 

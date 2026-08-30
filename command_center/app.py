@@ -514,6 +514,13 @@ class RecruitmentEvaluationBody(RecruitmentSubmitBody):
     observation: str | None = Field(default=None, max_length=2000)
 
 
+class RecruitmentPracticalBody(RecruitmentSubmitBody):
+    scenario: str = Field(min_length=3, max_length=200)
+    scores: dict[str, int] = Field(min_length=1, max_length=20)
+    result: str
+    observation: str | None = Field(default=None, max_length=2000)
+
+
 class RecruitmentDecisionBody(RecruitmentSubmitBody):
     internal_reason: str = Field(min_length=3, max_length=2000)
     candidate_message: str = Field(min_length=3, max_length=2000)
@@ -3360,6 +3367,7 @@ async def recruitment_current(request: Request, caller: Internal) -> Any:
             "closes_at",
             "minimum_age",
             "maximum_applications",
+            "question_count",
         )
     }
     return {"campaign": plain(public_fields)}
@@ -3382,6 +3390,7 @@ async def recruitment_eligibility(request: Request, candidate: Candidate) -> Any
                 "closes_at",
                 "minimum_age",
                 "maximum_applications",
+                "question_count",
             )
         }
     return plain(result)
@@ -3651,6 +3660,28 @@ async def recruitment_admin_approve(
             approved=True,
             internal_reason=body.internal_reason,
             candidate_message=body.candidate_message,
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/practical")
+async def recruitment_admin_practical(
+    request: Request,
+    application_id: int,
+    body: RecruitmentPracticalBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.evaluate")
+    return plain(
+        await request.app.state.services.recruitment.record_practical_assessment(
+            actor.guild_id,
+            application_id,
+            actor.discord_id,
+            body.expected_version,
+            scenario=body.scenario,
+            scores=body.scores,
+            result=body.result,
+            observation=body.observation,
         )
     )
 

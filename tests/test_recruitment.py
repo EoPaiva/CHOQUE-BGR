@@ -228,8 +228,8 @@ async def _start(
 async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]
-    assert len(DEFAULT_QUESTIONS) == 10
-    assert sum(group[3] for group in GROUPS) == 10
+    assert len(DEFAULT_QUESTIONS) == 20
+    assert sum(group[3] for group in GROUPS) == 20
     questions = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_questions WHERE guild_id=?",
         (GUILD_ID,),
@@ -239,8 +239,8 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (application["id"],),
     )
-    assert int(questions["total"]) == 10
-    assert int(assigned["total"]) == 10
+    assert int(questions["total"]) == 20
+    assert int(assigned["total"]) == 20
     assert all(
         question["min_length"] in {None, 10}
         for question in DEFAULT_QUESTIONS
@@ -248,6 +248,32 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
     assert application["protocol"].startswith("AL-")
     assert application["guild_membership_verified_at"]
     assert application["consent_accepted_at"]
+
+
+@pytest.mark.asyncio
+async def test_practical_assessment_is_scored_and_keeps_human_decision(recruitment_bundle) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service, bgr_id="practical-1842")
+    await database.execute(
+        "UPDATE recruitment_applications SET status='INTERVIEW_COMPLETED', stage='INTERVIEW', version=2 WHERE id=?",
+        (application["id"],),
+    )
+    result = await service.record_practical_assessment(
+        GUILD_ID,
+        int(application["id"]),
+        ADMIN_ID,
+        2,
+        scenario="ABORDAGEM DE TRÂNSITO",
+        scores={"communication": 8, "approach": 9, "safety": 8, "proportionality": 7},
+        result="FIT",
+        observation="Boa condução e comunicação.",
+    )
+    assert result["status"] == "FINAL_REVIEW"
+    assert result["stage"] == "PRACTICAL"
+    dossier = await service.application_dossier(GUILD_ID, int(application["id"]))
+    assert dossier["practical_assessments"][0]["result"] == "FIT"
+    assert json.loads(dossier["practical_assessments"][0]["scores_json"])["safety"] == 8
 
 
 @pytest.mark.asyncio
@@ -1480,8 +1506,8 @@ async def test_group_distribution_is_versioned_and_new_form_changes_only_new_app
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (second["id"],),
     )
-    assert int(first_total["total"]) == 10
-    assert int(second_total["total"]) == 9
+    assert int(first_total["total"]) == 20
+    assert int(second_total["total"]) == 19
 
 
 @pytest.mark.asyncio

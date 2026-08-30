@@ -50,7 +50,7 @@ QUESTION_TYPES = {
     "MULTI_SELECT",
 }
 
-DEFAULT_FORM_REVISION = 2
+DEFAULT_FORM_REVISION = 3
 LEGACY_DEFAULT_GROUP_CODES = (
     "IDENTIFICATION",
     "AVAILABILITY",
@@ -73,6 +73,8 @@ GROUPS = (
     ("COMMUNICATION", "Comunicação operacional", 4, 1),
     ("CONDUCT", "Conduta policial", 5, 1),
     ("CHOQUE", "Postura CHOQUE", 6, 1),
+    ("BGR", "Regras específicas do BGR", 7, 5),
+    ("MENTALITY", "Mentalidade policial", 8, 5),
 )
 
 
@@ -120,6 +122,16 @@ DEFAULT_QUESTIONS = (
     _question(8, "COMMUNICATION", "Durante uma ocorrência, vários policiais falam ao mesmo tempo no rádio. Qual é a conduta correta?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Manter objetividade e respeitar a prioridade da comunicação", "Falar mais alto para ser ouvido", "Ignorar o comandante da patrulha", "Usar o chat externo para decidir a ação")),
     _question(9, "CONDUCT", "Um jogador provoca a equipe e tenta quebrar o Roleplay durante uma abordagem. Como você agiria?", security="NORMAL"),
     _question(10, "CHOQUE", "Como você deve agir ao discordar de uma ordem durante a operação, sem quebrar a hierarquia nem o Roleplay?", security="NORMAL"),
+    _question(11, "BGR", "Você encontra um veículo circulando sem infração ou indício de crime. Pode abordá-lo apenas por rotina? Explique."),
+    _question(12, "BGR", "Um suspeito desarmado abandona o veículo e foge a pé. Como deve proceder e quais limitações observar?"),
+    _question(13, "BGR", "Um veículo fura uma blitz em alta velocidade. Você pode abrir fogo imediatamente? Explique a conduta correta."),
+    _question(14, "BGR", "Quais condições e cuidados devem ser respeitados para utilizar ROCAM ou helicóptero durante o patrulhamento?"),
+    _question(15, "BGR", "Um cidadão oferece dinheiro para você ignorar uma ocorrência. Como deve proceder?"),
+    _question(16, "MENTALITY", "Durante uma abordagem, o cidadão provoca e xinga, mas cumpre todas as ordens. Como você reage?"),
+    _question(17, "MENTALITY", "Um superior determina algo que viola regra do servidor. O que você faz e como comunica?"),
+    _question(18, "MENTALITY", "Você presencia um policial abusando da autoridade e ele pede silêncio por ser seu amigo. Como procede?"),
+    _question(19, "MENTALITY", "Você percebe que tomou uma decisão errada e prejudicou sua equipe. Como reage depois da ocorrência?"),
+    _question(20, "MENTALITY", "Qual é a principal função de um policial dentro de um servidor de RP?"),
 )
 
 
@@ -317,7 +329,7 @@ class RecruitmentService:
             else:
                 version_id = int(version["id"])
             cursor = await connection.execute(
-                "SELECT id FROM recruitment_campaigns WHERE guild_id=? ORDER BY id LIMIT 1",
+                "SELECT * FROM recruitment_campaigns WHERE guild_id=? ORDER BY id LIMIT 1",
                 (guild_id,),
             )
             campaign = await cursor.fetchone()
@@ -348,6 +360,17 @@ class RecruitmentService:
                 campaign_id = int(cursor.lastrowid)
             else:
                 campaign_id = int(campaign["id"])
+                if int(campaign["form_version_id"] or 0) != version_id:
+                    existing_count = await connection.execute(
+                        "SELECT COUNT(*) AS total FROM recruitment_applications WHERE campaign_id=?",
+                        (campaign_id,),
+                    )
+                    has_applications = int((await existing_count.fetchone())["total"]) > 0
+                    if str(campaign["status"]) == "DRAFT" or not has_applications:
+                        await connection.execute(
+                            "UPDATE recruitment_campaigns SET form_version_id=?, updated_at=? WHERE id=?",
+                            (version_id, now, campaign_id),
+                        )
                 if created_default_version:
                     await connection.execute(
                         """
@@ -491,6 +514,11 @@ class RecruitmentService:
             result["status"] = "OPEN"
         if result["status"] == "OPEN" and result["closes_at"] and now >= result["closes_at"]:
             result["status"] = "CLOSED"
+        question_count = await self.database.fetchone(
+            "SELECT COUNT(*) AS total FROM recruitment_form_version_questions WHERE form_version_id=?",
+            (result["form_version_id"],),
+        )
+        result["question_count"] = int(question_count["total"]) if question_count else 0
         return result
 
     async def eligibility(self, guild_id: int, discord_id: int) -> dict[str, object]:
@@ -1622,7 +1650,7 @@ class RecruitmentService:
         )
         if not application:
             raise NotFoundError("Candidatura não encontrada.")
-        questions, integrity, interviews, evaluations, notes, adaptations, history = await self._dossier_rows(
+        questions, integrity, interviews, evaluations, practical, notes, adaptations, history = await self._dossier_rows(
             application_id
         )
         counts = Counter(str(event["event_type"]) for event in integrity)
@@ -1657,6 +1685,7 @@ class RecruitmentService:
             },
             "interviews": [dict(row) for row in interviews],
             "evaluations": [dict(row) for row in evaluations],
+            "practical_assessments": [dict(row) for row in practical],
             "notes": [dict(row) for row in notes],
             "adaptations": [dict(row) for row in adaptations],
             "history": [dict(row) for row in history],
@@ -1670,6 +1699,7 @@ class RecruitmentService:
             self.database.fetchall("SELECT * FROM recruitment_integrity_events WHERE application_id=? ORDER BY occurred_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_interviews WHERE application_id=? ORDER BY scheduled_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_evaluations WHERE application_id=? ORDER BY evaluated_at", (application_id,)),
+            self.database.fetchall("SELECT * FROM recruitment_practical_assessments WHERE application_id=? ORDER BY evaluated_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_internal_notes WHERE application_id=? ORDER BY created_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_adaptations WHERE application_id=? ORDER BY created_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_history WHERE application_id=? ORDER BY created_at,id", (application_id,)),
@@ -1903,6 +1933,81 @@ class RecruitmentService:
                 await self.analysis_service.enqueue_final_if_enabled(
                     guild_id, application_id, evaluator_id, connection
                 )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def record_practical_assessment(
+        self,
+        guild_id: int,
+        application_id: int,
+        evaluator_id: int,
+        expected_version: int,
+        *,
+        scenario: str,
+        scores: Mapping[str, int],
+        result: str,
+        observation: str | None,
+    ) -> dict[str, object]:
+        normalized_scenario = scenario.strip()
+        normalized_result = result.strip().upper()
+        allowed = {
+            "communication", "approach", "safety", "positioning", "interpretation",
+            "rules", "proportionality", "emotional_control", "decision_making",
+            "radio", "teamwork", "obedience", "initiative", "posture",
+        }
+        if len(normalized_scenario) < 3 or len(normalized_scenario) > 200:
+            raise ValidationError("Informe o cenário da avaliação prática.")
+        if normalized_result not in {"FIT", "UNFIT", "REEVALUATE"}:
+            raise ValidationError("Resultado da avaliação prática inválido.")
+        if set(scores) - allowed or not scores:
+            raise ValidationError("Critérios da avaliação prática inválidos.")
+        normalized_scores = {str(key): int(value) for key, value in scores.items()}
+        if any(value < 0 or value > 10 for value in normalized_scores.values()):
+            raise ValidationError("As notas práticas devem estar entre 0 e 10.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application = await self._application_for_update(
+                connection, guild_id, application_id, expected_version
+            )
+            self._prevent_self_review(application, evaluator_id)
+            if application["status"] not in {"INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
+                raise ConflictError("A candidatura ainda não está pronta para avaliação prática.")
+            await connection.execute(
+                """
+                INSERT INTO recruitment_practical_assessments(
+                    guild_id, application_id, evaluator_id, scenario,
+                    scores_json, result, observation, evaluated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    guild_id, application_id, evaluator_id, normalized_scenario,
+                    json.dumps(normalized_scores, ensure_ascii=False, sort_keys=True),
+                    normalized_result, (observation or "").strip()[:2000] or None, now,
+                ),
+            )
+            cursor = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET stage='PRACTICAL', status='FINAL_REVIEW', updated_at=?, version=version+1
+                WHERE id=? AND version=? AND status=?
+                """,
+                (now, application_id, expected_version, application["status"]),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("A candidatura foi avaliada simultaneamente.")
+            await self._history(
+                connection, guild_id, application_id, "PRACTICAL_ASSESSMENT_COMPLETED",
+                evaluator_id, "Avaliação prática registrada; aguardando decisão humana.",
+                {"scenario": normalized_scenario, "result": normalized_result, "scores": normalized_scores},
+            )
+            await self._public_status_notification(connection, guild_id, application_id, "FINAL_REVIEW", now)
+            await self._review_card_notification(connection, guild_id, application_id, "FINAL_REVIEW", expected_version + 1, now)
+            await self.audit.record(
+                guild_id, "RECRUITMENT_PRACTICAL_ASSESSMENT", actor_id=evaluator_id,
+                target_id=int(application["discord_id"]),
+                after={"application_id": application_id, "result": normalized_result, "scenario": normalized_scenario},
+                connection=connection,
+            )
         return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
 
     @block_source_cutover_writes("Recrutamento")

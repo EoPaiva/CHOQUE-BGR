@@ -126,6 +126,45 @@ export async function evaluateRecruitmentInterview(formData: FormData) {
   revalidatePath(`/recruitment/${input.applicationId}`);
 }
 
+const practicalSchema = versioned.extend({
+  scenario: z.string().trim().min(3).max(200),
+  result: z.enum(["FIT", "UNFIT", "REEVALUATE"]),
+  observation: z.string().trim().max(2000).optional(),
+  communication: z.coerce.number().int().min(0).max(10),
+  approach: z.coerce.number().int().min(0).max(10),
+  safety: z.coerce.number().int().min(0).max(10),
+  proportionality: z.coerce.number().int().min(0).max(10),
+  decisionMaking: z.coerce.number().int().min(0).max(10),
+  radio: z.coerce.number().int().min(0).max(10),
+  teamwork: z.coerce.number().int().min(0).max(10),
+  posture: z.coerce.number().int().min(0).max(10),
+});
+
+export async function recordRecruitmentPractical(formData: FormData) {
+  const input = practicalSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/practical`, {
+    method: "POST",
+    body: JSON.stringify({
+      expected_version: input.expectedVersion,
+      scenario: input.scenario,
+      result: input.result,
+      observation: input.observation || null,
+      scores: {
+        communication: input.communication,
+        approach: input.approach,
+        safety: input.safety,
+        proportionality: input.proportionality,
+        decision_making: input.decisionMaking,
+        radio: input.radio,
+        teamwork: input.teamwork,
+        posture: input.posture,
+      },
+    }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+  revalidatePath("/recruits");
+}
+
 const decisionSchema = versioned.extend({
   decision: z.enum(["approve", "reject"]),
   internalReason: z.string().trim().min(3).max(2000),

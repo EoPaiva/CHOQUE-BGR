@@ -3297,15 +3297,25 @@ async def audit(
     request: Request,
     actor: Actor,
     limit: int = Query(100, ge=1, le=250),
+    action: str = Query("", max_length=100),
+    actor_id: str = Query("", max_length=30),
     search: str = Query("", max_length=100),
 ) -> Any:
     if not (actor.can("decisions.view") or actor.can("audit.read")):
         raise HTTPException(403, "Permissão insuficiente para consultar auditoria.")
     normalized_search = search.strip()
     params: list[object] = [actor.guild_id]
-    search_clause = ""
+    filters = ["guild_id=?"]
+    normalized_action = action.strip().upper()
+    if normalized_action:
+        filters.append("action=?")
+        params.append(normalized_action)
+    normalized_actor_id = actor_id.strip()
+    if normalized_actor_id.isdigit():
+        filters.append("actor_id=?")
+        params.append(int(normalized_actor_id))
     if normalized_search:
-        search_clause = " AND (action LIKE ? OR CAST(actor_id AS TEXT) LIKE ? OR CAST(target_id AS TEXT) LIKE ? OR reason LIKE ? OR correlation_id LIKE ?)"
+        filters.append("(action LIKE ? OR CAST(actor_id AS TEXT) LIKE ? OR CAST(target_id AS TEXT) LIKE ? OR reason LIKE ? OR correlation_id LIKE ?)")
         pattern = f"%{normalized_search}%"
         params.extend((pattern, pattern, pattern, pattern, pattern))
     params.append(limit + 1)
@@ -3313,7 +3323,7 @@ async def audit(
         f"""
         SELECT id, correlation_id, action, actor_id, target_id, reason,
                created_at, delivery_status, delivered_at
-        FROM audit_logs WHERE guild_id=?{search_clause}
+        FROM audit_logs WHERE {" AND ".join(filters)}
         ORDER BY created_at DESC, id DESC LIMIT ?
         """,
         tuple(params),

@@ -926,6 +926,34 @@ def test_audit_enforces_its_limit_and_decision_permission(api_client) -> None:
     assert forbidden.status_code == 403
 
 
+def test_audit_supports_structured_action_and_actor_filters(api_client) -> None:
+    client, _, _ = api_client
+    headers = _headers(ADMIN_DISCORD_ID)
+
+    unfiltered = client.get("/v1/audit?limit=50", headers=headers)
+    assert unfiltered.status_code == 200
+    rows = unfiltered.json()
+    if rows:
+        action = rows[0]["action"]
+        actor_id = rows[0]["actor_id"]
+        by_action = client.get(
+            f"/v1/audit?limit=50&action={action}", headers=headers
+        )
+        assert by_action.status_code == 200
+        assert all(row["action"] == action for row in by_action.json())
+        if actor_id is not None:
+            by_actor = client.get(
+                f"/v1/audit?limit=50&actor_id={actor_id}", headers=headers
+            )
+            assert by_actor.status_code == 200
+            assert all(row["actor_id"] == actor_id for row in by_actor.json())
+
+    ignored_invalid_actor = client.get(
+        "/v1/audit?limit=50&actor_id=not-a-number", headers=headers
+    )
+    assert ignored_invalid_actor.status_code == 200
+
+
 def test_member_detail_allows_only_the_actors_own_dossier_without_permission(
     api_client,
 ) -> None:

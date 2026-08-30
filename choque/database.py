@@ -5049,6 +5049,72 @@ BEGIN
 END;
 """
 
+MIGRATION_072 = """
+-- Instructor roster changes invalidate the fixed Discord team message too.
+-- The bot scheduler reconciles it on the next pass, while direct panel
+-- actions refresh it immediately after the transaction commits.
+CREATE TRIGGER IF NOT EXISTS trg_course_instructor_roster_dirty_insert
+AFTER INSERT ON course_instructor_profiles
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    VALUES(NEW.guild_id,'DIRTY','DIRTY')
+    ON CONFLICT(guild_id) DO UPDATE SET instructor_status='DIRTY';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_course_instructor_roster_dirty_update
+AFTER UPDATE OF active,can_primary,can_auxiliary,can_assume,reserve_mode,display_name
+ON course_instructor_profiles
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    VALUES(NEW.guild_id,'DIRTY','DIRTY')
+    ON CONFLICT(guild_id) DO UPDATE SET instructor_status='DIRTY';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_course_instructor_habilitation_roster_dirty
+AFTER INSERT ON course_instructor_habilitations
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    SELECT i.guild_id,'DIRTY','DIRTY' FROM course_instructor_profiles i WHERE i.id=NEW.instructor_id
+    ON CONFLICT(guild_id) DO UPDATE SET instructor_status='DIRTY';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_course_instructor_habilitation_roster_dirty_update
+AFTER UPDATE OF active ON course_instructor_habilitations
+BEGIN
+    INSERT INTO course_panel_sync(guild_id,schedule_status,instructor_status)
+    SELECT i.guild_id,'DIRTY','DIRTY' FROM course_instructor_profiles i WHERE i.id=NEW.instructor_id
+    ON CONFLICT(guild_id) DO UPDATE SET instructor_status='DIRTY';
+END;
+"""
+
+MIGRATION_073 = """
+-- A turma pode ter vários auxiliares. Os campos legados continuam preenchidos
+-- com o primeiro auxiliar para compatibilidade com integrações antigas.
+CREATE TABLE IF NOT EXISTS course_schedule_rule_auxiliaries (
+    rule_id INTEGER NOT NULL REFERENCES course_schedule_rules(id) ON DELETE CASCADE,
+    instructor_id INTEGER NOT NULL REFERENCES course_instructor_profiles(id) ON DELETE RESTRICT,
+    assigned_by INTEGER,
+    assigned_at INTEGER NOT NULL,
+    PRIMARY KEY(rule_id, instructor_id)
+);
+CREATE TABLE IF NOT EXISTS course_class_auxiliaries (
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE CASCADE,
+    instructor_id INTEGER NOT NULL REFERENCES course_instructor_profiles(id) ON DELETE RESTRICT,
+    assigned_by INTEGER,
+    assigned_at INTEGER NOT NULL,
+    PRIMARY KEY(class_id, instructor_id)
+);
+INSERT OR IGNORE INTO course_schedule_rule_auxiliaries(rule_id,instructor_id,assigned_at)
+SELECT id, auxiliary_instructor_id, COALESCE(created_at, 0)
+FROM course_schedule_rules
+WHERE auxiliary_instructor_id IS NOT NULL;
+INSERT OR IGNORE INTO course_class_auxiliaries(class_id,instructor_id,assigned_by,assigned_at)
+SELECT id, auxiliary_instructor_id, created_by, COALESCE(created_at, 0)
+FROM course_classes
+WHERE auxiliary_instructor_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_course_rule_auxiliaries_instructor
+ON course_schedule_rule_auxiliaries(instructor_id, rule_id);
+CREATE INDEX IF NOT EXISTS ix_course_class_auxiliaries_instructor
+ON course_class_auxiliaries(instructor_id, class_id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5121,6 +5187,8 @@ MIGRATIONS = (
     (69, MIGRATION_069),
     (70, MIGRATION_070),
     (71, MIGRATION_071),
+    (72, MIGRATION_072),
+    (73, MIGRATION_073),
 )
 
 

@@ -103,13 +103,6 @@ CHANNEL_SPECS = (
         "Central do membro",
         known_id=1540546961114013706,
     ),
-    ChannelSpec("member.requests", "member", "📥", "Solicitacoes", known_id=1540540585289715722),
-    ChannelSpec("member.career", "member", "📈", "Carreira", known_id=1540560219359412264),
-    ChannelSpec("member.discipline", "member", "⚖️", "Disciplina", known_id=1540565258404626552),
-    ChannelSpec(
-        "member.activity", "member", "📊", "Atividade semanal", known_id=1540578026071396372
-    ),
-    ChannelSpec("member.ranking", "member", "🏆", "Ranking de horas", known_id=1540540587307040810),
     # Cadastro público permanece na Recepção; a categoria Registro é interna/legada.
     ChannelSpec("registration.panel", "reception", "📝", "Cadastro", known_id=1540546963454304326),
     # 07 Informacoes
@@ -277,12 +270,12 @@ LEGACY_NAME_ALIASES = {
     "👥│efetivo-em-serviço": "point.active",
     "📈│hierarquia": "info.hierarchy",
     "⚙️│configurações-do-bot": "management.config",
-    "📥│solicitações": "member.requests",
-    "📈│carreira": "member.career",
-    "⚖️│disciplina": "member.discipline",
+    "📥│solicitações": "member.central",
+    "📈│carreira": "member.central",
+    "⚖️│disciplina": "member.central",
     "🎯│treinamentos": "courses.panel",
-    "📊│atividade-semanal": "member.activity",
-    "🏆│ranking-de-horas": "member.ranking",
+    "📊│atividade-semanal": "member.central",
+    "🏆│ranking-de-horas": "member.central",
     "📋│requisitos": "recruitment.requirements",
     "📝│recrutamento": "recruitment.panel",
     "🎫│atendimento": "ticket.panel",

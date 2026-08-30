@@ -1126,7 +1126,13 @@ class DisciplineCommands(commands.Cog):
                         message_id=excluded.message_id,
                         updated_at=excluded.updated_at
                     """,
-                    (guild.id, page_number, channel.id, message.id, self.services.discipline.clock()),
+                    (
+                        guild.id,
+                        page_number,
+                        channel.id,
+                        message.id,
+                        self.services.discipline.clock(),
+                    ),
                 )
             for row in stored[len(embeds) :]:
                 old_channel = guild.get_channel(int(row["channel_id"]))
@@ -1147,9 +1153,7 @@ class DisciplineCommands(commands.Cog):
                     "DELETE FROM discipline_adv_panel_pages WHERE guild_id=? AND page_number=?",
                     (guild.id, int(row["page_number"])),
                 )
-            await self.services.settings.upsert_panel(
-                guild.id, "ADV", channel.id, messages[0].id
-            )
+            await self.services.settings.upsert_panel(guild.id, "ADV", channel.id, messages[0].id)
             if not messages[0].pinned:
                 try:
                     await messages[0].pin(reason="Painel global de ADVs ativas")
@@ -1268,6 +1272,14 @@ class DisciplineCommands(commands.Cog):
                     guild.id,
                 )
             channel_id = await self.services.settings.get(guild.id, "discipline_panel_channel_id")
+            layout = await self.services.settings.get(guild.id, "discord_layout_registry_v2", {})
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
+            if channel_id and central_id and int(channel_id) == int(central_id):
+                continue
             channel = guild.get_channel(int(channel_id)) if channel_id else None
             if isinstance(channel, discord.TextChannel):
                 try:

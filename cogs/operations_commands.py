@@ -28,6 +28,12 @@ def get_bot(interaction: discord.Interaction) -> ChoqueBot:
     return cast("ChoqueBot", interaction.client)
 
 
+def require_member_access(interaction: discord.Interaction) -> discord.Member:
+    if not interaction.guild or not isinstance(interaction.user, discord.Member):
+        raise ValidationError("Use este painel dentro do servidor.")
+    return interaction.user
+
+
 async def require_member(interaction: discord.Interaction, permission: str) -> discord.Member:
     if not interaction.guild or not isinstance(interaction.user, discord.Member):
         raise ValidationError("Use este painel dentro do servidor.")
@@ -225,28 +231,30 @@ async def patrol_report_embed(bot: ChoqueBot, guild: discord.Guild) -> discord.E
     return embed
 
 
-def consolidated_report_text(
-    data: dict[str, object], *, include_evidence: bool = False
-) -> str:
+def consolidated_report_text(data: dict[str, object], *, include_evidence: bool = False) -> str:
     report = data["report"]
     members = data["members"]
     occurrences = data["occurrences"]
     evidence = data["evidence"]
-    member_lines = "\n".join(
-        f"• {row['rank_name'] or 'Sem patente'} • <@{row['discord_id']}>"
-        for row in members[:25]
-    ) or "Nenhum integrante congelado."
-    occurrence_lines = "\n".join(
-        f"• <@{row['subject_discord_id']}> • {row['category_title']}"
-        + (f" • `{row['article_code']}`" if row["article_code"] else "")
-        for row in occurrences[:15]
-    ) or "Nenhuma ocorrência registrada."
+    member_lines = (
+        "\n".join(
+            f"• {row['rank_name'] or 'Sem patente'} • <@{row['discord_id']}>"
+            for row in members[:25]
+        )
+        or "Nenhum integrante congelado."
+    )
+    occurrence_lines = (
+        "\n".join(
+            f"• <@{row['subject_discord_id']}> • {row['category_title']}"
+            + (f" • `{row['article_code']}`" if row["article_code"] else "")
+            for row in occurrences[:15]
+        )
+        or "Nenhuma ocorrência registrada."
+    )
     evidence_lines = ""
     if include_evidence:
         evidence_lines = "\n\n**EVIDÊNCIAS**\n" + (
-            "\n".join(
-                f"• `{row['evidence_type']}` • {row['locator']}" for row in evidence[:15]
-            )
+            "\n".join(f"• `{row['evidence_type']}` • {row['locator']}" for row in evidence[:15])
             or "Nenhuma evidência vinculada."
         )
     observations = report.get("observations") or "Sem observações finais."
@@ -265,9 +273,7 @@ def consolidated_report_text(
     )[:3900]
 
 
-def member_safe_report_data(
-    data: dict[str, object], discord_id: int
-) -> dict[str, object]:
+def member_safe_report_data(data: dict[str, object], discord_id: int) -> dict[str, object]:
     """Limit a member copy to their own occurrence and no evidence locators."""
     return {
         **data,
@@ -302,14 +308,26 @@ def preserved_patrol_channel_policy(
 
 
 async def member_center_embed(bot: ChoqueBot, guild: discord.Guild) -> discord.Embed:
-    return branded_embed(
+    embed = branded_embed(
         bot.config.branding,
         title="🏠 CENTRAL DO MEMBRO • CHOQUE - BGR",
         description=(
-            "Acesso unificado aos serviços da corporação. Os botões operacionais abaixo respondem "
-            "de forma privada; os atalhos levam aos painéis oficiais sem criar fluxos duplicados."
+            "Escolha uma área abaixo. O menu e seus dados serão abertos de forma privada, "
+            "sem poluir o canal e sem criar solicitações duplicadas."
         ),
     )
+    embed.add_field(
+        name="Sua vida funcional",
+        value="🪪 Perfil • 📈 Carreira • 📊 Atividade • 🏆 Ranking",
+        inline=False,
+    )
+    embed.add_field(
+        name="Serviços",
+        value="📥 Solicitações • 🎓 Formação • ⚖️ Disciplina • 🚔 Operações",
+        inline=False,
+    )
+    embed.set_footer(text=f"{bot.config.branding.footer} • Respostas privadas e auditadas")
+    return embed
 
 
 class PatrolCentralView(ErrorView):
@@ -551,9 +569,9 @@ class PatrolReportView(ErrorView):
         if not rows:
             raise NotFoundError("Você ainda não possui patrulhas registradas.")
         row = rows[0]
-        commanders = await get_bot(
-            interaction
-        ).services.operations.patrol_commander_history(member.guild.id, int(row["id"]))
+        commanders = await get_bot(interaction).services.operations.patrol_commander_history(
+            member.guild.id, int(row["id"])
+        )
         command_lines = [
             f"{discord_timestamp(entry['started_at'], 't')}–"
             f"{discord_timestamp(entry['ended_at'], 't') if entry['ended_at'] else 'agora'} "
@@ -621,9 +639,7 @@ class PatrolReportView(ErrorView):
         style=discord.ButtonStyle.primary,
         custom_id="choque:operations:report:consolidated:v1",
     )
-    async def consolidated(
-        self, interaction: discord.Interaction, _: discord.ui.Button
-    ) -> None:
+    async def consolidated(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         member = await require_member(interaction, "patrol.view.self")
         data = await get_bot(interaction).services.duty_patrols.latest_report_for_member(
             member.guild.id, member.id
@@ -741,28 +757,57 @@ class PendingSwapView(ErrorView):
         self.add_item(PendingSwapSelect(rows))
 
 
+class MemberHomeButton(discord.ui.Button):
+    def __init__(self) -> None:
+        super().__init__(label="Central", emoji="🏠", style=discord.ButtonStyle.secondary, row=4)
+        self.custom_id = "choque:operations:member:home:v1"
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        member = require_member_access(interaction)
+        await interaction.response.edit_message(
+            embed=await member_center_embed(get_bot(interaction), member.guild),
+            view=MemberOperationsView(),
+        )
+
+
+class MemberRefreshButton(discord.ui.Button):
+    def __init__(self) -> None:
+        super().__init__(label="Atualizar", emoji="🔄", style=discord.ButtonStyle.secondary, row=4)
+        self.custom_id = "choque:operations:member:refresh:v1"
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        member = require_member_access(interaction)
+        await interaction.response.edit_message(
+            embed=await member_center_embed(get_bot(interaction), member.guild),
+            view=MemberOperationsView(),
+        )
+
+
+def add_member_navigation(view: discord.ui.View) -> discord.ui.View:
+    """Append shared navigation to an ephemeral member subpanel."""
+    view.add_item(MemberHomeButton())
+    view.add_item(MemberRefreshButton())
+    return view
+
+
 class MemberOperationsView(ErrorView):
+    """The only public member panel; every module opens privately from here."""
+
     def __init__(self, links: list[tuple[str, str, str]] | None = None) -> None:
         super().__init__(timeout=None)
-        for label, emoji, url in links or []:
-            self.add_item(
-                discord.ui.Button(
-                    label=label[:80], emoji=emoji, style=discord.ButtonStyle.link, url=url
-                )
-            )
 
     @discord.ui.button(
         label="Operações",
         emoji="🚔",
         style=discord.ButtonStyle.primary,
         custom_id="choque:operations:member:patrol:v1",
-        row=0,
+        row=2,
     )
     async def patrol(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         member = await require_member(interaction, "patrol.view.self")
         await interaction.response.send_message(
             embed=await patrol_central_embed(get_bot(interaction), member.guild),
-            view=PatrolCentralView(),
+            view=add_member_navigation(PatrolCentralView()),
             ephemeral=True,
         )
 
@@ -771,7 +816,7 @@ class MemberOperationsView(ErrorView):
         emoji="🎖️",
         style=discord.ButtonStyle.secondary,
         custom_id="choque:operations:member:qualifications:v1",
-        row=0,
+        row=2,
     )
     async def qualifications(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         member = await require_member(interaction, "qualification.view.self")
@@ -788,7 +833,13 @@ class MemberOperationsView(ErrorView):
                     f"**{course['name']}**"
                 )
         await interaction.response.send_message(
-            "\n".join(lines) or "Nenhuma qualificação configurada.", ephemeral=True
+            embed=branded_embed(
+                get_bot(interaction).config.branding,
+                title="🎖️ Minhas qualificações",
+                description="\n".join(lines) or "Nenhuma qualificação configurada.",
+            ),
+            view=add_member_navigation(discord.ui.View(timeout=300)),
+            ephemeral=True,
         )
 
     @discord.ui.button(
@@ -796,7 +847,7 @@ class MemberOperationsView(ErrorView):
         emoji="🪪",
         style=discord.ButtonStyle.secondary,
         custom_id="choque:operations:member:identity:v1",
-        row=0,
+        row=2,
     )
     async def identity(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         member = await require_member(interaction, "patrol.view.self")
@@ -808,6 +859,7 @@ class MemberOperationsView(ErrorView):
         await interaction.response.send_message(
             f"✅ Identidade conferida • patente **{result.rank_name or 'não identificada'}** • "
             f"situação `{result.sync_status}` • nick esperado `{result.expected_nickname}`.",
+            view=add_member_navigation(discord.ui.View(timeout=300)),
             ephemeral=True,
         )
 
@@ -816,7 +868,7 @@ class MemberOperationsView(ErrorView):
         emoji="🔁",
         style=discord.ButtonStyle.primary,
         custom_id="choque:operations:member:swap:v1",
-        row=0,
+        row=3,
     )
     async def swap(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_member(interaction, "swap.request")
@@ -831,7 +883,7 @@ class MemberOperationsView(ErrorView):
         emoji="📨",
         style=discord.ButtonStyle.success,
         custom_id="choque:operations:member:swap-response:v1",
-        row=0,
+        row=3,
     )
     async def swap_response(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         member = await require_member(interaction, "swap.respond")
@@ -851,6 +903,136 @@ class MemberOperationsView(ErrorView):
         await interaction.response.send_message(
             "Selecione uma solicitação:", view=PendingSwapView(rows), ephemeral=True
         )
+
+    async def _open_category(self, interaction: discord.Interaction, category: str) -> None:
+        member = require_member_access(interaction)
+        bot = get_bot(interaction)
+        if category == "profile":
+            from cogs.career_commands import CareerPanelView, build_career_profile_embed
+
+            await interaction.response.send_message(
+                embed=await build_career_profile_embed(bot, member.guild, member.id),
+                view=add_member_navigation(CareerPanelView()),
+                ephemeral=True,
+            )
+        elif category == "career":
+            from cogs.career_commands import CareerPanelView, build_career_landing_embed
+
+            await interaction.response.send_message(
+                embed=build_career_landing_embed(bot),
+                view=add_member_navigation(CareerPanelView()),
+                ephemeral=True,
+            )
+        elif category == "activity":
+            from cogs.activity_commands import ActivityPanelView, build_activity_landing_embed
+
+            await interaction.response.send_message(
+                embed=await build_activity_landing_embed(bot, member.guild),
+                view=add_member_navigation(ActivityPanelView()),
+                ephemeral=True,
+            )
+        elif category == "requests":
+            from cogs.request_commands import RequestPanelView, build_request_landing_embed
+
+            await interaction.response.send_message(
+                embed=build_request_landing_embed(bot),
+                view=add_member_navigation(RequestPanelView()),
+                ephemeral=True,
+            )
+        elif category == "training":
+            from cogs.training_commands import TrainingPanelView, build_training_landing_embed
+
+            await interaction.response.send_message(
+                embed=build_training_landing_embed(bot),
+                view=add_member_navigation(TrainingPanelView()),
+                ephemeral=True,
+            )
+        elif category == "ranking":
+            from cogs.personnel_commands import RankingPeriodView, build_ranking_landing_embed
+
+            await interaction.response.send_message(
+                embed=build_ranking_landing_embed(bot),
+                view=add_member_navigation(RankingPeriodView()),
+                ephemeral=True,
+            )
+        elif category == "discipline":
+            from cogs.discipline_commands import DisciplinePanelView, build_discipline_landing_embed
+
+            await interaction.response.send_message(
+                embed=build_discipline_landing_embed(bot),
+                view=add_member_navigation(DisciplinePanelView()),
+                ephemeral=True,
+            )
+
+    @discord.ui.button(
+        label="Perfil",
+        emoji="🪪",
+        style=discord.ButtonStyle.primary,
+        custom_id="choque:operations:member:profile:v2",
+        row=0,
+    )
+    async def profile(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._open_category(interaction, "profile")
+
+    @discord.ui.button(
+        label="Carreira",
+        emoji="📈",
+        style=discord.ButtonStyle.primary,
+        custom_id="choque:operations:member:career:v2",
+        row=0,
+    )
+    async def career(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._open_category(interaction, "career")
+
+    @discord.ui.button(
+        label="Atividade",
+        emoji="📊",
+        style=discord.ButtonStyle.primary,
+        custom_id="choque:operations:member:activity:v2",
+        row=0,
+    )
+    async def activity(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._open_category(interaction, "activity")
+
+    @discord.ui.button(
+        label="Solicitações",
+        emoji="📥",
+        style=discord.ButtonStyle.success,
+        custom_id="choque:operations:member:requests:v2",
+        row=1,
+    )
+    async def requests(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._open_category(interaction, "requests")
+
+    @discord.ui.button(
+        label="Formação",
+        emoji="🎓",
+        style=discord.ButtonStyle.success,
+        custom_id="choque:operations:member:training:v2",
+        row=1,
+    )
+    async def training(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._open_category(interaction, "training")
+
+    @discord.ui.button(
+        label="Ranking",
+        emoji="🏆",
+        style=discord.ButtonStyle.secondary,
+        custom_id="choque:operations:member:ranking:v2",
+        row=1,
+    )
+    async def ranking(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._open_category(interaction, "ranking")
+
+    @discord.ui.button(
+        label="Disciplina",
+        emoji="⚖️",
+        style=discord.ButtonStyle.secondary,
+        custom_id="choque:operations:member:discipline:v2",
+        row=1,
+    )
+    async def discipline(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._open_category(interaction, "discipline")
 
 
 class AdminMemberSelect(discord.ui.UserSelect):
@@ -1215,9 +1397,7 @@ class ReportOccurrenceModal(ErrorModal, title="Registrar ocorrência na PTR"):
     category_code = discord.ui.TextInput(
         label="Código da categoria", placeholder="Ex.: ABANDONO_PTR", max_length=80
     )
-    article_code = discord.ui.TextInput(
-        label="Artigo (opcional)", required=False, max_length=80
-    )
+    article_code = discord.ui.TextInput(label="Artigo (opcional)", required=False, max_length=80)
     reason = discord.ui.TextInput(label="Motivo", min_length=3, max_length=300)
     description = discord.ui.TextInput(
         label="Descrição", style=discord.TextStyle.paragraph, min_length=3, max_length=1200
@@ -1289,15 +1469,11 @@ class ReportOccurrenceSubjectView(ErrorView):
 
 
 class ReportEvidenceModal(ErrorModal, title="Adicionar evidência ao relatório"):
-    evidence_type = discord.ui.TextInput(
-        label="Tipo: IMAGE, LINK, FILE ou NOTE", max_length=10
-    )
+    evidence_type = discord.ui.TextInput(label="Tipo: IMAGE, LINK, FILE ou NOTE", max_length=10)
     locator = discord.ui.TextInput(
         label="Link ou conteúdo da nota", style=discord.TextStyle.paragraph, max_length=2000
     )
-    description = discord.ui.TextInput(
-        label="Descrição (opcional)", required=False, max_length=500
-    )
+    description = discord.ui.TextInput(label="Descrição (opcional)", required=False, max_length=500)
 
     def __init__(self, report_id: int) -> None:
         super().__init__()
@@ -1565,9 +1741,7 @@ class CommanderRulesModal(ErrorModal, title="Regra do comandante automático"):
     require_qualification = discord.ui.TextInput(
         label="Qualificação obrigatória? SIM ou NÃO", max_length=10
     )
-    minimum_rank_level = discord.ui.TextInput(
-        label="Nível mínimo da patente", max_length=6
-    )
+    minimum_rank_level = discord.ui.TextInput(label="Nível mínimo da patente", max_length=6)
     reassign_higher = discord.ui.TextInput(
         label="Trocar se superior entrar? SIM ou NÃO", max_length=10
     )
@@ -1577,13 +1751,9 @@ class CommanderRulesModal(ErrorModal, title="Regra do comandante automático"):
         self.qualification_id = qualification_id
         self.priority = [str(value) for value in config["selection_priority"]]
         self.enabled.default = "SIM" if config["enabled"] else "NÃO"
-        self.require_qualification.default = (
-            "SIM" if config["require_qualification"] else "NÃO"
-        )
+        self.require_qualification.default = "SIM" if config["require_qualification"] else "NÃO"
         self.minimum_rank_level.default = str(config["minimum_rank_level"])
-        self.reassign_higher.default = (
-            "SIM" if config["reassign_when_higher_rank_joins"] else "NÃO"
-        )
+        self.reassign_higher.default = "SIM" if config["reassign_when_higher_rank_joins"] else "NÃO"
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         actor = await require_admin(interaction, "patrol.commander.override")
@@ -1710,9 +1880,7 @@ class CommanderPrioritySelect(discord.ui.Select):
             require_qualification=bool(config["require_qualification"]),
             required_qualification_id=config["required_qualification_id"],
             minimum_rank_level=int(config["minimum_rank_level"]),
-            reassign_when_higher_rank_joins=bool(
-                config["reassign_when_higher_rank_joins"]
-            ),
+            reassign_when_higher_rank_joins=bool(config["reassign_when_higher_rank_joins"]),
             selection_priority=COMMANDER_PRIORITY_PRESETS[self.values[0]],
         )
         await interaction.response.edit_message(
@@ -1757,7 +1925,8 @@ class CommanderHistoryPatrolSelect(discord.ui.Select):
             for row in rows
         ]
         await interaction.response.edit_message(
-            content="### Histórico de comando\n" + ("\n\n".join(lines) or "Sem comandante registrado."),
+            content="### Histórico de comando\n"
+            + ("\n\n".join(lines) or "Sem comandante registrado."),
             view=None,
         )
 
@@ -1856,9 +2025,7 @@ class PatrolAdjustmentActionView(ErrorView):
         await require_admin(interaction, "patrol.manage")
         await interaction.response.edit_message(
             content="Selecione alguém que esteja presente na call e tenha ponto ativo:",
-            view=PatrolAdjustmentMemberView(
-                self.patrol_id, self.voice_channel_id, "ASSIGN"
-            ),
+            view=PatrolAdjustmentMemberView(self.patrol_id, self.voice_channel_id, "ASSIGN"),
         )
 
     @discord.ui.button(label="Remover ausente", emoji="➖", style=discord.ButtonStyle.danger)
@@ -1866,9 +2033,7 @@ class PatrolAdjustmentActionView(ErrorView):
         await require_admin(interaction, "patrol.manage")
         await interaction.response.edit_message(
             content="Selecione alguém que já não esteja presente na call:",
-            view=PatrolAdjustmentMemberView(
-                self.patrol_id, self.voice_channel_id, "REMOVE"
-            ),
+            view=PatrolAdjustmentMemberView(self.patrol_id, self.voice_channel_id, "REMOVE"),
         )
 
 
@@ -1897,9 +2062,7 @@ class PatrolAdjustmentSelect(discord.ui.Select):
                 f"### Viatura {int(patrol['sequence_number']):02d} • corrigir composição\n"
                 "A presença real na call será conferida novamente no servidor."
             ),
-            view=PatrolAdjustmentActionView(
-                int(patrol["id"]), int(patrol["voice_channel_id"])
-            ),
+            view=PatrolAdjustmentActionView(int(patrol["id"]), int(patrol["voice_channel_id"])),
         )
 
 
@@ -1913,12 +2076,8 @@ class PatrolChannelConfigModal(ErrorModal, title="Configurar call de patrulha"):
     logical_key = discord.ui.TextInput(
         label="Identificação lógica", placeholder="patrol.alfa", max_length=100
     )
-    capacity = discord.ui.TextInput(
-        label="Capacidade (0 = sem limite)", max_length=2
-    )
-    automatic_clock = discord.ui.TextInput(
-        label="Ponto automático? SIM ou NÃO", max_length=10
-    )
+    capacity = discord.ui.TextInput(label="Capacidade (0 = sem limite)", max_length=2)
+    automatic_clock = discord.ui.TextInput(label="Ponto automático? SIM ou NÃO", max_length=10)
     allowed_roles = discord.ui.TextInput(
         label="IDs de cargos permitidos (opcional)",
         placeholder="123, 456",
@@ -1930,18 +2089,14 @@ class PatrolChannelConfigModal(ErrorModal, title="Configurar call de patrulha"):
         super().__init__()
         self.channel_id = channel.id
         self.channel_name = channel.name
-        self.logical_key.default = str(
-            (row or {}).get("logical_key") or f"patrol.{channel.id}"
-        )
+        self.logical_key.default = str((row or {}).get("logical_key") or f"patrol.{channel.id}")
         self.capacity.default = str((row or {}).get("capacity") or 0)
         self.automatic_clock.default = (
             "SIM" if row is None or bool(row.get("automatic_clock")) else "NÃO"
         )
         self.allowed_roles.default = ", ".join(
             str(value)
-            for value in json.loads(
-                str((row or {}).get("allowed_role_ids_json") or "[]")
-            )
+            for value in json.loads(str((row or {}).get("allowed_role_ids_json") or "[]"))
         )
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
@@ -2029,15 +2184,15 @@ class OccurrenceCategoryConfigModal(ErrorModal, title="Configurar categoria de o
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         actor = await require_admin(interaction, "patrol.manage")
-        category_id = (
-            await get_bot(interaction).services.duty_patrols.configure_occurrence_category(
-                actor.guild.id,
-                actor.id,
-                code=str(self.code),
-                title=str(self.category_title),
-                description=str(self.description),
-                active=parse_panel_bool(str(self.active), "Categoria ativa"),
-            )
+        category_id = await get_bot(
+            interaction
+        ).services.duty_patrols.configure_occurrence_category(
+            actor.guild.id,
+            actor.id,
+            code=str(self.code),
+            title=str(self.category_title),
+            description=str(self.description),
+            active=parse_panel_bool(str(self.active), "Categoria ativa"),
         )
         await interaction.response.send_message(
             f"✅ Categoria **#{category_id}** salva e auditada.", ephemeral=True
@@ -2163,10 +2318,7 @@ class AdminShiftExceptionModal(ErrorModal, title="Correção excepcional de pont
             await operations_cog.refresh_panels(actor.guild)
         message = f"✅ Correção `{result['action']}` registrada com antes/depois e motivo."
         if result.get("vehicle_error"):
-            message += (
-                "\n⚠️ O ponto ficou em **Efetivo sem viatura**: "
-                f"{result['vehicle_error']}"
-            )
+            message += f"\n⚠️ O ponto ficou em **Efetivo sem viatura**: {result['vehicle_error']}"
         await interaction.response.send_message(message, ephemeral=True)
 
 
@@ -2333,9 +2485,7 @@ class PatrolManagementView(ErrorView):
     )
     async def members(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_admin(interaction, "patrol.manage")
-        rows = await get_bot(interaction).services.operations.active_patrols(
-            interaction.guild.id
-        )
+        rows = await get_bot(interaction).services.operations.active_patrols(interaction.guild.id)
         if not rows:
             await interaction.response.edit_message(
                 content="Nenhuma viatura ativa para corrigir.", view=self
@@ -2384,9 +2534,7 @@ class PatrolManagementView(ErrorView):
         style=discord.ButtonStyle.danger,
         row=1,
     )
-    async def shift_exception(
-        self, interaction: discord.Interaction, _: discord.ui.Button
-    ) -> None:
+    async def shift_exception(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_admin(interaction, "shift.adjust")
         await interaction.response.edit_message(
             content=(
@@ -2795,15 +2943,34 @@ class OperationsCommands(commands.Cog):
             await self.services.settings.upsert_panel(guild.id, panel_type, channel.id, message.id)
             return message
 
+    async def _consolidate_member_panel_records(
+        self, guild: discord.Guild, channel: discord.TextChannel, central: discord.Message
+    ) -> None:
+        """Retire exact legacy member-panel messages and point their records at the hub."""
+        panel_types = ("ABSENCE", "REQUESTS", "CAREER", "DISCIPLINE", "ACTIVITY", "RANKING")
+        retired: set[int] = set()
+        for panel_type in panel_types:
+            panel = await self.services.settings.get_panel(guild.id, panel_type)
+            if panel and int(panel["channel_id"]) == channel.id:
+                message_id = int(panel["message_id"])
+                if message_id != central.id and message_id not in retired:
+                    try:
+                        message = await channel.fetch_message(message_id)
+                        await message.delete()
+                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                        pass
+                    retired.add(message_id)
+            await self.services.settings.upsert_panel(guild.id, panel_type, channel.id, central.id)
+
     async def _member_links(self, guild: discord.Guild) -> list[tuple[str, str, str]]:
         channels = await self._registry(guild.id)
         definitions = (
             ("Ponto", "⏱️", "point.panel"),
-            ("Solicitações", "📥", "member.requests"),
-            ("Carreira", "📈", "member.career"),
-            ("Disciplina", "⚖️", "member.discipline"),
-            ("Atividade", "📊", "member.activity"),
-            ("Ranking", "🏆", "member.ranking"),
+            ("Solicitações", "📥", "member.central"),
+            ("Carreira", "📈", "member.central"),
+            ("Disciplina", "⚖️", "member.central"),
+            ("Atividade", "📊", "member.central"),
+            ("Ranking", "🏆", "member.central"),
             ("Treinamentos", "🎓", "courses.panel"),
         )
         return [
@@ -2838,13 +3005,14 @@ class OperationsCommands(commands.Cog):
                 PatrolReportView(),
             )
         if isinstance(central, discord.TextChannel):
-            await self._upsert_panel(
+            message = await self._upsert_panel(
                 guild,
                 "MEMBER_CENTRAL",
                 central,
                 await member_center_embed(self.bot, guild),
-                MemberOperationsView(await self._member_links(guild)),
+                MemberOperationsView(),
             )
+            await self._consolidate_member_panel_records(guild, central, message)
 
     async def refresh_panels_safely(self, guild: discord.Guild) -> None:
         try:
@@ -2855,9 +3023,7 @@ class OperationsCommands(commands.Cog):
         except Exception:
             LOGGER.exception("Falha no refresh agrupado de Operações da guild %s", guild.id)
 
-    async def reconcile_patrol_commanders(
-        self, guild: discord.Guild, *, reason: str
-    ) -> int:
+    async def reconcile_patrol_commanders(self, guild: discord.Guild, *, reason: str) -> int:
         changed = 0
         for patrol in await self.services.operations.active_patrols(guild.id):
             channel = guild.get_channel(int(patrol["voice_channel_id"]))
@@ -2885,17 +3051,11 @@ class OperationsCommands(commands.Cog):
             if not isinstance(channel, discord.VoiceChannel):
                 continue
             occupants[channel.id] = [
-                (member.id, member.display_name)
-                for member in channel.members
-                if not member.bot
+                (member.id, member.display_name) for member in channel.members if not member.bot
             ]
-        return await self.services.operations.sync_patrol_voice_presence(
-            guild.id, occupants
-        )
+        return await self.services.operations.sync_patrol_voice_presence(guild.id, occupants)
 
-    async def duty_voice_snapshot(
-        self, guild: discord.Guild
-    ) -> dict[int, list[dict[str, object]]]:
+    async def duty_voice_snapshot(self, guild: discord.Guild) -> dict[int, list[dict[str, object]]]:
         rows = await self.services.operations.patrol_channels(guild.id, "ACTIVE")
         snapshot: dict[int, list[dict[str, object]]] = {}
         for row in rows:
@@ -2928,9 +3088,7 @@ class OperationsCommands(commands.Cog):
             waiting_id = await self.services.operations.waiting_channel_id(guild.id)
             waiting = guild.get_channel(waiting_id) if waiting_id else None
             if not isinstance(waiting, discord.VoiceChannel):
-                await self.reconcile_patrol_commanders(
-                    guild, reason="RESTART_RECONCILIATION"
-                )
+                await self.reconcile_patrol_commanders(guild, reason="RESTART_RECONCILIATION")
                 return
             active_rows = await self.services.operations.patrol_channels(guild.id, "ACTIVE")
             free_channels = [
@@ -3128,9 +3286,7 @@ class OperationsCommands(commands.Cog):
                 if changed:
                     await self.refresh_panels(guild)
             except Exception:
-                LOGGER.exception(
-                    "Falha na reconciliação de comandantes da guild %s", guild.id
-                )
+                LOGGER.exception("Falha na reconciliação de comandantes da guild %s", guild.id)
 
     @commander_reconciliation_loop.before_loop
     async def before_commander_reconciliation(self) -> None:

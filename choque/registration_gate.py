@@ -794,6 +794,158 @@ class RegistrationGateService:
             )
         return await self.get(registration_id)
 
+    async def reactivate_by_discord_id(
+        self,
+        guild_id: int,
+        discord_id: int,
+        *,
+        actor_id: int,
+        reason: str,
+    ):
+        """Restaura um cadastro desligado, preservando sua identidade histórica.
+
+        ``reopen_for_review`` só altera a portaria e, por isso, deixaria um
+        membro ``DISMISSED`` bloqueado pelo ``registration_intent``. A ação
+        administrativa de reativação precisa restaurar os dois lados da fonte
+        de verdade: o membro volta a ``ACTIVE`` e o registro volta a
+        ``REGISTERED``. A sincronização de cargos/nickname é feita pela outbox
+        depois do commit; nenhuma mensagem histórica é apagada.
+        """
+        normalized_reason = reason.strip()
+        if len(normalized_reason) < 3:
+            raise ValidationError("Informe o motivo da reativação do cadastro.")
+        initial = await self.status(guild_id, discord_id)
+        if not initial:
+            raise NotFoundError("Nenhum cadastro encontrado para este ID Discord.")
+        if initial["member_id"] is None:
+            # A record without a member is a candidate cycle, not a former
+            # member. Keep the existing, safe re-open semantics for it.
+            return await self.reopen_for_review(
+                int(initial["id"]), actor_id=actor_id, reason=normalized_reason
+            )
+        if initial["member_status"] == "ACTIVE" and initial["status"] == "REGISTERED":
+            # A repetição da ação administrativa é segura e idempotente.
+            return initial
+        now = utc_now_ms()
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                """
+                SELECT r.*, m.id AS linked_member_id, m.status AS linked_member_status,
+                       m.rank_id, m.mta_nick AS member_mta_nick,
+                       m.character_id AS member_character_id, rnk.name AS rank_name
+                FROM registration_gate_records r
+                LEFT JOIN members m ON m.id=r.member_id
+                LEFT JOIN ranks rnk ON rnk.id=m.rank_id
+                WHERE r.guild_id=? AND r.discord_id=?
+                """,
+                (guild_id, discord_id),
+            )
+            record = await cursor.fetchone()
+            if not record:
+                raise NotFoundError("Nenhum cadastro encontrado para este ID Discord.")
+
+            member_id = record["linked_member_id"]
+            previous_member_status = str(record["linked_member_status"] or "")
+            if previous_member_status == "ACTIVE" and record["status"] == "REGISTERED":
+                raise ConflictError("Este cadastro já está ativo.")
+            if previous_member_status not in {"DISMISSED", "SUSPENDED", "AWAY", "RESERVE", "PENDING"}:
+                raise ConflictError("O perfil não está em um estado que possa ser reativado.")
+
+            punishment_cursor = await connection.execute(
+                """
+                SELECT id, status, punishment_type FROM punishments
+                WHERE guild_id=? AND member_id=? AND punishment_type='DISMISSAL'
+                  AND status IN ('SCHEDULED','ACTIVE')
+                ORDER BY id
+                """,
+                (guild_id, int(member_id)),
+            )
+            active_dismissals = await punishment_cursor.fetchall()
+            for punishment in active_dismissals:
+                await connection.execute(
+                    """
+                    UPDATE punishments
+                    SET status='REVOKED', revoked_by=?, revoked_at=?, revoke_reason=?
+                    WHERE id=? AND status IN ('SCHEDULED','ACTIVE')
+                    """,
+                    (actor_id, now, normalized_reason, int(punishment["id"])),
+                )
+                await self.audit.record(
+                    guild_id,
+                    "PUNISHMENT_REVOKED",
+                    actor_id=actor_id,
+                    target_id=discord_id,
+                    before={
+                        "punishment_id": int(punishment["id"]),
+                        "status": str(punishment["status"]),
+                        "type": str(punishment["punishment_type"]),
+                    },
+                    after={"status": "REVOKED", "reason": normalized_reason},
+                    reason=normalized_reason,
+                    connection=connection,
+                    deliver_immediately=False,
+                )
+
+            await connection.execute(
+                "UPDATE members SET status='ACTIVE', updated_at=? WHERE id=?",
+                (now, int(member_id)),
+            )
+            access_tier = self._tier_for_member(record)
+            await connection.execute(
+                """
+                UPDATE registration_gate_records
+                SET status='REGISTERED', access_tier=?, source='ADMIN_APPROVAL',
+                    member_id=?, mta_nick=COALESCE(mta_nick, ?),
+                    bgr_id=COALESCE(bgr_id, ?), conflict_code=NULL,
+                    conflict_member_id=NULL, sync_status='PENDING', sync_error=NULL,
+                    completed_at=COALESCE(completed_at, ?), reviewed_at=?, reviewed_by=?,
+                    review_reason=?, delivery_status='PENDING', version=version+1,
+                    updated_at=?
+                WHERE id=?
+                """,
+                (
+                    access_tier,
+                    int(member_id),
+                    record["member_mta_nick"],
+                    record["member_character_id"],
+                    now,
+                    now,
+                    actor_id,
+                    normalized_reason,
+                    now,
+                    int(record["id"]),
+                ),
+            )
+            await self._enqueue_member_sync(connection, guild_id, discord_id, actor_id)
+            await self._event(
+                connection,
+                guild_id=guild_id,
+                registration_id=int(record["id"]),
+                event_type="REGISTRATION_ACCESS_GRANTED",
+                actor_id=actor_id,
+                source="ADMIN_APPROVAL",
+                metadata={
+                    "operation": "REACTIVATE_BY_DISCORD_ID",
+                    "member_id": int(member_id),
+                    "previous_member_status": previous_member_status,
+                },
+            )
+            await self.audit.record(
+                guild_id,
+                "REGISTRATION_REACTIVATED",
+                actor_id=actor_id,
+                target_id=discord_id,
+                before={
+                    "registration_status": str(record["status"]),
+                    "member_status": previous_member_status,
+                },
+                after={"registration_status": "REGISTERED", "member_status": "ACTIVE"},
+                reason=normalized_reason,
+                connection=connection,
+                deliver_immediately=False,
+            )
+        return await self.status(guild_id, discord_id)
+
     async def directory(
         self,
         guild_id: int,

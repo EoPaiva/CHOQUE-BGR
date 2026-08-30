@@ -83,6 +83,7 @@ class SettingsService:
         "training_panel_channel_id": None,
         "course_schedule_channel_id": None,
         "course_instructor_channel_id": None,
+        "course_instructor_fallback_channel_id": None,
         "course_reconfirmation_required": True,
         "course_change_notice_hours": 24,
         "activity_panel_channel_id": None,

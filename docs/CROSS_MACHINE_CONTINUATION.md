@@ -16,21 +16,24 @@ O agente deve:
 
 1. parar em um ponto seguro, sem transação, migration ou deploy pela metade;
 2. executar os testes proporcionais ao último corte concluído;
-3. atualizar obrigatoriamente:
+3. aos aproximadamente 10% restantes, parar de abrir novos cortes e atualizar obrigatoriamente os
+   seis documentos:
    - `PROJECT_HANDOFF.md`;
    - `PROJECT_STATE.md`;
    - `SESSION_HANDOFF.md`;
    - `docs/SITE_REFORMULATION_EXECPLAN.md`;
    - `docs/SITE_REFORMULATION_HANDOFF.md`;
+   - `docs/CROSS_MACHINE_CONTINUATION.md`;
 4. registrar alterações incompletas, testes, bloqueios e próxima ação exata;
 5. fazer commit de todo arquivo necessário à retomada;
 6. fazer push para `private/main`;
 7. confirmar que o SHA local e `private/main` são iguais;
 8. confirmar que nenhuma alteração foi enviada acidentalmente a `origin/main`.
 
-Esse fechamento deve ocorrer antes da troca de máquina, às 08:35 quando aplicável e quando restarem
-aproximadamente 10% da janela de contexto. Se o runtime não mostrar a porcentagem, o agente deve
-antecipar o checkpoint usando sinais conservadores.
+Dos 10% aos 5% restantes, executar apenas gates, revisão, reconciliação remota, correções do
+checkpoint, commit e push. Esse fechamento também deve ocorrer antes da troca de máquina e às 08:35
+quando aplicável. Se o runtime não mostrar a porcentagem, o agente deve antecipar o checkpoint usando
+sinais conservadores.
 
 ## Opção A — o projeto já existe no outro computador
 

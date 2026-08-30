@@ -385,6 +385,55 @@ def test_registration_gate_dashboard_configuration_and_review(api_client) -> Non
     assert decision.json()["status"] == "BLOCKED"
 
 
+def test_high_command_can_reactivate_registration_by_discord_id(api_client) -> None:
+    client, database_path, seeded = api_client
+    now = 1_700_000_300_000
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO registration_gate_records(
+                guild_id, discord_id, status, access_tier, mta_nick, bgr_id,
+                member_id, source, sync_status, reviewed_at, reviewed_by,
+                review_reason, created_at, updated_at
+            ) VALUES (?, ?, 'REGISTERED', 'MEMBER', 'Membro_Teste', '10', ?,
+                      'ADMIN_APPROVAL', 'SYNCED', ?, ?, 'Cadastro aprovado', ?, ?)
+            """,
+            (
+                GUILD_ID,
+                MEMBER_DISCORD_ID,
+                seeded["member_id"],
+                now,
+                ADMIN_DISCORD_ID,
+                now,
+                now,
+            ),
+        )
+        connection.execute(
+            "UPDATE members SET status='DISMISSED' WHERE id=?",
+            (seeded["member_id"],),
+        )
+        connection.commit()
+
+    denied = client.post(
+        "/v1/registration-gate/reactivate",
+        headers=_headers(INSTRUCTOR_DISCORD_ID),
+        json={"discord_id": str(MEMBER_DISCORD_ID), "reason": "Sem autorização"},
+    )
+    assert denied.status_code == 403
+
+    response = client.post(
+        "/v1/registration-gate/reactivate",
+        headers=_headers(ADMIN_DISCORD_ID),
+        json={
+            "discord_id": str(MEMBER_DISCORD_ID),
+            "reason": "Novo ciclo autorizado pelo Alto Comando",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "REGISTERED"
+    assert response.json()["member_status"] == "ACTIVE"
+
+
 def test_ticket_operations_configuration_is_registry_validated_and_command_only(
     api_client,
 ) -> None:

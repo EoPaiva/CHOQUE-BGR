@@ -798,7 +798,13 @@ class CareerCommands(commands.Cog):
                 )
                 message = await channel.fetch_message(int(row["channel_message_id"]))
                 await message.edit(embed=self._notification_embed("DISMISSAL", payload))
-            except (discord.NotFound, discord.Forbidden, discord.HTTPException, ValueError, KeyError):
+            except (
+                discord.NotFound,
+                discord.Forbidden,
+                discord.HTTPException,
+                ValueError,
+                KeyError,
+            ):
                 LOGGER.exception(
                     "Falha ao atualizar ID in-game no desligamento publicado #%s",
                     row["id"],
@@ -968,6 +974,16 @@ class CareerCommands(commands.Cog):
             except Exception:
                 LOGGER.exception("Falha ao reconciliar desligamentos já publicados")
             channel_id = await self.bot.services.settings.get(guild.id, "career_panel_channel_id")
+            layout = await self.bot.services.settings.get(
+                guild.id, "discord_layout_registry_v2", {}
+            )
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
+            if channel_id and central_id and int(channel_id) == int(central_id):
+                continue
             channel = guild.get_channel(int(channel_id)) if channel_id else None
             if not isinstance(channel, discord.TextChannel):
                 continue

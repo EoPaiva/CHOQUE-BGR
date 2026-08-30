@@ -2,7 +2,7 @@ import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/com
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, label } from "@/lib/format";
 
-import { decideRegistrationGate, updateRegistrationGateConfiguration } from "../actions";
+import { decideRegistrationGate, reactivateRegistration, updateRegistrationGateConfiguration } from "../actions";
 
 type Row = Record<string, unknown>;
 type Resource = { resource_id: number; name: string };
@@ -54,7 +54,17 @@ export default async function RegistrationGatePage() {
       { label: "ACHADOS", value: data.findings.length, tone: data.findings.length ? "danger" : "success" },
     ]} />
 
-    <section className="command-section"><SectionHeader index="01" title="Cadastros para revisão" meta="Decisões humanas, transacionais e auditadas" />
+    <section className="command-section registration-reactivation"><SectionHeader index="01" title="Reativar cadastro" meta="Restaurar um membro desligado sem apagar histórico" />
+      <form action={reactivateRegistration} className="registration-reactivation-form">
+        <div><strong>Restauração administrativa</strong><span>Use somente após confirmar a autorização para devolver o acesso ao membro.</span></div>
+        <label>ID Discord<input name="discordId" inputMode="numeric" pattern="[0-9]{15,20}" placeholder="777223419577630765" required /></label>
+        <label>Motivo<textarea minLength={3} maxLength={500} name="reason" placeholder="Informe por que o cadastro será reativado" required rows={2} /></label>
+        <label>Confirmação<input name="confirmation" placeholder="Digite REATIVAR" required /></label>
+        <button className="button button-primary compact" type="submit">Reativar cadastro</button>
+      </form>
+    </section>
+
+    <section className="command-section"><SectionHeader index="02" title="Cadastros para revisão" meta="Decisões humanas, transacionais e auditadas" />
       <DataTable caption="Cadastros para revisão" rows={data.records} columns={[
         { key: "id", label: "PROTOCOLO", render: (row) => <strong>CAD-{String(row.id).padStart(4, "0")}</strong> },
         { key: "discord_id", label: "DISCORD", render: (row) => <code>{String(row.discord_id)}</code> },
@@ -78,7 +88,7 @@ export default async function RegistrationGatePage() {
       ]} />
     </section>
 
-    <section className="command-section settings-section"><SectionHeader index="02" title="Configuração de acesso" meta="Recursos localizados exclusivamente pelo registry de IDs" />
+    <section className="command-section settings-section"><SectionHeader index="03" title="Configuração de acesso" meta="Recursos localizados exclusivamente pelo registry de IDs" />
       <div className="settings-grid">
         <ResourceSetting title="Cargo não cadastrado" settingKey="unregistered_role_id" current={config.unregistered_role_id} resources={data.resources.roles} />
         <ResourceSetting title="Cargo de candidato" settingKey="candidate_role_id" current={config.candidate_role_id} resources={data.resources.roles} />
@@ -94,7 +104,7 @@ export default async function RegistrationGatePage() {
       </div>
     </section>
 
-    <section className="command-section"><SectionHeader index="03" title="Integridade das permissões" meta={`${classificationCounts.ONBOARDING_VISIBLE?.length ?? 0} recursos de entrada • ${classificationCounts.MEMBER_ONLY?.length ?? 0} internos • ${classificationCounts.STAFF_ONLY?.length ?? 0} staff`} />
+    <section className="command-section"><SectionHeader index="04" title="Integridade das permissões" meta={`${classificationCounts.ONBOARDING_VISIBLE?.length ?? 0} recursos de entrada • ${classificationCounts.MEMBER_ONLY?.length ?? 0} internos • ${classificationCounts.STAFF_ONLY?.length ?? 0} staff`} />
       <DataTable caption="Achados de integridade" rows={data.findings} columns={[
         { key: "finding_type", label: "ACHADO", render: (row) => <Status value={row.finding_type} /> },
         { key: "resource_id", label: "RECURSO", render: (row) => <code>{String(row.resource_id ?? "—")}</code> },

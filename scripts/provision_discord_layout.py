@@ -129,9 +129,6 @@ CHANNEL_LAYOUT: dict[int, tuple[str, str]] = {
     # Administracao
     1540540583704141915: ("admin", "🛡️│central-administrativa"),
     1166681424154333277: ("admin", "⚙️│configurações-do-bot"),
-    # Central do membro
-    1540540585289715722: ("member", "📥│solicitações"),
-    1540540587307040810: ("member", "🏆│ranking-de-horas"),
     # Auditoria
     1146622066817253458: ("audit", "📜│auditoria-do-bot"),
     1146622066817253459: ("audit", "🛡️│moderação-discord"),

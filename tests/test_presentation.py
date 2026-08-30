@@ -36,7 +36,8 @@ def custom_ids(view) -> set[str]:
     return {str(item.custom_id) for item in view.children if item.custom_id}
 
 
-def test_rec_absence_alert_keeps_source_identity_in_all_persistent_actions() -> None:
+@pytest.mark.asyncio
+async def test_rec_absence_alert_keeps_source_identity_in_all_persistent_actions() -> None:
     view = AbsenceAlertView(1146622062895579186, 321)
     buttons = [item.item for item in view.children]
 
@@ -138,6 +139,7 @@ async def test_registration_and_point_panels_are_detailed_and_keep_persistent_ac
         "Candidatar-me agora",
         "Acompanhar candidatura",
         "Entrada por indicação",
+        "Confirmar Discord",
         "Requisitos",
     }
     assert {item.url for item in public_recruitment.children if item.url} == {
@@ -146,6 +148,7 @@ async def test_registration_and_point_panels_are_detailed_and_keep_persistent_ac
     }
     assert custom_ids(public_recruitment) == {
         "choque:recruitment:direct-indication:v1",
+        "choque:recruitment:verify-discord:v1",
         "choque:recruitment:requirements:v1",
     }
 

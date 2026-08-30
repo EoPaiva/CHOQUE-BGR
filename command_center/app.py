@@ -569,6 +569,11 @@ class RegistrationGateDecisionBody(StrictBody):
     member_id: int | None = Field(default=None, ge=1)
 
 
+class RegistrationGateReactivationBody(StrictBody):
+    discord_id: int = Field(gt=0)
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class RegistrationGateConfigurationBody(StrictBody):
     registration_gate_enabled: bool | None = None
     unregistered_role_id: int | None = Field(default=None, ge=1)
@@ -3032,6 +3037,23 @@ async def registration_gate_decision(
         )
     else:
         raise HTTPException(422, "Ação de Portaria não suportada.")
+    return plain(result)
+
+
+@app.post("/v1/registration-gate/reactivate")
+async def registration_gate_reactivate(
+    request: Request,
+    body: RegistrationGateReactivationBody,
+    actor: Actor,
+) -> Any:
+    """Restaura um cadastro pelo ID Discord, exclusivamente para o Alto Comando."""
+    require_permission(actor, "registration.directory.manage")
+    result = await request.app.state.services.registration_gate.reactivate_by_discord_id(
+        actor.guild_id,
+        body.discord_id,
+        actor_id=actor.discord_id,
+        reason=body.reason,
+    )
     return plain(result)
 
 

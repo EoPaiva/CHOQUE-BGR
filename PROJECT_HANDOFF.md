@@ -13,12 +13,12 @@
   existente, sem confundir posse da conta com presença na guild.
 - O destino Git canônico desta fila é `private/main` (`EoPaiva/CHOQUE-BGR`). O remoto público
   `origin` não deve receber estes cortes sem ordem explícita do proprietário.
-- Antes de troca de máquina/sessão, e quando restarem aproximadamente 10% da janela de contexto,
-  interromper em ponto seguro, atualizar `PROJECT_HANDOFF.md`, `PROJECT_STATE.md`,
-  `SESSION_HANDOFF.md` e o ExecPlan, executar gates proporcionais, commitar tudo que for necessário
-  para a retomada e enviar somente blocos íntegros para `private/main`. Se a porcentagem exata não
-  estiver exposta pelo runtime, usar sinais conservadores de contexto/complexidade e antecipar o
-  checkpoint.
+- Aos aproximadamente 10% restantes da janela de contexto, interromper novos cortes e atualizar os
+  seis documentos: `PROJECT_STATE.md`, `PROJECT_HANDOFF.md`, `SESSION_HANDOFF.md`,
+  `docs/SITE_REFORMULATION_EXECPLAN.md`, `docs/SITE_REFORMULATION_HANDOFF.md` e
+  `docs/CROSS_MACHINE_CONTINUATION.md`. Dos 10% aos 5%, executar somente gates, revisão,
+  reconciliação remota, correções do checkpoint, commit e push para `private/main`. Se a porcentagem
+  não estiver exposta, usar sinais conservadores e antecipar o fechamento.
 - O procedimento completo para sincronizar, validar e retomar em outro computador está em
   `docs/CROSS_MACHINE_CONTINUATION.md`.
 

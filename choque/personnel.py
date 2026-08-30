@@ -27,6 +27,30 @@ class PersonnelService:
         self.audit = audit
         self.clock = clock
 
+    async def _promotion_course_gate(
+        self, connection: aiosqlite.Connection, guild_id: int, member_id: int, *, automatic: bool
+    ) -> None:
+        """Apply active, versioned course prerequisites to every promotion path."""
+        flag = "block_automatic" if automatic else "block_manual"
+        now = self.clock()
+        rules = await (
+            await connection.execute(
+                f"SELECT r.*, c.name AS course_name FROM course_promotion_rules r JOIN course_catalog c ON c.id=r.required_course_id WHERE r.guild_id=? AND r.active=1 AND r.effective_from<=? AND (r.effective_to IS NULL OR r.effective_to>?) AND r.{flag}=1 AND r.applies_to='ALL' ORDER BY r.id",
+                (guild_id, now, now),
+            )
+        ).fetchall()
+        for rule in rules:
+            completed = await (
+                await connection.execute(
+                    "SELECT 1 FROM course_qualifications WHERE guild_id=? AND member_id=? AND course_id=? AND result='APPROVED' LIMIT 1",
+                    (guild_id, member_id, rule["required_course_id"]),
+                )
+            ).fetchone()
+            if completed is None:
+                raise ConflictError(
+                    f"PROMOÇÃO BLOQUEADA: curso obrigatório {rule['course_name']} não concluído."
+                )
+
     async def change_rank(
         self,
         guild_id: int,
@@ -136,6 +160,11 @@ class PersonnelService:
             if action is PersonnelActionType.DEMOTION:
                 if member["rank_level"] is None or target_level >= current_level:
                     raise ValidationError("A nova patente precisa estar abaixo da patente atual.")
+
+            if action is PersonnelActionType.PROMOTION:
+                await self._promotion_course_gate(
+                    connection, guild_id, int(member["id"]), automatic=False
+                )
 
             now = self.clock()
             cursor = await connection.execute(

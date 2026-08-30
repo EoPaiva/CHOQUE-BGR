@@ -13,6 +13,7 @@ from .activity import ActivityService
 from .audit import AuditService
 from .career import CareerService
 from .config import AppConfig
+from .course_system import CourseManagementService
 from .database import Database
 from .discipline import DisciplineService
 from .duty_patrols import DutyPatrolService
@@ -101,6 +102,7 @@ class ChoqueBot(commands.Bot):
         career = CareerService(database, settings, audit, personnel, shifts)
         discipline = DisciplineService(database, audit)
         training = TrainingService(database, audit, settings=settings)
+        course_system = CourseManagementService(database, audit)
         activity = ActivityService(database, settings, audit, shifts)
         requests = RequestService(database, audit, clock=utc_now_ms)
         tickets = TicketService(database, settings, audit, members)
@@ -135,6 +137,7 @@ class ChoqueBot(commands.Bot):
             career=career,
             discipline=discipline,
             training=training,
+            course_system=course_system,
             activity=activity,
             requests=requests,
             tickets=tickets,
@@ -154,9 +157,11 @@ class ChoqueBot(commands.Bot):
             await permissions.ensure_defaults(self.guild_id)
             cutover = await validated_source_cutover(database, self.guild_id)
             if cutover.active and cutover.target_guild_id:
+                await course_system.ensure_defaults(cutover.target_guild_id)
                 await recruitment.ensure_defaults(cutover.target_guild_id)
                 await recruitment_analysis.ensure_defaults(cutover.target_guild_id)
             elif not await source_cutover_is_read_only(database, self.guild_id):
+                await course_system.ensure_defaults(self.guild_id)
                 await recruitment.ensure_defaults(self.guild_id)
                 await recruitment_analysis.ensure_defaults(self.guild_id)
             await financial_aid.ensure_defaults(self.guild_id)

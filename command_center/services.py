@@ -8,6 +8,7 @@ from choque.activity import ActivityService
 from choque.audit import AuditService
 from choque.career import CareerService
 from choque.config import Branding
+from choque.course_system import CourseManagementService
 from choque.database import Database
 from choque.discipline import DisciplineService
 from choque.members import MemberService
@@ -41,6 +42,7 @@ class CommandCenterServices:
     career: CareerService
     discipline: DisciplineService
     training: TrainingService
+    course_system: CourseManagementService
     activity: ActivityService
     requests: RequestService
     tickets: TicketService
@@ -65,7 +67,8 @@ class CommandCenterServices:
         personnel = PersonnelService(database, audit)
         career = CareerService(database, settings, audit, personnel, shifts)
         discipline = DisciplineService(database, audit)
-        training = TrainingService(database, audit)
+        training = TrainingService(database, audit, settings=settings)
+        course_system = CourseManagementService(database, audit)
         activity = ActivityService(database, settings, audit, shifts)
         requests = RequestService(database, audit)
         tickets = TicketService(database, settings, audit, members)
@@ -101,6 +104,7 @@ class CommandCenterServices:
             career,
             discipline,
             training,
+            course_system,
             activity,
             requests,
             tickets,

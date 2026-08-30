@@ -4713,6 +4713,276 @@ CREATE INDEX ix_recruitment_declared_discord
 ON recruitment_applications(guild_id, declared_discord_id, status);
 """
 
+MIGRATION_067 = """
+-- Course system v2: permanent definitions, recurring agenda, operational classes,
+-- attendance, instructor profiles, blackout dates, booster and versioned history.
+ALTER TABLE course_catalog ADD COLUMN category_id INTEGER;
+ALTER TABLE course_catalog ADD COLUMN duration_minute INTEGER NOT NULL DEFAULT 60 CHECK(duration_minute BETWEEN 1 AND 1440);
+ALTER TABLE course_catalog ADD COLUMN capacity INTEGER NOT NULL DEFAULT 20 CHECK(capacity BETWEEN 1 AND 500);
+ALTER TABLE course_catalog ADD COLUMN presence_min_percent REAL NOT NULL DEFAULT 80 CHECK(presence_min_percent BETWEEN 0 AND 100);
+ALTER TABLE course_catalog ADD COLUMN prerequisite_course_id INTEGER;
+CREATE TABLE IF NOT EXISTS course_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS course_instructor_profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    discord_id INTEGER NOT NULL,
+    display_name TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    can_primary INTEGER NOT NULL DEFAULT 1 CHECK(can_primary IN (0,1)),
+    can_auxiliary INTEGER NOT NULL DEFAULT 1 CHECK(can_auxiliary IN (0,1)),
+    can_assume INTEGER NOT NULL DEFAULT 1 CHECK(can_assume IN (0,1)),
+    reserve_mode INTEGER NOT NULL DEFAULT 0 CHECK(reserve_mode IN (0,1)),
+    max_courses INTEGER,
+    availability_json TEXT NOT NULL DEFAULT '{}',
+    notes TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, discord_id)
+);
+
+CREATE TABLE IF NOT EXISTS course_instructor_habilitations (
+    instructor_id INTEGER NOT NULL REFERENCES course_instructor_profiles(id) ON DELETE CASCADE,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    priority INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(instructor_id, course_id)
+);
+
+CREATE TABLE IF NOT EXISTS course_schedule_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+    start_minute INTEGER NOT NULL CHECK(start_minute BETWEEN 0 AND 1439),
+    duration_minute INTEGER NOT NULL CHECK(duration_minute BETWEEN 1 AND 1440),
+    capacity INTEGER NOT NULL CHECK(capacity BETWEEN 1 AND 500),
+    primary_instructor_id INTEGER REFERENCES course_instructor_profiles(id) ON DELETE SET NULL,
+    auxiliary_instructor_id INTEGER REFERENCES course_instructor_profiles(id) ON DELETE SET NULL,
+    recurrence TEXT NOT NULL DEFAULT 'WEEKLY',
+    effective_from INTEGER,
+    effective_to INTEGER,
+    channel_id INTEGER,
+    voice_channel_id INTEGER,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    version INTEGER NOT NULL DEFAULT 1,
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS course_classes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    schedule_rule_id INTEGER REFERENCES course_schedule_rules(id) ON DELETE SET NULL,
+    scheduled_at INTEGER NOT NULL,
+    duration_minute INTEGER NOT NULL,
+    capacity INTEGER NOT NULL,
+    primary_instructor_id INTEGER REFERENCES course_instructor_profiles(id) ON DELETE SET NULL,
+    auxiliary_instructor_id INTEGER REFERENCES course_instructor_profiles(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'SCHEDULED' CHECK(status IN ('SCHEDULED','CHANGED','POSTPONED','WAITING_INSTRUCTOR','IN_PROGRESS','COMPLETED','CANCELLED')),
+    extra INTEGER NOT NULL DEFAULT 0 CHECK(extra IN (0,1)),
+    original_scheduled_at INTEGER,
+    original_primary_instructor_id INTEGER,
+    original_auxiliary_instructor_id INTEGER,
+    started_at INTEGER,
+    finished_at INTEGER,
+    cancellation_reason TEXT,
+    next_action TEXT,
+    channel_id INTEGER,
+    voice_channel_id INTEGER,
+    message_id INTEGER,
+    version INTEGER NOT NULL DEFAULT 1,
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, schedule_rule_id, scheduled_at)
+);
+
+CREATE TABLE IF NOT EXISTS course_class_enrollments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    enrollment_status TEXT NOT NULL DEFAULT 'ENROLLED' CHECK(enrollment_status IN ('ENROLLED','CONFIRMED','WAITLIST','CANCELLED','RECONFIRMATION_REQUIRED')),
+    attendance_status TEXT NOT NULL DEFAULT 'NOT_VERIFIED' CHECK(attendance_status IN ('NOT_VERIFIED','PRESENT','ABSENT','LEFT_EARLY')),
+    result_status TEXT NOT NULL DEFAULT 'PENDING' CHECK(result_status IN ('PENDING','APPROVED','FAILED','ABSENT','CANCELLED','CLASS_CANCELLED')),
+    joined_at INTEGER,
+    left_at INTEGER,
+    total_presence_ms INTEGER NOT NULL DEFAULT 0,
+    presence_percent REAL NOT NULL DEFAULT 0,
+    enrolled_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(class_id, member_id)
+);
+
+CREATE TABLE IF NOT EXISTS course_attendance_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    event_type TEXT NOT NULL CHECK(event_type IN ('SNAPSHOT_PRESENT','JOIN','LEAVE','RECONNECT','EXCEPTION_RELEASE')),
+    occurred_at INTEGER NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS course_class_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE RESTRICT,
+    action TEXT NOT NULL,
+    actor_id INTEGER,
+    before_json TEXT NOT NULL DEFAULT '{}',
+    after_json TEXT NOT NULL DEFAULT '{}',
+    reason TEXT,
+    origin TEXT NOT NULL DEFAULT 'SYSTEM',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS course_blackout_dates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    created_by INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS course_schedule_suspensions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    created_by INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS course_panel_sync (
+    guild_id INTEGER PRIMARY KEY,
+    schedule_channel_id INTEGER,
+    schedule_message_id INTEGER,
+    instructor_channel_id INTEGER,
+    instructor_message_id INTEGER,
+    last_schedule_sync_at INTEGER,
+    last_instructor_sync_at INTEGER,
+    schedule_status TEXT NOT NULL DEFAULT 'PENDING',
+    instructor_status TEXT NOT NULL DEFAULT 'PENDING'
+);
+
+CREATE TABLE IF NOT EXISTS course_booster_config (
+    guild_id INTEGER PRIMARY KEY,
+    enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+    booster_role_id INTEGER,
+    boosts_for_role INTEGER NOT NULL DEFAULT 1 CHECK(boosts_for_role >= 1),
+    promotion_enabled INTEGER NOT NULL DEFAULT 1 CHECK(promotion_enabled IN (0,1)),
+    boosts_for_promotion INTEGER NOT NULL DEFAULT 2 CHECK(boosts_for_promotion >= 1),
+    rank_increment INTEGER NOT NULL DEFAULT 1 CHECK(rank_increment >= 1),
+    max_rank_level INTEGER,
+    updated_by INTEGER,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS course_booster_rewards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    discord_id INTEGER NOT NULL,
+    reward_type TEXT NOT NULL,
+    boost_count INTEGER NOT NULL,
+    rank_from_id INTEGER,
+    rank_to_id INTEGER,
+    idempotency_key TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE(guild_id, idempotency_key)
+);
+
+CREATE TABLE IF NOT EXISTS course_promotion_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    required_course_id INTEGER REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    applies_to TEXT NOT NULL DEFAULT 'ALL',
+    block_automatic INTEGER NOT NULL DEFAULT 1 CHECK(block_automatic IN (0,1)),
+    block_manual INTEGER NOT NULL DEFAULT 1 CHECK(block_manual IN (0,1)),
+    effective_from INTEGER NOT NULL,
+    effective_to INTEGER,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS ix_course_classes_week
+ON course_classes(guild_id, scheduled_at, status);
+CREATE INDEX IF NOT EXISTS ix_course_class_enrollments_member
+ON course_class_enrollments(guild_id, discord_id, enrollment_status);
+CREATE INDEX IF NOT EXISTS ix_course_attendance_events_class_member
+ON course_attendance_events(class_id, member_id, occurred_at);
+CREATE INDEX IF NOT EXISTS ix_course_instructor_habilitations_course
+ON course_instructor_habilitations(course_id, active, priority);
+"""
+
+MIGRATION_068 = """
+CREATE TABLE IF NOT EXISTS course_qualifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    course_name TEXT NOT NULL,
+    result TEXT NOT NULL CHECK(result IN ('APPROVED','FAILED')),
+    instructor_id INTEGER,
+    auxiliary_id INTEGER,
+    completed_at INTEGER NOT NULL,
+    notes TEXT,
+    UNIQUE(class_id, member_id)
+);
+CREATE INDEX IF NOT EXISTS ix_course_qualifications_member
+ON course_qualifications(guild_id, discord_id, result, completed_at);
+"""
+
+MIGRATION_069 = """
+CREATE TABLE IF NOT EXISTS course_class_call_access (
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE CASCADE,
+    guild_id INTEGER NOT NULL,
+    discord_id INTEGER NOT NULL,
+    access_type TEXT NOT NULL CHECK(access_type IN ('SNAPSHOT','INSTRUCTOR','AUXILIARY','COORDINATION','ADMIN','EXCEPTION')),
+    granted_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    reason TEXT,
+    PRIMARY KEY(class_id, discord_id)
+);
+CREATE TABLE IF NOT EXISTS course_class_confirmations (
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE CASCADE,
+    instructor_id INTEGER NOT NULL REFERENCES course_instructor_profiles(id) ON DELETE RESTRICT,
+    role TEXT NOT NULL CHECK(role IN ('PRIMARY','AUXILIARY')),
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','CONFIRMED','UNAVAILABLE','SUBSTITUTED')),
+    responded_at INTEGER,
+    reason TEXT,
+    PRIMARY KEY(class_id, instructor_id, role)
+);
+CREATE INDEX IF NOT EXISTS ix_course_call_access_active ON course_class_call_access(class_id, revoked_at);
+CREATE INDEX IF NOT EXISTS ix_course_confirmations_pending ON course_class_confirmations(class_id, status);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4780,6 +5050,9 @@ MIGRATIONS = (
     (64, MIGRATION_064),
     (65, MIGRATION_065),
     (66, MIGRATION_066),
+    (67, MIGRATION_067),
+    (68, MIGRATION_068),
+    (69, MIGRATION_069),
 )
 
 

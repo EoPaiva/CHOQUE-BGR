@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import {
   Activity,
+  CalendarDays,
   BookOpenCheck,
   BriefcaseBusiness,
   ChevronDown,
@@ -77,6 +78,7 @@ const groups: { label: string; items: NavigationItem[] }[] = [
       { href: "/officer-candidacies", label: "Oficialato", icon: ShieldCheck, permission: "officer.review" },
       { href: "/qualifications", label: "Qualificações", icon: BookOpenCheck, permission: "qualification.view.all" },
       { href: "/trainings", label: "Treinamentos", icon: GraduationCap, permission: "training.view.self" },
+      { href: "/course-system", label: "Agenda de cursos", icon: CalendarDays, permission: "training.manage" },
     ],
   },
   {

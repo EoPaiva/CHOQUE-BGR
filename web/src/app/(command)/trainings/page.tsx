@@ -5,7 +5,10 @@ import { dateTime, duration } from "@/lib/format";
 type Row = Record<string, unknown>;
 
 export default async function TrainingsPage() {
-  const data = await commandCenterFetch<{ catalog: Row[]; active: Row[]; history: Row[] }>("/v1/trainings");
+  const [data, system] = await Promise.all([
+    commandCenterFetch<{ catalog: Row[]; active: Row[]; history: Row[] }>("/v1/trainings"),
+    commandCenterFetch<{ courses: Row[]; instructors: Row[]; schedule: Row[]; dashboard: { classes: Row[]; pending_count: number } }>("/v1/course-system"),
+  ]);
   return <>
     <PageHeader code="EF / 05" title="Cursos e treinamentos" description="Catálogo institucional, requisitos, inscrições e histórico de turmas." />
     <MetricStrip items={[
@@ -24,6 +27,17 @@ export default async function TrainingsPage() {
           { key: "status", label: "STATUS", render: (row) => <Status value={row.status} /> },
           { key: "capacity", label: "VAGAS" },
         ]} />
+      </section>
+      <section className="command-section"><SectionHeader index="03" title="Agenda semanal" />
+        <DataTable caption="Turmas geradas pela agenda" rows={system.dashboard.classes} columns={[
+          { key: "course_name", label: "CURSO", render: (row) => <strong>{String(row.course_name)}</strong> },
+          { key: "scheduled_at", label: "DATA", render: (row) => dateTime(Number(row.scheduled_at)) },
+          { key: "primary_instructor_name", label: "INSTRUTOR", render: (row) => String(row.primary_instructor_name ?? "Sem instrutor") },
+          { key: "status", label: "STATUS", render: (row) => <Status value={row.status} /> },
+        ]} />
+      </section>
+      <section className="command-section"><SectionHeader index="04" title="Pendências" />
+        <MetricStrip items={[{ label: "PENDÊNCIAS ADMINISTRATIVAS", value: system.dashboard.pending_count, tone: system.dashboard.pending_count ? "warning" : "success" }]} />
       </section>
     </div>
   </>;

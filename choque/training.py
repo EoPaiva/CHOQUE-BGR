@@ -990,6 +990,31 @@ class TrainingService:
             )
 
         if member:
+            # Global course rules (for example Regras Gerais) are evaluated by
+            # the same database-backed rule used by promotion eligibility.
+            global_rules = await (
+                await connection.execute(
+                    """SELECT r.required_course_id, c.name AS required_course_name
+                    FROM course_promotion_rules r JOIN course_catalog c ON c.id=r.required_course_id
+                    WHERE r.guild_id=? AND r.active=1 AND r.applies_to='ALL'
+                      AND r.effective_from<=? AND (r.effective_to IS NULL OR r.effective_to>?)
+                    ORDER BY r.id""",
+                    (guild_id, self.clock(), self.clock()),
+                )
+            ).fetchall()
+            for global_rule in global_rules:
+                if int(global_rule["required_course_id"]) == int(course["id"]):
+                    continue
+                completed = await (
+                    await connection.execute(
+                        "SELECT 1 FROM course_qualifications WHERE guild_id=? AND member_id=? AND course_id=? AND result='APPROVED' LIMIT 1",
+                        (guild_id, member["id"], global_rule["required_course_id"]),
+                    )
+                ).fetchone()
+                if completed is None:
+                    reasons.append(
+                        f"curso obrigatório {global_rule['required_course_name']} não concluído"
+                    )
             minimum_rank = course["minimum_rank_level"]
             if minimum_rank is not None and int(member["rank_level"]) < int(minimum_rank):
                 cursor = await connection.execute(

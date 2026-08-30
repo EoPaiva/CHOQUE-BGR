@@ -3369,10 +3369,6 @@ async def recruitment_start_application(
             age=body.age,
             idempotency_key=body.idempotency_key,
             consent_accepted=body.consent_accepted,
-            # Candidate requests can only be produced by the BFF identity
-            # adapter. The web layer now accepts only an Auth.js Discord
-            # session; guild membership remains an independent fact.
-            account_ownership_verified=True,
             guild_membership_verified=candidate.guild_verified,
         )
     )

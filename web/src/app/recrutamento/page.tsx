@@ -135,7 +135,7 @@ export default async function RecruitmentLandingPage() {
           </div>
           <h2>O que você precisa</h2>
           <ul>
-            <li><Check size={15} /> Conta ativa no Discord</li>
+            <li><Check size={15} /> Idade mínima da campanha</li>
             <li><Check size={15} /> Nick e ID utilizados no BGR</li>
             <li><Check size={15} /> Noções de RP policial e códigos Q</li>
           </ul>

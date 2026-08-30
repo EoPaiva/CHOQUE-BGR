@@ -6,7 +6,7 @@ import { label } from "@/lib/format";
 
 import { RecruitmentAssignmentForm } from "../assignment-form";
 import { RecruitmentDecisionForm } from "../decision-form";
-import { addRecruitmentAdaptation, addRecruitmentNote, changeRecruitmentAssignment, confirmRecruitmentDecision, evaluateRecruitmentInterview, recommendRecruitmentDecision, reanalyzeRecruitmentApplication, recordRecruitmentAnalysisFeedback, recordRecruitmentPractical, recordRecruitmentTheoryEvaluation, scheduleRecruitmentInterview } from "../actions";
+import { addRecruitmentAdaptation, addRecruitmentNote, changeRecruitmentAssignment, confirmRecruitmentDecision, evaluateRecruitmentInterview, recommendRecruitmentDecision, reanalyzeRecruitmentApplication, recordRecruitmentAnalysisFeedback, recordRecruitmentPractical, recordRecruitmentTheoryEvaluation, recordRecruitmentInterviewResponse, scheduleRecruitmentInterview } from "../actions";
 
 type AnalysisEvidence = { text?: string; description?: string; question?: string; evidenceQuestionIds?: string[]; questionIds?: string[] };
 type AnalysisResult = {
@@ -41,6 +41,11 @@ type Dossier = {
   practical_assessments?: Record<string, unknown>[];
   theory_summary?: { score: number | null; evaluated: number; total: number; review_required: boolean };
   decision_review?: Record<string, unknown> | null;
+  decision_summary?: {
+    rp_score: number; bgr_score: number; mentality_score: number; theory_score: number | null;
+    interview_score: number | null; practical_score: number | null; final_score: number | null;
+    flags: number; recommendation: string;
+  };
   notes?: Record<string, unknown>[];
   adaptations?: Record<string, unknown>[];
   history: Record<string, unknown>[];
@@ -78,6 +83,7 @@ export default async function RecruitmentDossierPage({ params }: PageProps<"/rec
       { label: "INTEGRIDADE", value: data.integrity?.classification ?? "RESTRITA", tone: data.integrity?.classification === "NORMAL" ? "success" : "warning" },
       { label: "VERSÃO", value: String(application.version) },
     ]} />
+    {data.decision_summary && <section className="command-section"><SectionHeader index="00" title="Painel consolidado" meta="Apoio à decisão humana" /><div className="integrity-counts">{[["RP", data.decision_summary.rp_score], ["BGR", data.decision_summary.bgr_score], ["Mentalidade", data.decision_summary.mentality_score], ["Teórica", data.decision_summary.theory_score], ["Entrevista", data.decision_summary.interview_score], ["Prática", data.decision_summary.practical_score], ["Final", data.decision_summary.final_score]].map(([name, score]) => <div key={String(name)}><span>{String(name)}</span><strong>{score == null ? "—" : `${Number(score).toFixed(1)}%`}</strong></div>)}</div><p className="candidate-notice">Recomendação: {label(data.decision_summary.recommendation)} • Sinais: {data.decision_summary.flags}</p></section>}
     <div className="recruitment-dossier-grid">
       <div className="recruitment-dossier-main">
         <section className="command-section"><SectionHeader index="01" title="Identificação" meta={ownershipMeta} /><dl className="decision-fields"><div><dt>Discord</dt><dd><code>{String(application.discord_id)}</code></dd></div><div><dt>Usuário</dt><dd>{String(application.discord_global_name ?? application.discord_username)}</dd></div><div><dt>Nick BGR</dt><dd>{String(application.candidate_nick)}</dd></div><div><dt>ID BGR</dt><dd>{String(application.bgr_id)}</dd></div><div><dt>Idade declarada</dt><dd>{String(application.age)}</dd></div><div><dt>Enviado</dt><dd>{application.submitted_at ? new Date(Number(application.submitted_at)).toLocaleString("pt-BR") : "Ainda em rascunho"}</dd></div></dl></section>
@@ -94,7 +100,7 @@ export default async function RecruitmentDossierPage({ params }: PageProps<"/rec
           {data.automated_analysis.results.length > 1 && <div className="ai-analysis-history"><h3>Histórico preservado</h3>{data.automated_analysis.results.map((result) => <p key={result.id}><code>#{result.id}</code><span>{label(result.analysis_type)} • rubrica v{result.rubric_version}</span><StatusLabel label={result.status} tone={result.status === "COMPLETED" ? "success" : "warning"} /></p>)}</div>}
         </div></details>}
         {data.integrity && <section className="command-section"><SectionHeader index="03" title="Integridade" meta="Evidência não punitiva" /><div className="integrity-summary"><ShieldAlert /><div><strong>{data.integrity.classification}</strong><p>Nenhum sinal abaixo produz reprovação automática.</p></div></div><div className="integrity-counts">{Object.entries(data.integrity.counts).map(([event,count]) => <div key={event}><span>{label(event)}</span><strong>{count}</strong></div>)}</div></section>}
-        {data.interview_questions?.length ? <section className="command-section"><SectionHeader index="04" title="Roteiro de entrevista" meta="Perguntas versionadas" /><div className="internal-notes">{data.interview_questions.map((question) => <article key={String(question.id)}><MessageSquareText size={13} /><div><p>{String(question.prompt_snapshot)}</p>{Boolean(question.answer_notes) && <small>{String(question.answer_notes)}</small>}</div></article>)}</div></section> : null}
+        {data.interview_questions?.length ? <section className="command-section"><SectionHeader index="04" title="Roteiro de entrevista" meta="Perguntas versionadas" /><div className="internal-notes">{data.interview_questions.map((question) => <article key={String(question.id)}><MessageSquareText size={13} /><div><p>{String(question.prompt_snapshot)}</p><form action={recordRecruitmentInterviewResponse} className="dossier-form"><input name="applicationId" type="hidden" value={String(application.id)} /><input name="expectedVersion" type="hidden" value={String(application.version)} /><input name="questionId" type="hidden" value={String(question.id)} /><label>Resposta/observação<textarea defaultValue={String(question.answer_notes ?? "")} name="notes" required rows={2} /></label><button className="button button-secondary" type="submit">Salvar registro</button></form></div></article>)}</div></section> : null}
         <section className="command-section"><SectionHeader index="05" title="Histórico" meta="Trilha imutável" /><div className="candidate-history compact">{data.history.map((event,index) => <article key={`${event.id}-${index}`}><ClipboardSignature size={14} /><div><strong>{label(String(event.event_type))}</strong><time>{new Date(Number(event.created_at)).toLocaleString("pt-BR")}</time></div></article>)}</div></section>
       </div>
       <aside className="recruitment-dossier-actions">

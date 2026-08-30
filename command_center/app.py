@@ -635,6 +635,17 @@ class RecruitmentInterviewQuestionBody(StrictBody):
     category: str = Field(default="GENERAL", min_length=2, max_length=50)
 
 
+class RecruitmentInterviewQuestionUpdateBody(StrictBody):
+    prompt: str = Field(min_length=5, max_length=1000)
+    category: str = Field(default="GENERAL", min_length=2, max_length=50)
+    active: bool = True
+
+
+class RecruitmentInterviewResponseBody(RecruitmentSubmitBody):
+    notes: str = Field(min_length=2, max_length=4000)
+    asked: bool = True
+
+
 class RecruitmentAiConfigurationBody(StrictBody):
     enabled: bool
     auto_analyze: bool
@@ -3977,6 +3988,29 @@ async def recruitment_admin_create_interview_question(
     return plain(await request.app.state.services.recruitment.create_interview_question(
         actor.guild_id, actor.discord_id, stable_key=body.stable_key,
         prompt=body.prompt, category=body.category,
+    ))
+
+
+@app.put("/v1/admin/recruitment/interview-questions/{question_id}")
+async def recruitment_admin_update_interview_question(
+    request: Request, question_id: int, body: RecruitmentInterviewQuestionUpdateBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.form.manage")
+    return plain(await request.app.state.services.recruitment.update_interview_question(
+        actor.guild_id, actor.discord_id, question_id,
+        prompt=body.prompt, category=body.category, active=body.active,
+    ))
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/interview-questions/{question_id}")
+async def recruitment_admin_interview_response(
+    request: Request, application_id: int, question_id: int,
+    body: RecruitmentInterviewResponseBody, actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.interview")
+    return plain(await request.app.state.services.recruitment.record_interview_question_response(
+        actor.guild_id, application_id, question_id, actor.discord_id,
+        body.expected_version, notes=body.notes, asked=body.asked,
     ))
 
 

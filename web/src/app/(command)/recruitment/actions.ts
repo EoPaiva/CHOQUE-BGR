@@ -176,6 +176,20 @@ export async function confirmRecruitmentDecision(formData: FormData) {
   revalidatePath("/recruits");
 }
 
+const interviewResponseSchema = versioned.extend({
+  questionId: z.coerce.number().int().positive(),
+  notes: z.string().trim().min(2).max(4000),
+});
+
+export async function recordRecruitmentInterviewResponse(formData: FormData) {
+  const input = interviewResponseSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/interview-questions/${input.questionId}`, {
+    method: "POST",
+    body: JSON.stringify({ expected_version: input.expectedVersion, notes: input.notes, asked: true }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+}
+
 const evaluationSchema = versioned.extend({
   interviewId: z.coerce.number().int().positive(),
   communication: z.enum(["EXCELLENT", "GOOD", "REGULAR", "INSUFFICIENT"]),
@@ -525,6 +539,22 @@ export async function createRecruitmentInterviewQuestion(formData: FormData) {
   await commandCenterFetch("/v1/admin/recruitment/interview-questions", {
     method: "POST",
     body: JSON.stringify({ stable_key: input.stableKey.toUpperCase(), prompt: input.prompt, category: input.category.toUpperCase() }),
+  });
+  revalidatePath("/recruitment/form");
+}
+
+const updateInterviewQuestionSchema = z.object({
+  questionId: z.coerce.number().int().positive(),
+  prompt: z.string().trim().min(5).max(1000),
+  category: z.string().trim().min(2).max(50),
+  active: z.enum(["true", "false"]),
+});
+
+export async function updateRecruitmentInterviewQuestion(formData: FormData) {
+  const input = updateInterviewQuestionSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/interview-questions/${input.questionId}`, {
+    method: "PUT",
+    body: JSON.stringify({ prompt: input.prompt, category: input.category, active: input.active === "true" }),
   });
   revalidatePath("/recruitment/form");
 }

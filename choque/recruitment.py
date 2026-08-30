@@ -726,7 +726,7 @@ class RecruitmentService:
         age: int,
         idempotency_key: str,
         consent_accepted: bool,
-        guild_membership_verified: bool,
+        guild_membership_verified: bool | None,
     ) -> dict[str, object]:
         nick = candidate_nick.strip()
         bgr = bgr_id.strip()
@@ -806,7 +806,8 @@ class RecruitmentService:
                     (
                         guild_id, public_id, campaign["id"], campaign["form_version_id"],
                         discord_id, discord_username[:100], (discord_global_name or "")[:100] or None,
-                        (discord_avatar or "")[:500] or None, bgr[:40], now, now,
+                        (discord_avatar or "")[:500] or None, bgr[:40],
+                        now if guild_membership_verified else None, now,
                         nick[:80], age, key[:100],
                         now, now, now,
                     ),
@@ -1866,6 +1867,20 @@ class RecruitmentService:
             bucket["evaluated"] = int(bucket["evaluated"] or 0) + 1
         for bucket in by_group.values():
             bucket["score"] = float(bucket["score"] or 0) / float(bucket["weight"] or 1)
+        interview_score = None
+        if evaluations:
+            interview_values = list(json.loads(str(evaluations[-1]["scores_json"] or "{}")).values())
+            if interview_values:
+                interview_score = sum(float(value) for value in interview_values) / len(interview_values) * 10
+        practical_score = None
+        if practical:
+            practical_values = list(json.loads(str(practical[-1]["scores_json"] or "{}")).values())
+            if practical_values:
+                practical_score = sum(float(value) for value in practical_values) / len(practical_values) * 10
+        final_components = [
+            value for value in (weighted_score, interview_score, practical_score) if value is not None
+        ]
+        final_score = sum(final_components) / len(final_components) if final_components else None
         return {
             "application": dict(application),
             "questions": question_views,
@@ -1877,6 +1892,21 @@ class RecruitmentService:
                     bool(item["evaluation"].get("review_required")) for item in evaluated
                 ),
                 "by_group": by_group,
+            },
+            "decision_summary": {
+                "rp_score": round(float(by_group.get("ROLEPLAY", {}).get("score") or 0), 2),
+                "bgr_score": round(float(by_group.get("BGR", {}).get("score") or 0), 2),
+                "mentality_score": round(float(by_group.get("MENTALITY", {}).get("score") or 0), 2),
+                "theory_score": round(weighted_score, 2) if weighted_score is not None else None,
+                "interview_score": round(interview_score, 2) if interview_score is not None else None,
+                "practical_score": round(practical_score, 2) if practical_score is not None else None,
+                "final_score": round(final_score, 2) if final_score is not None else None,
+                "flags": attention,
+                "recommendation": (
+                    "REVIEW" if attention or any(
+                        bool(item["evaluation"].get("review_required")) for item in evaluated
+                    ) else "ELIGIBLE"
+                ),
             },
             "integrity": {
                 "classification": classification,
@@ -2462,7 +2492,7 @@ class RecruitmentService:
         if len(internal) < 3 or len(public) < 3:
             raise ValidationError("Informe motivo interno e mensagem ao candidato.")
         normalized_origin = origin.strip().upper()
-        if normalized_origin not in {"WEB", "DISCORD"}:
+        if normalized_origin not in {"WEB", "DISCORD", "DOUBLE_VALIDATION"}:
             raise ValidationError("Origem de decisão de recrutamento inválida.")
         correlation = correlation_id.strip() if correlation_id else str(uuid.uuid4())
         target = "APPROVED" if approved else "REJECTED"
@@ -2498,6 +2528,40 @@ class RecruitmentService:
             if application["status"] not in {"UNDER_REVIEW", "INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
                 raise ConflictError("A candidatura não está em decisão final.")
             if approved:
+                critical_cursor = await connection.execute(
+                    """
+                    SELECT
+                      EXISTS(SELECT 1 FROM recruitment_question_evaluations
+                             WHERE application_id=? AND review_required=1) AS theory_review,
+                      EXISTS(SELECT 1 FROM recruitment_evaluations
+                             WHERE application_id=? AND review_required=1) AS interview_review,
+                      EXISTS(SELECT 1 FROM recruitment_practical_assessments
+                             WHERE application_id=? AND result IN ('UNFIT','REEVALUATE')) AS practical_review,
+                      EXISTS(SELECT 1 FROM recruitment_integrity_events
+                             WHERE application_id=? AND event_type IN (
+                               'POSSIBLE_SIMILAR_RESPONSE','UNUSUAL_INPUT_PATTERN'
+                             )) AS integrity_review,
+                      (SELECT COUNT(*) FROM recruitment_applications previous
+                       WHERE previous.guild_id=? AND previous.discord_id=?
+                         AND previous.id<>? AND previous.status='REJECTED') AS prior_rejections
+                    """,
+                    (
+                        application_id, application_id, application_id, application_id,
+                        guild_id, application["discord_id"], application_id,
+                    ),
+                )
+                critical = await critical_cursor.fetchone()
+                needs_double_validation = any(
+                    int(critical[key] or 0) > 0
+                    for key in (
+                        "theory_review", "interview_review", "practical_review",
+                        "integrity_review", "prior_rejections",
+                    )
+                )
+                if needs_double_validation and normalized_origin != "DOUBLE_VALIDATION":
+                    raise ConflictError(
+                        "Esta candidatura possui sinais críticos e exige recomendação seguida de confirmação por outro responsável."
+                    )
                 campaign_cursor = await connection.execute(
                     "SELECT passing_score, group_minimums_json FROM recruitment_campaigns WHERE id=?",
                     (application["campaign_id"],),
@@ -3421,6 +3485,74 @@ class RecruitmentService:
         except aiosqlite.IntegrityError as exc:
             raise ConflictError("Já existe uma pergunta de entrevista com esse identificador.") from exc
         return dict(await self.database.fetchone("SELECT * FROM recruitment_interview_question_bank WHERE id=?", (question_id,)))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def update_interview_question(
+        self, guild_id: int, actor_id: int, question_id: int, *, prompt: str, category: str, active: bool
+    ) -> dict[str, object]:
+        text = prompt.strip()
+        group = category.strip().upper() or "GENERAL"
+        if len(text) < 5 or len(text) > 1000:
+            raise ValidationError("Pergunta de entrevista deve ter entre 5 e 1000 caracteres.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_interview_question_bank WHERE guild_id=? AND id=?",
+                (guild_id, question_id),
+            )
+            before = await cursor.fetchone()
+            if not before:
+                raise NotFoundError("Pergunta de entrevista não encontrada.")
+            await connection.execute(
+                "UPDATE recruitment_interview_question_bank SET prompt=?, category=?, active=?, updated_at=? WHERE guild_id=? AND id=?",
+                (text, group, int(active), now, guild_id, question_id),
+            )
+            await self.audit.record(
+                guild_id, "RECRUITMENT_INTERVIEW_QUESTION_UPDATED", actor_id=actor_id,
+                before=dict(before), after={"prompt": text, "category": group, "active": active},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_interview_question_bank WHERE id=?", (question_id,)))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def record_interview_question_response(
+        self, guild_id: int, application_id: int, question_id: int, actor_id: int,
+        expected_version: int, *, notes: str, asked: bool = True,
+    ) -> dict[str, object]:
+        text = notes.strip()
+        if len(text) < 2 or len(text) > 4000:
+            raise ValidationError("Observação da pergunta deve ter entre 2 e 4000 caracteres.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application = await self._application_for_update(connection, guild_id, application_id, expected_version)
+            self._prevent_self_review(application, actor_id)
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_interview_questions WHERE id=? AND interview_id IN (SELECT id FROM recruitment_interviews WHERE application_id=?)",
+                (question_id, application_id),
+            )
+            row = await cursor.fetchone()
+            if not row:
+                raise NotFoundError("Pergunta da entrevista não encontrada.")
+            await connection.execute(
+                "UPDATE recruitment_interview_questions SET answer_notes=?, asked_at=COALESCE(asked_at, ?) WHERE id=?",
+                (text, now if asked else None, question_id),
+            )
+            cursor = await connection.execute(
+                "UPDATE recruitment_applications SET updated_at=?, version=version+1 WHERE id=? AND version=?",
+                (now, application_id, expected_version),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("A candidatura foi atualizada simultaneamente.")
+            await self._history(
+                connection, guild_id, application_id, "INTERVIEW_QUESTION_NOTED", actor_id,
+                None, {"interview_question_id": question_id, "asked": asked},
+            )
+            await self.audit.record(
+                guild_id, "RECRUITMENT_INTERVIEW_QUESTION_NOTED", actor_id=actor_id,
+                target_id=int(application["discord_id"]), after={"question_id": question_id},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
 
     @staticmethod
     def _validate_question_values(values: Mapping[str, object]) -> tuple[str, str, str, str]:

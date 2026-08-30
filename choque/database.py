@@ -4983,6 +4983,24 @@ CREATE INDEX IF NOT EXISTS ix_course_call_access_active ON course_class_call_acc
 CREATE INDEX IF NOT EXISTS ix_course_confirmations_pending ON course_class_confirmations(class_id, status);
 """
 
+MIGRATION_070 = """
+CREATE TABLE IF NOT EXISTS course_class_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    notification_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','SENT','FAILED')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    available_at INTEGER NOT NULL,
+    sent_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_course_notifications_queue
+ON course_class_notifications(guild_id,status,available_at,id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5053,6 +5071,7 @@ MIGRATIONS = (
     (67, MIGRATION_067),
     (68, MIGRATION_068),
     (69, MIGRATION_069),
+    (70, MIGRATION_070),
 )
 
 

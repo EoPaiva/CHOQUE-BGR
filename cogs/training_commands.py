@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, cast
 from zoneinfo import ZoneInfo
@@ -1011,6 +1012,83 @@ class CancelTrainingModal(ErrorModal, title="Cancelar treinamento"):
         )
 
 
+class CourseClassActionsView(discord.ui.View):
+    def __init__(self, class_id: int):
+        super().__init__(timeout=300)
+        self.class_id = class_id
+
+    @discord.ui.button(label="Iniciar Curso", style=discord.ButtonStyle.success)
+    async def start(self, interaction: discord.Interaction, _: discord.ui.Button):
+        member = await require_member(interaction)
+        bot = get_bot(interaction)
+        row = await bot.services.database.fetchone(
+            "SELECT voice_channel_id FROM course_classes WHERE guild_id=? AND id=?",
+            (interaction.guild.id, self.class_id),
+        )
+        channel = (
+            interaction.guild.get_channel(int(row["voice_channel_id"]))
+            if row and row["voice_channel_id"]
+            else None
+        )
+        present = (
+            [voice_member.id for voice_member in channel.members]
+            if isinstance(channel, discord.VoiceChannel)
+            else []
+        )
+        await bot.services.course_system.start_class(
+            interaction.guild.id, self.class_id, member.id, present
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.lock_course_call(interaction.guild, self.class_id)
+        await interaction.response.send_message(
+            "Curso iniciado. Call trancada para participantes autorizados.", ephemeral=True
+        )
+
+    @discord.ui.button(label="Finalizar Curso", style=discord.ButtonStyle.primary)
+    async def finish(self, interaction: discord.Interaction, _: discord.ui.Button):
+        member = await require_member(interaction)
+        bot = get_bot(interaction)
+        result = await bot.services.course_system.finalize_class(
+            interaction.guild.id, self.class_id, member.id
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.unlock_course_call(interaction.guild, self.class_id)
+        await interaction.response.send_message(
+            f"Turma finalizada: {result['participants']} participante(s).", ephemeral=True
+        )
+
+
+class CourseClassSelect(discord.ui.Select):
+    def __init__(self, rows):
+        options = [
+            discord.SelectOption(
+                label=str(row["course_name"])[:100],
+                description=str(row["status"])[:100],
+                value=str(row["id"]),
+            )
+            for row in rows[:25]
+        ]
+        super().__init__(
+            placeholder="Selecione uma turma", min_values=1, max_values=1, options=options
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        await require_member(interaction)
+        await interaction.response.send_message(
+            "Ações disponíveis para turma:",
+            view=CourseClassActionsView(int(self.values[0])),
+            ephemeral=True,
+        )
+
+
+class CourseClassManagementView(discord.ui.View):
+    def __init__(self, rows):
+        super().__init__(timeout=300)
+        self.add_item(CourseClassSelect(rows))
+
+
 class CourseInstructorCentralView(discord.ui.View):
     """Single persistent instructor control surface; operations stay private."""
 
@@ -1038,11 +1116,13 @@ class CourseInstructorCentralView(discord.ui.View):
         own = [
             row for row in rows if row["primary_instructor_id"] or row["auxiliary_instructor_id"]
         ]
-        await self._reply(
-            interaction,
-            "Gerenciar curso",
-            "\n".join(f"#{row['id']} {row['course_name']} — {row['status']}" for row in own[:20])
-            or "Nenhuma turma operacional encontrada.",
+        if not own:
+            await self._reply(
+                interaction, "Gerenciar curso", "Nenhuma turma operacional encontrada."
+            )
+            return
+        await interaction.response.send_message(
+            "Selecione a turma para gerenciar:", view=CourseClassManagementView(own), ephemeral=True
         )
 
     @discord.ui.button(
@@ -1441,6 +1521,99 @@ class TrainingCommands(commands.Cog):
         except (discord.NotFound, discord.Forbidden, discord.HTTPException):
             return
 
+    async def lock_course_call(self, guild: discord.Guild, class_id: int) -> None:
+        """Apply persisted course whitelist to Discord voice permissions."""
+        row = await self.services.database.fetchone(
+            "SELECT voice_channel_id FROM course_classes WHERE guild_id=? AND id=?",
+            (guild.id, class_id),
+        )
+        if not row or not row["voice_channel_id"]:
+            raise ValidationError("Configure uma call para esta turma antes de iniciar.")
+        channel = guild.get_channel(int(row["voice_channel_id"]))
+        if not isinstance(channel, discord.VoiceChannel):
+            raise ValidationError("Call da turma não encontrada.")
+        allowed = await self.services.course_system.authorized_call_members(guild.id, class_id)
+        await channel.set_permissions(
+            guild.default_role, connect=False, reason=f"Turma #{class_id} iniciada"
+        )
+        for item in allowed:
+            member = guild.get_member(int(item["discord_id"]))
+            if member is not None:
+                await channel.set_permissions(
+                    member, connect=True, reason=f"Turma #{class_id}: {item['access_type']}"
+                )
+
+    async def unlock_course_call(self, guild: discord.Guild, class_id: int) -> None:
+        row = await self.services.database.fetchone(
+            "SELECT voice_channel_id FROM course_classes WHERE guild_id=? AND id=?",
+            (guild.id, class_id),
+        )
+        if not row or not row["voice_channel_id"]:
+            return
+        channel = guild.get_channel(int(row["voice_channel_id"]))
+        if isinstance(channel, discord.VoiceChannel):
+            await channel.set_permissions(
+                guild.default_role, connect=None, reason=f"Turma #{class_id} encerrada"
+            )
+
+    async def dispatch_course_notifications(self, guild: discord.Guild) -> None:
+        for row in await self.services.course_system.pending_notifications(guild.id):
+            member = guild.get_member(int(row["discord_id"]))
+            delivered = False
+            if member is not None:
+                try:
+                    payload = json.loads(str(row["payload_json"]))
+                    if row["notification_type"] == "RECONFIRMATION_REQUIRED":
+                        text = f"Sua turma foi reagendada. Confirme participação novamente. Nova data: <t:{int(payload.get('scheduled_at', 0)) // 1000}:f>."
+                    else:
+                        text = f"Sua turma foi cancelada. Motivo: {payload.get('reason', 'não informado')}."
+                    await member.send(text)
+                    delivered = True
+                except (discord.Forbidden, discord.HTTPException):
+                    delivered = False
+            await self.services.course_system.mark_notification(int(row["id"]), sent=delivered)
+
+    @commands.Cog.listener()
+    async def on_voice_state_update(
+        self, member: discord.Member, before: discord.VoiceState, after: discord.VoiceState
+    ) -> None:
+        if self.bot.check_mode or member.bot:
+            return
+        if before.channel and before.channel.id != (after.channel.id if after.channel else None):
+            active = await self.services.course_system.active_class_for_voice(
+                member.guild.id, before.channel.id
+            )
+            if active:
+                try:
+                    await self.services.course_system.record_attendance_event(
+                        member.guild.id, int(active["id"]), member.id, "LEAVE"
+                    )
+                except Exception:
+                    pass
+        if after.channel and after.channel.id != (before.channel.id if before.channel else None):
+            active = await self.services.course_system.active_class_for_voice(
+                member.guild.id, after.channel.id
+            )
+            if not active:
+                return
+            allowed = await self.services.course_system.authorized_call_members(
+                member.guild.id, int(active["id"])
+            )
+            if member.id not in {int(item["discord_id"]) for item in allowed}:
+                try:
+                    await member.move_to(
+                        None, reason=f"Entrada não autorizada na turma #{active['id']}"
+                    )
+                except discord.DiscordException:
+                    pass
+                return
+            try:
+                await self.services.course_system.record_attendance_event(
+                    member.guild.id, int(active["id"]), member.id, "RECONNECT"
+                )
+            except Exception:
+                pass
+
     @commands.Cog.listener()
     async def on_ready(self) -> None:
         if self.bot.check_mode:
@@ -1500,6 +1673,10 @@ class TrainingCommands(commands.Cog):
                     pass
             try:
                 await self.publish_configured_course_panels(guild)
+            except discord.DiscordException:
+                pass
+            try:
+                await self.dispatch_course_notifications(guild)
             except discord.DiscordException:
                 pass
             for event in await self.services.training.active_trainings(guild.id):

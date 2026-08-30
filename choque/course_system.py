@@ -796,6 +796,13 @@ class CourseManagementService:
                 "UPDATE course_class_enrollments SET enrollment_status='RECONFIRMATION_REQUIRED', updated_at=? WHERE class_id=? AND enrollment_status IN ('ENROLLED','CONFIRMED','WAITLIST')",
                 (now, class_id),
             )
+            await self._queue_class_notifications(
+                db,
+                guild_id,
+                class_id,
+                "RECONFIRMATION_REQUIRED",
+                {"scheduled_at": scheduled_at, "reason": reason},
+            )
             if affect_future and row["schedule_rule_id"]:
                 await db.execute(
                     "UPDATE course_schedule_rules SET start_minute=?, version=version+1, updated_at=? WHERE id=?",
@@ -839,6 +846,9 @@ class CourseManagementService:
             await db.execute(
                 "UPDATE course_class_enrollments SET result_status='CLASS_CANCELLED', updated_at=? WHERE class_id=? AND result_status='PENDING'",
                 (now, class_id),
+            )
+            await self._queue_class_notifications(
+                db, guild_id, class_id, "CLASS_CANCELLED", {"reason": reason.strip()}
             )
             await db.execute(
                 "INSERT INTO course_class_history(guild_id,class_id,action,actor_id,reason,origin,created_at) VALUES(?,?,?,?,?,?,?)",
@@ -884,6 +894,18 @@ class CourseManagementService:
             (guild_id, discord_id),
         )
 
+    async def pending_notifications(self, guild_id: int, *, limit: int = 100):
+        return await self.database.fetchall(
+            "SELECT * FROM course_class_notifications WHERE guild_id=? AND status='PENDING' AND available_at<=? ORDER BY id LIMIT ?",
+            (guild_id, self.clock(), limit),
+        )
+
+    async def mark_notification(self, notification_id: int, *, sent: bool):
+        await self.database.execute(
+            "UPDATE course_class_notifications SET status=?,sent_at=CASE WHEN ?=1 THEN ? ELSE sent_at END,attempts=attempts+1 WHERE id=?",
+            ("SENT" if sent else "FAILED", int(sent), self.clock(), notification_id),
+        )
+
     async def _class_with_course(self, db: aiosqlite.Connection, guild_id: int, class_id: int):
         return await (
             await db.execute(
@@ -891,6 +913,35 @@ class CourseManagementService:
                 (guild_id, class_id),
             )
         ).fetchone()
+
+    async def _queue_class_notifications(
+        self,
+        db: aiosqlite.Connection,
+        guild_id: int,
+        class_id: int,
+        notification_type: str,
+        payload: dict[str, Any],
+    ) -> None:
+        rows = await (
+            await db.execute(
+                "SELECT discord_id FROM course_class_enrollments WHERE guild_id=? AND class_id=? AND enrollment_status<>'CANCELLED'",
+                (guild_id, class_id),
+            )
+        ).fetchall()
+        now = self.clock()
+        for row in rows:
+            await db.execute(
+                "INSERT INTO course_class_notifications(guild_id,class_id,discord_id,notification_type,payload_json,available_at,created_at) VALUES(?,?,?,?,?,?,?)",
+                (
+                    guild_id,
+                    class_id,
+                    row["discord_id"],
+                    notification_type,
+                    json.dumps(payload, ensure_ascii=False),
+                    now,
+                    now,
+                ),
+            )
 
     @block_source_cutover_writes("Inscrições de turma")
     async def enroll_in_class(
@@ -1225,6 +1276,12 @@ class CourseManagementService:
         return await self.database.fetchall(
             "SELECT discord_id,access_type FROM course_class_call_access WHERE guild_id=? AND class_id=? AND revoked_at IS NULL",
             (guild_id, class_id),
+        )
+
+    async def active_class_for_voice(self, guild_id: int, voice_channel_id: int):
+        return await self.database.fetchone(
+            "SELECT c.*, cc.name AS course_name FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id WHERE c.guild_id=? AND c.voice_channel_id=? AND c.status='IN_PROGRESS' ORDER BY c.started_at DESC LIMIT 1",
+            (guild_id, voice_channel_id),
         )
 
     @block_source_cutover_writes("Exceção de call")

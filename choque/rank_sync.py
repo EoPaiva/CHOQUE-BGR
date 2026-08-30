@@ -33,6 +33,12 @@ COMMAND_UNIT_NICKNAME_ABBREVIATIONS = {
     "ROCAM": "CMD-R",
 }
 
+# The GOA command role is an existing fixed Discord role. Keep the identity
+# sync functional even when guild-resource provisioning has not completed yet.
+COMMAND_UNIT_FIXED_ROLE_IDS = {
+    "GOA": 1543417837362749510,
+}
+
 
 @dataclass(frozen=True, slots=True)
 class IdentityPosition:
@@ -399,6 +405,7 @@ class RankSyncService:
             (guild_id,),
         )
         rank_ids.update(int(row["command_role_id"]) for row in special_rows)
+        rank_ids.update(COMMAND_UNIT_FIXED_ROLE_IDS.values())
         return rank_ids
 
     async def _functional_nickname_roles(
@@ -480,6 +487,12 @@ class RankSyncService:
                 abbreviation = COMMAND_UNIT_NICKNAME_ABBREVIATIONS.get(
                     str(row["unit_code"]).upper()
                 )
+                if abbreviation:
+                    return abbreviation
+
+        for unit_code, command_role_id in COMMAND_UNIT_FIXED_ROLE_IDS.items():
+            if command_role_id in role_ids:
+                abbreviation = COMMAND_UNIT_NICKNAME_ABBREVIATIONS.get(unit_code)
                 if abbreviation:
                     return abbreviation
 
@@ -814,6 +827,7 @@ class RankSyncService:
                 guild_id, role_ids
             )
         )
+        relevant_ids.update(COMMAND_UNIT_FIXED_ROLE_IDS.values())
 
         position_rows = [
             row

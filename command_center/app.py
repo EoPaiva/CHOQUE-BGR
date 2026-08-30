@@ -383,6 +383,34 @@ class CourseCreateBody(StrictBody):
     prerequisite_course_id: int | None = None
 
 
+class CourseUpdateBody(StrictBody):
+    name: str | None = None
+    description: str | None = None
+    category_id: int | None = None
+    duration_minute: int | None = Field(default=None, ge=1, le=1440)
+    capacity: int | None = Field(default=None, ge=1, le=500)
+    passing_score: int | None = Field(default=None, ge=0, le=100)
+    course_role_id: int | None = None
+    course_role_name: str | None = None
+    enrollment_status: str | None = None
+    presence_min_percent: float | None = Field(default=None, ge=0, le=100)
+    prerequisite_course_id: int | None = None
+    active: bool | None = None
+    expected_version: int | None = None
+
+
+class CourseHabilitationBody(StrictBody):
+    instructor_id: int
+    priority: int = 0
+    active: bool = True
+
+
+class CourseBlackoutBody(StrictBody):
+    starts_at: int
+    ends_at: int
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class InstructorBody(StrictBody):
     discord_id: int
     display_name: str = Field(min_length=1, max_length=120)
@@ -2492,11 +2520,72 @@ async def update_course_instructor(request: Request, body: InstructorBody, actor
     )
 
 
+@app.put("/v1/course-system/courses/{course_id}")
+async def update_course_definition(
+    request: Request, course_id: int, body: CourseUpdateBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    values = body.model_dump(exclude_unset=True)
+    expected_version = values.pop("expected_version", None)
+    return plain(
+        await request.app.state.services.course_system.update_course(
+            actor.guild_id, course_id, actor.discord_id, expected_version=expected_version, **values
+        )
+    )
+
+
+@app.delete("/v1/course-system/courses/{course_id}")
+async def deactivate_course_definition(request: Request, course_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.deactivate_course(
+            actor.guild_id, course_id, actor.discord_id, "Desativado pelo painel"
+        )
+    )
+
+
+@app.post("/v1/course-system/courses/{course_id}/instructors")
+async def set_course_instructor_habilitation(
+    request: Request, course_id: int, body: CourseHabilitationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.set_instructor_habilitation(
+            actor.guild_id,
+            actor.discord_id,
+            body.instructor_id,
+            course_id,
+            priority=body.priority,
+            active=body.active,
+        )
+    )
+
+
 @app.post("/v1/course-system/schedule")
 async def create_course_schedule(request: Request, body: ScheduleRuleBody, actor: Actor) -> Any:
     require_permission(actor, "training.manage")
     return plain(
         await request.app.state.services.course_system.create_schedule_rule(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.post("/v1/course-system/blackouts")
+async def create_course_blackout(request: Request, body: CourseBlackoutBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.add_blackout(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.post("/v1/course-system/suspensions")
+async def suspend_course_schedule(request: Request, body: CourseBlackoutBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.suspend_schedule(
             actor.guild_id, actor.discord_id, **body.model_dump()
         )
     )
@@ -2567,27 +2656,59 @@ async def finish_course_class(
 
 
 @app.post("/v1/course-system/classes/{class_id}/attendance")
-async def snapshot_course_attendance(request: Request, class_id: int, body: AttendanceSnapshotBody, actor: Actor) -> Any:
+async def snapshot_course_attendance(
+    request: Request, class_id: int, body: AttendanceSnapshotBody, actor: Actor
+) -> Any:
     require_permission(actor, "training.manage")
-    return plain(await request.app.state.services.course_system.start_class(actor.guild_id, class_id, actor.discord_id, body.present_discord_ids))
+    return plain(
+        await request.app.state.services.course_system.start_class(
+            actor.guild_id, class_id, actor.discord_id, body.present_discord_ids
+        )
+    )
 
 
 @app.post("/v1/course-system/classes/{class_id}/instructor-confirmation")
-async def confirm_course_instructor(request: Request, class_id: int, body: InstructorConfirmationBody, actor: Actor) -> Any:
+async def confirm_course_instructor(
+    request: Request, class_id: int, body: InstructorConfirmationBody, actor: Actor
+) -> Any:
     require_permission(actor, "training.view.self")
-    return plain(await request.app.state.services.course_system.confirm_instructor(actor.guild_id, class_id, actor.discord_id, role=body.role, available=body.available, reason=body.reason))
+    return plain(
+        await request.app.state.services.course_system.confirm_instructor(
+            actor.guild_id,
+            class_id,
+            actor.discord_id,
+            role=body.role,
+            available=body.available,
+            reason=body.reason,
+        )
+    )
 
 
 @app.get("/v1/course-system/classes/{class_id}/substitutes")
 async def list_course_substitutes(request: Request, class_id: int, actor: Actor) -> Any:
     require_permission(actor, "training.manage")
-    return plain(await request.app.state.services.course_system.available_substitutes(actor.guild_id, class_id))
+    return plain(
+        await request.app.state.services.course_system.available_substitutes(
+            actor.guild_id, class_id
+        )
+    )
 
 
 @app.post("/v1/course-system/classes/{class_id}/substitute")
-async def assign_course_substitute(request: Request, class_id: int, body: SubstituteBody, actor: Actor) -> Any:
+async def assign_course_substitute(
+    request: Request, class_id: int, body: SubstituteBody, actor: Actor
+) -> Any:
     require_permission(actor, "training.manage")
-    return plain(await request.app.state.services.course_system.assign_substitute(actor.guild_id, class_id, body.instructor_id, actor.discord_id, force=body.force, reason=body.reason))
+    return plain(
+        await request.app.state.services.course_system.assign_substitute(
+            actor.guild_id,
+            class_id,
+            body.instructor_id,
+            actor.discord_id,
+            force=body.force,
+            reason=body.reason,
+        )
+    )
 
 
 @app.post("/v1/course-system/classes/{class_id}/reschedule")

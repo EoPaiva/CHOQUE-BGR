@@ -495,6 +495,11 @@ class BoosterConfigurationBody(StrictBody):
     max_rank_level: int | None = None
 
 
+class BoosterReconcileBody(StrictBody):
+    discord_id: int = Field(gt=0)
+    boost_count: int = Field(ge=0, le=20)
+
+
 class CourseDuplicateBody(StrictBody):
     internal_code: str = Field(min_length=1, max_length=64)
     name: str | None = Field(default=None, max_length=160)
@@ -2843,6 +2848,28 @@ async def put_course_booster(request: Request, body: BoosterConfigurationBody, a
             actor.guild_id, actor.discord_id, **body.model_dump()
         )
     )
+
+
+@app.post("/v1/course-system/booster/reconcile")
+async def reconcile_course_booster(
+    request: Request, body: BoosterReconcileBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    decision = await request.app.state.services.course_system.booster_decision(
+        actor.guild_id, body.discord_id, body.boost_count
+    )
+    reward = None
+    if decision.get("grant_role"):
+        try:
+            reward = await request.app.state.services.course_system.record_booster_reward(
+                actor.guild_id,
+                body.discord_id,
+                reward_type="ROLE",
+                boost_count=body.boost_count,
+            )
+        except ConflictError:
+            reward = {"status": "ALREADY_RECORDED"}
+    return plain({"decision": decision, "reward": reward})
 
 
 @app.get("/v1/inbox")

@@ -482,6 +482,25 @@ class CourseManagementService:
             (guild_id,),
         )
 
+    async def instructor_history(self, guild_id: int, discord_id: int) -> dict[str, Any]:
+        profile = await self.database.fetchone(
+            "SELECT id,display_name FROM course_instructor_profiles WHERE guild_id=? AND discord_id=?",
+            (guild_id, discord_id),
+        )
+        if not profile:
+            raise NotFoundError("Instrutor não cadastrado.")
+        stats = await self.database.fetchone(
+            """SELECT COUNT(*) AS classes,
+                      COALESCE(SUM(CASE WHEN primary_instructor_id=? THEN 1 ELSE 0 END),0) AS primary_classes,
+                      COALESCE(SUM(CASE WHEN auxiliary_instructor_id=? THEN 1 ELSE 0 END),0) AS auxiliary_classes,
+                      COALESCE(SUM(CASE WHEN status='CANCELLED' THEN 1 ELSE 0 END),0) AS cancellations,
+                      COALESCE(SUM(CASE WHEN finished_at IS NOT NULL AND started_at IS NOT NULL THEN finished_at-started_at ELSE 0 END),0) AS hours_ms
+               FROM course_classes
+               WHERE guild_id=? AND (primary_instructor_id=? OR auxiliary_instructor_id=?)""",
+            (profile["id"], profile["id"], guild_id, profile["id"], profile["id"]),
+        )
+        return {"instructor": dict(profile), "stats": dict(stats or {})}
+
     @block_source_cutover_writes("Instrutores")
     async def upsert_instructor(
         self,
@@ -807,6 +826,26 @@ class CourseManagementService:
                 cursor_day += timedelta(days=1)
         return created
 
+    @staticmethod
+    def _availability_allows(profile: aiosqlite.Row, scheduled_at: int, duration: int) -> bool:
+        try:
+            availability = json.loads(str(profile["availability_json"] or "{}"))
+        except json.JSONDecodeError:
+            return False
+        if not availability:
+            return True
+        point = datetime.fromtimestamp(scheduled_at / 1000, tz=UTC)
+        days = availability.get("days", "ALL")
+        if days != "ALL" and point.weekday() not in {int(day) for day in days}:
+            return False
+        periods = {str(period).upper() for period in availability.get("periods", ["ALL"])}
+        if "ALL" not in periods:
+            hour = point.hour
+            period = "MORNING" if hour < 12 else "AFTERNOON" if hour < 18 else "NIGHT"
+            if period not in periods:
+                return False
+        return True
+
     @block_source_cutover_writes("Curso extra")
     async def create_extra_class(
         self,
@@ -835,15 +874,53 @@ class CourseManagementService:
             duration = int(duration_minute or course["duration_minute"] or 60)
             if capacity < 1 or duration < 1:
                 raise ValidationError("Vagas e duração devem ser positivas.")
-            if primary_instructor_id:
+            for instructor_id, capability in (
+                (primary_instructor_id, "can_primary"),
+                (auxiliary_instructor_id, "can_auxiliary"),
+            ):
+                if instructor_id is None:
+                    continue
+                profile = await (
+                    await db.execute(
+                        f"SELECT * FROM course_instructor_profiles WHERE guild_id=? AND id=? AND active=1 AND {capability}=1",
+                        (guild_id, instructor_id),
+                    )
+                ).fetchone()
+                if not profile:
+                    raise ValidationError(
+                        "Instrutor não está ativo ou não possui a função escolhida."
+                    )
                 habilitated = await (
                     await db.execute(
-                        "SELECT 1 FROM course_instructor_habilitations h JOIN course_instructor_profiles i ON i.id=h.instructor_id WHERE h.course_id=? AND h.instructor_id=? AND h.active=1 AND i.active=1 AND i.can_primary=1",
-                        (course_id, primary_instructor_id),
+                        "SELECT 1 FROM course_instructor_habilitations WHERE course_id=? AND instructor_id=? AND active=1",
+                        (course_id, instructor_id),
                     )
                 ).fetchone()
                 if not habilitated:
                     raise ValidationError("Instrutor não habilitado neste curso.")
+                if not self._availability_allows(profile, scheduled_at, duration):
+                    raise ValidationError("Instrutor está fora da disponibilidade cadastrada.")
+                conflict = await (
+                    await db.execute(
+                        """SELECT 1 FROM course_classes
+                           WHERE guild_id=? AND id<>COALESCE(?,0)
+                             AND (primary_instructor_id=? OR auxiliary_instructor_id=?)
+                             AND status IN ('SCHEDULED','CHANGED','POSTPONED','WAITING_INSTRUCTOR','IN_PROGRESS')
+                             AND scheduled_at < ? + ?*60000
+                             AND scheduled_at + duration_minute*60000 > ? LIMIT 1""",
+                        (
+                            guild_id,
+                            None,
+                            instructor_id,
+                            instructor_id,
+                            scheduled_at,
+                            duration,
+                            scheduled_at,
+                        ),
+                    )
+                ).fetchone()
+                if conflict:
+                    raise ConflictError("Instrutor possui conflito de horário.")
             status = "SCHEDULED" if primary_instructor_id else "WAITING_INSTRUCTOR"
             cur = await db.execute(
                 "INSERT INTO course_classes(guild_id,course_id,scheduled_at,duration_minute,capacity,primary_instructor_id,auxiliary_instructor_id,status,extra,next_action,channel_id,voice_channel_id,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -1358,6 +1435,8 @@ class CourseManagementService:
             cls = await self._class_with_course(db, guild_id, class_id)
             if not cls:
                 raise NotFoundError("Turma não encontrada.")
+            if cls["status"] not in ("SCHEDULED", "CHANGED", "POSTPONED", "WAITING_INSTRUCTOR"):
+                raise ConflictError("Esta turma não pode ser iniciada neste estado.")
             rows = await (
                 await db.execute(
                     "SELECT * FROM course_class_enrollments WHERE guild_id=? AND class_id=? AND enrollment_status IN ('ENROLLED','CONFIRMED')",

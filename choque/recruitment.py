@@ -2027,6 +2027,7 @@ class RecruitmentService:
             "stable_key": snapshot.get("stable_key"), "group": snapshot.get("group_code") or snapshot.get("group"),
             "weight": int(snapshot.get("weight", 1)), "eliminatory": bool(snapshot.get("eliminatory", False)),
             "evaluation_criteria": snapshot.get("evaluation_criteria"),
+            "expected_answer": snapshot.get("expected_answer"),
             "started_at": row["started_at"], "expires_at": row["expires_at"],
             "duration_ms": row["duration_ms"],
             "answer": json.loads(row["final_answer_json"]) if row["final_answer_json"] else None,
@@ -3644,8 +3645,8 @@ class RecruitmentService:
                         expected_min_length, expected_max_length, security_level,
                         timer_enabled, timer_mode, fixed_time_seconds, allow_back,
                         shuffle_position, difficulty, options_json, condition_json,
-                        weight, eliminatory, evaluation_criteria, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        weight, eliminatory, evaluation_criteria, expected_answer, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         guild_id,
@@ -3675,6 +3676,7 @@ class RecruitmentService:
                         int(values.get("weight", 1)),
                         int(bool(values.get("eliminatory", False))),
                         (str(values.get("evaluation_criteria") or "").strip()[:4000] or None),
+                        (str(values.get("expected_answer") or "").strip()[:4000] or None),
                         now,
                         now,
                     ),
@@ -3777,7 +3779,7 @@ class RecruitmentService:
                     min_length=?, max_length=?, expected_min_length=?, expected_max_length=?,
                     security_level=?, timer_enabled=?, timer_mode=?, fixed_time_seconds=?,
                     allow_back=?, shuffle_position=?, difficulty=?, options_json=?,
-                    condition_json=?, weight=?, eliminatory=?, evaluation_criteria=?, updated_at=?
+                    condition_json=?, weight=?, eliminatory=?, evaluation_criteria=?, expected_answer=?, updated_at=?
                 WHERE guild_id=? AND id=?
                 """,
                 (
@@ -3795,6 +3797,7 @@ class RecruitmentService:
                     int(values.get("weight", 1)),
                     int(bool(values.get("eliminatory", False))),
                     (str(values.get("evaluation_criteria") or "").strip()[:4000] or None),
+                    (str(values.get("expected_answer") or "").strip()[:4000] or None),
                     now, guild_id, question_id,
                 ),
             )

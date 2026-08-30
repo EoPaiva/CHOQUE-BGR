@@ -4693,6 +4693,10 @@ CREATE INDEX ix_recruitment_decision_reviews_pending
 ON recruitment_decision_reviews(guild_id, status, recommended_at);
 """
 
+MIGRATION_064 = """
+ALTER TABLE recruitment_questions ADD COLUMN expected_answer TEXT;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -4757,6 +4761,7 @@ MIGRATIONS = (
     (61, MIGRATION_061),
     (62, MIGRATION_062),
     (63, MIGRATION_063),
+    (64, MIGRATION_064),
 )
 
 

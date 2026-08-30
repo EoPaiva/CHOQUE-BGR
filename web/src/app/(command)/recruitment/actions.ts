@@ -432,6 +432,7 @@ const questionSchema = z.object({
   weight: z.coerce.number().int().min(1).max(100),
   eliminatory: z.enum(["true", "false"]),
   evaluationCriteria: z.string().trim().max(4000).optional(),
+  expectedAnswer: z.string().trim().max(4000).optional(),
   options: z.string().max(2000).optional(),
   conditionQuestion: z.string().trim().max(50).optional(),
   conditionValue: z.string().trim().max(500).optional(),
@@ -473,6 +474,7 @@ function questionPayload(input: Omit<z.infer<typeof questionSchema>, "questionId
     weight: input.weight,
     eliminatory: input.eliminatory === "true",
     evaluation_criteria: input.evaluationCriteria || null,
+    expected_answer: input.expectedAnswer || null,
     options: input.options?.split("|").map((item) => item.trim()).filter(Boolean) ?? [],
     condition: conditionPayload(input.conditionQuestion, input.conditionValue),
   };

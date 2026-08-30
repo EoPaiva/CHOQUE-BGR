@@ -616,6 +616,7 @@ class RecruitmentQuestionAdminBody(StrictBody):
     weight: int = Field(default=1, ge=1, le=100)
     eliminatory: bool = False
     evaluation_criteria: str | None = Field(default=None, max_length=4000)
+    expected_answer: str | None = Field(default=None, max_length=4000)
 
 
 class RecruitmentQuestionCreateBody(RecruitmentQuestionAdminBody):

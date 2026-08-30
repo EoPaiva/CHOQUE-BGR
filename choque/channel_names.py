@@ -116,7 +116,8 @@ def format_small_caps_channel_name(value: str, emoji: str | None = None) -> str:
 def format_small_caps_text(value: str) -> str:
     """Apply the approved Small Caps glyphs without channel separators."""
     compact = " ".join(str(value).strip().split())
-    decomposed = unicodedata.normalize("NFKD", compact)
+    # NFD removes accents while preserving meaningful symbols such as ``º``.
+    decomposed = unicodedata.normalize("NFD", compact)
     normalized = "".join(
         character for character in decomposed if not unicodedata.combining(character)
     )

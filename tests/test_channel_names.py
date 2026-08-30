@@ -21,6 +21,7 @@ from scripts.provision_discord_layout import (
     MEMBER_CENTRAL_CHANNEL_ID,
 )
 from scripts.remodel_discord_layout import CATEGORY_SPECS, CHANNEL_BY_KEY, CHANNEL_SPECS
+from scripts.standardize_rank_roles import RANK_ROLE_EMOJIS, desired_role_names
 
 
 def test_small_caps_pilot_uses_visible_hyphens_between_words() -> None:
@@ -32,6 +33,13 @@ def test_role_name_uses_same_small_caps_font_without_channel_separator() -> None
     assert format_role_name("COMANDANTE GERAL", "👑") == "👑 ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ ɢᴇʀᴀʟ"
     assert format_role_name("SUB COMANDANTE", "⭐") == "⭐ ꜱᴜʙ ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ"
     assert format_role_name("TÁTICO", "🚓") == "🚓 ᴛᴀᴛɪᴄᴏ"
+
+
+def test_rank_roles_have_stable_function_emojis_and_small_caps_names() -> None:
+    names = desired_role_names()
+    assert len(names) == len(RANK_ROLE_EMOJIS)
+    assert names["coronel"] == "🎖️ ᴄᴏʀᴏɴᴇʟ"
+    assert names["recruta"] == "🆕 ʀᴇᴄʀᴜᴛᴀ"
 
 
 def test_legacy_italic_formatter_remains_available_for_rollback() -> None:

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 import discord
 from discord.ext import commands
 
+from choque.channel_names import format_small_caps_text, normalize_stylized_label
 from choque.embeds import branded_embed
 from choque.errors import PermissionDenied, ValidationError
 from choque.special_units import UNIT_CODES
@@ -26,6 +27,18 @@ UNIT_COLORS = {
     "ELITE": 0x8E44AD,
     "CORREGEDORIA": 0xD4AC0D,
 }
+UNIT_EMOJIS = {
+    "ROCAM": "🏍️",
+    "TATICO": "🚓",
+    "ELITE": "💀",
+    "CORREGEDORIA": "⚖️",
+}
+
+
+def special_unit_role_name(code: str, level: str) -> str:
+    """Return the canonical emoji + Small Caps name for a unit role."""
+    prefix = {"MEMBER": "", "ASSISTANT": "AUXILIAR • ", "COMMAND": "COMANDO • "}[level]
+    return f"{UNIT_EMOJIS[code]} {format_small_caps_text(prefix + UNIT_DISPLAY[code])}"
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
@@ -51,9 +64,7 @@ async def canonical_guild_id(interaction: discord.Interaction) -> int:
     if interaction.guild is None:
         raise ValidationError("Use este painel dentro do servidor.")
     bot = get_bot(interaction)
-    source = await bot.services.settings.get(
-        interaction.guild.id, "identity_source_guild_id"
-    )
+    source = await bot.services.settings.get(interaction.guild.id, "identity_source_guild_id")
     return int(source or interaction.guild.id)
 
 
@@ -175,7 +186,9 @@ class UnitQueueSelect(discord.ui.Select):
                 discord.SelectOption(
                     label=f"#{row['id']} • {row['mta_nick']}"[:100],
                     value=str(row["id"]),
-                    description=f"{UNIT_DISPLAY[str(row['unit_code'])]} • ID {row['character_id']}"[:100],
+                    description=f"{UNIT_DISPLAY[str(row['unit_code'])]} • ID {row['character_id']}"[
+                        :100
+                    ],
                 )
                 for row in rows[:25]
             ],
@@ -300,9 +313,7 @@ class UnitAdminPanelView(ErrorView):
             raise ValidationError("Use o painel dentro do servidor REC.")
         rows = [
             dict(row)
-            for row in await get_bot(interaction).services.special_units.queue(
-                interaction.guild.id
-            )
+            for row in await get_bot(interaction).services.special_units.queue(interaction.guild.id)
         ]
         await interaction.response.send_message(
             "Selecione uma candidatura pendente.", view=UnitQueueView(rows), ephemeral=True
@@ -414,19 +425,18 @@ class UnitCentralView(ErrorView):
     def _callback(self, action: str):
         async def callback(interaction: discord.Interaction) -> None:
             command_only = action == "admin"
-            await require_unit_staff(
-                interaction, self.unit_code, command_only=command_only
-            )
+            await require_unit_staff(interaction, self.unit_code, command_only=command_only)
             bot = get_bot(interaction)
             canonical = await canonical_guild_id(interaction)
             if action == "members":
-                rows = await bot.services.special_units.memberships(
-                    canonical, self.unit_code
+                rows = await bot.services.special_units.memberships(canonical, self.unit_code)
+                text = (
+                    "\n".join(
+                        f"• <@{row['discord_id']}> • {row['role_level']} • {row['rank_name'] or '—'}"
+                        for row in rows[:40]
+                    )
+                    or "Nenhum membro ativo nesta unidade."
                 )
-                text = "\n".join(
-                    f"• <@{row['discord_id']}> • {row['role_level']} • {row['rank_name'] or '—'}"
-                    for row in rows[:40]
-                ) or "Nenhum membro ativo nesta unidade."
             elif action == "tags":
                 text = "A gestão de tags usa a Central de Tags oficial, sem cadastro paralelo."
             elif action == "records":
@@ -438,9 +448,10 @@ class UnitCentralView(ErrorView):
                     """,
                     (canonical, self.unit_code),
                 )
-                text = "\n".join(
-                    f"• `{row['event_type']}` • <@{row['actor_id']}>" for row in events
-                ) or "Nenhum registro disponível."
+                text = (
+                    "\n".join(f"• `{row['event_type']}` • <@{row['actor_id']}>" for row in events)
+                    or "Nenhum registro disponível."
+                )
             elif action == "courses":
                 text = "Os cursos permanecem no sistema oficial de Qualificações."
             else:
@@ -467,7 +478,18 @@ class SpecialUnitCommands(commands.Cog):
             self.bot.add_view(UnitCentralView(code))
 
     async def _ensure_role(self, guild: discord.Guild, name: str, color: int) -> discord.Role:
+        canonical_key = normalize_stylized_label(name)
         role = discord.utils.get(guild.roles, name=name)
+        if role is None:
+            role = next(
+                (
+                    candidate
+                    for candidate in guild.roles
+                    if not candidate.managed
+                    and normalize_stylized_label(candidate.name) == canonical_key
+                ),
+                None,
+            )
         if role is None:
             role = await guild.create_role(
                 name=name,
@@ -475,7 +497,11 @@ class SpecialUnitCommands(commands.Cog):
                 color=discord.Color(color),
                 reason="Provisionamento auditável das Unidades Especiais",
             )
-        elif role.permissions.value != 0:
+        elif role.name != name:
+            await role.edit(
+                name=name, reason="Padronização visual dos cargos de Unidades Especiais"
+            )
+        if role.permissions.value != 0:
             raise ValidationError(f"O cargo `{name}` possui permissões globais indevidas.")
         return role
 
@@ -516,9 +542,7 @@ class SpecialUnitCommands(commands.Cog):
                 message = None
         if message is None:
             message = await channel.send(embed=embed, view=view)
-            await self.services.settings.upsert_panel(
-                guild.id, panel_type, channel.id, message.id
-            )
+            await self.services.settings.upsert_panel(guild.id, panel_type, channel.id, message.id)
         else:
             await message.edit(embed=embed, view=view)
         try:
@@ -530,11 +554,12 @@ class SpecialUnitCommands(commands.Cog):
     async def _provision_roles(self, guild: discord.Guild) -> dict[str, tuple[discord.Role, ...]]:
         roles: dict[str, tuple[discord.Role, ...]] = {}
         for code in ("ROCAM", "TATICO", "ELITE", "CORREGEDORIA"):
-            display = UNIT_DISPLAY[code]
             color = UNIT_COLORS[code]
-            member = await self._ensure_role(guild, display, color)
-            assistant = await self._ensure_role(guild, f"AUXILIAR • {display}", color)
-            command = await self._ensure_role(guild, f"COMANDO • {display}", color)
+            member = await self._ensure_role(guild, special_unit_role_name(code, "MEMBER"), color)
+            assistant = await self._ensure_role(
+                guild, special_unit_role_name(code, "ASSISTANT"), color
+            )
+            command = await self._ensure_role(guild, special_unit_role_name(code, "COMMAND"), color)
             roles[code] = (member, assistant, command)
         if guild.me and guild.me.top_role.position > 1:
             ordered = [
@@ -543,9 +568,7 @@ class SpecialUnitCommands(commands.Cog):
                 for role in reversed(roles[code])
             ]
             top = guild.me.top_role.position - 1
-            positions = {
-                role: max(1, top - index) for index, role in enumerate(ordered)
-            }
+            positions = {role: max(1, top - index) for index, role in enumerate(ordered)}
             try:
                 await guild.edit_role_positions(
                     positions=positions,
@@ -570,9 +593,7 @@ class SpecialUnitCommands(commands.Cog):
                 overwrites[guild.me] = discord.PermissionOverwrite(
                     view_channel=True, send_messages=True, manage_messages=True
                 )
-            category = await self._ensure_category(
-                guild, f"╭─ {UNIT_DISPLAY[code]}", overwrites
-            )
+            category = await self._ensure_category(guild, f"╭─ {UNIT_DISPLAY[code]}", overwrites)
             channel = await self._ensure_channel(category, "central")
             await self.services.special_units.upsert_guild_resource(
                 code,
@@ -601,9 +622,7 @@ class SpecialUnitCommands(commands.Cog):
                 await self.services.settings.set(
                     guild.id, "member_role_id", member_role.id, guild.owner_id
                 )
-        staff_roles = {
-            role for group in roles.values() for role in (group[1], group[2])
-        }
+        staff_roles = {role for group in roles.values() for role in (group[1], group[2])}
         staff_roles.update(
             role
             for name in (
@@ -635,13 +654,9 @@ class SpecialUnitCommands(commands.Cog):
         admin_overwrites = dict(public_overwrites)
         if member_role:
             admin_overwrites[member_role] = discord.PermissionOverwrite(view_channel=False)
-        admin_category = await self._ensure_category(
-            guild, "╭─ ADM UNIDADES", admin_overwrites
-        )
+        admin_category = await self._ensure_category(guild, "╭─ ADM UNIDADES", admin_overwrites)
         admin_channel = await self._ensure_channel(admin_category, "mesa-unidades")
-        await self.services.settings.set(
-            guild.id, "identity_source_guild_id", primary_id, None
-        )
+        await self.services.settings.set(guild.id, "identity_source_guild_id", primary_id, None)
         await self.services.settings.set(
             guild.id, "special_units_recruitment_category_id", category.id, None
         )
@@ -696,14 +711,13 @@ class SpecialUnitCommands(commands.Cog):
             primary = self.bot.get_guild(primary_id)
             if primary is None:
                 return
-            linked_guild_ids = (
-                await self.services.special_units.linked_recruitment_guild_ids(primary_id)
+            linked_guild_ids = await self.services.special_units.linked_recruitment_guild_ids(
+                primary_id
             )
             rec_guilds = [
                 guild
                 for guild_id in linked_guild_ids
-                if (guild := self.bot.get_guild(guild_id)) is not None
-                and guild.id != primary_id
+                if (guild := self.bot.get_guild(guild_id)) is not None and guild.id != primary_id
             ]
             if not rec_guilds:
                 LOGGER.warning("Servidor REC não localizado; unidades não provisionadas.")

@@ -11,6 +11,7 @@ from choque.channel_names import (
     format_category_name,
     format_channel_name,
     format_legacy_italic_channel_name,
+    format_role_name,
     format_small_caps_channel_name,
     normalize_channel_label,
 )
@@ -18,11 +19,13 @@ from scripts.remodel_discord_layout import CATEGORY_SPECS, CHANNEL_SPECS
 
 
 def test_small_caps_pilot_uses_visible_hyphens_between_words() -> None:
-    assert (
-        format_small_caps_channel_name("Avisos do comando", "📢")
-        == "📢・ᴀᴠɪꜱᴏꜱ-ᴅᴏ-ᴄᴏᴍᴀɴᴅᴏ"
-    )
+    assert format_small_caps_channel_name("Avisos do comando", "📢") == "📢・ᴀᴠɪꜱᴏꜱ-ᴅᴏ-ᴄᴏᴍᴀɴᴅᴏ"
     assert format_small_caps_channel_name("TRANSFERÊNCIA") == "ᴛʀᴀɴꜱꜰᴇʀᴇɴᴄɪᴀ"
+
+
+def test_role_name_uses_same_small_caps_font_without_channel_separator() -> None:
+    assert format_role_name("COMANDANTE GERAL", "👑") == "👑 ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ ɢᴇʀᴀʟ"
+    assert format_role_name("SUB COMANDANTE", "⭐") == "⭐ ꜱᴜʙ ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ"
 
 
 def test_legacy_italic_formatter_remains_available_for_rollback() -> None:
@@ -78,5 +81,7 @@ def test_phase12_layout_has_stable_unique_identifiers() -> None:
     assert len(channel_keys) == len(set(channel_keys))
     assert len(known_ids) == len(set(known_ids))
     assert all(spec.category in set(category_keys) for spec in CHANNEL_SPECS)
-    assert all("·" not in spec.visual_name and "•" not in spec.visual_name for spec in CHANNEL_SPECS)
+    assert all(
+        "·" not in spec.visual_name and "•" not in spec.visual_name for spec in CHANNEL_SPECS
+    )
     assert all("│" not in spec.visual_name for spec in CHANNEL_SPECS)

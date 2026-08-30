@@ -462,6 +462,23 @@ class RecruitmentService:
         imported = 0
         async with self.database.transaction() as connection:
             for ticket in rows:
+                # A legacy ticket may belong to a Discord member who already
+                # has an active application created by the current flow. The
+                # active Discord uniqueness index must win over historical
+                # import; skipping is idempotent and preserves both records.
+                existing_active = await (
+                    await connection.execute(
+                        """SELECT id FROM recruitment_applications
+                           WHERE guild_id=? AND discord_id=?
+                             AND status IN ('DRAFT','SUBMITTED','UNDER_REVIEW',
+                                            'INTERVIEW_PENDING','INTERVIEW_SCHEDULED',
+                                            'INTERVIEW_COMPLETED','FINAL_REVIEW')
+                           LIMIT 1""",
+                        (guild_id, ticket["discord_id"]),
+                    )
+                ).fetchone()
+                if existing_active:
+                    continue
                 payload = json.loads(ticket["payload_json"])
                 status, stage = status_map[str(ticket["status"])]
                 protocol = f"LEG-{int(ticket['id']):05d}"

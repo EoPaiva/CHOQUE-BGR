@@ -629,17 +629,9 @@ class SpecialUnitCommands(commands.Cog):
                     guild, special_unit_role_name(code, "COMMAND"), color
                 )
             roles[code] = (member, assistant, command)
-        if guild.me and guild.me.top_role.position > 1:
-            ordered = [role for code in UNIT_CODES for role in reversed(roles[code])]
-            top = guild.me.top_role.position - 1
-            positions = {role: max(1, top - index) for index, role in enumerate(ordered)}
-            try:
-                await guild.edit_role_positions(
-                    positions=positions,
-                    reason="Hierarquia equivalente das Unidades Especiais",
-                )
-            except (discord.Forbidden, discord.HTTPException):
-                LOGGER.warning("Não foi possível ordenar cargos de unidades em %s", guild.id)
+        # A ordem dos cargos é administrada manualmente no Discord. O bot não
+        # reposiciona cargos no provisionamento para não interferir na hierarquia
+        # definida pelo Comando.
         return roles
 
     async def _provision_primary(self, guild: discord.Guild) -> None:

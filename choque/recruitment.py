@@ -1190,7 +1190,7 @@ class RecruitmentService:
             updated = await connection.execute(
                 """
                 UPDATE recruitment_applications
-                SET discord_id=?, discord_username=?, discord_account_verified_at=?,
+                SET discord_username=?, discord_account_verified_at=?,
                     guild_membership_verified_at=?, anonymous_entry=0,
                     stage=CASE WHEN status='SUBMITTED' THEN 'REVIEW' ELSE stage END,
                     discord_verification_nonce=NULL, discord_verification_expires_at=NULL,
@@ -1198,8 +1198,8 @@ class RecruitmentService:
                 WHERE guild_id=? AND id=? AND anonymous_entry=1 AND version=?
                 """,
                 (
-                    discord_id, discord_username.strip()[:100] or f"discord-{discord_id}", now,
-                    now, now, guild_id, int(application["id"]), int(application["version"]),
+                    discord_username.strip()[:100] or f"discord-{discord_id}", now, now, now,
+                    guild_id, int(application["id"]), int(application["version"]),
                 ),
             )
             if updated.rowcount != 1:
@@ -2838,6 +2838,7 @@ class RecruitmentService:
     ) -> int:
         if int(application["anonymous_entry"] or 0):
             raise ConflictError("Vincule a conta Discord da candidatura antes de aprovar.")
+        discord_id = int(application["declared_discord_id"] or application["discord_id"])
         cursor = await connection.execute(
             "SELECT initial_rank_id FROM recruitment_campaigns WHERE id=?", (application["campaign_id"],)
         )
@@ -2858,7 +2859,7 @@ class RecruitmentService:
             WHERE guild_id=? AND discord_id=?
             LIMIT 1
             """,
-            (application["guild_id"], application["discord_id"]),
+            (application["guild_id"], discord_id),
         )
         discord_member = await cursor.fetchone()
         if (
@@ -2882,7 +2883,7 @@ class RecruitmentService:
             (
                 application["guild_id"],
                 application["bgr_id"],
-                application["discord_id"],
+                discord_id,
             ),
         )
         conflicting_member = await cursor.fetchone()
@@ -2905,7 +2906,7 @@ class RecruitmentService:
                     origin_recruitment_application_id=excluded.origin_recruitment_application_id
                 """,
                 (
-                    application["guild_id"], application["discord_id"], application["discord_username"],
+                    application["guild_id"], discord_id, application["discord_username"],
                     application["candidate_nick"], application["bgr_id"], rank_id,
                     now, now, now, now, application["id"],
                 ),
@@ -2919,7 +2920,7 @@ class RecruitmentService:
             raise
         cursor = await connection.execute(
             "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
-            (application["guild_id"], application["discord_id"]),
+            (application["guild_id"], discord_id),
         )
         member_id = int((await cursor.fetchone())["id"])
         await connection.execute(
@@ -2944,7 +2945,7 @@ class RecruitmentService:
             """,
             (
                 application["guild_id"],
-                application["discord_id"],
+                discord_id,
                 application["candidate_nick"],
                 application["bgr_id"],
                 member_id,
@@ -2964,7 +2965,7 @@ class RecruitmentService:
             SELECT id FROM registration_gate_records
             WHERE guild_id=? AND discord_id=?
             """,
-            (application["guild_id"], application["discord_id"]),
+            (application["guild_id"], discord_id),
         )
         registration_id = int((await cursor.fetchone())["id"])
         await connection.execute(
@@ -3001,7 +3002,7 @@ class RecruitmentService:
             ) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(guild_id, origin_application_id) DO NOTHING
             """,
-            (application["guild_id"], member_id, application["discord_id"], application["id"], now),
+            (application["guild_id"], member_id, discord_id, application["id"], now),
         )
         correlation = str(uuid.uuid4())
         await connection.execute(
@@ -3012,7 +3013,7 @@ class RecruitmentService:
             ) VALUES (?, 'MEMBER_SYNC', ?, ?, ?, ?, ?, ?)
             """,
             (
-                application["guild_id"], application["discord_id"],
+                application["guild_id"], discord_id,
                 json.dumps(
                     {
                         "source": "REGISTRATION",
@@ -3028,7 +3029,7 @@ class RecruitmentService:
             int(application["guild_id"]),
             "RECRUIT_CREATED",
             actor_id=actor_id,
-            target_id=int(application["discord_id"]),
+            target_id=discord_id,
             after={
                 "member_id": member_id,
                 "application_id": int(application["id"]),
@@ -3040,7 +3041,7 @@ class RecruitmentService:
             int(application["guild_id"]),
             "REGISTRATION_COMPLETED",
             actor_id=actor_id,
-            target_id=int(application["discord_id"]),
+            target_id=discord_id,
             after={
                 "registration_id": registration_id,
                 "member_id": member_id,

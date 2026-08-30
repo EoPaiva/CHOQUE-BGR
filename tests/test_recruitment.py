@@ -287,7 +287,8 @@ async def test_discord_identity_requires_submitted_application_and_matches_decla
         discord_username="Candidato#0001",
     )
     assert confirmed["anonymous_entry"] == 0
-    assert confirmed["discord_id"] == CANDIDATE_ID
+    assert confirmed["discord_id"] == 9_001_001_001_001_001
+    assert confirmed["declared_discord_id"] == CANDIDATE_ID
     assert confirmed["guild_membership_verified_at"]
 
 

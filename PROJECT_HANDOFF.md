@@ -2318,4 +2318,10 @@ Programa Web. Tudo continua na ordem de
 - A migration idempotente 76 recria a tabela/índice de avaliações teóricas e adiciona condicionalmente
   essas colunas, sem apagar dados. O teste de reparo de snapshot parcial e os 41 testes de recrutamento
   passaram; Ruff e compileall também passaram.
-- Antes do deploy, validar o backup automático da Discloud e confirmar que `/recruitment/138` responde 200.
+- Backup pré-deploy validado em `C:\Users\mateu\AppData\Local\Temp\choque-prod-backup-schema76-20260831T165724Z`:
+  SHA-256 do ZIP `345BCCE7B2C58AADF46976731505F160E74401450A956F77CC8EF9A625B03E65`, `quick_check=ok`,
+  foreign keys íntegras; o snapshot confirmou migration 75 sem a tabela/colunas da migration 60.
+- Commit `9652dee` promovido para `main` e publicado na Discloud com restart em 2026-08-31T20:00Z.
+  `CHECK_OK`, migration 76, tabela e colunas presentes, app Online e `/health` HTTP 200.
+- A abertura de `/recruitment/138` deve ser repetida pelo painel autenticado para o smoke final; o erro
+  `4186198992` tinha origem exclusivamente no esquema ausente e não deve mais ocorrer após o restart.

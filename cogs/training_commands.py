@@ -1840,7 +1840,11 @@ class InstructorVolunteerView(ErrorView):
 
     async def _guild_and_profile(self, interaction: discord.Interaction):
         bot = get_bot(interaction)
-        guild = next(
+        # Convocation buttons are posted in the active course guild (DC2).
+        # Never route an interaction through the configured source guild when
+        # the interaction already identifies its guild; doing so makes a valid
+        # class/profile look missing after the cutover.
+        guild = interaction.guild or next(
             (item for item in bot.guilds if item.id == bot.config.default_guild_id), None
         ) or next(iter(bot.guilds), None)
         if guild is None:
@@ -1922,9 +1926,9 @@ class InstructorAgendaView(ErrorView):
 
     async def _respond(self, interaction: discord.Interaction, *, available: bool, reason: str):
         bot = get_bot(interaction)
-        guild = next((guild for guild in bot.guilds if guild.id == bot.config.default_guild_id), None)
-        if guild is None:
-            guild = next(iter(bot.guilds), None)
+        guild = interaction.guild or next(
+            (item for item in bot.guilds if item.id == bot.config.default_guild_id), None
+        ) or next(iter(bot.guilds), None)
         if guild is None:
             raise NotFoundError("Servidor de cursos indisponível.")
         start, end = TrainingCommands._week_window(bot.services.course_system.clock())

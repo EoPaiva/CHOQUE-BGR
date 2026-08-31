@@ -30,11 +30,17 @@ function Invoke-Checked {
 }
 
 Write-Output 'RECRUITMENT_ROLLOUT preflight=started'
-Invoke-Checked -Program 'python' -Arguments @(
-    '-m', 'pytest', 'tests/test_recruitment.py', '-q'
+$pythonProgram = 'python'
+$pythonPrefix = @('-m')
+if (Get-Command uv -ErrorAction SilentlyContinue) {
+    $pythonProgram = 'uv'
+    $pythonPrefix = @('run', 'python', '-m')
+}
+Invoke-Checked -Program $pythonProgram -Arguments @(
+    $pythonPrefix + @('pytest', 'tests/test_recruitment.py', '-q')
 ) -WorkingDirectory $projectRoot
-Invoke-Checked -Program 'python' -Arguments @(
-    '-m', 'ruff', 'check', 'choque/recruitment.py', 'tests/test_recruitment.py'
+Invoke-Checked -Program $pythonProgram -Arguments @(
+    $pythonPrefix + @('ruff', 'check', 'choque/recruitment.py', 'tests/test_recruitment.py')
 ) -WorkingDirectory $projectRoot
 Invoke-Checked -Program 'npm' -Arguments @('test', '--', '--run') -WorkingDirectory $webRoot
 Invoke-Checked -Program 'npm' -Arguments @('run', 'lint') -WorkingDirectory $webRoot

@@ -2402,3 +2402,5 @@ Programa Web. Tudo continua na ordem de
   testes existentes de recrutamento, qualificações e tags passaram com relógio determinístico.
 - Antes de qualquer publicação, executar o gate `scripts/deploy_recruitment_safe.ps1`; publicação direta
   com `discloud app commit` fica proibida para evitar contornar testes, backup e estabilidade pós-restart.
+- O gate passou a usar `uv run` quando disponível (evita validar com um Python sem dependências) e o ESLint
+  ignora todos os diretórios temporários `.next-*` gerados por smoke/E2E, sem mascarar o código-fonte.

@@ -2390,3 +2390,15 @@ Programa Web. Tudo continua na ordem de
   rate limit e banco durante a recuperação. Nenhuma regra de desligamento foi alterada.
 - Commit `496ec02` promovido para `main`, publicado e reiniciado. Validação pós-restart: Discloud Online,
   `CHECK_OK`, `/health` HTTP 200 e rotas públicas `/status` e `/recruitment` HTTP 200.
+
+## Proteção contra regressão da fila e publicação — 2026-08-31
+
+- A causa estrutural dos incidentes foi a combinação de publicação sem gate operacional e replay de ações
+  históricas após reinício. O worker agora só reprocessa itens criados nas últimas 24 horas, mantendo os
+  registros antigos para auditoria sem reenviá-los ao Discord; a janela usa relógio injetável nos testes.
+- O limite de lote permanece em 1 e o intervalo entre ciclos em 5 segundos, reduzindo 429, starvation do
+  gateway e encerramento por memória. Nenhuma regra de desligamento automático foi alterada.
+- Foi acrescentado teste de regressão que garante que uma notificação fora da janela não é despachada;
+  testes existentes de recrutamento, qualificações e tags passaram com relógio determinístico.
+- Antes de qualquer publicação, executar o gate `scripts/deploy_recruitment_safe.ps1`; publicação direta
+  com `discloud app commit` fica proibida para evitar contornar testes, backup e estabilidade pós-restart.

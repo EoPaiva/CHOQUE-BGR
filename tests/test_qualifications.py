@@ -185,6 +185,7 @@ async def test_outbox_applies_latest_qualification_role_state(service_bundle) ->
         SimpleNamespace(),
         audit,
         _Bot(guild),
+        clock=service_bundle["clock"],
     )
 
     assert await worker.process_pending() == 1

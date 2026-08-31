@@ -4,7 +4,7 @@ import asyncio
 import io
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from urllib.parse import urlsplit
 
@@ -25,6 +25,7 @@ IDLE_POLL_SECONDS = 2.0
 # restart (a batch limit alone still allows one request every 250 ms).
 BATCH_POLL_SECONDS = 5.0
 OUTBOX_BATCH_LIMIT = 1
+OUTBOX_REPLAY_WINDOW_MS = 24 * 60 * 60 * 1_000
 RECOVERY_REVIEW_CARD_REFRESH_INTERVAL_MS = 6_000
 TAG_ROLE_RECONCILIATION_INTERVAL_MS = 300_000
 RECRUITMENT_MEMBER_SYNC_RECOVERY_INTERVAL_MS = 300_000
@@ -222,6 +223,7 @@ class WebActionWorker:
         *,
         tags: TagService | None = None,
         special_units: SpecialUnitService | None = None,
+        clock: Callable[[], int] = utc_now_ms,
     ) -> None:
         self.database = database
         self.rank_sync = rank_sync
@@ -229,6 +231,7 @@ class WebActionWorker:
         self.bot = bot
         self.tags = tags
         self.special_units = special_units
+        self.clock = clock
         self._task: asyncio.Task[None] | None = None
         self._last_registry_refresh = 0
         self._last_stale_scan = 0
@@ -339,10 +342,12 @@ class WebActionWorker:
             SELECT id, guild_id, target_discord_id, payload_json
             FROM web_action_outbox
             WHERE action_type='MEMBER_SYNC' AND status='FAILED' AND attempts>=10
-            """
+              AND created_at >= ?
+            """,
+            (self.clock() - OUTBOX_REPLAY_WINDOW_MS,),
         )
         recovered = 0
-        now = utc_now_ms()
+        now = self.clock()
         for row in rows:
             try:
                 payload = json.loads(row["payload_json"] or "{}")
@@ -448,13 +453,15 @@ class WebActionWorker:
         return len(resources)
 
     async def process_pending(self, limit: int = 10) -> int:
+        now = self.clock()
         rows = await self.database.fetchall(
             """
             SELECT * FROM web_action_outbox
             WHERE status IN ('PENDING','FAILED') AND attempts < 10 AND available_at <= ?
+              AND created_at >= ?
             ORDER BY CASE status WHEN 'PENDING' THEN 0 ELSE 1 END, created_at, id LIMIT ?
             """,
-            (utc_now_ms(), limit),
+            (now, now - OUTBOX_REPLAY_WINDOW_MS, limit),
         )
         processed = 0
         for row in rows:
@@ -958,7 +965,7 @@ class WebActionWorker:
             """,
             (safe_limit,),
         )
-        now = utc_now_ms()
+        now = self.clock()
         scheduled = 0
         for request in rows:
             guild_id = int(request["guild_id"])
@@ -1173,7 +1180,7 @@ class WebActionWorker:
             )
 
     async def process_recruitment_pending(self, limit: int = 10) -> int:
-        now = utc_now_ms()
+        now = self.clock()
         if self.audit.settings and now - self._last_stale_scan >= 300_000:
             await self._enqueue_stale_recruitment(now)
             self._last_stale_scan = now
@@ -1185,10 +1192,11 @@ class WebActionWorker:
             """
             SELECT * FROM recruitment_notification_outbox
             WHERE status IN ('PENDING','FAILED') AND attempts < 10 AND available_at <= ?
+              AND created_at >= ?
             ORDER BY CASE WHEN event_type='RECRUITMENT_REVIEW_CARD_REFRESH' THEN 1 ELSE 0 END,
                      created_at, id LIMIT ?
             """,
-            (utc_now_ms(), limit),
+            (now, now - OUTBOX_REPLAY_WINDOW_MS, limit),
         )
         processed = 0
         for row in rows:

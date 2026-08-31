@@ -1400,7 +1400,12 @@ async def test_review_card_recovery_enqueues_one_in_place_refresh_per_version(
             82,
         ),
     )
-    worker = WebActionWorker(database, None, SimpleNamespace(settings=None), object())  # type: ignore[arg-type]
+    worker = WebActionWorker(
+        database,
+        None,
+        SimpleNamespace(settings=None),
+        object(),
+    )  # type: ignore[arg-type]
 
     assert await worker._enqueue_recruitment_review_card_refreshes(clock()) == 1
     assert await worker._enqueue_recruitment_review_card_refreshes(clock()) == 0
@@ -1438,7 +1443,13 @@ async def test_recovery_review_card_refreshes_are_paced_without_delaying_new_act
             insert_refresh,
             (GUILD_ID, application["id"], event_key, '{"recovery": true}', now[0], now[0]),
         )
-    worker = WebActionWorker(database, None, SimpleNamespace(settings=None), object())  # type: ignore[arg-type]
+    worker = WebActionWorker(
+        database,
+        None,
+        SimpleNamespace(settings=None),
+        object(),
+        clock=lambda: now[0],
+    )  # type: ignore[arg-type]
     dispatched: list[int] = []
 
     async def dispatch(row):
@@ -1746,7 +1757,13 @@ async def test_recruitment_notification_outbox_retries_without_new_event(
         (recruitment_bundle["clock"](), application["id"]),
     )
     await service.submit_application(GUILD_ID, CANDIDATE_ID, int(application["id"]), 1)
-    worker = WebActionWorker(database, None, recruitment_bundle["audit"], object())  # type: ignore[arg-type]
+    worker = WebActionWorker(
+        database,
+        None,
+        recruitment_bundle["audit"],
+        object(),
+        clock=recruitment_bundle["clock"],
+    )  # type: ignore[arg-type]
     calls = 0
 
     async def dispatch_failure(_row):
@@ -1810,7 +1827,13 @@ async def test_recruitment_public_status_backlog_delivers_only_latest_card_state
                 (GUILD_ID, application["id"], "public-status:approved", now, now),
             ),
         )
-    worker = WebActionWorker(database, None, recruitment_bundle["audit"], object())  # type: ignore[arg-type]
+    worker = WebActionWorker(
+        database,
+        None,
+        recruitment_bundle["audit"],
+        object(),
+        clock=clock,
+    )  # type: ignore[arg-type]
     delivered_ids: list[int] = []
 
     async def dispatch(row):
@@ -1834,6 +1857,37 @@ async def test_recruitment_public_status_backlog_delivers_only_latest_card_state
     assert "Coalescida" in str(public_rows[0]["last_error"])
     assert "Coalescida" in str(public_rows[1]["last_error"])
     assert public_rows[-1]["last_error"] is None
+
+
+@pytest.mark.asyncio
+async def test_recruitment_worker_does_not_replay_stale_notifications(recruitment_bundle) -> None:
+    database = recruitment_bundle["database"]
+    application = await _start(recruitment_bundle["service"])
+    now = recruitment_bundle["clock"]()
+    stale = now - web_outbox_module.OUTBOX_REPLAY_WINDOW_MS - 1
+    await database.execute(
+        """
+        INSERT INTO recruitment_notification_outbox(
+            guild_id, application_id, event_type, event_key, payload_json,
+            available_at, created_at
+        ) VALUES (?, ?, 'RECRUITMENT_APPLICATION_SUBMITTED', ?, '{}', ?, ?)
+        """,
+        (GUILD_ID, application["id"], "stale-submission", stale, stale),
+    )
+    worker = WebActionWorker(
+        database,
+        None,
+        recruitment_bundle["audit"],
+        object(),
+        clock=recruitment_bundle["clock"],
+    )  # type: ignore[arg-type]
+
+    assert await worker.process_recruitment_pending() == 0
+    row = await database.fetchone(
+        "SELECT status, attempts FROM recruitment_notification_outbox WHERE event_key='stale-submission'"
+    )
+    assert row["status"] == "PENDING"
+    assert row["attempts"] == 0
 
 
 @pytest.mark.asyncio

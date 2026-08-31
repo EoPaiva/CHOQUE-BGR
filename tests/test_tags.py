@@ -926,6 +926,7 @@ async def test_existing_tag_declaration_does_not_grant_the_waiting_or_set_role(s
         service_bundle["audit"],
         _TagBot(_TagGuild(member, [_TagRole(101), _TagRole(202)])),
         tags=service,
+        clock=service_bundle["clock"],
     )
 
     await service.request_tag(GUILD_ID, DISCORD_ID, existing_tag=True)
@@ -1320,6 +1321,7 @@ async def test_role_worker_converges_waiting_and_set_roles_from_request_state(se
         service_bundle["audit"],
         _TagBot(_TagGuild(member, [waiting_role, set_role])),
         tags=service,
+        clock=service_bundle["clock"],
     )
 
     request = await service.request_tag(GUILD_ID, DISCORD_ID)
@@ -1363,6 +1365,7 @@ async def test_role_reconciliation_repairs_manual_discord_divergence(service_bun
         service_bundle["audit"],
         _TagBot(_TagGuild(member, [waiting_role, set_role])),
         tags=service,
+        clock=service_bundle["clock"],
     )
     await service.request_tag(GUILD_ID, DISCORD_ID)
     assert await worker.process_pending() == 1
@@ -1385,6 +1388,7 @@ async def test_delayed_old_terminal_role_sync_cannot_remove_newer_waiting_role(s
         service_bundle["audit"],
         _TagBot(_TagGuild(member, [_TagRole(101), _TagRole(202)])),
         tags=service,
+        clock=service_bundle["clock"],
     )
     old_request = await service.request_tag(GUILD_ID, DISCORD_ID)
     assert await worker.process_pending() == 1

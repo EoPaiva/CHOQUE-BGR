@@ -16,7 +16,19 @@
 .workflow { border-top: 2px solid var(--warning); }
 .detail { display: grid; gap: 6px; min-height: 68px; margin: 14px 18px 0; padding: 13px 15px; border-left: 2px solid var(--success); background: rgba(0,0,0,.16); font-size: 12px; }
 .detail span { color: var(--text-muted); }
+.events { margin-top: 14px; border-top: 1px solid var(--line); }
+.eventsHeader { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 13px 18px 9px; color: var(--success); font: 600 10px var(--font-mono); letter-spacing: .08em; }
+.eventsHeader small { color: var(--text-muted); font: 400 10px var(--font-mono); letter-spacing: 0; }
+.event { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid var(--line); animation: event-pulse 3.2s ease-in-out infinite; }
+.event:nth-child(3) { animation-delay: .8s; }
+.event:nth-child(4) { animation-delay: 1.6s; }
+.event:nth-child(5) { animation-delay: 2.4s; }
+.event b { color: var(--warning); font: 600 10px var(--font-mono); }
+.event span { display: grid; gap: 3px; }
+.event strong { font-size: 12px; }
+.event small { color: var(--text-muted); font-size: 11px; }
+@keyframes event-pulse { 0%, 100% { background: transparent; } 15% { background: rgba(39,199,107,.08); } 35% { background: transparent; } }
 .table { margin-top: 14px; border-top: 1px solid var(--line); }
 .table summary { padding: 14px 18px; color: var(--text-muted); cursor: pointer; font-size: 12px; }
-@media (prefers-reduced-motion: reduce) { .node { transition: none; } .node:hover, .node:focus-visible, .selected { transform: translate(-50%, -50%); } }
+@media (prefers-reduced-motion: reduce) { .node, .event { transition: none; animation: none; } .node:hover, .node:focus-visible, .selected { transform: translate(-50%, -50%); } }
 @media (max-width: 640px) { .toolbar { align-items: stretch; flex-direction: column; } .canvas { min-height: 400px; margin-inline: 14px; } .node { min-width: 96px; padding: 9px; } .node span { font-size: 11px; } .detail { margin-inline: 14px; } }

@@ -9,23 +9,27 @@ type CoreNode = { id: string; label: string; type: NodeType; description: string
 type CoreEdge = { source: string; target: string; relation: string };
 
 const nodes: CoreNode[] = [
-  { id: "command", label: "Centro de Comando", type: "core", description: "Ponto de entrada operacional", x: 50, y: 50 },
-  { id: "personnel", label: "Efetivo", type: "module", description: "Cadastro e identidade", x: 20, y: 22 },
-  { id: "recruitment", label: "Recrutamento", type: "module", description: "Fila e dossiês", x: 80, y: 22 },
-  { id: "operations", label: "Patrulhas", type: "module", description: "Ponto e atividade", x: 20, y: 78 },
-  { id: "reports", label: "Relatórios", type: "module", description: "Séries canônicas", x: 80, y: 78 },
-  { id: "audit", label: "Auditoria", type: "workflow", description: "Eventos e decisões", x: 50, y: 88 },
+  { id: "domain", label: "Domínio", type: "core", description: "Entrada pública choquebgr.online", x: 50, y: 12 },
+  { id: "site", label: "Site", type: "module", description: "Interface do Centro de Comando", x: 18, y: 34 },
+  { id: "api", label: "API", type: "module", description: "BFF autenticado e regras server-side", x: 82, y: 34 },
+  { id: "database", label: "Banco", type: "module", description: "Persistência transacional e auditoria", x: 18, y: 72 },
+  { id: "outbox", label: "Outbox", type: "workflow", description: "Entrega durável e reprocessável", x: 82, y: 72 },
+  { id: "bot", label: "Bot Discord", type: "workflow", description: "Efeito autorizado no Discord", x: 50, y: 90 },
 ];
 const edges: CoreEdge[] = [
-  { source: "command", target: "personnel", relation: "consulta" },
-  { source: "command", target: "operations", relation: "acompanha" },
-  { source: "command", target: "reports", relation: "resume" },
-  { source: "personnel", target: "recruitment", relation: "identifica" },
-  { source: "recruitment", target: "audit", relation: "registra" },
-  { source: "operations", target: "reports", relation: "agrega" },
-  { source: "reports", target: "audit", relation: "rastreia" },
+  { source: "domain", target: "site", relation: "entrega" },
+  { source: "site", target: "api", relation: "consulta" },
+  { source: "api", target: "database", relation: "persiste" },
+  { source: "database", target: "outbox", relation: "enfileira" },
+  { source: "outbox", target: "bot", relation: "entrega" },
 ];
 const labels: Record<NodeType, string> = { core: "Núcleo", module: "Módulo", workflow: "Fluxo" };
+const demoEvents = [
+  ["01", "Site solicita leitura", "Domínio → Site → API"],
+  ["02", "API valida e persiste", "API → Banco"],
+  ["03", "Efeito externo enfileirado", "Banco → Outbox"],
+  ["04", "Bot entrega no Discord", "Outbox → Bot Discord"],
+] as const;
 
 export function NeuralCore() {
   const [type, setType] = useState<NodeType | "all">("all");
@@ -43,6 +47,7 @@ export function NeuralCore() {
       {visible.map((node) => <button key={node.id} type="button" className={`${styles.node} ${styles[node.type]} ${selectedId === node.id ? styles.selected : ""}`} style={{ left: `${node.x}%`, top: `${node.y}%` }} onClick={() => setSelectedId((current) => current === node.id ? null : node.id)} aria-pressed={selectedId === node.id}><span>{node.label}</span><small>{node.type.toUpperCase()}</small></button>)}
     </div>
     <div className={styles.detail} role="status" aria-live="polite">{selected ? <><strong>{selected.label}</strong><span>{selected.description} · relações: {edges.filter((edge) => edge.source === selected.id || edge.target === selected.id).map((edge) => edge.relation).join(", ") || "nenhuma"}</span></> : <><strong>Selecione uma entidade</strong><span>O grafo é navegável por teclado e limitado às relações do modelo documentado.</span></>}</div>
+    <div className={styles.events} aria-label="Sequência de eventos demonstrativa"><div className={styles.eventsHeader}><span>FLUXO SIMULADO</span><small>sequência ilustrativa · sem dados reais</small></div>{demoEvents.map(([index, title, path]) => <div className={styles.event} key={index}><b>{index}</b><span><strong>{title}</strong><small>{path}</small></span></div>)}</div>
     <details className={styles.table}><summary>Consultar relações documentadas</summary><DataTable caption="Relações do Neural Core" rows={visibleEdges.map((edge) => ({ ...edge, id: `${edge.source}-${edge.target}` }))} rowKey="id" columns={[{ key: "source", label: "ORIGEM", render: (row) => nodes.find((node) => node.id === row.source)?.label ?? String(row.source) }, { key: "relation", label: "RELAÇÃO" }, { key: "target", label: "DESTINO", render: (row) => nodes.find((node) => node.id === row.target)?.label ?? String(row.target) }]} /></details>
   </section>;
 }

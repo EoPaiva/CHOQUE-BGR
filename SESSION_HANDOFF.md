@@ -8,7 +8,9 @@
   painel de detalhes, responsividade, teclado e `prefers-reduced-motion`.
 - Não inventar telemetria real nem relações operacionais. A etapa posterior deverá definir DTO/API
   allowlisted, RBAC e sinais verificáveis antes de conectar produção.
-- Estado: **não iniciado**. Não publicar nem alterar produção nesta pendência sem validação e gates.
+- Estado: **parcial**. A rota e o grafo demonstrativo 2D já existem; este corte ajusta os seis
+  componentes e a sequência visual simulada. Telemetria real, endpoint e publicação continuam
+  pendentes e não devem alterar produção sem validação e gates.
 
 ## Central do Membro consolidada — implementação local — 2026-08-29
 

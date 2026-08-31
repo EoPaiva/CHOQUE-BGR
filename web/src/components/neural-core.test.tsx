@@ -7,9 +7,10 @@ describe("neural core", () => {
   it("keeps the documented topology navigable and filterable", () => {
     render(<NeuralCore />);
     expect(screen.getByText("Modo demonstrativo.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Centro de Comando/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /API/ })).toBeInTheDocument();
+    expect(screen.getByText("FLUXO SIMULADO")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Filtrar entidades do Neural Core"), { target: { value: "workflow" } });
-    expect(screen.getByText("Auditoria")).toBeInTheDocument();
-    expect(screen.queryByText("Recrutamento")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Bot Discord/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Banco/ })).not.toBeInTheDocument();
   });
 });

@@ -17,13 +17,13 @@ COURSE_ROLE_ID = 1541938739146920028
 TITLE = "🛡️  QUADRO DE INSTRUTORES  •  CHOQUE BGR"
 
 STAFF = (
-    ("Miguel", 1059112888259838013, "Abordagem", True, True, False),
-    ("Arthur", 1206429979307417691, "Abordagem • Modulação", True, True, False),
-    ("Garcia", 729139426193703013, "Abordagem", True, True, False),
+    ("Miguel", 1059112888259838013, "Aguardando nova seleção", True, True, False),
+    ("Arthur", 1206429979307417691, "Aguardando nova seleção", True, True, False),
+    ("Garcia", 729139426193703013, "Aguardando nova seleção", True, True, False),
     ("Dantas", 591812537805438976, "Subunidade GOA", True, True, False),
-    ("Samuel", 326006642799804417, "Abordagem • Modulação", True, True, False),
-    ("Diego", 451520029079371778, "Abordagem", True, True, True),
-    ("Aizen", 1093118238910591058, "Drop • Posicionamento", True, True, False),
+    ("Samuel", 326006642799804417, "Aguardando nova seleção", True, True, False),
+    ("Diego", 451520029079371778, "Aguardando nova seleção", True, True, True),
+    ("Aizen", 1093118238910591058, "Aguardando nova seleção", True, True, False),
 )
 
 

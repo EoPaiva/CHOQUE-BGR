@@ -10,6 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from choque.config import AppConfig  # noqa: E402
+from choque.course_catalog_seed import CURRENT_COURSES  # noqa: E402
 from scripts.migrate_rec_choque import DiscordRest  # noqa: E402
 
 SCHEDULE_CHANNEL = 1543694594443714610
@@ -17,71 +18,22 @@ SCHEDULE_MESSAGE = 1543694598386483434
 INSTRUCTOR_CHANNEL = 1543694595819311234
 INSTRUCTOR_MESSAGE = 1543694605139050498
 
-SCHEDULE = """**CRONOGRAMA SEMANAL DE CURSOS**
-Semana: 31/08/2026 → 06/09/2026
+COURSE_LINES = "\n".join(
+    f"• {course.name}\n  Instrutor: aguardando seleção\n  Auxiliar(es): aguardando seleção\n  🟠 AGUARDANDO EQUIPE"
+    for course in CURRENT_COURSES
+)
+SCHEDULE = f"""**CRONOGRAMA SEMANAL DE CURSOS**
+Semana operacional: a definir pela Central do Instrutor
 
-**SEGUNDA-FEIRA**
-Regras Gerais — 20:00
-Instrutor: Soares
-Auxiliar: Miguel
-🟡 AGUARDANDO CONFIRMAÇÃO
+{COURSE_LINES}
 
-Abordagem — 22:00
-Instrutor: Arthur
-Auxiliar: Miguel
-🟡 AGUARDANDO CONFIRMAÇÃO
+Os horários e responsáveis só são publicados após a seleção e confirmação da equipe."""
 
-**TERÇA-FEIRA**
-Drop — 16:00
-Instrutor: Aizen
-Auxiliar: Samuel
-🟡 AGUARDANDO CONFIRMAÇÃO
+INSTRUCTOR = f"""**GESTÃO DE CURSOS — PAINEL DOS INSTRUTORES**
 
-Modulação — 21:00
-Instrutor: Samuel
-Auxiliar: Arthur
-🟡 AGUARDANDO CONFIRMAÇÃO
+Selecione um ou mais cursos no botão **Escolher cursos**. As escolhas ficam salvas, geram os cargos específicos e podem ser alteradas posteriormente.
 
-**QUARTA-FEIRA**
-Posicionamento — 20:00
-Instrutor: Aizen
-Auxiliar: Samuel
-🟡 AGUARDANDO CONFIRMAÇÃO
-
-**QUINTA-FEIRA**
-Corporativo — 20:00
-Instrutor: Soares
-Auxiliar: Samuel
-🟡 AGUARDANDO CONFIRMAÇÃO
-
-**SÁBADO**
-Abordagem — 20:00
-Instrutor: Garcia
-Auxiliar: Miguel
-🟡 AGUARDANDO CONFIRMAÇÃO
-
-Aéreo — 21:30
-Instrutor: Dantas
-Auxiliar: Garcia
-🟡 AGUARDANDO CONFIRMAÇÃO
-
-Diego permanece como **instrutor reserva**, sem escala fixa."""
-
-INSTRUCTOR = """**GESTÃO DE CURSOS — PAINEL DOS INSTRUTORES**
-Semana: 31/08/2026 → 06/09/2026
-
-Grade inicial carregada do Prompt Master. Todos os horários estão aguardando confirmação do instrutor e auxiliar pelos controles da Central.
-
-Segunda 20:00 — Regras Gerais — Soares / Miguel
-Segunda 22:00 — Abordagem — Arthur / Miguel
-Terça 16:00 — Drop — Aizen / Samuel
-Terça 21:00 — Modulação — Samuel / Arthur
-Quarta 20:00 — Posicionamento — Aizen / Samuel
-Quinta 20:00 — Corporativo — Soares / Samuel
-Sábado 20:00 — Abordagem — Garcia / Miguel
-Sábado 21:30 — Aéreo — Dantas / Garcia
-
-Reserva: Diego (escala 12/36; cursos compatíveis aparecerão para assumir)."""
+{COURSE_LINES}"""
 
 async def main() -> None:
     api = DiscordRest(AppConfig.load().token)
@@ -90,6 +42,7 @@ async def main() -> None:
             (SCHEDULE_CHANNEL, SCHEDULE_MESSAGE, "Cronograma de Cursos", SCHEDULE, []),
             (INSTRUCTOR_CHANNEL, INSTRUCTOR_MESSAGE, "Central do Instrutor", INSTRUCTOR, [{"type":1,"components":[
                 {"type":2,"style":1,"label":"Gerenciar Curso","custom_id":"course.central.manage"},
+                {"type":2,"style":1,"label":"Escolher cursos","custom_id":"course.central.select_courses"},
                 {"type":2,"style":3,"label":"Abrir Curso Extra","custom_id":"course.central.extra"},
                 {"type":2,"style":2,"label":"Cursos para Assumir","custom_id":"course.central.assume"},
                 {"type":2,"style":2,"label":"Minha Disponibilidade","custom_id":"course.central.availability"},

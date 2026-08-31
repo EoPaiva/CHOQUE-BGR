@@ -10,6 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from choque.config import AppConfig  # noqa: E402
+from choque.course_catalog_seed import CURRENT_COURSES  # noqa: E402
 from scripts.migrate_rec_choque import DEFAULT_TARGET_GUILD_ID, DiscordRest  # noqa: E402
 
 SCHEDULE_CHANNEL = 1543694594443714610
@@ -26,28 +27,9 @@ INSTRUCTORS = {
     "Diego": 451520029079371778,
     "Aizen": 1093118238910591058,
 }
-ROLE_NAMES = {
-    "Regras Gerais": "🎓 ʀᴇɢʀᴀs ɢᴇʀᴀɪs",
-    "Corporativo": "🎓 ᴄᴏʀᴘᴏʀᴀᴛɪᴠᴏ",
-    "Abordagem": "🎓 ᴀʙᴏʀᴅᴀɢᴇᴍ",
-    "Drop": "🎓 ᴅʀᴏᴘ",
-    "Modulação": "🎓 ᴍᴏᴅᴜʟᴀᴄ̧ᴀ̃ᴏㅤㅤㅤ",
-    "Posicionamento": "🎓 ᴘᴏsɪᴄɪᴏɴᴀᴍᴇɴᴛᴏ",
-}
-# Prefer the existing catalog role for Modulação; the live guild name contains
-# legacy spacing, so exact-name lookup alone would create a duplicate on rerun.
-ROLE_IDS = {
-    "Modulação": 1541938738219720786,
-}
-COURSES = (
-    ("SEGUNDA-FEIRA", "Regras Gerais", "20:00", None, "Miguel"),
-    ("SEGUNDA-FEIRA", "Abordagem", "22:00", "Arthur", "Miguel"),
-    ("TERÇA-FEIRA", "Drop", "16:00", "Aizen", "Samuel"),
-    ("TERÇA-FEIRA", "Modulação", "21:00", "Samuel", "Arthur"),
-    ("QUARTA-FEIRA", "Posicionamento", "20:00", "Aizen", "Samuel"),
-    ("QUINTA-FEIRA", "Corporativo", "20:00", None, "Samuel"),
-    ("SÁBADO", "Abordagem", "20:00", "Garcia", "Miguel"),
-)
+ROLE_NAMES = {course.name: course.completion_role_name for course in CURRENT_COURSES}
+ROLE_IDS: dict[str, int] = {}
+COURSES = tuple(("A DEFINIR", course.name, "—", None, None) for course in CURRENT_COURSES)
 
 
 async def ensure_roles(api: DiscordRest) -> dict[str, int]:
@@ -110,7 +92,7 @@ async def main() -> None:
         ]
         panel_fields.append({
             "name": "⚠️ Ajustes de equipe",
-            "value": "Regras Gerais e Corporativo aguardam novo instrutor. GOA é uma subunidade e não integra esta grade de cursos.",
+            "value": "Os sete cursos aguardam seleção da nova equipe. GOA é uma subunidade e não integra esta grade de cursos.",
             "inline": False,
         })
         for day, course, time, primary, auxiliary in COURSES:

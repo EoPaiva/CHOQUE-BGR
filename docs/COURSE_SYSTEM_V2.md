@@ -2,8 +2,12 @@
 
 O módulo `choque.course_system.CourseManagementService` mantém no banco a definição permanente de cursos, categorias, perfis de instrutor, habilitações, agenda recorrente, turmas, fila de espera, reconfirmação, presença, resultados, histórico e Booster.
 
-Migrações 67–69 adicionam o modelo operacional sem apagar dados legados. Turmas recorrentes são materializadas por `generate_classes`; alterações pontuais usam `course_classes.version` e alterações futuras ficam restritas à regra de agenda quando solicitado.
+Migrações 67–74 adicionam o modelo operacional sem apagar dados legados. A migração 74 separa os cargos de conclusão dos cargos específicos de Instrutor/Auxiliar. Turmas recorrentes são materializadas por `generate_classes`; alterações pontuais usam `course_classes.version` e alterações futuras ficam restritas à regra de agenda quando solicitado.
 
 O Command Center expõe `/v1/course-system` para dashboard e administração. O bot mantém uma mensagem única por guild para cronograma semanal e uma mensagem única para a Central do Instrutor, recuperando mensagens apagadas no próximo `on_ready`.
 
-Promoções consultam `course_promotion_rules` tanto no fluxo automático quanto no manual. O seed inicial cria Regras Gerais como requisito global, mas data de vigência, cursos, cargos, instrutores, canais e limites Booster permanecem editáveis no banco.
+O catálogo ativo contém Regras Gerais / Corporativas, Códigos Q, COPOM, Abordagem, Drop / Posicionamento, Dirigibilidade e Direção / P1 e Dosimetria. Definições anteriores permanecem inativas apenas para preservar histórico e auditoria.
+
+Instrutores e auxiliares escolhem um ou mais cursos pelo painel persistente. A seleção substitui atomicamente a anterior, é preservada entre reinícios e sincroniza cargos específicos por curso. A aprovação de aluno registra a qualificação e agenda a entrega idempotente do cargo de conclusão pelo outbox.
+
+Promoções consultam `course_promotion_rules` tanto no fluxo automático quanto no manual. Regras Gerais / Corporativas é o requisito global inicial; data de vigência, cursos, cargos, instrutores, canais e limites Booster permanecem editáveis no banco.

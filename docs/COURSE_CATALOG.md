@@ -1,6 +1,11 @@
 # Catálogo histórico de cursos
 
-Status: **IMPLEMENTADO E VALIDADO EM 2026-08-22**.
+Status: **ARQUIVO HISTÓRICO — NÃO USADO EM MENUS OU PAINÉIS ATUAIS**.
+
+O catálogo operacional vigente é formado exclusivamente por: Regras Gerais / Corporativas,
+Códigos Q, COPOM, Abordagem, Drop / Posicionamento, Dirigibilidade e Direção / P1 e Dosimetria.
+Os IDs abaixo são preservados somente para auditoria e migração; seus cargos são removidos do
+Discord durante a substituição controlada.
 
 ## Fonte preservada
 

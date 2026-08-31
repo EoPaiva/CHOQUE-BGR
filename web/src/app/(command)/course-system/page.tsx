@@ -34,8 +34,8 @@ export default async function CourseSystemPage() {
         </form>
         <form action={createCourseDefinition} className="campaign-form">
           <h3>Novo curso</h3>
-          <label>Código interno<input name="internal_code" required placeholder="modulacao" /></label>
-          <label>Nome<input name="name" required placeholder="Modulação" /></label>
+          <label>Código interno<input name="internal_code" required placeholder="codigos_q" /></label>
+          <label>Nome<input name="name" required placeholder="Códigos Q" /></label>
           <label>Categoria<select name="category_id"><option value="">Sem categoria</option>{data.categories.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
           <label>Duração (min)<input defaultValue="60" min="1" max="1440" name="duration_minute" type="number" /></label>
           <label>Vagas<input defaultValue="20" min="1" max="500" name="capacity" type="number" /></label>
@@ -75,7 +75,7 @@ export default async function CourseSystemPage() {
         </form>
         <form action={createPromotionRule} className="campaign-form">
           <h3>Requisito de promoção</h3>
-          <label>Nome da regra<input name="name" required placeholder="Regras Gerais para promoção" /></label>
+          <label>Nome da regra<input name="name" required placeholder="Regras Gerais / Corporativas para promoção" /></label>
           <label>Curso obrigatório<select name="required_course_id" required>{data.courses.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
           <label>Aplicar a<input defaultValue="ALL" name="applies_to" required /></label>
           <button className="button button-secondary" type="submit">Criar regra</button>

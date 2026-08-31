@@ -20,11 +20,11 @@ INSTRUCTOR_CHANNEL_ID = 1543694595819311234
 INSTRUCTORS = (
     (1059112888259838013, "Miguel", {"days": "ALL", "periods": ["NIGHT"]}, False, "Pode atuar como auxiliar/P1 junto ao Arthur."),
     (1206429979307417691, "Arthur", {"days": "ALL", "periods": ["NIGHT"]}, False, "Disponibilidade noturna."),
-    (729139426193703013, "Garcia", {"days": [5, 6], "periods": ["ALL"]}, False, "Prioridade: Abordagem, Modulação."),
+    (729139426193703013, "Garcia", {"days": [5, 6], "periods": ["ALL"]}, False, "Cursos aguardando nova seleção."),
     (591812537805438976, "Dantas", {"days": [5, 6], "periods": ["ALL"]}, False, "Integrante da subunidade GOA; cursos a definir."),
-    (326006642799804417, "Samuel", {"days": "ALL", "periods": ["MORNING", "NIGHT"]}, False, "Prioridade: Modulação, Abordagem."),
-    (451520029079371778, "Diego", {"scale": "12/36"}, True, "Instrutor reserva; sem agenda fixa. Prioridade: Abordagem."),
-    (1093118238910591058, "Aizen", {"days": [1, 2], "periods": ["AFTERNOON", "NIGHT"]}, False, "Prioridade: Drop, Posicionamento."),
+    (326006642799804417, "Samuel", {"days": "ALL", "periods": ["MORNING", "NIGHT"]}, False, "Cursos aguardando nova seleção."),
+    (451520029079371778, "Diego", {"scale": "12/36"}, True, "Instrutor reserva; sem agenda fixa; cursos aguardando nova seleção."),
+    (1093118238910591058, "Aizen", {"days": [1, 2], "periods": ["AFTERNOON", "NIGHT"]}, False, "Cursos aguardando nova seleção."),
 )
 
 def main() -> None:

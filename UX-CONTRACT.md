@@ -12,3 +12,19 @@
 - O laboratório não substitui autorização, validação ou regra de negócio do sistema
   real; ele documenta e exercita a experiência de frontend.
 
+## Canonical UI Map
+
+| Capability | Canonical owner | Source of truth | Allowed variants | Verification |
+|---|---|---|---|---|
+| Table Selection | `MockWorkspace` row/detail action | This contract | single-row mock selection | Playwright smoke |
+| Select/Listbox | Native `select` in `AdminOverview` | This contract | platform-owned period popup | Playwright interaction |
+| Date | Text field owned by recruitment form | This contract | typed mock date | Validation smoke |
+| Form | `RecruitmentReference` + `Field` adapter | This contract | create/review mock flow | Playwright validation |
+| Scrollbar | Global `src/styles.css` baseline | `DESIGN.md` | stable table gutter | Computed-style review |
+| Toast | `LabShell` status region | This contract | success/info/warning mock feedback | `role=status` smoke |
+| CRUD | `MockWorkspace` action/modal pattern | This contract | simulated create/review | Action-state smoke |
+
+The native period selector is intentional: the lab accepts the browser-owned popup
+because it contains only three non-sensitive fixture ranges. No external data is
+loaded, and a future production adapter may replace it without changing the route
+contract.

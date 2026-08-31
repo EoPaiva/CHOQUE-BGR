@@ -9,14 +9,14 @@ quais experiências devem ser visualizadas.
 
 | Domínio | Superfícies | Fontes principais |
 |---|---:|---|
-| Público | 5 | recrutamento, login, candidatura e avaliação |
+| Público | 6 | recrutamento, login, candidatura, avaliação e acesso visitante |
 | Operação | 5 | dashboard, prontidão, patrulhas, ponto e efetivo |
-| Efetivo | 5 | membros, carreira, qualificações, cursos e atividade |
-| Administração | 7 | solicitações, tickets, disciplina, recrutas, tags, unidades e finanças |
+| Efetivo | 8 | membros, perfil, carreira, qualificações, cursos, honrarias, hierarquia e atividade |
+| Administração | 9 | solicitações, tickets, disciplina, recrutas, oficialato, registro, tags, unidades e finanças |
 | Inteligência | 3 | analytics, auditoria/mudanças e status/system map |
-| Sistema | 4 | configurações, segurança, manutenção e sync Discord |
+| Sistema | 5 | configurações, segurança, manutenção, backups e sync Discord |
 
-## Capacidades representadas (29 superfícies)
+## Capacidades representadas (37 superfícies)
 
 - Recrutamento: candidatura, requisitos, questionário, autosave, análise, entrevista,
   bloqueios, decisão e acompanhamento.
@@ -30,11 +30,18 @@ quais experiências devem ser visualizadas.
 - Inteligência: métricas, gráficos, relatórios, eventos, auditoria, origem da ação,
   outbox e saúde dos componentes.
 - Sistema: canais, calls, cargos, RBAC, patentes, regras, flags de módulos,
-  manutenção, lockdown, retenção, sessões e reconciliação Discord.
+  manutenção, backups, lockdown, retenção, sessões e reconciliação Discord.
+
+Além das rotas de tela do portal, o mapa inclui as superfícies de apoio encontradas
+no checkout real: portão de registro, acesso de visitante, candidaturas a oficial,
+perfil operacional, honrarias, sistema avançado de cursos e hierarquia. Todas são
+representadas por fixtures e estados locais; nenhuma dependência do backend é
+carregada pelo UI Lab.
 
 ## Rotas do laboratório
 
-As telas de referência usam `/landing`, `/recrutamento`, `/recrutamento/avaliacao` e
+As telas de referência usam `/landing`, `/recrutamento`, `/avaliacao`,
+`/recrutamento/avaliacao` e
 `/recrutamento/enviado`. As demais capacidades usam `/lab/:slug`, com ações e estados
 mockados. A página `/` é o índice navegável de todo o mapa.
 

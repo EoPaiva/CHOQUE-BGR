@@ -2355,3 +2355,19 @@ Programa Web. Tudo continua na ordem de
   `1544080656189890661`, status público `1544080660665208904`.
 - Nenhuma credencial foi rotacionada; não há integração MTA envolvida. A sincronização de membro Discord
   permanece uma etapa separada caso o candidato não esteja disponível no servidor no momento da execução.
+
+## Correção de DM e sincronização entre guildas — 2026-08-31
+
+- Causa confirmada: a entrega final procurava o candidato somente na guilda da candidatura. Quando ele
+  estava apenas na guilda vinculada REC2, a DM caía no fallback da Mesa de Análise.
+- O outbox agora resolve o membro na guilda da candidatura e nas guildas explicitamente vinculadas por
+  `identity_source_guild_id`, mantendo separadas autorização, dados e destino da decisão.
+- Aprovação envia o texto oficial de ingresso por DM; rejeição mantém a DM com resultado. Falha de DM
+  continua usando fallback auditável na Mesa.
+- Ações de `MEMBER_SYNC` de aprovação que esgotarem tentativas voltam a ser elegíveis quando o membro
+  aparecer na guilda. Candidato 139 foi registrado e sincronizado em principal e REC2; ambos os gates
+  ficaram `REGISTERED/SYNCED`.
+- Backup pré-reparo: `C:\Users\mateu\AppData\Local\Temp\choque-prod-backup-member-sync-20260831T20260831T173847Z\backup-choque-bgr-api.zip`,
+  SHA-256 `1F323B956C58715DE7A9CB332AB93A0BB3578D57D4D6538141ECB27E04A393FE`.
+- Testes: 42 testes de recrutamento, Ruff, compileall, `main.py --check` aprovados. Commit `f463e7a`
+  promovido para `main` e publicado na Discloud; app Online e logs confirmaram `/health` HTTP 200.

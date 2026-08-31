@@ -2371,3 +2371,12 @@ Programa Web. Tudo continua na ordem de
   SHA-256 `1F323B956C58715DE7A9CB332AB93A0BB3578D57D4D6538141ECB27E04A393FE`.
 - Testes: 42 testes de recrutamento, Ruff, compileall, `main.py --check` aprovados. Commit `f463e7a`
   promovido para `main` e publicado na Discloud; app Online e logs confirmaram `/health` HTTP 200.
+
+## Correção dos links na DM de aprovação — 2026-08-31
+
+- Discord não renderiza links mascarados `[texto](url)` em mensagens comuns; eles apareciam como texto
+  duplicado/quebrado.
+- A DM passou a usar o formato nativo `<URL>`, com os dois destinos clicáveis. Commit `fa398f3`
+  promovido para `main` e publicado na Discloud.
+- Validação: 42 testes de recrutamento, Ruff e compileall aprovados; app Online, `CHECK_OK` e
+  `/health` HTTP 200 confirmados.

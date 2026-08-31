@@ -990,7 +990,7 @@ class TrainingService:
             )
 
         if member:
-            # Global course rules (for example Regras Gerais) are evaluated by
+            # Global course rules (for example Regras Gerais / Corporativas) are evaluated by
             # the same database-backed rule used by promotion eligibility.
             global_rules = await (
                 await connection.execute(

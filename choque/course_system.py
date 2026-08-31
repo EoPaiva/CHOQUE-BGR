@@ -9,6 +9,7 @@ from typing import Any
 import aiosqlite
 
 from .audit import AuditService
+from .course_catalog_seed import CURRENT_COURSE_CODES, CURRENT_COURSES
 from .database import Database
 from .errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from .source_cutover import block_source_cutover_writes
@@ -35,7 +36,12 @@ class CourseManagementService:
             raise PermissionDenied("Este membro está bloqueado para a equipe de cursos.")
 
     async def ensure_defaults(self, guild_id: int, actor_id: int | None = None) -> None:
-        """Seed editable starter catalog once; later changes live only in DB."""
+        """Keep the active catalog on the current seven-course contract.
+
+        Previous definitions remain in the database for qualification/history
+        joins, but are deactivated so no current menu, panel or scheduler can
+        surface them again.
+        """
         actor_id = actor_id or 0
         category = await self.database.fetchone(
             "SELECT id FROM course_categories WHERE guild_id=? AND code='obrigatorio'", (guild_id,)
@@ -44,15 +50,25 @@ class CourseManagementService:
             category = await self.create_category(
                 guild_id, actor_id, "obrigatorio", "Obrigatório", sort_order=0
             )
-        starters = (
-            ("regras_gerais", "Regras Gerais"),
-            ("corporativo", "Corporativo"),
-            ("abordagem", "Abordagem"),
-            ("modulacao", "Modulação"),
-            ("drop", "Drop"),
-            ("posicionamento", "Posicionamento"),
+        current_codes = tuple(CURRENT_COURSE_CODES)
+        placeholders = ",".join("?" for _ in current_codes)
+        await self.database.execute(
+            f"UPDATE course_catalog SET active=0,enrollment_status='CLOSED',updated_at=? "
+            f"WHERE guild_id=? AND active=1 AND internal_code NOT IN ({placeholders})",
+            (self.clock(), guild_id, *current_codes),
         )
-        for code, name in starters:
+        for spec in CURRENT_COURSES:
+            code, name = spec.internal_code, spec.name
+            existing = await self.database.fetchone(
+                "SELECT id FROM course_catalog WHERE guild_id=? AND internal_code=?",
+                (guild_id, code),
+            )
+            if existing:
+                await self.database.execute(
+                    "UPDATE course_catalog SET name=?,description=?,course_role_name=?,active=1,enrollment_status='OPEN',updated_at=? WHERE guild_id=? AND internal_code=?",
+                    (name, spec.description, spec.completion_role_name, self.clock(), guild_id, code),
+                )
+                continue
             if await self.database.fetchone(
                 "SELECT id FROM course_catalog WHERE guild_id=? AND internal_code=?",
                 (guild_id, code),
@@ -64,75 +80,36 @@ class CourseManagementService:
                 actor_id,
                 internal_code=code,
                 name=name,
+                description=spec.description,
                 category_id=int(category["id"]),
                 course_role_id=-int(digest[:12], 16),
-                course_role_name=name,
+                course_role_name=spec.completion_role_name,
+                enrollment_status="OPEN",
             )
-        starter_courses = {
-            str(row["internal_code"]): int(row["id"])
-            for row in await self.database.fetchall(
-                "SELECT id,internal_code FROM course_catalog WHERE guild_id=? AND active=1",
-                (guild_id,),
-            )
-        }
-        instructors = (
-            (1059112888259838013, "Miguel", {"days": "ALL", "periods": ["NIGHT"]}, ("abordagem",)),
-            (
-                1206429979307417691,
-                "Arthur",
-                {"days": "ALL", "periods": ["NIGHT"]},
-                ("abordagem", "modulacao"),
-            ),
-            (
-                729139426193703013,
-                "Garcia",
-                {"days": [5, 6], "periods": ["ALL"]},
-                ("abordagem", "modulacao"),
-            ),
-            (591812537805438976, "Dantas", {"days": [5, 6], "periods": ["ALL"]}, ()),
-            (
-                326006642799804417,
-                "Samuel",
-                {"days": "ALL", "periods": ["MORNING", "NIGHT"]},
-                ("modulacao", "abordagem"),
-            ),
-            (451520029079371778, "Diego", {"scale": "12/36"}, ("abordagem",)),
-            (
-                1093118238910591058,
-                "Aizen",
-                {"days": [1, 2], "periods": ["AFTERNOON", "NIGHT"]},
-                ("drop", "posicionamento"),
-            ),
+        # Old course choices are retained as history but cannot authorize a
+        # new class in the replacement catalog. Perform this reset only once;
+        # subsequent restarts must preserve the staff's saved selections.
+        marker = await self.database.fetchone(
+            "SELECT 1 FROM guild_settings WHERE guild_id=? AND setting_key='course_catalog_replaced_v2'",
+            (guild_id,),
         )
-        for discord_id, display_name, availability, priorities in instructors:
-            profile = await self.database.fetchone(
-                "SELECT * FROM course_instructor_profiles WHERE guild_id=? AND discord_id=?",
-                (guild_id, discord_id),
-            )
-            if profile is None:
-                profile = await self.upsert_instructor(
-                    guild_id,
-                    actor_id,
-                    discord_id=discord_id,
-                    display_name=display_name,
-                    availability=availability,
-                    reserve_mode=display_name == "Diego",
+        if marker is None:
+            now = self.clock()
+            async with self.database.transaction() as db:
+                await db.execute(
+                    "UPDATE course_instructor_habilitations SET active=0,updated_at=? WHERE instructor_id IN (SELECT id FROM course_instructor_profiles WHERE guild_id=?)",
+                    (now, guild_id),
                 )
-            for priority, code in enumerate(priorities, start=1):
-                if code in starter_courses:
-                    await self.set_instructor_habilitation(
-                        guild_id,
-                        actor_id,
-                        int(profile["id"]),
-                        starter_courses[code],
-                        priority=10 - priority,
-                    )
+                await db.execute(
+                    "INSERT INTO guild_settings(guild_id,setting_key,value_json,updated_at,updated_by) VALUES(?,?,?,?,?)",
+                    (guild_id, "course_catalog_replaced_v2", json.dumps(True), now, actor_id),
+                )
         await self.database.execute(
             "UPDATE course_instructor_profiles SET active=0, updated_at=? WHERE guild_id=? AND discord_id=?",
             (self.clock(), guild_id, 777223419577630765),
         )
         general = await self.database.fetchone(
-            "SELECT id FROM course_catalog WHERE guild_id=? AND internal_code='regras_gerais'",
+            "SELECT id FROM course_catalog WHERE guild_id=? AND internal_code='regras_gerais_corporativas'",
             (guild_id,),
         )
         if general and not await self.database.fetchone(
@@ -145,7 +122,7 @@ class CourseManagementService:
                     "INSERT INTO course_promotion_rules(guild_id,name,required_course_id,applies_to,block_automatic,block_manual,effective_from,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (
                         guild_id,
-                        "Regras Gerais para promoção",
+                        "Regras Gerais / Corporativas para promoção",
                         general["id"],
                         "ALL",
                         1,
@@ -679,6 +656,79 @@ class CourseManagementService:
             "active": active,
         }
 
+    @block_source_cutover_writes("Habilitações")
+    async def set_instructor_course_selections(
+        self,
+        guild_id: int,
+        actor_id: int,
+        instructor_id: int,
+        course_ids: Iterable[int],
+    ) -> list[int]:
+        """Replace, atomically, the courses selected by one staff profile."""
+        selected = list(dict.fromkeys(int(item) for item in course_ids))
+        async with self.database.transaction() as db:
+            profile = await (
+                await db.execute(
+                    "SELECT discord_id FROM course_instructor_profiles WHERE guild_id=? AND id=? AND active=1",
+                    (guild_id, instructor_id),
+                )
+            ).fetchone()
+            if not profile:
+                raise NotFoundError("Instrutor não encontrado.")
+            self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
+            valid = await (
+                await db.execute(
+                    "SELECT id FROM course_catalog WHERE guild_id=? AND active=1",
+                    (guild_id,),
+                )
+            ).fetchall()
+            valid_ids = {int(row["id"]) for row in valid}
+            if any(item not in valid_ids for item in selected):
+                raise ValidationError("A seleção contém curso inativo ou inexistente.")
+            now = self.clock()
+            await db.execute(
+                "UPDATE course_instructor_habilitations SET active=0,updated_at=? WHERE instructor_id=?",
+                (now, instructor_id),
+            )
+            for priority, course_id in enumerate(selected, start=1):
+                await db.execute(
+                    "INSERT INTO course_instructor_habilitations(instructor_id,course_id,priority,active,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(instructor_id,course_id) DO UPDATE SET priority=excluded.priority,active=1,updated_at=excluded.updated_at",
+                    (instructor_id, course_id, len(selected) - priority, 1, now, now),
+                )
+            await self.audit.record(
+                guild_id,
+                "COURSE_INSTRUCTOR_SELECTIONS_REPLACED",
+                actor_id=actor_id,
+                target_id=instructor_id,
+                after={"course_ids": selected},
+                connection=db,
+            )
+        return selected
+
+    async def course_staff_roles(self, guild_id: int, course_id: int, *, active_only: bool = True):
+        where = "AND active=1" if active_only else ""
+        return await self.database.fetchall(
+            f"SELECT * FROM course_staff_roles WHERE guild_id=? AND course_id=? {where} ORDER BY staff_type",
+            (guild_id, course_id),
+        )
+
+    async def upsert_course_staff_role(
+        self,
+        guild_id: int,
+        course_id: int,
+        staff_type: str,
+        role_id: int,
+        role_name: str,
+    ) -> None:
+        staff_type = staff_type.upper()
+        if staff_type not in {"INSTRUCTOR", "AUXILIARY"} or role_id <= 0:
+            raise ValidationError("Cargo de equipe de curso inválido.")
+        now = self.clock()
+        await self.database.execute(
+            "INSERT INTO course_staff_roles(guild_id,course_id,staff_type,role_id,role_name,active,created_at,updated_at) VALUES(?,?,?,?,?,1,?,?) ON CONFLICT(guild_id,course_id,staff_type) DO UPDATE SET role_id=excluded.role_id,role_name=excluded.role_name,active=1,updated_at=excluded.updated_at",
+            (guild_id, course_id, staff_type, role_id, role_name, now, now),
+        )
+
     async def habilitated_instructors(self, guild_id: int, course_id: int):
         return await self.database.fetchall(
             "SELECT i.*, h.priority FROM course_instructor_profiles i JOIN course_instructor_habilitations h ON h.instructor_id=i.id WHERE i.guild_id=? AND h.course_id=? AND i.active=1 AND h.active=1 ORDER BY h.priority DESC, i.display_name",
@@ -1179,7 +1229,7 @@ class CourseManagementService:
         ends_at: int | None = None,
         status: str | None = None,
     ):
-        clauses, params = ["c.guild_id=?"], [guild_id]
+        clauses, params = ["c.guild_id=?", "cc.active=1"], [guild_id]
         if starts_at is not None:
             clauses.append("c.scheduled_at>=?")
             params.append(starts_at)
@@ -2107,6 +2157,37 @@ class CourseManagementService:
                             f"Turma #{class_id}",
                         ),
                     )
+                    correlation_id = f"course:{guild_id}:{class_id}:{row['member_id']}:{cls['course_id']}"
+                    change = await db.execute(
+                        "INSERT OR IGNORE INTO qualification_changes(guild_id,member_id,discord_id,course_id,action,source,actor_id,reason,correlation_id,recorded_at) VALUES(?,?,?,?,'GRANT','COURSE_SYSTEM',?,?,?,?)",
+                        (
+                            guild_id,
+                            row["member_id"],
+                            row["discord_id"],
+                            cls["course_id"],
+                            actor_id,
+                            f"Aprovação na turma #{class_id}.",
+                            correlation_id,
+                            now,
+                        ),
+                    )
+                    if change.rowcount == 1:
+                        await db.execute(
+                            "INSERT OR IGNORE INTO web_action_outbox(guild_id,action_type,target_discord_id,payload_json,requested_by,correlation_id,status,available_at,created_at) VALUES(?, 'QUALIFICATION_SYNC', ?, ?, ?, ?, 'PENDING', ?, ?)",
+                            (
+                                guild_id,
+                                row["discord_id"],
+                                json.dumps(
+                                    {"course_id": int(cls["course_id"]), "granted": True, "source": "COURSE_SYSTEM"},
+                                    ensure_ascii=False,
+                                    sort_keys=True,
+                                ),
+                                actor_id,
+                                f"{correlation_id}:discord",
+                                now,
+                                now,
+                            ),
+                        )
             await db.execute(
                 "UPDATE course_classes SET status='COMPLETED',finished_at=?,next_action=NULL,version=version+1,updated_at=? WHERE id=?",
                 (now, now, class_id),

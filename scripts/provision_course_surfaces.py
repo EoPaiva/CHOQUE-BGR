@@ -42,6 +42,7 @@ async def _fixed_message(api: DiscordRest, channel: dict, *, instructor: bool) -
         embed = {"title": "Central do Instrutor", "description": "Use os botões para operar suas turmas. As seleções e respostas são privadas."}
         components = [{"type": 1, "components": [
             {"type": 2, "style": 1, "label": "Gerenciar Curso", "custom_id": "course.central.manage"},
+            {"type": 2, "style": 1, "label": "Escolher cursos", "custom_id": "course.central.select_courses"},
             {"type": 2, "style": 3, "label": "Abrir Curso Extra", "custom_id": "course.central.extra"},
             {"type": 2, "style": 2, "label": "Cursos para Assumir", "custom_id": "course.central.assume"},
             {"type": 2, "style": 2, "label": "Minha Disponibilidade", "custom_id": "course.central.availability"},

@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import discord
 from discord.ext import commands, tasks
 
-from choque.channel_names import format_channel_name
+from choque.channel_names import format_channel_name, format_role_name, normalize_stylized_label
 from choque.course_catalog_seed import COURSE_DISPLAY_NAMES, HISTORICAL_COURSES
 from choque.embeds import branded_embed
 from choque.errors import NotFoundError, PermissionDenied, ValidationError
@@ -43,6 +43,31 @@ async def require_training_admin(interaction: discord.Interaction) -> discord.Me
     if not await bot.services.permissions.has(interaction.user, "training.manage"):
         raise PermissionDenied("Você não possui permissão para gerenciar treinamentos.")
     return interaction.user
+
+
+async def require_course_staff(interaction: discord.Interaction) -> discord.Member:
+    """Allow self-service course selection only to the two staff bases."""
+    member = await require_member(interaction)
+    bot = get_bot(interaction)
+    profile = await bot.services.database.fetchone(
+        "SELECT id FROM course_instructor_profiles WHERE guild_id=? AND discord_id=? AND active=1",
+        (interaction.guild.id, member.id),
+    )
+    normalized = {normalize_stylized_label(role.name) for role in member.roles}
+    if not profile and not ({"instrutor de cursos", "auxiliar de cursos"} & normalized):
+        raise PermissionDenied("Somente Instrutores ou Auxiliares de Cursos podem selecionar cursos.")
+    return member
+
+
+def course_staff_role_name(staff_type: str, course_name: str) -> str:
+    emoji = "👨‍🏫" if staff_type == "INSTRUCTOR" else "🧑‍💼"
+    label = "Instrutor" if staff_type == "INSTRUCTOR" else "Auxiliar"
+    return format_role_name(f"{label} | {course_name}", emoji)
+
+
+def find_course_base_role(guild: discord.Guild, label: str) -> discord.Role | None:
+    key = normalize_stylized_label(label)
+    return next((role for role in guild.roles if normalize_stylized_label(role.name) == key), None)
 
 
 async def require_course_operator(
@@ -1602,10 +1627,11 @@ class InstructorRegistrationSelect(discord.ui.UserSelect):
 
 
 class InstructorCourseSelect(discord.ui.Select):
-    def __init__(self, *, member: discord.Member, courses, auxiliary_only: bool):
+    def __init__(self, *, member: discord.Member, courses, auxiliary_only: bool, self_service: bool = False):
         self.member = member
         self.courses = {str(course["id"]): course for course in courses}
         self.auxiliary_only = auxiliary_only
+        self.self_service = self_service
         options = [
             discord.SelectOption(
                 label=str(course["name"])[:100],
@@ -1616,18 +1642,23 @@ class InstructorCourseSelect(discord.ui.Select):
         ]
         super().__init__(
             placeholder="Selecione os cursos",
-            min_values=1,
+            min_values=0,
             max_values=len(options),
             options=options,
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        actor = await require_training_admin(interaction)
+        actor = await (require_course_staff(interaction) if self.self_service else require_training_admin(interaction))
         bot = get_bot(interaction)
         await interaction.response.defer(ephemeral=True)
         existing = await bot.services.database.fetchone(
             "SELECT * FROM course_instructor_profiles WHERE guild_id=? AND discord_id=?",
             (interaction.guild.id, self.member.id),
+        )
+        base_names = {normalize_stylized_label(role.name) for role in self.member.roles}
+        member_can_primary = "instrutor de cursos" in base_names
+        member_can_auxiliary = bool(
+            {"instrutor de cursos", "auxiliar de cursos"} & base_names
         )
         availability = None
         if existing and existing["availability_json"]:
@@ -1641,30 +1672,35 @@ class InstructorCourseSelect(discord.ui.Select):
             discord_id=self.member.id,
             display_name=self.member.display_name,
             availability=availability,
-            can_primary=bool(existing["can_primary"]) if existing else not self.auxiliary_only,
-            can_auxiliary=True,
+            can_primary=(
+                member_can_primary if self.self_service else not self.auxiliary_only
+            ),
+            can_auxiliary=member_can_auxiliary if self.self_service else True,
             can_assume=bool(existing["can_assume"]) if existing else not self.auxiliary_only,
             reserve_mode=bool(existing["reserve_mode"]) if existing else False,
             max_courses=int(existing["max_courses"]) if existing and existing["max_courses"] else None,
             notes=(existing["notes"] if existing else "Cadastrado pela Central do Instrutor."),
         )
-        selected_courses = [self.courses[value] for value in self.values]
-        for course in selected_courses:
-            await bot.services.course_system.set_instructor_habilitation(
-                interaction.guild.id,
-                actor.id,
-                int(profile["id"]),
-                int(course["id"]),
-            )
-        role = discord.utils.get(interaction.guild.roles, name="Instrutor de Cursos")
-        role_status = "Cargo Instrutor de Cursos não encontrado; perfil cadastrado."
+        selected_courses = [self.courses[value] for value in self.values if value in self.courses]
+        await bot.services.course_system.set_instructor_course_selections(
+            interaction.guild.id,
+            actor.id,
+            int(profile["id"]),
+            [int(course["id"]) for course in selected_courses],
+        )
+        cog = bot.get_cog("TrainingCommands")
+        role_status = ""
+        if cog:
+            role_status = await cog.sync_course_staff_roles(interaction.guild, self.member)
+        base_role_label = "Auxiliar de Cursos" if self.auxiliary_only else "Instrutor de Cursos"
+        role = find_course_base_role(interaction.guild, base_role_label)
+        base_role_status = f"Cargo {base_role_label} não encontrado; perfil cadastrado."
         if role:
             try:
                 await self.member.add_roles(role, reason=f"Cadastro de instrutor por {actor.id}")
-                role_status = f"Cargo aplicado: {role.mention}."
+                base_role_status = f"Cargo aplicado: {role.mention}."
             except (discord.Forbidden, discord.HTTPException):
-                role_status = "Perfil cadastrado; não consegui aplicar o cargo. Confira a hierarquia/permissões do bot."
-        cog = bot.get_cog("TrainingCommands")
+                base_role_status = "Perfil cadastrado; não consegui aplicar o cargo. Confira a hierarquia/permissões do bot."
         if cog:
             await cog.refresh_course_surfaces(interaction.guild)
         kind = "Auxiliar" if self.auxiliary_only else "Instrutor"
@@ -1676,7 +1712,7 @@ class InstructorCourseSelect(discord.ui.Select):
                     f"**Membro:** {self.member.mention}\n"
                     f"**Habilitações:** {len(selected_courses)} cursos selecionados\n"
                     f"**Atuação:** {'Auxiliar' if self.auxiliary_only else 'Instrutor e auxiliar'}\n\n"
-                    f"{role_status}"
+                    f"{base_role_status}\n{role_status}"
                 ),
             ),
             ephemeral=True,
@@ -1684,15 +1720,35 @@ class InstructorCourseSelect(discord.ui.Select):
 
 
 class InstructorCourseRegistrationView(ErrorView):
-    def __init__(self, *, member: discord.Member, courses, auxiliary_only: bool):
+    def __init__(self, *, member: discord.Member, courses, auxiliary_only: bool, self_service: bool = False):
         super().__init__(timeout=300)
         self.add_item(
             InstructorCourseSelect(
                 member=member,
                 courses=courses,
                 auxiliary_only=auxiliary_only,
+                self_service=self_service,
             )
         )
+
+    @discord.ui.button(label="Limpar seleções", style=discord.ButtonStyle.danger, row=1)
+    async def clear(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        actor = await (require_course_staff(interaction) if self.children[0].self_service else require_training_admin(interaction))
+        bot = get_bot(interaction)
+        profile = await bot.services.database.fetchone(
+            "SELECT id FROM course_instructor_profiles WHERE guild_id=? AND discord_id=? AND active=1",
+            (interaction.guild.id, self.children[0].member.id),
+        )
+        if not profile:
+            raise NotFoundError("Perfil de cursos não encontrado.")
+        await bot.services.course_system.set_instructor_course_selections(
+            interaction.guild.id, actor.id, int(profile["id"]), []
+        )
+        cog = bot.get_cog("TrainingCommands")
+        role_status = await cog.sync_course_staff_roles(interaction.guild, self.children[0].member) if cog else ""
+        if cog:
+            await cog.refresh_course_surfaces(interaction.guild)
+        await interaction.response.send_message(f"Seleções removidas. {role_status}", ephemeral=True)
 
 
 class InstructorDeactivationSelect(discord.ui.UserSelect):
@@ -1719,13 +1775,20 @@ class InstructorDeactivationSelect(discord.ui.UserSelect):
             actor.id,
             reason="Removido pela Central do Instrutor.",
         )
-        role = discord.utils.get(interaction.guild.roles, name="Instrutor de Cursos")
         role_status = ""
         member = interaction.guild.get_member(selected.id)
-        if role and member:
+        base_roles = [
+            role
+            for label in ("Instrutor de Cursos", "Auxiliar de Cursos")
+            if (role := find_course_base_role(interaction.guild, label)) is not None
+        ]
+        if member:
             try:
-                await member.remove_roles(role, reason=f"Remoção de instrutor por {actor.id}")
-                role_status = " O cargo Instrutor de Cursos também foi removido."
+                if base_roles:
+                    await member.remove_roles(*base_roles, reason=f"Remoção da equipe de cursos por {actor.id}")
+                cog = bot.get_cog("TrainingCommands")
+                if cog:
+                    role_status = " " + await cog.sync_course_staff_roles(interaction.guild, member)
             except (discord.Forbidden, discord.HTTPException):
                 role_status = " Não consegui remover o cargo; confira a hierarquia do bot."
         cog = bot.get_cog("TrainingCommands")
@@ -1990,6 +2053,32 @@ class CourseInstructorCentralView(discord.ui.View):
             return
         await interaction.response.send_message(
             "Selecione a turma para gerenciar:", view=CourseClassManagementView(own), ephemeral=True
+        )
+
+    @discord.ui.button(
+        label="Escolher cursos",
+        style=discord.ButtonStyle.primary,
+        custom_id="course.central.select_courses",
+        row=1,
+    )
+    async def select_courses(self, interaction: discord.Interaction, _: discord.ui.Button):
+        member = await require_course_staff(interaction)
+        bot = get_bot(interaction)
+        courses = await bot.services.course_system.instruction_courses(interaction.guild.id)
+        if not courses:
+            await self._reply(interaction, "Escolha de cursos", "Nenhum curso ativo está disponível.")
+            return
+        base_names = {normalize_stylized_label(role.name) for role in member.roles}
+        auxiliary_only = "instrutor de cursos" not in base_names
+        await interaction.response.send_message(
+            "Selecione um ou mais cursos que você está autorizado a aplicar. A escolha fica salva e pode ser alterada a qualquer momento:",
+            view=InstructorCourseRegistrationView(
+                member=member,
+                courses=courses,
+                auxiliary_only=auxiliary_only,
+                self_service=True,
+            ),
+            ephemeral=True,
         )
 
     @discord.ui.button(
@@ -2354,6 +2443,86 @@ class TrainingCommands(commands.Cog):
             guild.id, COURSE_FALLBACK_SETTING, channel.id, self.bot.user.id if self.bot.user else None
         )
         return channel
+
+    async def dispatch_course_selection_notice(self, guild: discord.Guild) -> None:
+        """Notify the current instructor/auxiliary staff about the new menu."""
+        if await self.services.settings.get(guild.id, "course_staff_selection_notice_v2", False):
+            return
+        courses = await self.services.course_system.instruction_courses(guild.id)
+        if not courses:
+            return
+        instructor_role = find_course_base_role(guild, "Instrutor de Cursos")
+        auxiliary_role = find_course_base_role(guild, "Auxiliar de Cursos")
+        staff = [
+            member
+            for member in guild.members
+            if member.id != 395061579101503491
+            and any(role in member.roles for role in (instructor_role, auxiliary_role) if role)
+        ]
+        profiles = await self.services.course_system.instructors(guild.id, active_only=True)
+        for profile in profiles:
+            if int(profile["discord_id"]) == 395061579101503491:
+                continue
+            member = guild.get_member(int(profile["discord_id"]))
+            if member and member not in staff:
+                staff.append(member)
+        if not staff:
+            return
+        embed = branded_embed(
+            self.bot.config.branding,
+            title="📋  ORDEM DE SELEÇÃO  •  EQUIPE DE CURSOS",
+            description=(
+                "Atenção, efetivo de instrução. O catálogo foi atualizado. "
+                "Selecione um ou mais cursos no botão **Escolher cursos** da Central do Instrutor.\n\n"
+                "A seleção é permanente, pode ser alterada e gera automaticamente os cargos específicos de atuação."
+            ),
+            color=0x1F3A5F,
+        )
+        embed.add_field(
+            name="━━ CURSOS DISPONÍVEIS ━━",
+            value="\n".join(f"☐ {course['name']}" for course in courses),
+            inline=False,
+        )
+        embed.set_footer(text="CHOQUE BGR  •  Central de Formação  •  Seleção obrigatória")
+        channel = await self._configured_surface(
+            guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
+        )
+        if channel is None:
+            channel = await self._course_fallback_channel(guild)
+        if channel is None:
+            return
+        base_mentions = " ".join(
+            role.mention for role in (instructor_role, auxiliary_role) if role
+        )
+        await channel.send(
+            content=base_mentions or None,
+            embed=embed,
+            view=CourseInstructorCentralView(),
+            allowed_mentions=discord.AllowedMentions(roles=True),
+        )
+        link_view = discord.ui.View(timeout=None)
+        link_view.add_item(
+            discord.ui.Button(
+                label="Abrir Central do Instrutor",
+                style=discord.ButtonStyle.link,
+                url=f"https://discord.com/channels/{guild.id}/{channel.id}",
+            )
+        )
+        for member in staff:
+            try:
+                await member.send(embed=embed, view=link_view)
+            except (discord.Forbidden, discord.HTTPException):
+                try:
+                    await channel.send(
+                        content=member.mention,
+                        embed=embed,
+                        allowed_mentions=discord.AllowedMentions(users=True),
+                    )
+                except discord.DiscordException:
+                    continue
+        await self.services.settings.set(
+            guild.id, "course_staff_selection_notice_v2", True, self.bot.user.id if self.bot.user else None
+        )
 
     async def _send_volunteer_invite(
         self,
@@ -3023,6 +3192,89 @@ class TrainingCommands(commands.Cog):
                     delivered = False
             await self.services.course_system.mark_notification(int(row["id"]), sent=delivered)
 
+    async def ensure_course_roles(self, guild: discord.Guild) -> None:
+        """Create/reconcile completion and staff roles for active courses."""
+        courses = await self.services.course_system.instruction_courses(guild.id)
+        for course in courses:
+            completion_name = str(course["course_role_name"] or f"🎓 Curso • {course['name']}")
+            completion = discord.utils.get(guild.roles, name=completion_name)
+            if completion is None:
+                completion = await guild.create_role(
+                    name=completion_name,
+                    permissions=discord.Permissions.none(),
+                    mentionable=True,
+                    reason="Provisionamento dos cargos de conclusão de cursos",
+                )
+            if int(course["course_role_id"] or 0) != completion.id:
+                await self.services.database.execute(
+                    "UPDATE course_catalog SET course_role_id=?,course_role_name=?,updated_at=? WHERE guild_id=? AND id=?",
+                    (completion.id, completion.name, self.services.course_system.clock(), guild.id, course["id"]),
+                )
+            for staff_type in ("INSTRUCTOR", "AUXILIARY"):
+                role_name = course_staff_role_name(staff_type, str(course["name"]))
+                stored = await self.services.database.fetchone(
+                    "SELECT role_id FROM course_staff_roles WHERE guild_id=? AND course_id=? AND staff_type=? AND active=1",
+                    (guild.id, course["id"], staff_type),
+                )
+                role = guild.get_role(int(stored["role_id"])) if stored else None
+                if role is None:
+                    role = discord.utils.get(guild.roles, name=role_name)
+                if role is None:
+                    role = await guild.create_role(
+                        name=role_name,
+                        permissions=discord.Permissions.none(),
+                        mentionable=True,
+                        reason="Provisionamento dos cargos de equipe por curso",
+                    )
+                elif role.name != role_name:
+                    await role.edit(name=role_name, reason="Padronização dos cargos de equipe por curso")
+                await self.services.course_system.upsert_course_staff_role(
+                    guild.id, int(course["id"]), staff_type, role.id, role.name
+                )
+
+    async def sync_course_staff_roles(self, guild: discord.Guild, member: discord.Member) -> str:
+        """Apply exactly the selected per-course roles and remove stale ones."""
+        if member.id == 395061579101503491:
+            managed = await self.services.database.fetchall(
+                "SELECT role_id FROM course_staff_roles WHERE guild_id=? AND active=1", (guild.id,)
+            )
+            stale = [role for role in member.roles if any(int(row["role_id"]) == role.id for row in managed)]
+            if stale:
+                await member.remove_roles(*stale, reason="Membro bloqueado para equipe de cursos")
+            return "Nenhum cargo de equipe foi aplicado a este membro bloqueado."
+        profile = await self.services.database.fetchone(
+            "SELECT id,can_primary,can_auxiliary FROM course_instructor_profiles WHERE guild_id=? AND discord_id=? AND active=1",
+            (guild.id, member.id),
+        )
+        selected = (
+            await self.services.database.fetchall(
+                "SELECT h.course_id FROM course_instructor_habilitations h WHERE h.instructor_id=? AND h.active=1",
+                (profile["id"],),
+            )
+            if profile
+            else []
+        )
+        selected_ids = {int(row["course_id"]) for row in selected}
+        managed = await self.services.database.fetchall(
+            "SELECT * FROM course_staff_roles WHERE guild_id=? AND active=1", (guild.id,)
+        )
+        desired: set[int] = set()
+        for row in managed:
+            if int(row["course_id"]) not in selected_ids:
+                continue
+            if row["staff_type"] == "INSTRUCTOR" and profile and profile["can_primary"]:
+                desired.add(int(row["role_id"]))
+            if row["staff_type"] == "AUXILIARY" and profile and profile["can_auxiliary"]:
+                desired.add(int(row["role_id"]))
+        managed_ids = {int(row["role_id"]) for row in managed}
+        remove = [role for role in member.roles if role.id in managed_ids and role.id not in desired]
+        add = [role for role in guild.roles if role.id in desired and role not in member.roles]
+        if remove:
+            await member.remove_roles(*remove, reason="Sincronização de seleção de cursos")
+        if add:
+            await member.add_roles(*add, reason="Sincronização de seleção de cursos")
+        return f"Cargos específicos sincronizados: {len(add)} adicionados, {len(remove)} removidos."
+
     async def refresh_course_surfaces(self, guild: discord.Guild) -> None:
         """Refresh both fixed course messages after any operational change."""
         schedule = await self._configured_surface(
@@ -3119,6 +3371,16 @@ class TrainingCommands(commands.Cog):
                 # O arquivamento preserva todos os registros e mensagens da
                 # origem. Evite apenas restaurar/republicar os painéis legados.
                 continue
+            try:
+                await self.ensure_course_roles(guild)
+                profiles = await self.services.course_system.instructors(guild.id, active_only=True)
+                for profile in profiles:
+                    member = guild.get_member(int(profile["discord_id"]))
+                    if member is not None:
+                        await self.sync_course_staff_roles(guild, member)
+                await self.dispatch_course_selection_notice(guild)
+            except discord.DiscordException:
+                pass
             if await self.services.database.fetchone(
                 "SELECT 1 FROM course_catalog WHERE guild_id=? AND active=1 LIMIT 1",
                 (guild.id,),

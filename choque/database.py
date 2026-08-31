@@ -5115,6 +5115,26 @@ CREATE INDEX IF NOT EXISTS ix_course_class_auxiliaries_instructor
 ON course_class_auxiliaries(instructor_id, class_id);
 """
 
+MIGRATION_074 = """
+-- Course catalog replacement: completion roles stay on course_catalog while
+-- instructor/auxiliary roles are tracked independently and can be reconciled
+-- whenever a staff member changes their course selections.
+CREATE TABLE IF NOT EXISTS course_staff_roles (
+    guild_id INTEGER NOT NULL,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    staff_type TEXT NOT NULL CHECK(staff_type IN ('INSTRUCTOR','AUXILIARY')),
+    role_id INTEGER NOT NULL,
+    role_name TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(guild_id, course_id, staff_type),
+    UNIQUE(guild_id, role_id)
+);
+CREATE INDEX IF NOT EXISTS ix_course_staff_roles_lookup
+ON course_staff_roles(guild_id, staff_type, active, course_id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5189,6 +5209,7 @@ MIGRATIONS = (
     (71, MIGRATION_071),
     (72, MIGRATION_072),
     (73, MIGRATION_073),
+    (74, MIGRATION_074),
 )
 
 

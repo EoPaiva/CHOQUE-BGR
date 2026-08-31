@@ -17,6 +17,7 @@ from choque.recruitment import DEFAULT_QUESTIONS, GROUPS, RecruitmentService
 from choque.registration_gate import RegistrationGateService
 from choque.settings import SettingsService
 from choque.web_outbox import (
+    RECRUITMENT_APPROVAL_DM,
     WebActionWorker,
     build_recruitment_review_embed,
     build_recruitment_review_view,
@@ -1856,6 +1857,13 @@ async def test_recruitment_notification_embed_uses_central_branding(
     )
 
     assert embed.footer.text == Branding().footer
+
+
+def test_recruitment_approval_dm_contains_required_links_and_guidance() -> None:
+    assert "🪖 **CHOQUE — CANDIDATURA APROVADA**" in RECRUITMENT_APPROVAL_DM
+    assert "https://choquebgr.online/discord" in RECRUITMENT_APPROVAL_DM
+    assert "1541021232479084574" in RECRUITMENT_APPROVAL_DM
+    assert "regulamento e das regras da corporação" in RECRUITMENT_APPROVAL_DM
 
 
 @pytest.mark.asyncio

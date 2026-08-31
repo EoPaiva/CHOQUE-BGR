@@ -23,6 +23,7 @@ IDLE_POLL_SECONDS = 2.0
 BATCH_POLL_SECONDS = 0.25
 RECOVERY_REVIEW_CARD_REFRESH_INTERVAL_MS = 6_000
 TAG_ROLE_RECONCILIATION_INTERVAL_MS = 300_000
+RECRUITMENT_MEMBER_SYNC_RECOVERY_INTERVAL_MS = 300_000
 
 
 # The review card is private to the recruitment team.  Keep its operational
@@ -30,6 +31,18 @@ TAG_ROLE_RECONCILIATION_INTERVAL_MS = 300_000
 # the same message, rather than a second card for the same candidate.
 RECRUITMENT_DECISION_STATUSES = frozenset({"UNDER_REVIEW", "INTERVIEW_COMPLETED", "FINAL_REVIEW"})
 RECRUITMENT_FINAL_STATUSES = frozenset({"APPROVED", "REJECTED", "WITHDRAWN", "EXPIRED"})
+RECRUITMENT_APPROVAL_DM = (
+    "🪖 **CHOQUE — CANDIDATURA APROVADA**\n"
+    "**Parabéns, combatente!** Sua candidatura foi **APROVADA** e você está autorizado a seguir "
+    "para a próxima etapa de ingresso na **CHOQUE**.\n\n"
+    "🔗 **Entre no Discord principal:**\n"
+    "[https://choquebgr.online/discord](https://choquebgr.online/discord)\n"
+    "🎖️ **Solicite sua TAG:**\n"
+    "[https://discord.com/channels/1146622062895579186/1541021232479084574](https://discord.com/channels/1146622062895579186/1541021232479084574)\n\n"
+    "📖 **IMPORTANTE:**\n"
+    "Realize a leitura completa do **regulamento e das regras da corporação** antes de iniciar suas atividades.\n"
+    "**Disciplina, respeito e comprometimento. Seja bem-vindo à CHOQUE!** 🛡️"
+)
 
 
 def _review_timestamp(value: object) -> str:
@@ -217,6 +230,7 @@ class WebActionWorker:
         self._last_stale_scan = 0
         self._last_review_card_refresh_scan = 0
         self._last_tag_role_reconciliation = 0
+        self._last_recruitment_member_sync_recovery = 0
         self._next_recovery_review_card_refresh_at = 0
         self._recovered_inflight = False
 
@@ -243,6 +257,12 @@ class WebActionWorker:
                 if utc_now_ms() - self._last_tag_role_reconciliation >= TAG_ROLE_RECONCILIATION_INTERVAL_MS:
                     await self.reconcile_tag_roles()
                     self._last_tag_role_reconciliation = utc_now_ms()
+                if (
+                    utc_now_ms() - self._last_recruitment_member_sync_recovery
+                    >= RECRUITMENT_MEMBER_SYNC_RECOVERY_INTERVAL_MS
+                ):
+                    await self._recover_exhausted_recruitment_member_syncs()
+                    self._last_recruitment_member_sync_recovery = utc_now_ms()
                 processed = await self.process_pending()
                 processed += await self.process_recruitment_pending()
             except Exception:
@@ -268,6 +288,7 @@ class WebActionWorker:
                 """,
                 (now,),
             )
+
             await connection.execute(
                 """
                 UPDATE identity_reconciliation_jobs
@@ -297,6 +318,63 @@ class WebActionWorker:
                 """,
                 (now,),
             )
+
+    async def _recover_exhausted_recruitment_member_syncs(self) -> int:
+        """Retry approval sync after a candidate joins the Discord guild.
+
+        Member lookups can legitimately fail while an approved candidate is
+        still joining.  The generic outbox cap prevents infinite retries, but
+        approval sync must become retryable when the member later appears.
+        """
+        rows = await self.database.fetchall(
+            """
+            SELECT id, guild_id, target_discord_id, payload_json
+            FROM web_action_outbox
+            WHERE action_type='MEMBER_SYNC' AND status='FAILED' AND attempts>=10
+            """
+        )
+        recovered = 0
+        now = utc_now_ms()
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"] or "{}")
+            except json.JSONDecodeError:
+                continue
+            if payload.get("flow") != "RECRUITMENT_APPROVAL":
+                continue
+            guild = self.bot.get_guild(int(row["guild_id"]))
+            if not guild or row["target_discord_id"] is None:
+                continue
+            member = guild.get_member(int(row["target_discord_id"]))
+            if not member:
+                try:
+                    member = await guild.fetch_member(int(row["target_discord_id"]))
+                except discord.DiscordException:
+                    continue
+            async with self.database.transaction() as connection:
+                cursor = await connection.execute(
+                    """
+                    UPDATE web_action_outbox
+                    SET status='PENDING', attempts=0, available_at=?,
+                        processed_at=NULL, last_error=NULL
+                    WHERE id=? AND status='FAILED' AND attempts>=10
+                    """,
+                    (now, int(row["id"])),
+                )
+                if cursor.rowcount != 1:
+                    continue
+                await connection.execute(
+                    """
+                    UPDATE registration_gate_records
+                    SET sync_status='PENDING', sync_error=NULL, last_attempt_at=?, updated_at=?
+                    WHERE guild_id=? AND discord_id=? AND status='REGISTERED'
+                    """,
+                    (now, now, int(row["guild_id"]), int(row["target_discord_id"])),
+                )
+            recovered += 1
+        if recovered:
+            LOGGER.info("Recuperadas %s sincronizações de aprovação aguardando membro", recovered)
+        return recovered
 
     async def refresh_discord_registry(self) -> int:
         now = utc_now_ms()
@@ -1301,6 +1379,44 @@ class WebActionWorker:
             )
             return cursor.rowcount == 1
 
+    async def _resolve_recruitment_member(
+        self,
+        application_guild: discord.Guild,
+        candidate_discord_id: int,
+    ) -> tuple[discord.Member | None, discord.Guild]:
+        """Find a candidate in the application guild or its explicit identity link."""
+        linked_rows = await self.database.fetchall(
+            """
+            SELECT guild_id, value_json
+            FROM guild_settings
+            WHERE setting_key='identity_source_guild_id'
+            """
+        )
+        linked_guild_ids = [application_guild.id]
+        for row in linked_rows:
+            try:
+                source_guild_id = int(json.loads(row["value_json"]))
+                guild_id = int(row["guild_id"])
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if source_guild_id == application_guild.id:
+                linked_guild_ids.append(guild_id)
+            elif guild_id == application_guild.id:
+                linked_guild_ids.append(source_guild_id)
+
+        for guild_id in dict.fromkeys(linked_guild_ids):
+            guild = self.bot.get_guild(guild_id)
+            if not guild:
+                continue
+            member = guild.get_member(candidate_discord_id)
+            if not member:
+                try:
+                    member = await guild.fetch_member(candidate_discord_id)
+                except discord.DiscordException:
+                    continue
+            return member, guild
+        return None, application_guild
+
     async def _dispatch_recruitment(self, row) -> tuple[int | None, int | None]:
         event_type = str(row["event_type"])
         # A refresh is deliberately an edit of the original private card.  Its
@@ -1376,6 +1492,14 @@ class WebActionWorker:
             "RECRUITMENT_APPLICATION_REJECTED",
         }:
             approved = event_type.endswith("APPROVED")
+            # The application belongs to its data guild, but a candidate can
+            # still be waiting in its linked recruitment guild when the final
+            # decision is made.  Delivery is safe in either guild: it only
+            # targets the declared Discord account and never changes which
+            # guild owns the application or the authorization decision.
+            member, member_guild = await self._resolve_recruitment_member(
+                guild, candidate_discord_id
+            )
             if member:
                 campaign = await self.database.fetchone(
                     "SELECT candidate_role_id FROM recruitment_campaigns WHERE id=?",
@@ -1383,13 +1507,13 @@ class WebActionWorker:
                 )
                 if campaign and campaign["candidate_role_id"]:
                     role = guild.get_role(int(campaign["candidate_role_id"]))
-                    if role and role in member.roles:
+                    if role and member_guild.id == guild.id and role in member.roles:
                         await member.remove_roles(role, reason="Decisão final do recrutamento")
                 title = "Candidatura aprovada" if approved else "Resultado da candidatura"
                 description = str(
                     application["candidate_message"] or "Consulte seu protocolo no portal."
                 )
-                if approved:
+                if approved and member_guild.id == guild.id:
                     main_server_channel_id = await self.audit.settings.get(
                         int(row["guild_id"]), "recruitment_main_server_channel_id"
                     )
@@ -1458,14 +1582,17 @@ class WebActionWorker:
                             "**horário disponível** e **localização no jogo** para a setagem."
                         )
                 try:
-                    message = await member.send(
-                        embed=self._recruitment_embed(
-                            title,
-                            application,
-                            description,
-                            approved=approved,
+                    if approved:
+                        message = await member.send(RECRUITMENT_APPROVAL_DM)
+                    else:
+                        message = await member.send(
+                            embed=self._recruitment_embed(
+                                title,
+                                application,
+                                description,
+                                approved=approved,
+                            )
                         )
-                    )
                 except discord.Forbidden:
                     return await self._recruitment_dm_fallback(
                         row, application, "Mensagens privadas bloqueadas pelo candidato."

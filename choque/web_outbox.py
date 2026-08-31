@@ -20,7 +20,10 @@ from .time_utils import utc_now_ms
 
 LOGGER = logging.getLogger(__name__)
 IDLE_POLL_SECONDS = 2.0
-BATCH_POLL_SECONDS = 0.25
+# Discord REST and interaction callbacks share the same process.  A bounded
+# cadence prevents a historical queue from creating a request burst after a
+# restart (a batch limit alone still allows one request every 250 ms).
+BATCH_POLL_SECONDS = 5.0
 OUTBOX_BATCH_LIMIT = 1
 RECOVERY_REVIEW_CARD_REFRESH_INTERVAL_MS = 6_000
 TAG_ROLE_RECONCILIATION_INTERVAL_MS = 300_000

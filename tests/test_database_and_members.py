@@ -21,6 +21,35 @@ from .conftest import DISCORD_ID, GUILD_ID
 
 
 @pytest.mark.asyncio
+async def test_migration_76_repairs_partial_recruitment_question_schema(tmp_path):
+    target = tmp_path / "partial-recruitment-v75.db"
+    database = Database(target)
+    await database.open()
+    await database.execute("DROP TABLE recruitment_question_evaluations")
+    for column in ("weight", "eliminatory", "evaluation_criteria"):
+        await database.execute(f"ALTER TABLE recruitment_questions DROP COLUMN {column}")
+    await database.execute("DELETE FROM schema_migrations WHERE version=?", (76,))
+    await database.close()
+
+    repaired = Database(target)
+    await repaired.open()
+    try:
+        table = await repaired.fetchone(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+            ("recruitment_question_evaluations",),
+        )
+        columns = await repaired.fetchall("PRAGMA table_info(recruitment_questions)")
+        assert table is not None
+        assert {str(row["name"]) for row in columns} >= {
+            "weight",
+            "eliminatory",
+            "evaluation_criteria",
+        }
+    finally:
+        await repaired.close()
+
+
+@pytest.mark.asyncio
 async def test_migration_45_grants_decisions_only_to_recruitment_lead(
     tmp_path,
     monkeypatch,

@@ -2308,3 +2308,14 @@ Programa Web. Tudo continua na ordem de
   atual de recursos; a correção desse canal antigo fica pendente de provisionamento e decisão operacional.
 - Após os gates completos, `Desenvolvimento` foi promovida para `main` no SHA `f3e955f`; nenhuma alteração
   funcional adicional foi feita depois da validação.
+
+## Reparo do dossiê de recrutamento — 2026-08-31
+
+- Logs da Vercel identificaram HTTP 500 ao abrir `/recruitment/{id}` com o digest `4186198992`.
+- Logs da API confirmaram a causa: `sqlite3.OperationalError: no such table: recruitment_question_evaluations`.
+- O snapshot de produção também não possuía as três colunas adicionadas na migration 60 (`weight`,
+  `eliminatory`, `evaluation_criteria`), embora a versão estivesse registrada.
+- A migration idempotente 76 recria a tabela/índice de avaliações teóricas e adiciona condicionalmente
+  essas colunas, sem apagar dados. O teste de reparo de snapshot parcial e os 41 testes de recrutamento
+  passaram; Ruff e compileall também passaram.
+- Antes do deploy, validar o backup automático da Discloud e confirmar que `/recruitment/138` responde 200.

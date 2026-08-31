@@ -2301,3 +2301,6 @@ Programa Web. Tudo continua na ordem de
   `recruitment_queue_channel_id` estão configurados para o canal de recrutamento; o outbox confirmou 47
   eventos `RECRUITMENT_APPLICATION_SUBMITTED` concluídos. Não foi alterada a regra de desligamento
   automático nem a sincronização entre os servidores.
+- Permanecem cinco eventos históricos de `RECRUITMENT_APPLICATION_SUBMITTED`/`PUBLIC_STATUS` falhos no
+  servidor principal com `Unknown Channel`; eles não pertencem ao REC2 e não foram reprocessados para
+  evitar mensagens duplicadas. A correção desse canal antigo fica pendente de decisão operacional.

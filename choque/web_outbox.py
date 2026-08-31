@@ -1260,6 +1260,7 @@ class WebActionWorker:
             FROM recruitment_applications AS application
             WHERE application.submitted_at IS NOT NULL
               AND application.status <> 'DRAFT'
+              AND application.updated_at >= ?
               AND EXISTS (
                   SELECT 1 FROM recruitment_notification_outbox AS submitted
                   WHERE submitted.guild_id=application.guild_id
@@ -1270,7 +1271,8 @@ class WebActionWorker:
                     AND submitted.delivery_message_id IS NOT NULL
               )
             ORDER BY application.updated_at, application.id
-            """
+            """,
+            (now - OUTBOX_REPLAY_WINDOW_MS,),
         )
         created = 0
         async with self.database.transaction() as connection:

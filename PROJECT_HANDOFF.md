@@ -2406,3 +2406,6 @@ Programa Web. Tudo continua na ordem de
   ignora todos os diretórios temporários `.next-*` gerados por smoke/E2E, sem mascarar o código-fonte.
 - A leitura de status do Discloud também foi protegida contra o banner em `stderr` emitido pelo CLI em
   respostas HTTP 200; o gate não confunde esse comportamento normal com falha de publicação.
+- A recuperação automática de cards privados de recrutamento também respeita a janela de 24 horas; cards
+  antigos não geram novos `PATCH` em massa depois de um restart. Isso fecha a origem restante dos 429 sem
+  alterar decisões, desligamentos ou registros históricos.

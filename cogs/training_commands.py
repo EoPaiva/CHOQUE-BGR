@@ -1809,9 +1809,17 @@ class InstructorDeactivationView(ErrorView):
 class InstructorVolunteerView(ErrorView):
     """Persistent accept/refuse controls for an unstaffed course class."""
 
-    def __init__(self, class_id: int, *, primary_missing: bool, auxiliary_missing: bool):
+    def __init__(
+        self,
+        class_id: int,
+        *,
+        primary_missing: bool,
+        auxiliary_missing: bool,
+        guild_id: int | None = None,
+    ):
         super().__init__(timeout=None)
         self.class_id = int(class_id)
+        self.guild_id = int(guild_id) if guild_id else None
         self.primary_missing = primary_missing
         self.auxiliary_missing = auxiliary_missing
         if primary_missing:
@@ -1844,9 +1852,25 @@ class InstructorVolunteerView(ErrorView):
         # Never route an interaction through the configured source guild when
         # the interaction already identifies its guild; doing so makes a valid
         # class/profile look missing after the cutover.
-        guild = interaction.guild or next(
-            (item for item in bot.guilds if item.id == bot.config.default_guild_id), None
-        ) or next(iter(bot.guilds), None)
+        guild = interaction.guild
+        if guild is None and self.guild_id:
+            guild = bot.get_guild(self.guild_id)
+        if guild is None:
+            # Existing DM buttons created before guild_id was embedded have no
+            # interaction.guild. Resolve the class/profile pair instead of
+            # blindly routing to the legacy default guild.
+            for candidate in bot.guilds:
+                row = await bot.services.database.fetchone(
+                    "SELECT id FROM course_classes WHERE guild_id=? AND id=?",
+                    (candidate.id, self.class_id),
+                )
+                if row:
+                    guild = candidate
+                    break
+        if guild is None:
+            guild = next(
+                (item for item in bot.guilds if item.id == bot.config.default_guild_id), None
+            ) or next(iter(bot.guilds), None)
         if guild is None:
             raise NotFoundError("Servidor de cursos indisponível.")
         profile = await bot.services.database.fetchone(
@@ -1921,14 +1945,43 @@ class InstructorVolunteerView(ErrorView):
 class InstructorAgendaView(ErrorView):
     """Weekly DM actions for an instructor's assigned agenda."""
 
-    def __init__(self):
+    def __init__(self, guild_id: int | None = None):
         super().__init__(timeout=None)
+        self.guild_id = int(guild_id) if guild_id else None
 
     async def _respond(self, interaction: discord.Interaction, *, available: bool, reason: str):
         bot = get_bot(interaction)
-        guild = interaction.guild or next(
-            (item for item in bot.guilds if item.id == bot.config.default_guild_id), None
-        ) or next(iter(bot.guilds), None)
+        guild = interaction.guild
+        if guild is None and self.guild_id:
+            guild = bot.get_guild(self.guild_id)
+        if guild is None:
+            # Agenda controls are sent by DM, so there is no guild on the
+            # interaction. Pick the guild where this member has an active
+            # profile and an assigned class in the current week.
+            start, end = TrainingCommands._week_window(bot.services.course_system.clock())
+            for candidate in bot.guilds:
+                profile = await bot.services.database.fetchone(
+                    "SELECT id FROM course_instructor_profiles WHERE guild_id=? AND discord_id=? AND active=1",
+                    (candidate.id, interaction.user.id),
+                )
+                if not profile:
+                    continue
+                assigned = await bot.services.database.fetchone(
+                    """
+                    SELECT id FROM course_classes
+                    WHERE guild_id=? AND scheduled_at>=? AND scheduled_at<?
+                      AND (primary_instructor_id=? OR auxiliary_instructor_id=?)
+                    LIMIT 1
+                    """,
+                    (candidate.id, start, end, profile["id"], profile["id"]),
+                )
+                if assigned:
+                    guild = candidate
+                    break
+        if guild is None:
+            guild = next(
+                (item for item in bot.guilds if item.id == bot.config.default_guild_id), None
+            ) or next(iter(bot.guilds), None)
         if guild is None:
             raise NotFoundError("Servidor de cursos indisponível.")
         start, end = TrainingCommands._week_window(bot.services.course_system.clock())
@@ -2269,6 +2322,7 @@ class TrainingCommands(commands.Cog):
                         int(row["id"]),
                         primary_missing=not row["primary_instructor_id"],
                         auxiliary_missing=not row["auxiliary_instructor_id"],
+                        guild_id=guild.id,
                     )
                 )
         rows = await self.services.database.fetchall(
@@ -2392,7 +2446,7 @@ class TrainingCommands(commands.Cog):
             try:
                 await member.send(
                     embed=embed,
-                    view=InstructorAgendaView(),
+                    view=InstructorAgendaView(guild.id),
                     allowed_mentions=discord.AllowedMentions(users=True, roles=True),
                 )
             except (discord.Forbidden, discord.HTTPException):
@@ -2574,6 +2628,7 @@ class TrainingCommands(commands.Cog):
                         class_id,
                         primary_missing=role == "PRIMARY",
                         auxiliary_missing=role == "AUXILIARY",
+                        guild_id=guild.id,
                     ),
                 )
                 delivered.add(discord_id)
@@ -2592,6 +2647,7 @@ class TrainingCommands(commands.Cog):
                             class_id,
                             primary_missing=role == "PRIMARY",
                             auxiliary_missing=role == "AUXILIARY",
+                            guild_id=guild.id,
                         ),
                         allowed_mentions=discord.AllowedMentions(users=True),
                     )

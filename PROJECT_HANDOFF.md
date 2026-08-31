@@ -2380,3 +2380,13 @@ Programa Web. Tudo continua na ordem de
   promovido para `main` e publicado na Discloud.
 - Validação: 42 testes de recrutamento, Ruff e compileall aprovados; app Online, `CHECK_OK` e
   `/health` HTTP 200 confirmados.
+
+## Mitigação de timeout das interações — 2026-08-31
+
+- O alerta `SENTINELA | CHOQUE NÃO RESPONDEU A TEMPO` coincidiu com uma fila histórica de ações Discord
+  drenada em lotes de 10. Os logs mostraram várias respostas 429 e o container chegou a sair com código
+  137; o site exibiu API sem resposta como consequência.
+- O worker passou a processar uma ação por ciclo (`OUTBOX_BATCH_LIMIT=1`), reduzindo contenção de REST,
+  rate limit e banco durante a recuperação. Nenhuma regra de desligamento foi alterada.
+- Commit `496ec02` promovido para `main`, publicado e reiniciado. Validação pós-restart: Discloud Online,
+  `CHECK_OK`, `/health` HTTP 200 e rotas públicas `/status` e `/recruitment` HTTP 200.

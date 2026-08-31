@@ -5135,6 +5135,23 @@ CREATE INDEX IF NOT EXISTS ix_course_staff_roles_lookup
 ON course_staff_roles(guild_id, staff_type, active, course_id);
 """
 
+MIGRATION_075 = """
+-- Repair snapshots that recorded migration 58 without its practical-assessment table.
+CREATE TABLE IF NOT EXISTS recruitment_practical_assessments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    application_id INTEGER NOT NULL REFERENCES recruitment_applications(id) ON DELETE RESTRICT,
+    evaluator_id INTEGER NOT NULL,
+    scenario TEXT NOT NULL,
+    scores_json TEXT NOT NULL DEFAULT '{}',
+    result TEXT NOT NULL CHECK (result IN ('FIT','UNFIT','REEVALUATE')),
+    observation TEXT,
+    evaluated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_recruitment_practical_application
+ON recruitment_practical_assessments(application_id, evaluated_at DESC);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5210,6 +5227,7 @@ MIGRATIONS = (
     (72, MIGRATION_072),
     (73, MIGRATION_073),
     (74, MIGRATION_074),
+    (75, MIGRATION_075),
 )
 
 

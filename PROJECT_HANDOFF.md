@@ -2287,9 +2287,17 @@ Programa Web. Tudo continua na ordem de
 - Backend publicado na Discloud `choque-bgr-api` em 2026-08-31; backup pré-publicação SHA-256
   `4EEECD632ED4D4BC0C39E2F7AEF32302325927D1ABB044925AACC38700C54DD5`, restart concluído, status
   Online estável e logs com `GET /health` HTTP 200. O bot confirmou conexão nas duas guildas.
+- Incidente pós-publicação corrigido: o banco de produção tinha a migration 58 registrada, mas a tabela
+  `recruitment_practical_assessments` ausente. A migration idempotente 75 recria a tabela e seu índice sem
+  alterar dados existentes. Backup imediatamente anterior ao reparo: SHA-256
+  `F2B43FF7C146B02C2E0FC7152E7E317DDE5FAC1275DEB3E050AFB2959B9DAEA4`.
+- O reparo foi publicado no commit `cf1fd29`, reiniciado na Discloud e confirmado em produção com
+  `migration=75`, tabela presente, bot Online e 90 testes focados aprovados. As rotas de candidatura
+  `/recruitment/129` e `/recruitment/134` voltaram a responder sem o erro `4186198992` nos logs Vercel.
 - Frontend publicado na Vercel após selecionar o escopo correto `eopaivas-projects` (a primeira tentativa
   sem `--scope` retornou `Not authorized`). Deployment `dpl_2m84PGuGXsxdN5Cv4EQ91aaaFYxX` ficou
   `READY` e alias `https://choquebgr.online` foi atualizado; `/status` e `/recruitment` responderam HTTP 200.
-- Confirmar no banco do REC2 os settings `recruitment_review_channel_id` (ou
-  `recruitment_notification_channel_id` / `recruitment_queue_channel_id`). Sem esse ID, o outbox mantém
-  evento pendente e não envia mensagem.
+- No banco do REC2, `recruitment_review_channel_id`, `recruitment_notification_channel_id` e
+  `recruitment_queue_channel_id` estão configurados para o canal de recrutamento; o outbox confirmou 47
+  eventos `RECRUITMENT_APPLICATION_SUBMITTED` concluídos. Não foi alterada a regra de desligamento
+  automático nem a sincronização entre os servidores.

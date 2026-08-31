@@ -17,6 +17,7 @@ from choque.source_cutover import (
     linked_recruitment_target,
     validated_source_cutover,
 )
+
 LOGGER = logging.getLogger(__name__)
 SIGNATURE_VERSION = "choque-v1"
 NONCE_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{16,128}$")

@@ -2273,3 +2273,17 @@ Programa Web. Tudo continua na ordem de
 - Na máquina principal: revisar os três commits, testar migration 52 em cópia íntegra do banco,
   confirmar o cargo Alto Comando projetado, aplicar o layout somente com autorização, validar canal
   privado, quatro origens, frases, retry/idempotência e rollback antes de produção.
+
+# Correção REC2 — 2026-08-31
+
+- Corrigida autorização do painel de recrutamento vinculado: `X-Guild-ID` identifica o REC2 como
+  destino dos dados e `X-Authorization-Guild-ID` preserva a autorização no servidor de origem,
+  com assinatura HMAC dos dois valores e bloqueio de rotas cross-guild não autorizadas.
+- Fila administrativa agora inclui candidaturas vinculadas ao REC2 e resolve o `guild_id` real antes
+  de abrir dossiê ou executar decisão. Nenhuma regra de desligamento automático foi alterada.
+- Commits publicados em `Desenvolvimento`: `1f4ad3f`, `e317942`, `bd9838c`, `8b1c4c5`.
+- Validação: 46 testes Command Center/cutover, 41 testes de recrutamento, 5 testes web do contrato,
+  typecheck, lint dos arquivos alterados e `main.py --check` aprovados.
+- Pendente operacional: publicar frontend/API no ambiente de produção e confirmar no banco do REC2
+  os settings `recruitment_review_channel_id` (ou `recruitment_notification_channel_id` /
+  `recruitment_queue_channel_id`). Sem esse ID, o outbox mantém o evento pendente e não envia mensagem.

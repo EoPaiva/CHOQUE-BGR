@@ -2409,3 +2409,5 @@ Programa Web. Tudo continua na ordem de
 - A recuperação automática de cards privados de recrutamento também respeita a janela de 24 horas; cards
   antigos não geram novos `PATCH` em massa depois de um restart. Isso fecha a origem restante dos 429 sem
   alterar decisões, desligamentos ou registros históricos.
+- A consulta de entrega aplica a mesma trava pelo `updated_at` da candidatura, cobrindo cards de recuperação
+  criados durante um restart anterior; eles ficam preservados no outbox, mas não voltam a tocar o Discord.

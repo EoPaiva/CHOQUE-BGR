@@ -1193,10 +1193,18 @@ class WebActionWorker:
             SELECT * FROM recruitment_notification_outbox
             WHERE status IN ('PENDING','FAILED') AND attempts < 10 AND available_at <= ?
               AND created_at >= ?
+              AND (
+                    event_type <> 'RECRUITMENT_REVIEW_CARD_REFRESH'
+                    OR EXISTS (
+                        SELECT 1 FROM recruitment_applications AS application
+                        WHERE application.id=recruitment_notification_outbox.application_id
+                          AND application.updated_at >= ?
+                    )
+              )
             ORDER BY CASE WHEN event_type='RECRUITMENT_REVIEW_CARD_REFRESH' THEN 1 ELSE 0 END,
                      created_at, id LIMIT ?
             """,
-            (now, now - OUTBOX_REPLAY_WINDOW_MS, limit),
+            (now, now - OUTBOX_REPLAY_WINDOW_MS, now - OUTBOX_REPLAY_WINDOW_MS, limit),
         )
         processed = 0
         for row in rows:

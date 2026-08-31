@@ -69,8 +69,18 @@ $deadline = [DateTime]::UtcNow.AddSeconds($OnlineTimeoutSeconds)
 $online = $false
 $onlineSince = $null
 do {
-    $status = (& discloud app status $App 2>&1 | Out-String)
-    if ($LASTEXITCODE -eq 0 -and $status -match "(?m)^$([regex]::Escape($App))\s+Online\s") {
+    # The Discloud CLI writes its progress banner to stderr even on success;
+    # do not let PowerShell's ErrorActionPreference turn a healthy status into
+    # a false deployment failure.
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $status = (& discloud app status $App 2>&1 | Out-String)
+        $statusExitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
+    if ($statusExitCode -eq 0 -and $status -match "(?m)^$([regex]::Escape($App))\s+Online\s") {
         if ($null -eq $onlineSince) {
             $onlineSince = [DateTime]::UtcNow
         }

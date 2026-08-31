@@ -2404,3 +2404,5 @@ Programa Web. Tudo continua na ordem de
   com `discloud app commit` fica proibida para evitar contornar testes, backup e estabilidade pós-restart.
 - O gate passou a usar `uv run` quando disponível (evita validar com um Python sem dependências) e o ESLint
   ignora todos os diretórios temporários `.next-*` gerados por smoke/E2E, sem mascarar o código-fonte.
+- A leitura de status do Discloud também foi protegida contra o banner em `stderr` emitido pelo CLI em
+  respostas HTTP 200; o gate não confunde esse comportamento normal com falha de publicação.

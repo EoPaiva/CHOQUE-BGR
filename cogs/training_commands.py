@@ -2446,7 +2446,7 @@ class TrainingCommands(commands.Cog):
 
     async def dispatch_course_selection_notice(self, guild: discord.Guild) -> None:
         """Notify the current instructor/auxiliary staff about the new menu."""
-        if await self.services.settings.get(guild.id, "course_staff_selection_notice_v2", False):
+        if await self.services.settings.get(guild.id, "course_staff_selection_notice_v3", False):
             return
         courses = await self.services.course_system.instruction_courses(guild.id)
         if not courses:
@@ -2521,7 +2521,7 @@ class TrainingCommands(commands.Cog):
                 except discord.DiscordException:
                     continue
         await self.services.settings.set(
-            guild.id, "course_staff_selection_notice_v2", True, self.bot.user.id if self.bot.user else None
+            guild.id, "course_staff_selection_notice_v3", True, self.bot.user.id if self.bot.user else None
         )
 
     async def _send_volunteer_invite(

@@ -2325,3 +2325,15 @@ Programa Web. Tudo continua na ordem de
   `CHECK_OK`, migration 76, tabela e colunas presentes, app Online e `/health` HTTP 200.
 - A abertura de `/recruitment/138` deve ser repetida pelo painel autenticado para o smoke final; o erro
   `4186198992` tinha origem exclusivamente no esquema ausente e não deve mais ocorrer após o restart.
+
+## Reparo da aprovação de recrutamento — 2026-08-31
+
+- A referência `587a46e3-3ac8-4ec7-848b-3c89e937134f` foi rastreada ao endpoint de aprovação da candidatura
+  139. O log confirmou `sqlite3.OperationalError: no such column: review_required` em `recruitment.decide`.
+- O banco havia registrado a migration 59 sem aplicar `scores_json` e `review_required` em
+  `recruitment_evaluations`. A migration idempotente 77 foi criada para reparar as duas colunas.
+- Backup pré-deploy: ZIP SHA-256 `5E604F2E51C60C2FCF704A82E67021B6CC1E640C0F3880B33F8C8DB83E49CBBC`.
+  O snapshot estava íntegro antes da alteração; nenhuma aprovação foi repetida automaticamente.
+- Commit `d69bc01` promovido a `main`, publicado na Discloud e reiniciado. Produção confirmou `CHECK_OK`,
+  migration 77, colunas presentes, app Online e `/health` HTTP 200. A candidatura 139 permanece
+  `UNDER_REVIEW` até nova aprovação manual.

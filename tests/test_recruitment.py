@@ -1449,6 +1449,7 @@ async def test_recovery_review_card_refreshes_are_paced_without_delaying_new_act
         SimpleNamespace(settings=None),
         object(),
         clock=lambda: now[0],
+        allow_recovery_refresh=True,
     )  # type: ignore[arg-type]
     dispatched: list[int] = []
 

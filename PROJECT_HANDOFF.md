@@ -2411,3 +2411,6 @@ Programa Web. Tudo continua na ordem de
   alterar decisões, desligamentos ou registros históricos.
 - A consulta de entrega aplica a mesma trava pelo `updated_at` da candidatura, cobrindo cards de recuperação
   criados durante um restart anterior; eles ficam preservados no outbox, mas não voltam a tocar o Discord.
+- Por padrão, cards marcados como `recovery` agora são apenas encerrados no outbox, sem `PATCH` no Discord;
+  a atualização visual fica opt-in (`allow_recovery_refresh=True`) para testes/rotinas controladas. Isso
+  elimina a fonte de rajadas de 429 durante o boot.

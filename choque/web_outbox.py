@@ -224,6 +224,7 @@ class WebActionWorker:
         tags: TagService | None = None,
         special_units: SpecialUnitService | None = None,
         clock: Callable[[], int] = utc_now_ms,
+        allow_recovery_refresh: bool = False,
     ) -> None:
         self.database = database
         self.rank_sync = rank_sync
@@ -232,6 +233,7 @@ class WebActionWorker:
         self.tags = tags
         self.special_units = special_units
         self.clock = clock
+        self.allow_recovery_refresh = allow_recovery_refresh
         self._task: asyncio.Task[None] | None = None
         self._last_registry_refresh = 0
         self._last_stale_scan = 0
@@ -1217,6 +1219,17 @@ class WebActionWorker:
                 event_type == "RECRUITMENT_REVIEW_CARD_REFRESH"
                 and bool(payload.get("recovery"))
             )
+            if recovery_refresh and not self.allow_recovery_refresh:
+                await self.database.execute(
+                    """
+                    UPDATE recruitment_notification_outbox
+                    SET status='COMPLETED', processed_at=?,
+                        last_error='Ignorada recuperação automática para proteger o gateway'
+                    WHERE id=? AND status IN ('PENDING','FAILED')
+                    """,
+                    (now, row["id"]),
+                )
+                continue
             if recovery_refresh and utc_now_ms() < self._next_recovery_review_card_refresh_at:
                 continue
             if not await self._claim_recruitment(int(row["id"])):

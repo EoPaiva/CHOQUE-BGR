@@ -2414,3 +2414,5 @@ Programa Web. Tudo continua na ordem de
 - Por padrão, cards marcados como `recovery` agora são apenas encerrados no outbox, sem `PATCH` no Discord;
   a atualização visual fica opt-in (`allow_recovery_refresh=True`) para testes/rotinas controladas. Isso
   elimina a fonte de rajadas de 429 durante o boot.
+- Estados públicos antigos seguem a mesma proteção por `updated_at`; somente candidaturas realmente alteradas
+  na janela recente podem provocar nova mensagem/edição após uma recuperação.

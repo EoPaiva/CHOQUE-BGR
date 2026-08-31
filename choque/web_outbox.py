@@ -1196,7 +1196,7 @@ class WebActionWorker:
             WHERE status IN ('PENDING','FAILED') AND attempts < 10 AND available_at <= ?
               AND created_at >= ?
               AND (
-                    event_type <> 'RECRUITMENT_REVIEW_CARD_REFRESH'
+                    event_type NOT IN ('RECRUITMENT_REVIEW_CARD_REFRESH', 'RECRUITMENT_PUBLIC_STATUS')
                     OR EXISTS (
                         SELECT 1 FROM recruitment_applications AS application
                         WHERE application.id=recruitment_notification_outbox.application_id

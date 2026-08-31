@@ -3372,6 +3372,14 @@ class TrainingCommands(commands.Cog):
                 # origem. Evite apenas restaurar/republicar os painéis legados.
                 continue
             try:
+                # The bot can be connected to more than the configured source
+                # guild (the active course server is the DC2 target). Reconcile
+                # the canonical catalog for each writable guild before role
+                # provisioning; otherwise a fresh target would keep the
+                # historical catalog and never receive the new role mapping.
+                await self.services.course_system.ensure_defaults(
+                    guild.id, self.bot.user.id if self.bot.user else None
+                )
                 await self.ensure_course_roles(guild)
                 profiles = await self.services.course_system.instructors(guild.id, active_only=True)
                 for profile in profiles:

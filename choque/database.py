@@ -5172,6 +5172,11 @@ CREATE INDEX IF NOT EXISTS ix_recruitment_question_evaluations_application
 ON recruitment_question_evaluations(application_id, evaluated_at DESC);
 """
 
+MIGRATION_077 = """
+-- Repair snapshots that recorded migration 59 without its evaluation columns.
+-- The columns are added conditionally by Database._migrate below.
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5249,6 +5254,7 @@ MIGRATIONS = (
     (74, MIGRATION_074),
     (75, MIGRATION_075),
     (76, MIGRATION_076),
+    (77, MIGRATION_077),
 )
 
 
@@ -5330,19 +5336,33 @@ class Database:
             async with self._connection_lock:
                 try:
                     await self.connection.executescript("BEGIN IMMEDIATE;\n" + script)
-                    if migration_version == 76:
+                    if migration_version in (76, 77):
                         # A production snapshot was observed with migration 60
                         # recorded but its ALTER TABLE statements absent.  The
-                        # table repair above is idempotent; add the three
+                        # table/column repairs above are idempotent; add the
                         # columns conditionally as SQLite has no portable
                         # ``ADD COLUMN IF NOT EXISTS`` form.
+                        table_name = (
+                            "recruitment_questions"
+                            if migration_version == 76
+                            else "recruitment_evaluations"
+                        )
                         async with self.connection.execute(
-                            "PRAGMA table_info(recruitment_questions)"
+                            f"PRAGMA table_info({table_name})"
                         ) as cursor:
                             question_columns = {
                                 str(item["name"]) for item in await cursor.fetchall()
                             }
-                        for column, definition in (
+                        columns_to_repair = (
+                            (
+                                "scores_json",
+                                "TEXT NOT NULL DEFAULT '{}'",
+                            ),
+                            (
+                                "review_required",
+                                "INTEGER NOT NULL DEFAULT 0 CHECK (review_required IN (0,1))",
+                            ),
+                        ) if migration_version == 77 else (
                             (
                                 "weight",
                                 "INTEGER NOT NULL DEFAULT 1 CHECK (weight BETWEEN 1 AND 100)",
@@ -5352,10 +5372,11 @@ class Database:
                                 "INTEGER NOT NULL DEFAULT 0 CHECK (eliminatory IN (0,1))",
                             ),
                             ("evaluation_criteria", "TEXT"),
-                        ):
+                        )
+                        for column, definition in columns_to_repair:
                             if column not in question_columns:
                                 await self.connection.execute(
-                                    f"ALTER TABLE recruitment_questions ADD COLUMN {column} {definition}"
+                                    f"ALTER TABLE {table_name} ADD COLUMN {column} {definition}"
                                 )
                     await self.connection.execute(
                         "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",

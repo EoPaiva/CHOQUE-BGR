@@ -50,6 +50,25 @@ async def test_migration_76_repairs_partial_recruitment_question_schema(tmp_path
 
 
 @pytest.mark.asyncio
+async def test_migration_77_repairs_partial_evaluation_columns(tmp_path):
+    target = tmp_path / "partial-recruitment-v76.db"
+    database = Database(target)
+    await database.open()
+    for column in ("scores_json", "review_required"):
+        await database.execute(f"ALTER TABLE recruitment_evaluations DROP COLUMN {column}")
+    await database.execute("DELETE FROM schema_migrations WHERE version=?", (77,))
+    await database.close()
+
+    repaired = Database(target)
+    await repaired.open()
+    try:
+        columns = await repaired.fetchall("PRAGMA table_info(recruitment_evaluations)")
+        assert {str(row["name"]) for row in columns} >= {"scores_json", "review_required"}
+    finally:
+        await repaired.close()
+
+
+@pytest.mark.asyncio
 async def test_migration_45_grants_decisions_only_to_recruitment_lead(
     tmp_path,
     monkeypatch,

@@ -78,6 +78,48 @@ export async function assignRecruitmentApplication(
   return { kind: "success", message: "Candidatura assumida com sucesso." };
 }
 
+const assignmentChangeSchema = versioned.extend({
+  reviewerId: z.string().trim().optional(),
+  reason: z.string().trim().min(3).max(2000),
+});
+
+export async function changeRecruitmentAssignment(formData: FormData) {
+  const input = assignmentChangeSchema.parse(Object.fromEntries(formData));
+  const reviewerId = input.reviewerId ? Number(input.reviewerId) : null;
+  if (reviewerId !== null && (!Number.isInteger(reviewerId) || reviewerId <= 0)) {
+    throw new Error("Novo responsável inválido.");
+  }
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/assignment-change`, {
+    method: "POST",
+    body: JSON.stringify({
+      expected_version: input.expectedVersion,
+      reviewer_id: reviewerId,
+      reason: input.reason,
+    }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+  revalidatePath("/recruitment");
+}
+
+const identityLinkSchema = versioned.extend({
+  discordId: z.string().trim().regex(/^\d{15,22}$/),
+  discordUsername: z.string().trim().max(100).optional(),
+});
+
+export async function linkRecruitmentIdentity(formData: FormData) {
+  const input = identityLinkSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/identity`, {
+    method: "POST",
+    body: JSON.stringify({
+      expected_version: input.expectedVersion,
+      discord_id: Number(input.discordId),
+      discord_username: input.discordUsername || null,
+    }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+  revalidatePath("/recruitment");
+}
+
 const interviewSchema = versioned.extend({
   scheduledAt: z.coerce.date(),
   interviewerId: z.coerce.number().int().positive(),
@@ -94,6 +136,75 @@ export async function scheduleRecruitmentInterview(formData: FormData) {
       interviewer_id: input.interviewerId,
       notes: input.notes || null,
     }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+}
+
+const theoryEvaluationSchema = versioned.extend({
+  applicationQuestionId: z.coerce.number().int().positive(),
+  score: z.coerce.number().int().min(0).max(5),
+  justification: z.string().trim().min(3).max(4000),
+  positivePoints: z.string().trim().max(3000).optional(),
+  negativePoints: z.string().trim().max(3000).optional(),
+  reviewRequired: z.enum(["true", "false"]).optional(),
+});
+
+export async function recordRecruitmentTheoryEvaluation(formData: FormData) {
+  const input = theoryEvaluationSchema.parse(Object.fromEntries(formData));
+  const points = (value?: string) => value?.split("|").map((item) => item.trim()).filter(Boolean) ?? [];
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/theory-evaluation`, {
+    method: "POST",
+    body: JSON.stringify({
+      expected_version: input.expectedVersion,
+      application_question_id: input.applicationQuestionId,
+      score: input.score,
+      justification: input.justification,
+      positive_points: points(input.positivePoints),
+      negative_points: points(input.negativePoints),
+      review_required: input.reviewRequired === "true",
+    }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+}
+
+const decisionRecommendationSchema = versioned.extend({
+  approved: z.enum(["true", "false"]),
+  reason: z.string().trim().min(3).max(2000),
+});
+
+export async function recommendRecruitmentDecision(formData: FormData) {
+  const input = decisionRecommendationSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/recommend`, {
+    method: "POST",
+    body: JSON.stringify({ expected_version: input.expectedVersion, approved: input.approved === "true", reason: input.reason }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+}
+
+const decisionConfirmationSchema = versioned.extend({
+  candidateMessage: z.string().trim().min(3).max(2000),
+});
+
+export async function confirmRecruitmentDecision(formData: FormData) {
+  const input = decisionConfirmationSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/confirm`, {
+    method: "POST",
+    body: JSON.stringify({ expected_version: input.expectedVersion, candidate_message: input.candidateMessage }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+  revalidatePath("/recruits");
+}
+
+const interviewResponseSchema = versioned.extend({
+  questionId: z.coerce.number().int().positive(),
+  notes: z.string().trim().min(2).max(4000),
+});
+
+export async function recordRecruitmentInterviewResponse(formData: FormData) {
+  const input = interviewResponseSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/interview-questions/${input.questionId}`, {
+    method: "POST",
+    body: JSON.stringify({ expected_version: input.expectedVersion, notes: input.notes, asked: true }),
   });
   revalidatePath(`/recruitment/${input.applicationId}`);
 }
@@ -124,6 +235,45 @@ export async function evaluateRecruitmentInterview(formData: FormData) {
     }),
   });
   revalidatePath(`/recruitment/${input.applicationId}`);
+}
+
+const practicalSchema = versioned.extend({
+  scenario: z.string().trim().min(3).max(200),
+  result: z.enum(["FIT", "UNFIT", "REEVALUATE"]),
+  observation: z.string().trim().max(2000).optional(),
+  communication: z.coerce.number().int().min(0).max(10),
+  approach: z.coerce.number().int().min(0).max(10),
+  safety: z.coerce.number().int().min(0).max(10),
+  proportionality: z.coerce.number().int().min(0).max(10),
+  decisionMaking: z.coerce.number().int().min(0).max(10),
+  radio: z.coerce.number().int().min(0).max(10),
+  teamwork: z.coerce.number().int().min(0).max(10),
+  posture: z.coerce.number().int().min(0).max(10),
+});
+
+export async function recordRecruitmentPractical(formData: FormData) {
+  const input = practicalSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/applications/${input.applicationId}/practical`, {
+    method: "POST",
+    body: JSON.stringify({
+      expected_version: input.expectedVersion,
+      scenario: input.scenario,
+      result: input.result,
+      observation: input.observation || null,
+      scores: {
+        communication: input.communication,
+        approach: input.approach,
+        safety: input.safety,
+        proportionality: input.proportionality,
+        decision_making: input.decisionMaking,
+        radio: input.radio,
+        teamwork: input.teamwork,
+        posture: input.posture,
+      },
+    }),
+  });
+  revalidatePath(`/recruitment/${input.applicationId}`);
+  revalidatePath("/recruits");
 }
 
 const decisionSchema = versioned.extend({
@@ -243,11 +393,20 @@ const campaignSchema = z.object({
   initialRankId: z.string().optional(),
   candidateRoleId: z.string().optional(),
   interviewChannelId: z.string().optional(),
+  passingScore: z.coerce.number().int().min(0).max(100),
+  groupMinimums: z.string().optional(),
 });
 
 export async function updateRecruitmentCampaign(formData: FormData) {
   const input = campaignSchema.parse(Object.fromEntries(formData));
   const timestamp = (value?: string) => value ? new Date(value).getTime() : null;
+  const groupMinimums = Object.fromEntries(
+    (input.groupMinimums ?? "").split(",").map((item) => item.trim()).filter(Boolean).map((item) => {
+      const [code, value] = item.split("=").map((part) => part.trim());
+      if (!code || !value || !/^\d+$/.test(value) || Number(value) > 100) throw new Error("Mínimos por grupo inválidos. Use CODIGO=70.");
+      return [code.toUpperCase(), Number(value)];
+    }),
+  );
   await commandCenterFetch(`/v1/admin/recruitment/campaign/${input.campaignId}`, {
     method: "PUT",
     body: JSON.stringify({
@@ -261,6 +420,8 @@ export async function updateRecruitmentCampaign(formData: FormData) {
       initial_rank_id: input.initialRankId ? Number(input.initialRankId) : null,
       candidate_role_id: input.candidateRoleId ? Number(input.candidateRoleId) : null,
       interview_channel_id: input.interviewChannelId ? Number(input.interviewChannelId) : null,
+      passing_score: input.passingScore,
+      group_minimums: groupMinimums,
     }),
   });
   revalidatePath("/recruitment/campaign");
@@ -287,6 +448,10 @@ const questionSchema = z.object({
   allowBack: z.enum(["true", "false"]),
   shufflePosition: z.enum(["true", "false"]),
   difficulty: z.enum(["EASY", "MEDIUM", "HARD"]),
+  weight: z.coerce.number().int().min(1).max(100),
+  eliminatory: z.enum(["true", "false"]),
+  evaluationCriteria: z.string().trim().max(4000).optional(),
+  expectedAnswer: z.string().trim().max(4000).optional(),
   options: z.string().max(2000).optional(),
   conditionQuestion: z.string().trim().max(50).optional(),
   conditionValue: z.string().trim().max(500).optional(),
@@ -325,6 +490,10 @@ function questionPayload(input: Omit<z.infer<typeof questionSchema>, "questionId
     allow_back: input.allowBack === "true",
     shuffle_position: input.shufflePosition === "true",
     difficulty: input.difficulty,
+    weight: input.weight,
+    eliminatory: input.eliminatory === "true",
+    evaluation_criteria: input.evaluationCriteria || null,
+    expected_answer: input.expectedAnswer || null,
     options: input.options?.split("|").map((item) => item.trim()).filter(Boolean) ?? [],
     condition: conditionPayload(input.conditionQuestion, input.conditionValue),
   };
@@ -378,6 +547,37 @@ export async function publishRecruitmentForm() {
   await commandCenterFetch("/v1/admin/recruitment/form/publish", { method: "POST" });
   revalidatePath("/recruitment/form");
   revalidatePath("/recruitment/campaign");
+}
+
+const interviewQuestionSchema = z.object({
+  stableKey: z.string().trim().min(2).max(50).regex(/^[A-Za-z0-9_]+$/),
+  prompt: z.string().trim().min(5).max(1000),
+  category: z.string().trim().min(2).max(50),
+});
+
+export async function createRecruitmentInterviewQuestion(formData: FormData) {
+  const input = interviewQuestionSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch("/v1/admin/recruitment/interview-questions", {
+    method: "POST",
+    body: JSON.stringify({ stable_key: input.stableKey.toUpperCase(), prompt: input.prompt, category: input.category.toUpperCase() }),
+  });
+  revalidatePath("/recruitment/form");
+}
+
+const updateInterviewQuestionSchema = z.object({
+  questionId: z.coerce.number().int().positive(),
+  prompt: z.string().trim().min(5).max(1000),
+  category: z.string().trim().min(2).max(50),
+  active: z.enum(["true", "false"]),
+});
+
+export async function updateRecruitmentInterviewQuestion(formData: FormData) {
+  const input = updateInterviewQuestionSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/admin/recruitment/interview-questions/${input.questionId}`, {
+    method: "PUT",
+    body: JSON.stringify({ prompt: input.prompt, category: input.category, active: input.active === "true" }),
+  });
+  revalidatePath("/recruitment/form");
 }
 
 const blockSchema = z.object({

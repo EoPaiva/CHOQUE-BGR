@@ -2,8 +2,6 @@
 
 import { useActionState } from "react";
 
-import { FormFeedback } from "@/components/ui";
-
 import {
   assignRecruitmentApplication,
   type RecruitmentActionState,
@@ -30,7 +28,16 @@ export function RecruitmentAssignmentForm({
     <form action={formAction} className="dossier-form">
       <input name="applicationId" type="hidden" value={String(applicationId)} />
       <input name="expectedVersion" type="hidden" value={String(expectedVersion)} />
-      <FormFeedback kind={state.kind} message={state.message} reference={state.reference} />
+      {state.message && (
+        <p
+          aria-live="polite"
+          className="candidate-notice"
+          role={state.kind === "error" ? "alert" : "status"}
+        >
+          {state.message}
+          {state.reference ? ` Referência ${state.reference}.` : ""}
+        </p>
+      )}
       <button aria-busy={pending} className="button button-secondary" disabled={pending} type="submit">
         {pending ? "Assumindo…" : "Assumir análise"}
       </button>

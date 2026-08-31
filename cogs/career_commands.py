@@ -13,10 +13,7 @@ from choque.dismissals import backfill_historical_dismissals, dismissal_public_r
 from choque.embeds import branded_embed
 from choque.errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from choque.models import PersonnelActionType
-from choque.source_labels import source_label
 from choque.time_utils import discord_timestamp, format_duration, period_bounds
-from cogs.career_publication_delivery import CareerPublicationDelivery
-from cogs.career_publication_ui import CareerPublicationView
 from cogs.config_ui import respond_error
 from cogs.member_sync import sync_rank_to_discord
 
@@ -189,7 +186,7 @@ async def build_history_embed(
             f"Responsável: "
             f"{'<@' + str(row['actor_id']) + '>' if row['actor_id'] else 'Sistema/Discord'} • "
             f"{discord_timestamp(row['created_at'], 'R')}\n"
-            f"Origem: {source_label(row['source'])} • Motivo: {row['reason']}"
+            f"Origem: `{row['source']}` • Motivo: {row['reason']}"
         )
         for row in rows
     ]
@@ -597,7 +594,6 @@ class CareerCommands(commands.Cog):
         self._panel_lock = asyncio.Lock()
         self._initialized_guilds: set[int] = set()
         self.bot.add_view(CareerPanelView())
-        self.bot.add_view(CareerPublicationView())
         if not self.bot.check_mode:
             self.progression_loop.start()
             self.notification_loop.start()
@@ -638,7 +634,6 @@ class CareerCommands(commands.Cog):
             if notification is None:
                 break
             await self._deliver_notification(notification)
-        await CareerPublicationDelivery(self.bot, self._notification_embed).refresh_reasons()
 
     @notification_loop.before_loop
     async def before_notification_loop(self) -> None:
@@ -677,18 +672,6 @@ class CareerCommands(commands.Cog):
         self, notification_type: str, payload: dict[str, object]
     ) -> discord.Embed:
         if notification_type == "DISMISSAL":
-            if payload.get("source") == "AUTOMATIC_DISMISSAL_CORRECTION":
-                embed = branded_embed(
-                    self.bot.config.branding,
-                    title="⚠️ Correção de desligamento",
-                    description=(
-                        "O desligamento automático registrado hoje foi aplicado por uma regra incorreta do bot. "
-                        "A decisão foi revogada e sua situação na Corporação foi restaurada.\n\n"
-                        "Pedimos desculpas pelo transtorno. Nenhuma ação sua é necessária."
-                    ),
-                )
-                embed.set_footer(text="Correção registrada para transparência e auditoria.")
-                return embed
             embed = branded_embed(
                 self.bot.config.branding,
                 title="⚔️ DESLIGAMENTO DE EFETIVO",
@@ -728,26 +711,14 @@ class CareerCommands(commands.Cog):
             "OFFICER_DECISION": "🛡️ Decisão da candidatura ao Oficialato",
         }
         if notification_type in {"PROMOTION", "DEMOTION"}:
-            kind = str(payload.get("movement_kind") or notification_type)
-            if kind == "CORRECTION":
-                titles[notification_type] = "📝 Correção de patente registrada"
-            elif kind == "REVERSAL":
-                titles[notification_type] = "↩️ Reversão de movimentação registrada"
             actor_id = payload.get("actor_id")
-            responsible = f"<@{actor_id}>" if actor_id else "Sistema / autor humano não registrado"
+            responsible = f"<@{actor_id}>" if actor_id else "Comando da CHOQUE"
             description = (
                 f"<@{payload['discord_id']}> • **{payload.get('from_rank_name') or 'Sem patente'}** "
                 f"→ **{payload.get('to_rank_name') or 'Sem patente'}**\n"
                 f"**Responsável:** {responsible}\n"
-                f"**Origem:** {source_label(payload.get('source'))}\n"
+                f"**Motivo:** {payload.get('reason') or 'Progressão automática por critérios válidos.'}"
             )
-            if payload.get("occurred_at"):
-                description += f"**Data:** {discord_timestamp(int(payload['occurred_at']), 'F')}\n"
-            if payload.get("related_action_id"):
-                description += f"**Ação original:** #{payload['related_action_id']}\n"
-            if payload.get("public_reason"):
-                description += f"**Motivo público:** {discord.utils.escape_markdown(str(payload['public_reason']))}\n"
-                description += f"Inclusão v{payload.get('reason_version')} por <@{payload.get('reason_editor_id')}>."
         elif notification_type == "MERIT":
             description = (
                 f"**{payload.get('merit_type')} • {payload.get('category')}** "
@@ -827,7 +798,13 @@ class CareerCommands(commands.Cog):
                 )
                 message = await channel.fetch_message(int(row["channel_message_id"]))
                 await message.edit(embed=self._notification_embed("DISMISSAL", payload))
-            except (discord.NotFound, discord.Forbidden, discord.HTTPException, ValueError, KeyError):
+            except (
+                discord.NotFound,
+                discord.Forbidden,
+                discord.HTTPException,
+                ValueError,
+                KeyError,
+            ):
                 LOGGER.exception(
                     "Falha ao atualizar ID in-game no desligamento publicado #%s",
                     row["id"],
@@ -844,9 +821,6 @@ class CareerCommands(commands.Cog):
             )
 
     async def _deliver_notification(self, row: dict[str, object]) -> None:
-        if row["notification_type"] in {"PROMOTION", "DEMOTION"}:
-            await CareerPublicationDelivery(self.bot, self._notification_embed).deliver(row)
-            return
         now = self.bot.services.career.clock()
         notification_id = int(row["id"])
         try:
@@ -1000,6 +974,16 @@ class CareerCommands(commands.Cog):
             except Exception:
                 LOGGER.exception("Falha ao reconciliar desligamentos já publicados")
             channel_id = await self.bot.services.settings.get(guild.id, "career_panel_channel_id")
+            layout = await self.bot.services.settings.get(
+                guild.id, "discord_layout_registry_v2", {}
+            )
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
+            if channel_id and central_id and int(channel_id) == int(central_id):
+                continue
             channel = guild.get_channel(int(channel_id)) if channel_id else None
             if not isinstance(channel, discord.TextChannel):
                 continue

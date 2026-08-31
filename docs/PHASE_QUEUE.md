@@ -1,14 +1,6 @@
 # Fila de Fases — CHOQUE BGR
 
-Atualizada em 2026-08-28.
-
-Prioridade atual: `CONTINUATION_20260828.md`. Na lista de seis fases da conversa, F1 foi
-excluída, F2/F3 adiadas, F4/F5 autorizadas para implementação e F6 limitada à análise de
-gráfico avançado/heatmap. Os itens históricos abaixo não substituem essa decisão.
-
-Fechamento do recorte F4/F5 publicado em 28/08/2026: API/bot v57 e Web READY;
-evidências em `RELEASE_V57_20260828.md`. Mestre 65 ainda exige fonte original para
-certificação; isso não reabre automaticamente as fases adiadas.
+Atualizada em 2026-08-23.
 
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
@@ -33,35 +25,6 @@ validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 O inventário completo dos pedidos, incluindo as fontes originais, está em
 `docs/REQUEST_LEDGER.md`. Nenhum item abaixo deve ser interpretado como implementado apenas por
 estar documentado.
-
-## Backlog recebido em 2026-08-28 — atividade, ranking, ADVs e links Discord
-
-Estado: **IMPLEMENTADO LOCALMENTE em 2026-08-28** no corte seguinte, sem deploy, migration
-oficial ou alteração da `main`.
-
-1. ✅ **Prioridade 1 — correções:** ranking de ponto com paginação de 20, posição global, busca
-   opcional por nick/Discord ID e contagem do recorte; cálculo de horas preservado. O painel de
-   ADVs exibe nick, menção e Discord ID; cargos ADV 1/2/3 usam IDs configuráveis e falhas são
-   isoladas do registro.
-2. ✅ **Prioridade 2 — automação:** saída de membro cadastrado gera ledger/auditoria e alerta
-   configurável sem apagar cadastro; cada ADV possui mensagem própria persistida e atualizável,
-   mantendo o histórico após cumprimento, revogação ou expiração.
-3. ✅ **Prioridade 3 — atividade:** eventos de call, ponto, mensagem, interação e atividade
-   relevante são registrados para membros cadastrados. A prontidão expõe Ativo, Baixa atividade,
-   Possível inatividade e Inativo/AFK; pesos, janela e limites são configuráveis. As 6 horas
-   semanais permanecem apenas um fator e nenhuma decisão punitiva é automática.
-4. ✅ **Prioridade 4 — site:** botões separados para Discord Principal e Discord de Recrutamento;
-   URLs configuráveis no painel e fallback por variáveis públicas do site.
-
-Implementação preserva IDs, registros, horas, pontos, ADVs e configurações existentes. A migration
-56 é aditiva (`member_activity_events`, `discipline_adv_messages`, `member_departure_alerts`).
-Validação local: **667 pytest**, **222 Vitest/52 arquivos**, typecheck, build, ESLint em `src`,
-Ruff e compileall verdes. Permanecem pendentes os gates externos de OAuth real, Discord real,
-deploy/migration oficial e revisão humana de acessibilidade.
-
-Invariantes: não apagar registros, IDs, horas, pontos, advertências ou configurações; não exigir
-recadastro; reutilizar serviços/RBAC/auditoria/outbox existentes; manter defaults compatíveis; tratar
-falhas de cargo como alerta administrativo; e validar dependências antes de alterar comportamento.
 
 ## Lote 0 — correções urgentes de produção
 
@@ -796,13 +759,9 @@ e recua atrás dos trabalhos independentes. Ele nunca é descartado nem bloqueia
     preservou os mesmos seis IDs de painéis e oito conjuntos de recursos, sem duplicação.
 
 56. 🟡 **Prompt Master — Evolução Completa do Ecossistema CHOQUE — registrado e em execução por fases.**
-    Fonte integral: `docs/source-prompts/19-ecosystem-master-original.md`,
-    SHA-256 do anexo original `797967256032CBA953CC3493D745E4706AD5EDC506EAF2D2AE68444B170B44A6`
-    (hash da cópia no README das fontes). Cobertura reconciliada das 65 seções e decisões posteriores:
-    `docs/PROMPT_MASTER_COVERAGE_20260828.md`. Analytics incremental foi validado localmente, ainda
-    sem commit/publicação; evidências em `docs/ANALYTICS_GLOBAL_EXECPLAN.md`. Os registros de blocos
-    abaixo são históricos e não encerram lacunas apontadas na matriz. Exclusões e adiamentos explícitos
-    prevalecem; não recriar módulos já concluídos. A execução segue
+    Fonte integral: `C:\Users\mpaii\.codex\attachments\2fa5a165-f89d-4795-a943-564a5d0b87c6\pasted-text.txt`,
+    SHA-256 `797967256032CBA953CC3493D745E4706AD5EDC506EAF2D2AE68444B170B44A6`. As 65 seções
+    permanecem obrigatórias, mas não autorizam recriar módulos já concluídos. A execução segue
     `mapear → reutilizar → corrigir → integrar → criar`, usando identidade, RBAC, auditoria, outbox,
     painéis persistentes, banco e sincronização multi-servidor existentes. O inventário e as decisões
     técnicas estão em `docs/ECOSYSTEM_SITE_AUDIT_20260826.md`. Os blocos restantes avançam por
@@ -948,9 +907,7 @@ e recua atrás dos trabalhos independentes. Ele nunca é descartado nem bloqueia
 ## Ordem operacional após os Prompts Masters
 
 Os itens abaixo foram reclassificados pelo proprietário em 2026-08-26. Os registros anteriores
-permanecem como histórico técnico. A decisão de 28/08 em `CONTINUATION_20260828.md` substitui esta
-prioridade: a auditoria encontrou lacunas financeiras/de notificações, agora corrigidas localmente
-na v57, e não certificou os prompts mestres integralmente. As validações abaixo são históricas.
+permanecem como histórico técnico; esta seção é a referência operacional de prioridade.
 
 ### Concluídos ou validados
 

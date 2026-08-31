@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -12,11 +12,18 @@ vi.mock("@/lib/api", () => ({
 vi.mock("../actions", () => ({
   addRecruitmentAdaptation: vi.fn(),
   addRecruitmentNote: vi.fn(),
+  changeRecruitmentAssignment: vi.fn(),
+  confirmRecruitmentDecision: vi.fn(),
   assignRecruitmentApplication: vi.fn(),
   decideRecruitmentApplication: vi.fn(),
   evaluateRecruitmentInterview: vi.fn(),
+  linkRecruitmentIdentity: vi.fn(),
   reanalyzeRecruitmentApplication: vi.fn(),
+  recommendRecruitmentDecision: vi.fn(),
   recordRecruitmentAnalysisFeedback: vi.fn(),
+  recordRecruitmentPractical: vi.fn(),
+  recordRecruitmentTheoryEvaluation: vi.fn(),
+  recordRecruitmentInterviewResponse: vi.fn(),
   scheduleRecruitmentInterview: vi.fn(),
 }));
 
@@ -37,6 +44,7 @@ function dossier(status: string, assignedTo: number | null = null) {
       version: 1,
       assigned_to: assignedTo,
       submitted_at: status === "DRAFT" ? null : Date.now(),
+      discord_account_verified_at: null as number | null,
     },
     questions: [],
     interviews: [],
@@ -82,26 +90,23 @@ describe("recruitment assignment state", () => {
     expect(screen.getByText("456")).toBeInTheDocument();
   });
 
-  it("renders the immutable history as a named timeline", async () => {
-    const data = {
-      ...dossier("UNDER_REVIEW"),
-      history: [{
-        created_at: Date.parse("2026-08-27T12:00:00.000Z"),
-        event_type: "APPLICATION_SUBMITTED",
-        id: 7,
-      }],
-    };
-    mocks.recruitmentAdminFetch.mockResolvedValue(data);
+  it("does not claim OAuth proof for a legacy application", async () => {
+    await renderDossier("SUBMITTED");
 
-    render(await RecruitmentDossierPage({
-      params: Promise.resolve({ id: "96" }),
-    } as never));
-    const timeline = screen.getByRole("list", { name: "Histórico da candidatura" });
+    expect(screen.getByText("Registro legado; confirmação não persistida")).toBeInTheDocument();
+    expect(screen.queryByText("Conta Discord confirmada no servidor oficial")).not.toBeInTheDocument();
+  });
 
-    expect(within(timeline).getByRole("listitem")).toHaveTextContent("APPLICATION SUBMITTED");
-    expect(within(timeline).getByText(/27\/08\/2026/).closest("time")).toHaveAttribute(
-      "datetime",
-      "2026-08-27T12:00:00.000Z",
+  it("shows persisted OAuth proof for a newly verified application", async () => {
+    const verified = dossier("SUBMITTED");
+    verified.application.discord_account_verified_at = Date.now();
+    mocks.recruitmentAdminFetch.mockResolvedValue(verified);
+    render(
+      await RecruitmentDossierPage({
+        params: Promise.resolve({ id: "96" }),
+      } as never),
     );
+
+    expect(screen.getByText("Conta Discord confirmada no servidor oficial")).toBeInTheDocument();
   });
 });

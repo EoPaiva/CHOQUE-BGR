@@ -12,7 +12,6 @@ from discord.ext import commands, tasks
 from choque.embeds import branded_embed
 from choque.errors import NotFoundError, PermissionDenied, ValidationError
 from choque.models import PersonnelActionType, PunishmentType
-from choque.source_labels import source_label
 from choque.time_utils import discord_timestamp, format_duration, period_bounds, utc_now_ms
 from cogs.config_ui import respond_error
 from cogs.member_sync import sync_member_status_roles, sync_rank_to_discord, sync_registered_member
@@ -367,28 +366,26 @@ class RegistrationAdminView(AdminView):
     @discord.ui.button(label="Revisões", emoji="📥", style=discord.ButtonStyle.primary)
     async def reviews(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.view")
-        rows = await get_bot(interaction).services.registration_gate.queue(
-            interaction.guild.id,
-            limit=GateRegistrationListView.PAGE_SIZE + 1,
-        )
+        rows = await get_bot(interaction).services.registration_gate.queue(interaction.guild.id)
         if not rows:
             await interaction.response.send_message(
                 "✅ Nenhum cadastro aguardando revisão.", ephemeral=True
             )
             return
         await interaction.response.send_message(
-            "Selecione uma identidade para analisar · página 1:",
-            view=GateRegistrationListView(
-                rows, has_more=len(rows) > GateRegistrationListView.PAGE_SIZE
-            ),
+            "Selecione uma identidade para analisar:",
+            view=GateRegistrationListView(rows),
             ephemeral=True,
         )
 
     @discord.ui.button(label="Fila legada", emoji="🗃️", style=discord.ButtonStyle.secondary)
     async def legacy(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        rows = await get_bot(interaction).services.members.pending_applications(
-            interaction.guild.id,
-            limit=ApplicationListView.PAGE_SIZE + 1,
+        rows = await get_bot(interaction).services.database.fetchall(
+            """
+            SELECT * FROM member_applications
+            WHERE guild_id=? AND status='PENDING' ORDER BY submitted_at LIMIT 25
+            """,
+            (interaction.guild.id,),
         )
         if not rows:
             await interaction.response.send_message(
@@ -396,8 +393,8 @@ class RegistrationAdminView(AdminView):
             )
             return
         await interaction.response.send_message(
-            "Solicitações antigas preservadas para conclusão · página 1:",
-            view=ApplicationListView(rows, has_more=len(rows) > ApplicationListView.PAGE_SIZE),
+            "Solicitações antigas preservadas para conclusão:",
+            view=ApplicationListView(rows),
             ephemeral=True,
         )
 
@@ -796,7 +793,7 @@ class GateRegistrationSelect(discord.ui.Select):
                 f"**ID BGR:** {record['bgr_id'] or '—'}\n"
                 f"**Situação:** `{record['status']}`\n"
                 f"**Conflito:** `{record['conflict_code'] or 'NENHUM'}`\n"
-                f"**Origem:** {source_label(record['source'])}"
+                f"**Origem:** `{record['source']}`"
             ),
         )
         await interaction.response.edit_message(
@@ -807,100 +804,9 @@ class GateRegistrationSelect(discord.ui.Select):
 
 
 class GateRegistrationListView(AdminView):
-    PAGE_SIZE = 25
-
-    def __init__(
-        self,
-        rows: list,
-        *,
-        page: int = 0,
-        query: str = "",
-        has_more: bool = False,
-    ) -> None:
+    def __init__(self, rows: list) -> None:
         super().__init__(timeout=300)
-        self.page = max(0, int(page))
-        self.query = query.strip()[:100]
-        self.has_more = bool(has_more)
-        if rows:
-            self.add_item(GateRegistrationSelect(rows[: self.PAGE_SIZE]))
-        self.previous.disabled = self.page <= 0
-        self.next.disabled = not self.has_more
-
-    async def _show_page(self, interaction: discord.Interaction, page: int) -> None:
-        safe_page = max(0, int(page))
-        rows = await get_bot(interaction).services.registration_gate.queue(
-            interaction.guild.id,
-            limit=self.PAGE_SIZE + 1,
-            offset=safe_page * self.PAGE_SIZE,
-            query=self.query,
-        )
-        has_more = len(rows) > self.PAGE_SIZE
-        filter_label = f" • filtro: `{self.query}`" if self.query else ""
-        await interaction.response.edit_message(
-            content=(
-                f"Selecione uma identidade para analisar · página {safe_page + 1}{filter_label}:"
-                if rows
-                else f"Nenhuma identidade encontrada · página {safe_page + 1}{filter_label}."
-            ),
-            embed=None,
-            view=GateRegistrationListView(
-                rows,
-                page=safe_page,
-                query=self.query,
-                has_more=has_more,
-            ),
-        )
-
-    @discord.ui.button(label="Anterior", emoji="◀️", row=1)
-    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_registration_permission(interaction, "registration.view")
-        await self._show_page(interaction, self.page - 1)
-
-    @discord.ui.button(label="Pesquisar", emoji="🔎", style=discord.ButtonStyle.primary, row=1)
-    async def search(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_registration_permission(interaction, "registration.view")
-        await interaction.response.send_modal(GateRegistrationSearchModal(self.query))
-
-    @discord.ui.button(label="Próxima", emoji="▶️", row=1)
-    async def next(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_registration_permission(interaction, "registration.view")
-        await self._show_page(interaction, self.page + 1)
-
-
-class GateRegistrationSearchModal(ErrorModal, title="Pesquisar identidades"):
-    query = discord.ui.TextInput(
-        label="Nome, nick, ID BGR ou Discord",
-        required=False,
-        max_length=100,
-    )
-
-    def __init__(self, current_query: str = "") -> None:
-        super().__init__()
-        self.query.default = current_query or None
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        await require_registration_permission(interaction, "registration.view")
-        normalized_query = str(self.query).strip()[:100]
-        rows = await get_bot(interaction).services.registration_gate.queue(
-            interaction.guild.id,
-            limit=GateRegistrationListView.PAGE_SIZE + 1,
-            query=normalized_query,
-        )
-        has_more = len(rows) > GateRegistrationListView.PAGE_SIZE
-        filter_label = f" • filtro: `{normalized_query}`" if normalized_query else ""
-        await interaction.response.edit_message(
-            content=(
-                f"Selecione uma identidade para analisar · página 1{filter_label}:"
-                if rows
-                else f"Nenhuma identidade encontrada{filter_label}."
-            ),
-            embed=None,
-            view=GateRegistrationListView(
-                rows,
-                query=normalized_query,
-                has_more=has_more,
-            ),
-        )
+        self.add_item(GateRegistrationSelect(rows))
 
 
 class GateRegistrationDecisionView(AdminView):
@@ -1295,31 +1201,17 @@ def build_ranking_landing_embed(bot: ChoqueBot) -> discord.Embed:
     )
 
 
-async def build_ranking_embed(
-    bot: ChoqueBot,
-    guild: discord.Guild,
-    period: str,
-    *,
-    page: int = 0,
-    search: str | None = None,
-) -> discord.Embed:
-    page_size = 20
+async def build_ranking_embed(bot: ChoqueBot, guild: discord.Guild, period: str) -> discord.Embed:
     labels = {"today": "Hoje", "week": "Semana", "month": "Mês", "total": "Total"}
     timezone_name = await bot.services.settings.get(guild.id, "timezone")
     if period == "total":
         bounds = (0, utc_now_ms())
     else:
         bounds = period_bounds(period, timezone_name)
-    total = await bot.services.personnel.ranking_count(guild.id, search=search)
-    page_count = max(1, (total + page_size - 1) // page_size)
-    page = min(max(0, page), page_count - 1)
-    rows = await bot.services.personnel.ranking(
-        guild.id, *bounds, limit=page_size, offset=page * page_size, search=search
-    )
+    rows = await bot.services.personnel.ranking(guild.id, *bounds, limit=20)
     lines = []
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    for index, row in enumerate(rows):
-        position = page * page_size + index + 1
+    for position, row in enumerate(rows, start=1):
         lines.append(
             f"{medals.get(position, f'`{position:02d}`')} <@{row['discord_id']}> • "
             f"**{format_duration(int(row['total_ms']))}**\n"
@@ -1335,78 +1227,7 @@ async def build_ranking_embed(
         value=f"{discord_timestamp(bounds[0], 'd') if bounds[0] else 'Início'} → Agora",
         inline=False,
     )
-    embed.add_field(
-        name="Recorte",
-        value=f"{page * page_size + 1 if total else 0}–{min((page + 1) * page_size, total)} de {total}"
-        + (f" · busca: `{search}`" if search else ""),
-        inline=False,
-    )
     return embed
-
-
-class RankingSearchModal(ErrorModal):
-    query = discord.ui.TextInput(
-        label="Membro ou Discord ID",
-        placeholder="Nome ou parte do ID (vazio remove a busca)",
-        required=False,
-        max_length=80,
-    )
-
-    def __init__(self, view: RankingPageView) -> None:
-        super().__init__(title="Buscar no ranking")
-        self.view = view
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        self.view.page = 0
-        self.view.search = str(self.query.value).strip() or None
-        await interaction.response.edit_message(
-            embed=await self.view.embed(interaction), view=self.view
-        )
-
-
-class RankingPageView(ErrorView):
-    def __init__(self, period: str, *, page: int = 0, search: str | None = None) -> None:
-        super().__init__(timeout=300)
-        self.period = period
-        self.page = page
-        self.search = search
-
-    async def embed(self, interaction: discord.Interaction) -> discord.Embed:
-        if not interaction.guild:
-            raise ValidationError("Use este painel dentro do servidor.")
-        return await build_ranking_embed(
-            get_bot(interaction), interaction.guild, self.period,
-            page=self.page, search=self.search,
-        )
-
-    async def refresh(self, interaction: discord.Interaction) -> None:
-        await interaction.response.edit_message(embed=await self.embed(interaction), view=self)
-
-    @discord.ui.button(label="Anterior", emoji="⬅️", style=discord.ButtonStyle.secondary)
-    async def previous(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        if self.page <= 0:
-            await interaction.response.send_message("Você já está na primeira página.", ephemeral=True)
-            return
-        self.page -= 1
-        await self.refresh(interaction)
-
-    @discord.ui.button(label="Próxima", emoji="➡️", style=discord.ButtonStyle.primary)
-    async def next(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
-        bot = get_bot(interaction)
-        total = await bot.services.personnel.ranking_count(interaction.guild.id, search=self.search)
-        if (self.page + 1) * 20 >= total:
-            await interaction.response.send_message("Você já está na última página.", ephemeral=True)
-            return
-        self.page += 1
-        await self.refresh(interaction)
-
-    @discord.ui.button(label="Buscar", emoji="🔎", style=discord.ButtonStyle.secondary)
-    async def search_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await interaction.response.send_modal(RankingSearchModal(self))
-
-    @discord.ui.button(label="Fechar", emoji="✖️", style=discord.ButtonStyle.danger)
-    async def close(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await interaction.response.edit_message(view=None)
 
 
 def build_personnel_area_embed(
@@ -1895,96 +1716,9 @@ class ApplicationSelect(discord.ui.Select):
 
 
 class ApplicationListView(AdminView):
-    PAGE_SIZE = 25
-
-    def __init__(
-        self,
-        rows: list,
-        *,
-        page: int = 0,
-        query: str = "",
-        has_more: bool = False,
-    ) -> None:
+    def __init__(self, rows: list) -> None:
         super().__init__(timeout=300)
-        self.page = max(0, int(page))
-        self.query = query.strip()[:100]
-        self.has_more = bool(has_more)
-        if rows:
-            self.add_item(ApplicationSelect(rows[: self.PAGE_SIZE]))
-        self.previous.disabled = self.page <= 0
-        self.next.disabled = not self.has_more
-
-    async def _show_page(self, interaction: discord.Interaction, page: int) -> None:
-        safe_page = max(0, int(page))
-        rows = await get_bot(interaction).services.members.pending_applications(
-            interaction.guild.id,
-            limit=self.PAGE_SIZE + 1,
-            offset=safe_page * self.PAGE_SIZE,
-            query=self.query,
-        )
-        has_more = len(rows) > self.PAGE_SIZE
-        filter_label = f" • filtro: `{self.query}`" if self.query else ""
-        await interaction.response.edit_message(
-            content=(
-                f"Solicitações antigas preservadas para conclusão · página {safe_page + 1}"
-                f"{filter_label}:"
-                if rows
-                else f"Nenhuma solicitação encontrada · página {safe_page + 1}{filter_label}."
-            ),
-            view=ApplicationListView(
-                rows,
-                page=safe_page,
-                query=self.query,
-                has_more=has_more,
-            ),
-        )
-
-    @discord.ui.button(label="Anterior", emoji="◀️", row=1)
-    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await self._show_page(interaction, self.page - 1)
-
-    @discord.ui.button(label="Pesquisar", emoji="🔎", style=discord.ButtonStyle.primary, row=1)
-    async def search(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await interaction.response.send_modal(ApplicationSearchModal(self.query))
-
-    @discord.ui.button(label="Próxima", emoji="▶️", row=1)
-    async def next(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await self._show_page(interaction, self.page + 1)
-
-
-class ApplicationSearchModal(ErrorModal, title="Pesquisar cadastros legados"):
-    query = discord.ui.TextInput(
-        label="Nome, nick ou Discord",
-        required=False,
-        max_length=100,
-    )
-
-    def __init__(self, current_query: str = "") -> None:
-        super().__init__()
-        self.query.default = current_query or None
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        await require_admin(interaction)
-        normalized_query = str(self.query).strip()[:100]
-        rows = await get_bot(interaction).services.members.pending_applications(
-            interaction.guild.id,
-            limit=ApplicationListView.PAGE_SIZE + 1,
-            query=normalized_query,
-        )
-        has_more = len(rows) > ApplicationListView.PAGE_SIZE
-        filter_label = f" • filtro: `{normalized_query}`" if normalized_query else ""
-        await interaction.response.edit_message(
-            content=(
-                f"Solicitações antigas preservadas para conclusão · página 1{filter_label}:"
-                if rows
-                else f"Nenhuma solicitação encontrada{filter_label}."
-            ),
-            view=ApplicationListView(
-                rows,
-                query=normalized_query,
-                has_more=has_more,
-            ),
-        )
+        self.add_item(ApplicationSelect(rows))
 
 
 class ApplicationDecisionView(AdminView):
@@ -2328,7 +2062,6 @@ class RankingPeriodView(ErrorView):
         await get_bot(interaction).services.modules.require_enabled(interaction.guild.id, "RANKING")
         await interaction.response.send_message(
             embed=await build_ranking_embed(get_bot(interaction), interaction.guild, period),
-            view=RankingPageView(period),
             ephemeral=True,
         )
 
@@ -2405,8 +2138,21 @@ class PersonnelCommands(commands.Cog):
             "RANKING": "ranking_panel_channel_id",
         }
         for guild in self.bot.guilds:
+            layout = await self.services.settings.get(guild.id, "discord_layout_registry_v2", {})
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
             for panel_type, setting_key in targets.items():
                 channel_id = await self.services.settings.get(guild.id, setting_key)
+                if (
+                    panel_type == "RANKING"
+                    and channel_id
+                    and central_id
+                    and int(channel_id) == int(central_id)
+                ):
+                    continue
                 channel = guild.get_channel(int(channel_id)) if channel_id else None
                 if not isinstance(channel, discord.TextChannel):
                     continue

@@ -6,8 +6,7 @@ Atualizado em 2026-08-27.
 
 | Pedido | Estado | Fonte e garantia de escopo |
 |---|---|---|
-| Evolução Completa do Ecossistema CHOQUE | EM EXECUÇÃO POR FASES | Fonte integral em `docs/source-prompts/19-ecosystem-master-original.md`; SHA-256 do anexo original `797967256032CBA953CC3493D745E4706AD5EDC506EAF2D2AE68444B170B44A6` (hash da cópia no README das fontes). Cobertura atual: `docs/PROMPT_MASTER_COVERAGE_20260828.md`; Analytics incremental validado localmente, sem publicação. 65 seções auditadas, não concluídas. |
-| Melhorias e correções: atividade/AFK, ranking de ponto, ADVs e links Discord | IMPLEMENTADO LOCALMENTE; ROLLOUT PENDENTE | Prompt recebido em 2026-08-28, SHA-256 `1500C656EBD5CDB77D5737FB439A6300A8B1E772B297633FC8343B7DD255CEF6`; migration 56 aditiva, 667 pytest e 222 Vitest verdes. Sem apagar dados, alterar cálculos ou criar cargos; OAuth/Discord real, migration oficial e publicação continuam pendentes. |
+| Evolução Completa do Ecossistema CHOQUE | EM EXECUÇÃO POR FASES | Fonte integral preservada na fase 56, SHA-256 `797967256032CBA953CC3493D745E4706AD5EDC506EAF2D2AE68444B170B44A6`; 65 seções consolidadas sem duplicar sistemas existentes. |
 | Cursos por canal, requisitos e qualificação | PUBLICADO EM PRODUÇÃO; SMOKE HUMANO PENDENTE | Migration 50, painel persistente individual por curso, requisitos completos e sincronização idempotente do cargo após aprovação. Publicado no corte v49–v54 com banco íntegro e Gateway único. |
 | Transferências com protocolo e teto de patente | PUBLICADO EM PRODUÇÃO; SMOKE HUMANO PENDENTE | Migration 51 reutiliza tickets, cadastro, RBAC e auditoria; adiciona protocolo estável, timeline, teto configurável por guild e duas decisões humanas antes do vínculo. Publicado no corte v49–v54; as duas decisões reais ainda exigem smoke humano. |
 | Registro militar automático de desligamentos | PUBLICADO EM PRODUÇÃO; SMOKE HUMANO PENDENTE | Fonte preservada em `source-prompts/17-*`; migration 52, outbox durável, quatro caminhos canônicos, motivo público fechado pelo perfil `ALTO_COMANDO` e canal privado declarativo. O motivo interno nunca entra no boletim. |
@@ -48,12 +47,7 @@ Atualizado em 2026-08-27.
 | Prévia obrigatória ao proprietário | ENVIADA E VERIFICADA | O Discord ID `395061579101503491` recebeu primeiro a mensagem `1542302969305890930`, com o mesmo conteúdo, embed e link do lote. O envio usou REST sem segundo Gateway. `tag_outreach_rollout_approved=false` continua impedindo criar ou enviar o lote até nova autorização explícita. |
 | Gates | APROVADOS E ROLLOUT VERIFICADO | 595 testes Python passaram e 1 foi pulado; dependências de produção sem vulnerabilidades conhecidas, scanner de segredos e lint verdes. Backup frio v48, ensaio v48→v54, health 200, banco pós-v54 íntegro, hashes de fontes iguais e Gateway único confirmados. |
 
-## Notificação automática de promoções e rebaixamentos — atualização local v57
-
-O plano histórico abaixo recebeu implementação local em 28/08: natureza CORRECTION/REVERSAL
-vinculada ao ledger direcional, motivo público separado/versionado, permissões específicas,
-edição/rebind da mesma mensagem e recovery público/DM. Fonte de estado e limites:
-`CONTINUATION_20260828.md`. Sem rollout; não apagar as decisões anteriores nem presumir produção.
+## Notificação automática de promoções e rebaixamentos — futuro
 
 | Pedido | Estado | Garantia de escopo |
 |---|---|---|

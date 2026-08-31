@@ -2,19 +2,6 @@
 
 Status: **CONCLUÍDO — REFERÊNCIA PRINCIPAL APLICADA**.
 
-## Consolidação operacional — Central do Membro (implementada localmente)
-
-O canal oficial `Central do Membro` (ID `1540546961114013706`) é o ponto único para os painéis
-gerais de ponto, efetivo, solicitações, carreira, disciplina, treinamentos, atividade e ranking.
-Cadastro mantém seu painel público na Recepção para permitir entrada de novos membros, com atalho
-na Central. Os canais antigos continuam existentes, com histórico preservado, e são movidos para a
-categoria privada de Auditoria; nenhum histórico é apagado.
-
-Permanecem como canais separados apenas os fluxos de decisão e auditoria: `Promoções`, `Progressão
-automática`, `Rebaixamentos`, `Upamentos`, `Desligamentos` e `ADVs ativas`. A Central exibe atalhos
-para esses seis canais, quando configurados, e os publicadores passam a usar o ID da Central nas
-configurações de painel.
-
 Este documento substitui o prompt visual semelhante registrado anteriormente. A referência veio de
 outro servidor, mas será usada apenas como linguagem visual e princípio de separação. A estrutura
 final será adaptada às funcionalidades reais do bot CHOQUE - BGR, sem copiar fluxos comerciais ou
@@ -85,10 +72,12 @@ Não haverá “Loja de Advertência” nem compra de punições.
 
 ### 05・CENTRAL DO MEMBRO
 
-- navegação principal e painéis gerais em uma única mensagem;
-- ponto, efetivo, solicitações, carreira, disciplina, treinamentos, atividade e ranking;
-- atalho para Cadastro público na Recepção;
-- atalhos para os seis fluxos que permanecem separados.
+- navegação principal;
+- solicitações;
+- carreira;
+- disciplina;
+- ranking de horas;
+- atalhos para cadastro, ponto e treinamentos.
 
 Esta categoria assume o lugar funcional da categoria **Loja** da referência.
 
@@ -122,8 +111,8 @@ Canais de música, OLX ou lojas externas só serão criados se houver uma necess
 
 ### 09・BATE-PONTO
 
-- painéis de ponto e efetivo publicados na Central do Membro;
-- canais antigos preservados em Auditoria para consulta histórica;
+- `⏱️・𝐵𝑎𝑡𝑒 𝑃𝑜𝑛𝑡𝑜`: painel persistente existente;
+- `👥・𝐸𝑓𝑒𝑡𝑖𝑣𝑜 𝑒𝑚 𝑆𝑒𝑟𝑣𝑖𝑐𝑜`: mensagem única atualizada;
 - relatórios e revisão de sessão apenas quando necessários;
 - nenhum canal redundante de ativos/inativos se o painel já apresentar a informação.
 
@@ -172,8 +161,8 @@ O fluxo funcional de recrutamento substituirá o painel “em preparação”.
 
 ### 15・CURSOS
 
-- avisos e catálogo de cursos;
-- painel para solicitar/inscrever-se acessado pela Central do Membro;
+- avisos de cursos;
+- painel para solicitar/inscrever-se;
 - relatórios e resultados;
 - instrutores;
 - calls de espera, salas de curso, aprovados e reprovados.

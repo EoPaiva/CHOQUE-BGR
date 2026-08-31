@@ -10,7 +10,7 @@ from .errors import ConflictError, NotFoundError, ValidationError
 from .settings import SettingsService
 from .time_utils import utc_now_ms
 
-UNIT_CODES = frozenset({"ROCAM", "TATICO", "ELITE", "CORREGEDORIA"})
+UNIT_CODES = frozenset({"ROCAM", "TATICO", "ELITE", "CORREGEDORIA", "GOA"})
 ROLE_LEVELS = {"MEMBER": 1, "ASSISTANT": 2, "COMMAND": 3}
 
 
@@ -59,9 +59,7 @@ class SpecialUnitService:
             raise ValidationError("Servidor de origem da identidade não configurado.")
         return int(source)
 
-    async def submit_application(
-        self, recruitment_guild_id: int, discord_id: int, unit_code: str
-    ):
+    async def submit_application(self, recruitment_guild_id: int, discord_id: int, unit_code: str):
         unit_code = self.normalize_unit(unit_code)
         canonical_guild_id = await self.canonical_guild_id(recruitment_guild_id)
         now = self.clock()
@@ -235,7 +233,9 @@ class SpecialUnitService:
         if not reason:
             raise ValidationError("Informe o motivo da alteração.")
         now = self.clock()
-        correlation_id = f"special-unit-level:{canonical_guild_id}:{target_discord_id}:{uuid.uuid4()}"
+        correlation_id = (
+            f"special-unit-level:{canonical_guild_id}:{target_discord_id}:{uuid.uuid4()}"
+        )
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
                 """
@@ -317,7 +317,9 @@ class SpecialUnitService:
         if not reason:
             raise ValidationError("Informe o motivo da saída.")
         now = self.clock()
-        correlation_id = f"special-unit-leave:{canonical_guild_id}:{target_discord_id}:{uuid.uuid4()}"
+        correlation_id = (
+            f"special-unit-leave:{canonical_guild_id}:{target_discord_id}:{uuid.uuid4()}"
+        )
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
                 """
@@ -384,9 +386,7 @@ class SpecialUnitService:
                 connection=connection,
             )
 
-    async def assign(
-        self, application_id: int, actor_id: int, *, expected_version: int
-    ):
+    async def assign(self, application_id: int, actor_id: int, *, expected_version: int):
         now = self.clock()
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
@@ -707,9 +707,7 @@ class SpecialUnitService:
                 (
                     guild_id,
                     discord_id,
-                    json.dumps(
-                        {"canonical_guild_id": canonical_guild_id}, ensure_ascii=False
-                    ),
+                    json.dumps({"canonical_guild_id": canonical_guild_id}, ensure_ascii=False),
                     actor_id,
                     correlation_id,
                     now,
@@ -727,12 +725,7 @@ class SpecialUnitService:
             """,
             (guild_id,),
         )
-        managed = {
-            int(value)
-            for row in managed_rows
-            for value in row
-            if value is not None
-        }
+        managed = {int(value) for row in managed_rows for value in row if value is not None}
         membership = await self.database.fetchone(
             """
             SELECT sm.unit_code, sm.role_level, r.member_role_id,

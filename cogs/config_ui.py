@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import unicodedata
 import uuid
 from dataclasses import dataclass
@@ -14,11 +15,6 @@ from choque.embeds import branded_embed
 from choque.errors import ChoqueError, PermissionDenied, ValidationError
 from choque.identity_queue import enqueue_identity_reconciliation
 from choque.models import RbacProfile
-from choque.rank_catalog import (
-    MILITARY_RANK_PREFIXES,
-    normalize_rank_name,
-    rank_prefix_for_name,
-)
 from choque.settings import MODULE_DEFINITIONS, SettingsService
 from choque.time_utils import utc_now_ms
 
@@ -53,6 +49,35 @@ CHANNEL_SETTINGS = (
 )
 
 ITEMS_PER_PAGE = 25
+
+SMALL_CAPS_TRANSLATION = {
+    **str.maketrans(
+        "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ",
+        "abcdefghijklmnopqrstuvwxyz",
+    ),
+    ord("ғ"): "f",  # Variante usada atualmente no cargo ᴏғɪᴄɪᴀɪs.
+}
+
+MILITARY_RANK_PREFIXES = {
+    "recruta": "[REC]",
+    "soldado": "[SD]",
+    "cabo": "[CB]",
+    "3 sargento": "[3SGT]",
+    "2 sargento": "[2SGT]",
+    "1 sargento": "[1SGT]",
+    "sub tenente": "[ST]",
+    "cadete": "[CAD]",
+    "aspirante": "[ASP]",
+    "2 tenente": "[2TEN]",
+    "1 tenente": "[1TEN]",
+    "capitao": "[CAP]",
+    "major": "[MAJ]",
+    "tenente coronel": "[TC]",
+    "coronel": "[CEL]",
+    "sub comandante": "[SCMD]",
+    "comandante": "[CMD]",
+    "comandante geral": "[CMDG]",
+}
 
 # Cargos funcionais que ficam próximos das patentes no Discord, mas não fazem
 # parte da progressão hierárquica militar.
@@ -149,6 +174,17 @@ def search_role_choices(choices: list[RoleChoice], query: str) -> list[RoleChoic
     return [choice for choice in choices if normalized in choice.name.casefold()]
 
 
+def normalize_rank_name(name: str) -> str:
+    normalized = name.casefold().translate(SMALL_CAPS_TRANSLATION)
+    normalized = unicodedata.normalize("NFKD", normalized)
+    normalized = "".join(
+        character for character in normalized if not unicodedata.combining(character)
+    )
+    normalized = re.sub(r"[^a-z0-9]+", " ", normalized)
+    normalized = re.sub(r"\b(\d+)o\b", r"\1", normalized)
+    return " ".join(normalized.split())
+
+
 def validate_minimum_patrol_minutes(value: str) -> int:
     normalized = value.strip()
     if not normalized.isdigit() or not 5 <= int(normalized) <= 120:
@@ -161,7 +197,7 @@ def detect_military_rank_roles(choices: list[RoleChoice]) -> list[tuple[RoleChoi
     for choice in sorted(choices, key=lambda item: item.position):
         if choice.managed:
             continue
-        prefix = rank_prefix_for_name(choice.name)
+        prefix = MILITARY_RANK_PREFIXES.get(normalize_rank_name(choice.name))
         if prefix:
             detected.append((choice, prefix))
     return detected

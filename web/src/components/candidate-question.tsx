@@ -1,26 +1,23 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowLeft, Check, Clock3, LockKeyhole, Save, ShieldAlert } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Check, Clock3, LockKeyhole, Save, ShieldAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import {
   type CandidateQuestionPayload,
   recordRecruitmentIntegrity,
-  returnToPreviousRecruitmentQuestion,
   saveRecruitmentAnswer,
   startRecruitmentQuestion,
+  submitRecruitmentApplication,
 } from "@/app/recrutamento/actions";
-
-import { CandidateJourney } from "./candidate-journey";
 
 export type ReadyQuestion = {
   complete: boolean;
   id?: number;
   ordinal?: number;
   total?: number;
-  completed?: number;
   status?: string;
   security_level?: string;
   time_seconds?: number;
@@ -30,12 +27,6 @@ export type ReadyQuestion = {
   draft?: unknown;
   question_token?: string;
   application_version?: number;
-  back_navigation?: {
-    allowed: boolean;
-    reason: string;
-    message: string;
-    previous_ordinal: number | null;
-  };
 };
 
 function initialAnswer(payload: CandidateQuestionPayload | null): string | boolean | string[] {
@@ -61,15 +52,6 @@ function readyIdentity(ready: ReadyQuestion): string {
   return [ready.id ?? "unknown", ready.status ?? "unknown", ready.started_at ?? "waiting"].join(":");
 }
 
-type AutosaveState = "SAVED" | "DIRTY" | "SAVING" | "ERROR";
-
-const AUTOSAVE_LABEL: Record<AutosaveState, string> = {
-  SAVED: "Salvo",
-  DIRTY: "Alteração pendente",
-  SAVING: "Salvando",
-  ERROR: "Erro ao salvar",
-};
-
 export function CandidateQuestion({
   applicationId,
   protocol,
@@ -85,20 +67,12 @@ export function CandidateQuestion({
   const [answer, setAnswer] = useState<string | boolean | string[]>(initialAnswer(initialPayload));
   const [remaining, setRemaining] = useState<number | null>(null);
   const [notice, setNotice] = useState<string>("");
-  const [autosaveState, setAutosaveState] = useState<AutosaveState>("SAVED");
-  const [savedAnswer, setSavedAnswer] = useState(
-    () => JSON.stringify(initialAnswer(initialPayload)),
-  );
   const [advancing, setAdvancing] = useState(false);
   const [pending, startTransition] = useTransition();
-  const answerRef = useRef(answer);
-  const savingRef = useRef(false);
-  const saveGenerationRef = useRef(0);
-  const autosaveRef = useRef<() => void>(() => undefined);
+  const savedRef = useRef<string>(JSON.stringify(initialAnswer(initialPayload)));
   const blurStarted = useRef<number | null>(null);
   const readyIdentityRef = useRef(readyIdentity(ready));
   const timeoutSubmissionRef = useRef<number | null>(null);
-  const draftIsDirty = Boolean(payload && JSON.stringify(answer) !== savedAnswer);
   const clipboardRestricted = Boolean(
     payload
     && payload.question.security_level !== "NORMAL"
@@ -113,19 +87,12 @@ export function CandidateQuestion({
     const nextAnswer = initialAnswer(nextPayload);
     setPayload(nextPayload);
     setAnswer(nextAnswer);
-    setSavedAnswer(JSON.stringify(nextAnswer));
-    savingRef.current = false;
-    saveGenerationRef.current += 1;
+    savedRef.current = JSON.stringify(nextAnswer);
     timeoutSubmissionRef.current = null;
     setRemaining(null);
     setNotice("");
-    setAutosaveState("SAVED");
     setAdvancing(false);
   }, [ready]);
-
-  useEffect(() => {
-    answerRef.current = answer;
-  }, [answer]);
 
   useEffect(() => {
     if (!payload?.expires_at) return;
@@ -135,81 +102,27 @@ export function CandidateQuestion({
     return () => window.clearInterval(timer);
   }, [payload?.expires_at]);
 
-  const persistDraft = useCallback(async () => {
-    if (!payload || pending || advancing) return;
-    const serialized = JSON.stringify(answerRef.current);
-    if (serialized === savedAnswer) {
-      setAutosaveState("SAVED");
-      return;
-    }
-    if (savingRef.current) return;
-    savingRef.current = true;
-    const generation = saveGenerationRef.current;
-    const questionId = payload.question.id;
-    const answerToSave = answerRef.current;
-    setAutosaveState("SAVING");
-    setNotice("");
-    const result = await saveRecruitmentAnswer({
-      applicationId,
-      questionId,
-      answer: answerToSave,
-      questionToken: payload.question_token,
-      submit: false,
-    });
-    if (generation !== saveGenerationRef.current) return;
-    savingRef.current = false;
-    if (!result.ok) {
-      setAutosaveState("ERROR");
-      setNotice(result.error ?? "O rascunho ainda não foi salvo no servidor.");
-      return;
-    }
-    setSavedAnswer(serialized);
-    const changedDuringSave = JSON.stringify(answerRef.current) !== serialized;
-    setAutosaveState(changedDuringSave ? "DIRTY" : "SAVED");
-    setNotice(changedDuringSave ? "Nova alteração pendente." : "Rascunho salvo com segurança.");
-    if (changedDuringSave) queueMicrotask(() => autosaveRef.current());
-  }, [advancing, applicationId, payload, pending, savedAnswer]);
-
-  useEffect(() => {
-    autosaveRef.current = () => {
-      void persistDraft();
-    };
-  }, [persistDraft]);
-
   useEffect(() => {
     if (!payload || pending || advancing) return;
     const serialized = JSON.stringify(answer);
-    if (serialized === savedAnswer) return;
-    if (!savingRef.current) {
-      setAutosaveState("DIRTY");
-      setNotice("");
-    }
-    const timer = window.setTimeout(() => autosaveRef.current(), 3_000);
+    if (serialized === savedRef.current) return;
+    const timer = window.setTimeout(async () => {
+      const result = await saveRecruitmentAnswer({
+        applicationId,
+        questionId: payload.question.id,
+        answer,
+        questionToken: payload.question_token,
+        submit: false,
+      });
+      if (result.ok) {
+        savedRef.current = serialized;
+        setNotice("Rascunho salvo com segurança.");
+      } else {
+        setNotice(result.error ?? "Rascunho pendente.");
+      }
+    }, 3_000);
     return () => window.clearTimeout(timer);
-  }, [answer, advancing, payload, pending, savedAnswer]);
-
-  useEffect(() => {
-    if (!draftIsDirty || advancing) return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    const onLinkClick = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey) return;
-      const target = event.target;
-      const link = target instanceof Element ? target.closest("a[href]") : null;
-      if (!link || link.hasAttribute("download") || link.getAttribute("target") === "_blank") return;
-      if (window.confirm("Há alterações ainda não salvas. Deseja sair mesmo assim?")) return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    document.addEventListener("click", onLinkClick, true);
-    return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
-      document.removeEventListener("click", onLinkClick, true);
-    };
-  }, [advancing, draftIsDirty]);
+  }, [answer, applicationId, payload, pending, advancing]);
 
   useEffect(() => {
     if (!payload) return;
@@ -221,14 +134,10 @@ export function CandidateQuestion({
         durationMs,
       });
     };
-    const onVisibility = () => {
-      record(document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE");
-      if (document.hidden && draftIsDirty) autosaveRef.current();
-    };
+    const onVisibility = () => record(document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE");
     const onBlur = () => {
       blurStarted.current = Date.now();
       record("WINDOW_BLURRED");
-      if (draftIsDirty) autosaveRef.current();
     };
     const onFocus = () => {
       record("WINDOW_FOCUSED", blurStarted.current ? Date.now() - blurStarted.current : undefined);
@@ -242,7 +151,7 @@ export function CandidateQuestion({
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
     };
-  }, [applicationId, draftIsDirty, payload]);
+  }, [applicationId, payload]);
 
   useEffect(() => {
     if (!payload || !clipboardRestricted) return;
@@ -293,47 +202,9 @@ export function CandidateQuestion({
 
   const textLength = typeof answer === "string" ? answer.length : 0;
   const progress = useMemo(
-    () => ready.total
-      ? Math.round(((ready.completed ?? 0) / ready.total) * 100)
-      : 0,
-    [ready.completed, ready.total],
+    () => Math.round(((ready.ordinal ?? ready.total ?? 1) / (ready.total ?? 1)) * 100),
+    [ready.ordinal, ready.total],
   );
-  const journey = (
-    <CandidateJourney
-      completedQuestions={ready.completed}
-      currentQuestion={ready.ordinal}
-      currentStage={ready.complete ? "REVIEW" : "ASSESSMENT"}
-      totalQuestions={ready.total}
-    />
-  );
-  const backNavigation = ready.back_navigation;
-  const backControl = backNavigation ? (
-    <div className="candidate-back-navigation">
-      <button
-        aria-busy={pending || advancing}
-        className="button button-secondary"
-        disabled={!backNavigation.allowed || pending || advancing}
-        onClick={() => startTransition(async () => {
-          setNotice(
-            backNavigation.previous_ordinal
-              ? `Reabrindo a questão ${backNavigation.previous_ordinal}...`
-              : "Reabrindo a questão anterior...",
-          );
-          const result = await returnToPreviousRecruitmentQuestion(applicationId);
-          if (result.ok) {
-            setAdvancing(true);
-            router.refresh();
-          } else {
-            setNotice(result.error ?? "Não foi possível retornar à questão anterior.");
-          }
-        })}
-        type="button"
-      >
-        <ArrowLeft size={15} aria-hidden="true" /> Questão anterior
-      </button>
-      <p>{backNavigation.message}</p>
-    </div>
-  ) : null;
 
   const blocked = (event: React.SyntheticEvent, type: string) => {
     if (!payload || !clipboardRestricted) return;
@@ -348,61 +219,56 @@ export function CandidateQuestion({
 
   if (ready.complete) {
     return (
-      <div className="candidate-assessment-flow">
-        {journey}
-        <section className="candidate-card candidate-complete">
-          <Check size={32} aria-hidden="true" />
-          <h2>Avaliação concluída</h2>
-          <p>Revise o protocolo e envie a candidatura para a fila do comando.</p>
-          {backControl}
-          <button
-            className="button button-primary"
-            onClick={() => router.push("/recrutamento/revisao")}
-            type="button"
-          >
-            Revisar respostas
-          </button>
-          {notice && <p className="candidate-notice" role="status">{notice}</p>}
-        </section>
-      </div>
+      <section className="candidate-card candidate-complete">
+        <Check size={32} aria-hidden="true" />
+        <h2>Avaliação concluída</h2>
+        <p>Revise o protocolo e envie a candidatura para a fila do comando.</p>
+        <button
+          aria-busy={pending}
+          className="button button-primary"
+          disabled={pending}
+          onClick={() => startTransition(async () => {
+            const result = await submitRecruitmentApplication(
+              applicationId,
+              Number(ready.application_version ?? 1),
+            );
+            if (result.ok) router.push("/minha-candidatura");
+            else setNotice(result.error ?? "Não foi possível enviar.");
+          })}
+          type="button"
+        >
+          Confirmar e enviar candidatura
+        </button>
+        {notice && <p className="candidate-notice" role="status">{notice}</p>}
+      </section>
     );
   }
 
   if (!payload) {
     return (
-      <div className="candidate-assessment-flow">
-        {journey}
-        <section className="candidate-card question-ready">
-          <LockKeyhole size={30} aria-hidden="true" />
-          <span className="eyebrow">QUESTÃO {String(ready.ordinal).padStart(2, "0")} DE {ready.total}</span>
-          <h2>Questão pronta</h2>
-          <p>O enunciado será liberado somente após o início. O cronômetro é controlado pelo servidor e não reinicia ao atualizar a página.</p>
-          <div className="ready-time"><Clock3 size={18} /><strong>{Math.ceil((ready.time_seconds ?? 0) / 60)} min</strong><span>tempo estimado</span></div>
-          {backControl}
-          <button
-            aria-busy={pending}
-            className="button button-primary"
-            disabled={pending}
-            onClick={() => startTransition(async () => {
-              const result = await startRecruitmentQuestion(applicationId, Number(ready.id));
-              if (result.ok) {
-                const nextAnswer = initialAnswer(result.data);
-                saveGenerationRef.current += 1;
-                savingRef.current = false;
-                setPayload(result.data);
-                setAnswer(nextAnswer);
-                setSavedAnswer(JSON.stringify(nextAnswer));
-                setAutosaveState("SAVED");
-                setNotice("");
-              } else setNotice(result.error);
-            })}
-            type="button"
-          >
-            Iniciar questão
-          </button>
-          {notice && <p className="candidate-notice" role="status">{notice}</p>}
-        </section>
-      </div>
+      <section className="candidate-card question-ready">
+        <LockKeyhole size={30} aria-hidden="true" />
+        <span className="eyebrow">QUESTÃO {String(ready.ordinal).padStart(2, "0")} DE {ready.total}</span>
+        <h2>Questão pronta</h2>
+        <p>O enunciado será liberado somente após o início. O cronômetro é controlado pelo servidor e não reinicia ao atualizar a página.</p>
+        <div className="ready-time"><Clock3 size={18} /><strong>{Math.ceil((ready.time_seconds ?? 0) / 60)} min</strong><span>tempo estimado</span></div>
+        <button
+          aria-busy={pending}
+          className="button button-primary"
+          disabled={pending}
+          onClick={() => startTransition(async () => {
+            const result = await startRecruitmentQuestion(applicationId, Number(ready.id));
+            if (result.ok) {
+              setPayload(result.data);
+              setAnswer(initialAnswer(result.data));
+            } else setNotice(result.error);
+          })}
+          type="button"
+        >
+          Iniciar questão
+        </button>
+        {notice && <p className="candidate-notice" role="status">{notice}</p>}
+      </section>
     );
   }
 
@@ -420,9 +286,7 @@ export function CandidateQuestion({
     },
   };
   return (
-    <div className="candidate-assessment-flow">
-      {journey}
-      <section className={clsx("candidate-card", "question-active", question.security_level === "STRICT" && "strict-question")}>
+    <section className={clsx("candidate-card", "question-active", question.security_level === "STRICT" && "strict-question")}>
       <header className="question-command-strip">
         <div><span>PROTOCOLO</span><strong>{protocol}</strong></div>
         <div><span>PROGRESSO</span><strong>{ready.ordinal} / {ready.total}</strong></div>
@@ -494,21 +358,9 @@ export function CandidateQuestion({
           {clipboardRestricted && <span><ShieldAlert size={13} /> Colagem não permitida</span>}
           {question.clipboard_adapted && <span><ShieldAlert size={13} /> Clipboard adaptado por acessibilidade</span>}
         </div>
-        {backControl}
         <footer className="question-actions">
-          <div className={clsx("candidate-save-state", autosaveState.toLowerCase())}>
-            <span role="status">
-              <Save size={13} />
-              <strong>{AUTOSAVE_LABEL[autosaveState]}</strong>
-              {notice && <small>{notice}</small>}
-            </span>
-            {autosaveState === "ERROR" && (
-              <button className="candidate-save-retry" onClick={() => autosaveRef.current()} type="button">
-                Tentar salvar novamente
-              </button>
-            )}
-          </div>
-          <button aria-busy={pending || advancing || autosaveState === "SAVING"} className="button button-primary" disabled={pending || expired || advancing || autosaveState === "SAVING"} onClick={() => startTransition(async () => {
+          <span role="status"><Save size={13} /> {notice || "Autosave a cada 3 segundos"}</span>
+          <button aria-busy={pending || advancing} className="button button-primary" disabled={pending || expired || advancing} onClick={() => startTransition(async () => {
             const result = await saveRecruitmentAnswer({
               applicationId,
               questionId: question.id,
@@ -524,10 +376,9 @@ export function CandidateQuestion({
             else {
               setNotice(result.error ?? "Não foi possível confirmar.");
             }
-          })} type="button">{autosaveState === "SAVING" ? "Salvando rascunho..." : pending || advancing ? "Salvando..." : "Salvar e próxima questão"}</button>
+          })} type="button">{pending || advancing ? "Salvando..." : "Salvar e próxima questão"}</button>
         </footer>
       </div>
-      </section>
-    </div>
+    </section>
   );
 }

@@ -803,11 +803,9 @@ class FinancialAidService:
         description = self._require_text(description, "Descrição", maximum=2000)
         category = self._require_text(category, "Categoria", maximum=80).upper()
         target_cents = self.parse_amount_to_cents(target_amount)
-        self._validate_project_deadline(deadline_at)
         now = self.clock()
         status = "EM_ANDAMENTO" if start else "EM_PLANEJAMENTO"
         async with self.database.transaction() as connection:
-            await self._validate_project_responsible(connection, guild_id, responsible_id)
             cursor = await connection.execute(
                 """
                 INSERT INTO financial_projects(
@@ -844,8 +842,7 @@ class FinancialAidService:
                 event_type="FINANCIAL_PROJECT_CREATED",
                 actor_id=actor_id,
                 project_id=project_id,
-                after={"public_code": code, "status": status, "category": category,
-                       "deadline_at": deadline_at, "responsible_id": responsible_id},
+                after={"public_code": code, "status": status, "category": category},
                 reason="Meta financeira criada.",
                 now=now,
             )
@@ -890,7 +887,6 @@ class FinancialAidService:
         *,
         statuses: tuple[str, ...] | None = None,
         limit: int = 25,
-        offset: int = 0,
     ) -> list[dict[str, object]]:
         chosen = tuple(statuses or tuple(sorted(self.PROJECT_STATUSES)))
         if not chosen or any(item not in self.PROJECT_STATUSES for item in chosen):
@@ -900,75 +896,11 @@ class FinancialAidService:
             f"""
             SELECT * FROM financial_projects
             WHERE guild_id=? AND status IN ({placeholders})
-            ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+            ORDER BY created_at DESC, id DESC LIMIT ?
             """,
-            (guild_id, *chosen, max(1, min(int(limit), 100)), max(0, int(offset))),
+            (guild_id, *chosen, max(1, min(int(limit), 100))),
         )
         return [self._project_snapshot_from_row(row) for row in rows]
-
-    async def project_timeline(
-        self, guild_id: int, project_id: int, *, include_admin: bool = False,
-        limit: int = 11, offset: int = 0,
-    ) -> list[dict[str, object]]:
-        """Project lifecycle only: never contribution, donor, ledger or PIX details.
-
-        Callers must require project management permission for include_admin.
-        Older projects may lack automatic transition events recorded before this
-        projection existed; no synthetic historical events are invented.
-        """
-        project = await self.database.fetchone(
-            "SELECT id FROM financial_projects WHERE guild_id=? AND id=?", (guild_id, project_id)
-        )
-        if project is None:
-            raise NotFoundError("Meta financeira não encontrada.")
-        rows = await self.database.fetchall(
-            """
-            SELECT id, event_type, occurred_at, actor_id, reason, after_json
-            FROM financial_audit_events
-            WHERE guild_id=? AND project_id=? AND event_type IN (
-                'FINANCIAL_PROJECT_CREATED', 'FINANCIAL_PROJECT_UPDATED',
-                'FINANCIAL_PROJECT_COMPLETED', 'FINANCIAL_PROJECT_REOPENED'
-            )
-            ORDER BY occurred_at DESC, id DESC LIMIT ? OFFSET ?
-            """,
-            (guild_id, project_id, max(1, min(int(limit), 26)), max(0, int(offset))),
-        )
-        items: list[dict[str, object]] = []
-        for row in rows:
-            try:
-                after = json.loads(row["after_json"] or "{}")
-            except (ValueError, TypeError):
-                after = {}
-            status = after.get("status") if isinstance(after, dict) else None
-            item: dict[str, object] = {
-                "id": row["id"], "event_type": row["event_type"],
-                "occurred_at": row["occurred_at"],
-                "status": status if isinstance(status, str) and status in self.PROJECT_STATUSES else None,
-            }
-            if include_admin:
-                item.update(actor_id=row["actor_id"], reason=row["reason"])
-            items.append(item)
-        return items
-
-    @staticmethod
-    def _validate_project_deadline(deadline_at: int | None) -> None:
-        if deadline_at is not None and (
-            type(deadline_at) is not int or not 0 < deadline_at <= 253_402_300_799_999
-        ):
-            raise ValidationError("Informe um prazo válido para a meta.")
-
-    @staticmethod
-    async def _validate_project_responsible(connection: Any, guild_id: int, responsible_id: int | None) -> None:
-        if responsible_id is None:
-            return
-        if type(responsible_id) is not int or not 0 < responsible_id < 2**63:
-            raise ValidationError("Selecione um membro ativo como responsável.")
-        cursor = await connection.execute(
-            "SELECT id FROM members WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
-            (guild_id, responsible_id),
-        )
-        if await cursor.fetchone() is None:
-            raise ValidationError("O responsável deve ser um membro ativo desta corporação.")
 
     async def update_project(
         self,
@@ -981,9 +913,6 @@ class FinancialAidService:
         description: str | None = None,
         category: str | None = None,
         deadline_at: int | None = None,
-        responsible_id: int | None = None,
-        clear_deadline: bool = False,
-        clear_responsible: bool = False,
         notes: str | None = None,
         status: str | None = None,
         reason: str,
@@ -991,9 +920,6 @@ class FinancialAidService:
         reason = self._require_text(reason, "Motivo", maximum=1500)
         if status is not None and status not in self.PROJECT_STATUSES:
             raise ValidationError("Status de meta inválido.")
-        self._validate_project_deadline(deadline_at)
-        if (clear_deadline and deadline_at is not None) or (clear_responsible and responsible_id is not None):
-            raise ValidationError("Não é possível definir e remover o mesmo campo de planejamento.")
         now = self.clock()
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
@@ -1004,9 +930,6 @@ class FinancialAidService:
                 raise NotFoundError("Meta financeira não encontrada.")
             if int(project["version"]) != int(expected_version):
                 raise ConflictError("A meta mudou. Atualize antes de editar.")
-            await self._validate_project_responsible(connection, guild_id, responsible_id)
-            next_deadline = None if clear_deadline else (deadline_at if deadline_at is not None else project["deadline_at"])
-            next_responsible = None if clear_responsible else (responsible_id if responsible_id is not None else project["responsible_id"])
             next_status = status or str(project["status"])
             if str(project["status"]) in {"CONCLUIDA", "CANCELADA"} and next_status != str(project["status"]):
                 raise ConflictError("Uma meta finalizada não pode ser reaberta por edição comum.")
@@ -1018,7 +941,7 @@ class FinancialAidService:
             await connection.execute(
                 """
                 UPDATE financial_projects
-                SET name=?, description=?, category=?, deadline_at=?, responsible_id=?, notes=?, status=?,
+                SET name=?, description=?, category=?, deadline_at=?, notes=?, status=?,
                     completed_at=?, version=version+1, updated_at=?
                 WHERE id=? AND version=?
                 """,
@@ -1026,8 +949,7 @@ class FinancialAidService:
                     next_name,
                     next_description,
                     next_category,
-                    next_deadline,
-                    next_responsible,
+                    deadline_at if deadline_at is not None else project["deadline_at"],
                     next_notes,
                     next_status,
                     completed_at,
@@ -1042,10 +964,8 @@ class FinancialAidService:
                 event_type="FINANCIAL_PROJECT_UPDATED",
                 actor_id=actor_id,
                 project_id=project_id,
-                before={"status": project["status"], "version": project["version"],
-                        "deadline_at": project["deadline_at"], "responsible_id": project["responsible_id"]},
-                after={"status": next_status, "deadline_at": next_deadline,
-                       "responsible_id": next_responsible},
+                before={"status": project["status"], "version": project["version"]},
+                after={"status": next_status},
                 reason=reason,
                 now=now,
             )
@@ -1459,11 +1379,6 @@ class FinancialAidService:
                 refresh=False,
             )
             if project is not None and int(project["collected_cents"]) + int(contribution["amount_cents"]) >= int(project["target_cents"]):
-                await self._audit_event(
-                    connection, guild_id=guild_id, event_type="FINANCIAL_PROJECT_COMPLETED",
-                    actor_id=actor_id, project_id=int(project["id"]),
-                    after={"status": "CONCLUIDA"}, reason="Meta concluída automaticamente.", now=now,
-                )
                 await self._grant_project_completion_achievements(
                     connection,
                     guild_id=guild_id,
@@ -1737,12 +1652,6 @@ class FinancialAidService:
                         """,
                         (collected, status, None if status == "EM_ANDAMENTO" else project["completed_at"], now, int(project["id"])),
                     )
-                    if str(project["status"]) == "CONCLUIDA" and status == "EM_ANDAMENTO":
-                        await self._audit_event(
-                            connection, guild_id=guild_id, event_type="FINANCIAL_PROJECT_REOPENED",
-                            actor_id=actor_id, project_id=int(project["id"]),
-                            after={"status": status}, reason="Meta reaberta após ajuste de saldo.", now=now,
-                        )
             await connection.execute(
                 """
                 UPDATE financial_contributions

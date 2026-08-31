@@ -1,63 +1,101 @@
 import "server-only";
 
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+import { cookies } from "next/headers";
+
 import { auth } from "@/auth";
+
+const RECRUITMENT_GUEST_COOKIE = "choque.recruitment";
 
 export type CandidateIdentity = {
   discordId: string;
-  accountVerified: true;
   sessionIssuedAt: number;
   guildVerified: boolean;
-  guildAdministrator: boolean;
   username: string;
   globalName: string | null;
   avatar: string | null;
 };
 
+function guestSecret() {
+  const value = process.env.RECRUITMENT_TOKEN_SECRET ?? process.env.COMMAND_CENTER_INTERNAL_SECRET;
+  if (!value || value.length < 32) throw new Error("Segredo do recrutamento não configurado.");
+  return value;
+}
+
+function signGuest(payload: string) {
+  return createHmac("sha256", guestSecret()).update(payload).digest("base64url");
+}
+
+function anonymousDiscordId() {
+  // Keep the surrogate within Number's exact integer range while retaining
+  // the Discord snowflake shape required by the existing core contract.
+  return (1_000_000_000_000_000 + randomBytes(6).readUIntBE(0, 6)).toString();
+}
+
+export async function setRecruitmentGuestIdentity() {
+  const discordId = anonymousDiscordId();
+  const username = `candidato-anonimo-${randomBytes(4).toString("hex")}`;
+  const payload = Buffer.from(JSON.stringify({ kind: "ANONYMOUS", discordId, username, issuedAt: Math.floor(Date.now() / 1000) })).toString("base64url");
+  (await cookies()).set(RECRUITMENT_GUEST_COOKIE, `${payload}.${signGuest(payload)}`, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 30 * 24 * 60 * 60,
+    priority: "high",
+  });
+}
+
+export async function getRecruitmentGuestIdentity(): Promise<CandidateIdentity | null> {
+  const raw = (await cookies()).get(RECRUITMENT_GUEST_COOKIE)?.value;
+  if (!raw) return null;
+  const [payload, signature] = raw.split(".");
+  if (!payload || !signature) return null;
+  const expected = signGuest(payload);
+  const left = Buffer.from(signature);
+  const right = Buffer.from(expected);
+  if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
+  try {
+    const value = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { kind?: string; discordId?: string; username?: string; issuedAt?: number };
+    if (value.kind !== "ANONYMOUS" || !value.discordId?.match(/^\d{15,22}$/) || !value.username?.startsWith("candidato-anonimo-") || !value.issuedAt) return null;
+    return { discordId: value.discordId, sessionIssuedAt: value.issuedAt, guildVerified: false, username: String(value.username || `discord-${value.discordId}`).slice(0, 100), globalName: null, avatar: null };
+  } catch { return null; }
+}
+
 export async function getDiscordIdentity(): Promise<string | null> {
   const session = await auth();
-  if (session?.user.discordId && session.user.accountVerified) return session.user.discordId;
+  if (session?.user.discordId) return session.user.discordId;
   if (process.env.NODE_ENV !== "production" && process.env.WEB_DEV_DISCORD_ID) {
     return process.env.WEB_DEV_DISCORD_ID;
   }
   return null;
 }
 
-export async function getDiscordSessionIdentity(
-  allowDevelopmentOverride = true,
-): Promise<{
+export async function getDiscordSessionIdentity(): Promise<{
   discordId: string;
-  accountVerified: true;
   sessionIssuedAt: number;
   guildVerified: boolean;
-  guildAdministrator: boolean;
   username: string;
   globalName: string | null;
   avatar: string | null;
 } | null> {
   const session = await auth();
-  if (session?.user.discordId && session.user.accountVerified) {
+  if (session?.user.discordId) {
     return {
       discordId: session.user.discordId,
-      accountVerified: true,
       sessionIssuedAt: session.user.sessionIssuedAt,
       guildVerified: session.user.guildVerified,
-      guildAdministrator: session.user.guildAdministrator,
       username: session.user.name ?? `discord-${session.user.discordId}`,
       globalName: session.user.name ?? null,
       avatar: session.user.image ?? null,
     };
   }
-  if (
-    allowDevelopmentOverride &&
-    process.env.NODE_ENV !== "production" &&
-    process.env.WEB_DEV_DISCORD_ID
-  ) {
+  if (process.env.NODE_ENV !== "production" && process.env.WEB_DEV_DISCORD_ID) {
     return {
       discordId: process.env.WEB_DEV_DISCORD_ID,
-      accountVerified: true,
       sessionIssuedAt: Math.floor(Date.now() / 1000),
       guildVerified: true,
-      guildAdministrator: false,
       username: process.env.WEB_DEV_DISCORD_USERNAME ?? "Candidato de desenvolvimento",
       globalName: process.env.WEB_DEV_DISCORD_USERNAME ?? null,
       avatar: null,
@@ -67,7 +105,7 @@ export async function getDiscordSessionIdentity(
 }
 
 export async function getRecruitmentCandidateIdentity(): Promise<CandidateIdentity | null> {
-  return getDiscordSessionIdentity(false);
+  return (await getDiscordSessionIdentity()) ?? getRecruitmentGuestIdentity();
 }
 
 export function authConfigurationReady(): boolean {

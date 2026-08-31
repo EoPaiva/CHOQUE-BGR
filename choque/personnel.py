@@ -27,6 +27,30 @@ class PersonnelService:
         self.audit = audit
         self.clock = clock
 
+    async def _promotion_course_gate(
+        self, connection: aiosqlite.Connection, guild_id: int, member_id: int, *, automatic: bool
+    ) -> None:
+        """Apply active, versioned course prerequisites to every promotion path."""
+        flag = "block_automatic" if automatic else "block_manual"
+        now = self.clock()
+        rules = await (
+            await connection.execute(
+                f"SELECT r.*, c.name AS course_name FROM course_promotion_rules r JOIN course_catalog c ON c.id=r.required_course_id WHERE r.guild_id=? AND r.active=1 AND r.effective_from<=? AND (r.effective_to IS NULL OR r.effective_to>?) AND r.{flag}=1 AND r.applies_to='ALL' ORDER BY r.id",
+                (guild_id, now, now),
+            )
+        ).fetchall()
+        for rule in rules:
+            completed = await (
+                await connection.execute(
+                    "SELECT 1 FROM course_qualifications WHERE guild_id=? AND member_id=? AND course_id=? AND result='APPROVED' LIMIT 1",
+                    (guild_id, member_id, rule["required_course_id"]),
+                )
+            ).fetchone()
+            if completed is None:
+                raise ConflictError(
+                    f"PROMOÇÃO BLOQUEADA: curso obrigatório {rule['course_name']} não concluído."
+                )
+
     async def change_rank(
         self,
         guild_id: int,
@@ -93,8 +117,6 @@ class PersonnelService:
         observations: str | None = None,
         article_code: str | None = None,
         correlation_id: str | None = None,
-        movement_kind: str | None = None,
-        related_action_id: int | None = None,
     ) -> dict[str, object]:
         movement_reason = reason.strip()
         if not movement_reason:
@@ -104,10 +126,6 @@ class PersonnelService:
         source = source.strip().upper()
         if source not in {"MANUAL", "OFFICER_DECISION", "DISCORD_SYNC"}:
             raise ValidationError("Origem da movimentação inválida.")
-        if movement_kind not in {None, "CORRECTION", "REVERSAL"}:
-            raise ValidationError("Natureza da movimentação inválida.")
-        if bool(movement_kind) != (related_action_id is not None) or (movement_kind and source != "MANUAL"):
-            raise ValidationError("Revisões exigem uma ação original e decisão humana.")
         action_correlation_id = correlation_id or str(uuid.uuid4())
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
@@ -125,26 +143,6 @@ class PersonnelService:
                 raise NotFoundError("Membro não cadastrado.")
             if member["status"] == MemberStatus.DISMISSED.value:
                 raise ConflictError("Membro desligado não pode ter a patente alterada.")
-            if movement_kind:
-                original = await (await connection.execute(
-                    "SELECT * FROM personnel_actions WHERE guild_id=? AND id=? AND discord_id=?",
-                    (guild_id, related_action_id, discord_id),
-                )).fetchone()
-                latest = await (await connection.execute(
-                    "SELECT MAX(id) AS id FROM personnel_actions WHERE guild_id=? AND discord_id=?",
-                    (guild_id, discord_id),
-                )).fetchone()
-                if not original or latest["id"] != related_action_id or original["to_rank_id"] != member["rank_id"]:
-                    raise ConflictError("A movimentação já mudou. Reabra o histórico antes de revisar.")
-                technical_change = await (await connection.execute(
-                    "SELECT 1 FROM rank_sync_events WHERE guild_id=? AND discord_id=? "
-                    "AND created_at>=? AND from_rank_id IS NOT to_rank_id LIMIT 1",
-                    (guild_id, discord_id, original["created_at"]),
-                )).fetchone()
-                if technical_change:
-                    raise ConflictError("Há alteração de cargos posterior; revisão exige nova conferência humana.")
-                if movement_kind == "REVERSAL" and target_rank_id != original["from_rank_id"]:
-                    raise ValidationError("A reversão deve restaurar a patente anterior da ação original.")
             cursor = await connection.execute(
                 """
                 SELECT id, level, name, prefix, discord_role_id
@@ -162,6 +160,11 @@ class PersonnelService:
             if action is PersonnelActionType.DEMOTION:
                 if member["rank_level"] is None or target_level >= current_level:
                     raise ValidationError("A nova patente precisa estar abaixo da patente atual.")
+
+            if action is PersonnelActionType.PROMOTION:
+                await self._promotion_course_gate(
+                    connection, guild_id, int(member["id"]), automatic=False
+                )
 
             now = self.clock()
             cursor = await connection.execute(
@@ -181,8 +184,7 @@ class PersonnelService:
                     guild_id, member_id, discord_id, action_type, from_rank_id,
                     to_rank_id, reason, actor_id, created_at, source,
                     evidence_locator, observations, article_code, correlation_id
-                    , movement_kind, related_action_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     guild_id,
@@ -199,14 +201,12 @@ class PersonnelService:
                     observations.strip() if observations else None,
                     article_code.strip() if article_code else None,
                     action_correlation_id,
-                    movement_kind,
-                    related_action_id,
                 ),
             )
             action_id = int(cursor.lastrowid)
             await self.audit.record(
                 guild_id,
-                f"MEMBER_{movement_kind or action.value}",
+                f"MEMBER_{action.value}",
                 actor_id=actor_id,
                 target_id=discord_id,
                 before={"rank_id": member["rank_id"], "rank_name": member["rank_name"]},
@@ -217,8 +217,6 @@ class PersonnelService:
                     "evidence_locator": evidence_locator,
                     "observations": observations,
                     "article_code": article_code,
-                    "movement_kind": movement_kind,
-                    "related_action_id": related_action_id,
                 },
                 reason=movement_reason,
                 correlation_id=f"personnel-rank-{action_correlation_id}",
@@ -238,7 +236,7 @@ class PersonnelService:
                     guild_id, notification_type, subject_id, target_discord_id,
                     channel_setting_key, payload_json, status, attempts,
                     available_at, correlation_id, created_at, updated_at
-                ) SELECT ?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?, ? WHERE ?<>'DISCORD_SYNC'
+                ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?, ?)
                 """,
                 (
                     guild_id,
@@ -254,9 +252,6 @@ class PersonnelService:
                             "reason": movement_reason,
                             "source": source,
                             "actor_id": actor_id,
-                            "movement_kind": movement_kind or action.value,
-                            "related_action_id": related_action_id,
-                            "occurred_at": now,
                         },
                         ensure_ascii=False,
                     ),
@@ -264,7 +259,6 @@ class PersonnelService:
                     f"personnel-notification-{action_correlation_id}",
                     now,
                     now,
-                    source,
                 ),
             )
             sync_correlation_id = None
@@ -297,7 +291,6 @@ class PersonnelService:
         return {
             "action_id": action_id,
             "action": action.value,
-            "movement_kind": movement_kind or action.value,
             "discord_id": discord_id,
             "mta_nick": member["mta_nick"],
             "character_id": member["character_id"],
@@ -354,7 +347,7 @@ class PersonnelService:
         return await self.database.fetchall(
             """
             SELECT * FROM (
-                SELECT 'P-' || pa.id AS id, COALESCE(pa.movement_kind, pa.action_type) AS action_type,
+                SELECT 'P-' || pa.id AS id, pa.action_type,
                        pa.from_rank_id, pa.to_rank_id, pa.actor_id, pa.reason,
                        pa.created_at, pa.source,
                        pa.evidence_locator, pa.observations, pa.article_code,
@@ -517,9 +510,6 @@ class PersonnelService:
         punishment_id: int,
         actor_id: int,
         reason: str,
-        *,
-        expected_version: int | None = None,
-        enqueue_discord_sync: bool = False,
     ) -> dict[str, object]:
         if not reason.strip():
             raise ValidationError("Informe o motivo da revogação.")
@@ -532,20 +522,15 @@ class PersonnelService:
             punishment = await cursor.fetchone()
             if not punishment:
                 raise NotFoundError("Punição não encontrada.")
-            if expected_version is not None and int(punishment["version"]) != expected_version:
-                raise ConflictError("A punição foi atualizada por outra ação.")
             if punishment["status"] not in {"SCHEDULED", "ACTIVE"}:
                 raise ConflictError("Essa punição não está ativa.")
-            cursor = await connection.execute(
+            await connection.execute(
                 """
                 UPDATE punishments SET status='REVOKED', revoked_by=?, revoked_at=?,
-                    revoke_reason=?, version=version+1
-                WHERE id=? AND status IN ('SCHEDULED','ACTIVE') AND version=?
+                    revoke_reason=? WHERE id=? AND status IN ('SCHEDULED','ACTIVE')
                 """,
-                (actor_id, now, reason.strip(), punishment_id, int(punishment["version"])),
+                (actor_id, now, reason.strip(), punishment_id),
             )
-            if cursor.rowcount != 1:
-                raise ConflictError("Essa punição foi decidida simultaneamente.")
             if (
                 punishment["punishment_type"] == PunishmentType.WARNING.value
                 or punishment["status"] == "SCHEDULED"
@@ -576,48 +561,10 @@ class PersonnelService:
                 reason=reason.strip(),
                 connection=connection,
             )
-            sync_correlation_id = None
-            if enqueue_discord_sync:
-                sync_correlation_id = str(uuid.uuid4())
-                action_type = (
-                    "PANEL_REFRESH"
-                    if punishment["punishment_type"] == PunishmentType.WARNING.value
-                    else "MEMBER_SYNC"
-                )
-                target_discord_id = (
-                    None
-                    if action_type == "PANEL_REFRESH"
-                    else int(punishment["discord_id"])
-                )
-                payload = (
-                    {"panel": "DISCIPLINE_ADV", "source": "DISCIPLINE_WEB"}
-                    if action_type == "PANEL_REFRESH"
-                    else {"source": "DISCIPLINE_WEB", "member_status": new_status}
-                )
-                await connection.execute(
-                    """
-                    INSERT INTO web_action_outbox(
-                        guild_id, action_type, target_discord_id, payload_json,
-                        requested_by, correlation_id, status, available_at, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)
-                    """,
-                    (
-                        guild_id,
-                        action_type,
-                        target_discord_id,
-                        json.dumps(payload),
-                        actor_id,
-                        sync_correlation_id,
-                        now,
-                        now,
-                    ),
-                )
         return {
             "punishment_id": punishment_id,
             "discord_id": int(punishment["discord_id"]),
             "member_status": new_status,
-            "sync_correlation_id": sync_correlation_id,
-            "version": int(punishment["version"]) + 1,
         }
 
     async def submit_absence(
@@ -903,20 +850,9 @@ class PersonnelService:
         start_ms: int,
         end_ms: int,
         limit: int = 20,
-        offset: int = 0,
-        search: str | None = None,
     ):
-        limit = max(1, min(int(limit), 100))
-        offset = max(0, int(offset))
         now = self.clock()
         countable = countable_shift_clause()
-        search_value = (search or "").strip()
-        search_clause = ""
-        search_params: list[object] = []
-        if search_value:
-            search_clause = " AND (m.mta_nick LIKE ? COLLATE NOCASE OR CAST(m.discord_id AS TEXT) LIKE ?)"
-            pattern = f"%{search_value}%"
-            search_params.extend((pattern, pattern))
         return await self.database.fetchall(
             f"""
             SELECT m.discord_id, m.mta_nick, m.status, r.name AS rank_name,
@@ -935,9 +871,9 @@ class PersonnelService:
                       AND s.started_at >= ? AND s.started_at < ?
                 ), 0) AS total_ms
             FROM members m LEFT JOIN ranks r ON r.id=m.rank_id
-            WHERE m.guild_id=? AND m.status != 'DISMISSED'{search_clause}
+            WHERE m.guild_id=? AND m.status != 'DISMISSED'
             ORDER BY total_ms DESC, m.mta_nick COLLATE NOCASE ASC
-            LIMIT ? OFFSET ?
+            LIMIT ?
             """,
             (
                 now,
@@ -951,32 +887,9 @@ class PersonnelService:
                 start_ms,
                 end_ms,
                 guild_id,
-                *search_params,
                 limit,
-                offset,
             ),
         )
-
-    async def ranking_count(
-        self, guild_id: int, *, search: str | None = None
-    ) -> int:
-        search_value = (search or "").strip()
-        if search_value:
-            pattern = f"%{search_value}%"
-            row = await self.database.fetchone(
-                """
-                SELECT COUNT(*) AS total FROM members
-                WHERE guild_id=? AND status != 'DISMISSED'
-                  AND (mta_nick LIKE ? COLLATE NOCASE OR CAST(discord_id AS TEXT) LIKE ?)
-                """,
-                (guild_id, pattern, pattern),
-            )
-        else:
-            row = await self.database.fetchone(
-                "SELECT COUNT(*) AS total FROM members WHERE guild_id=? AND status != 'DISMISSED'",
-                (guild_id,),
-            )
-        return int(row["total"] if row else 0)
 
     async def history(self, guild_id: int, discord_id: int, limit: int = 10) -> dict[str, list]:
         actions = await self.database.fetchall(
@@ -1192,11 +1105,7 @@ class PersonnelService:
                     guild_id,
                     member_id,
                     now,
-                    fallback=(
-                        MemberStatus.DISMISSED.value
-                        if member["status"] == MemberStatus.DISMISSED.value
-                        else restore_status.get(member_id, MemberStatus.ACTIVE.value)
-                    ),
+                    fallback=restore_status.get(member_id, MemberStatus.ACTIVE.value),
                 )
                 if member["status"] == new_status:
                     continue
@@ -1250,15 +1159,5 @@ class PersonnelService:
             (guild_id, member_id, now, now),
         )
         if await cursor.fetchone():
-            # A direct administrative dismissal has precedence over an active
-            # justified absence.  Without this guard the periodic absence
-            # reconciler could silently downgrade a dismissed member back to
-            # AWAY, leaving the Discord roles/nickname out of sync.
-            if fallback == MemberStatus.DISMISSED.value:
-                return MemberStatus.DISMISSED.value
             return MemberStatus.AWAY.value
-        return (
-            fallback
-            if fallback in {MemberStatus.RESERVE.value, MemberStatus.DISMISSED.value}
-            else MemberStatus.ACTIVE.value
-        )
+        return fallback if fallback == MemberStatus.RESERVE.value else MemberStatus.ACTIVE.value

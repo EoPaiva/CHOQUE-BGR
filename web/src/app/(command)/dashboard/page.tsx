@@ -1,10 +1,8 @@
 import { Activity, ArrowRight, Radio, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 
-import { EmptyState, MetricStrip, PageHeader, SectionHeader, Status, Timeline } from "@/components/ui";
+import { EmptyState, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { LiveDataRefresh } from "@/components/live-data-refresh";
-import { RequestHealth, type HealthComponent } from "@/components/request-health";
-import { WeeklyServiceChart, type ServiceWeek } from "@/components/weekly-service-chart";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, duration, isoDateTime, isoDuration, label } from "@/lib/format";
 
@@ -16,13 +14,7 @@ type DashboardData = {
   queue: Row[];
   inbox: Row[];
   changes: { counts?: Record<string, number>; events?: Row[] };
-  status?: { global_state?: string; updated_at?: number; components?: Row[] } | null;
-  weekly_history?: { periods: ServiceWeek[]; timezone: string } | null;
-  health?: { components: HealthComponent[] } | null;
-  discord_links?: { primary?: string | null; recruitment?: string | null };
   capabilities: {
-    view_readiness: boolean;
-    view_patrols: boolean;
     view_inbox: boolean;
     view_changes: boolean;
     view_all_operations: boolean;
@@ -37,22 +29,12 @@ export default async function DashboardPage() {
   const data = await commandCenterFetch<DashboardData>("/v1/dashboard");
   const counts = data.readiness.counts ?? {};
   const changeCounts = data.changes.counts ?? {};
-  const changeEvents = data.changes.events ?? [];
   const generatedAt = new Date(data.generated_at);
   const generatedAtLabel = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "long",
     timeStyle: "short",
     timeZone: "America/Sao_Paulo",
   }).format(generatedAt);
-  const quickActions = [
-    { enabled: data.capabilities.view_readiness, href: "/readiness", label: "Prontidão" },
-    { enabled: data.capabilities.view_patrols, href: "/patrols", label: "Patrulhas" },
-    { enabled: data.capabilities.view_inbox, href: "/inbox", label: "Inbox" },
-    { enabled: data.capabilities.view_changes, href: "/changes", label: "Mudanças" },
-  ].filter((action) => action.enabled);
-  const activePatrols = data.patrols.length;
-  const pendingItems = data.inbox.length;
-  const operationalTotal = Object.values(counts).reduce((total, value) => total + Number(value ?? 0), 0);
   return (
     <>
       <LiveDataRefresh intervalMs={10_000} />
@@ -60,29 +42,7 @@ export default async function DashboardPage() {
         code="CC / 01"
         title="Centro de Comando"
         description={<><time dateTime={generatedAt.toISOString()}>{generatedAtLabel}</time> • Situação consolidada</>}
-        actions={quickActions.length ? <nav aria-label="Ações rápidas do Centro de Comando" className="quick-action-nav">
-          {quickActions.map((action) => <Link className="button button-secondary compact" href={action.href} key={action.href}>{action.label}</Link>)}
-        </nav> : undefined}
       />
-      <section className="dashboard-command-deck" aria-label="Leitura operacional do Centro de Comando">
-        <div className="dashboard-command-intro">
-          <span className="technical-index">VISÃO / OPERACIONAL</span>
-          <h2>Comando em leitura contínua.</h2>
-          <p>O quadro consolida o último snapshot recebido; decisões, registros e encaminhamentos continuam nos módulos responsáveis.</p>
-        </div>
-        <div className="dashboard-signal-grid">
-          <div><span>EFETIVO NO RECORTE</span><strong>{operationalTotal}</strong><small>Estados operacionais atuais</small></div>
-          <div className={activePatrols ? "active" : "neutral"}><span>PATRULHAS ATIVAS</span><strong>{activePatrols}</strong><small>{activePatrols ? "Operações acompanhadas agora" : "Nenhuma operação em andamento"}</small></div>
-          <div className={pendingItems ? "warning" : "active"}><span>PENDÊNCIAS NO RECORTE</span><strong>{pendingItems}</strong><small>{pendingItems ? "Encaminhar pela caixa administrativa" : "Sem itens recentes na caixa"}</small></div>
-        </div>
-      </section>
-      {(data.discord_links?.primary || data.discord_links?.recruitment) && <section className="command-section" aria-label="Convites Discord">
-        <SectionHeader index="01" title="Acesso ao Discord" meta="Links configurados pela Administração" />
-        <div className="quick-action-nav">
-          {data.discord_links.primary && <a className="button button-primary compact" href={data.discord_links.primary} target="_blank" rel="noreferrer">Servidor principal</a>}
-          {data.discord_links.recruitment && <a className="button button-secondary compact" href={data.discord_links.recruitment} target="_blank" rel="noreferrer">Servidor de recrutamento</a>}
-        </div>
-      </section>}
       <MetricStrip items={[
         { label: "EM PATRULHA", value: counts.ON_PATROL ?? 0, tone: "success" },
         { label: "AGUARDANDO", value: counts.QUEUED ?? 0, tone: "warning" },
@@ -91,22 +51,6 @@ export default async function DashboardPage() {
         { label: "TREINAMENTO", value: counts.IN_TRAINING ?? 0 },
         { label: "SUSPENSOS", value: counts.SUSPENDED ?? 0, tone: "danger" },
       ]} />
-
-      {(data.weekly_history || data.health) && <div className="dashboard-evidence-grid">
-        {data.weekly_history && <WeeklyServiceChart periods={data.weekly_history.periods} timezone={data.weekly_history.timezone} />}
-        {data.health && <RequestHealth components={data.health.components} />}
-      </div>}
-
-      {data.status?.components?.length ? <section className="command-section system-health" aria-label="Saúde dos componentes do sistema">
-        <SectionHeader index="01" title="Estados declarados dos módulos" meta={data.status.updated_at ? `Registro: ${dateTime(data.status.updated_at)}` : "Instante não informado"} />
-        <div className="system-health-grid">
-          {data.status.components.map((component) => <div key={String(component.component_key)}>
-            <span>{String(component.label ?? component.component_key)}</span>
-            <Status value={component.state ?? "UNKNOWN"} />
-            <small>{String(component.summary ?? "Monitoramento sem resumo.")}</small>
-          </div>)}
-        </div>
-      </section> : null}
 
       <div className="dashboard-grid">
         <section className="command-section patrol-sector">
@@ -129,7 +73,7 @@ export default async function DashboardPage() {
               </li>
             })}
           </ul> : <EmptyState title="Nenhuma patrulha ativa" detail="As calls de patrulhamento permanecem disponíveis." />}
-          {data.capabilities.view_patrols && <Link className="text-link" href="/patrols">Abrir central de patrulhas <ArrowRight size={15} /></Link>}
+          <Link className="text-link" href="/patrols">Abrir central de patrulhas <ArrowRight size={15} /></Link>
         </section>
 
         {data.capabilities.view_inbox && <section className="command-section pending-sector">
@@ -165,26 +109,6 @@ export default async function DashboardPage() {
           </ul>
         </section>}
       </div>
-
-      {data.capabilities.view_changes && <section className="command-section dashboard-activity">
-        <SectionHeader index="06" title="Atividade recente" meta={`${changeEvents.length} eventos no período`} />
-        <Timeline
-          emptyText="Nenhuma alteração recente registrada."
-          items={changeEvents.slice(0, 6).map((event, index) => ({
-            dateTime: isoDateTime(event.created_at),
-            key: String(event.id ?? `${event.event_type}-${index}`),
-            marker: <Activity size={14} />,
-            time: dateTime(Number(event.created_at)),
-            title: [
-              label(event.event_type),
-              label(event.aggregate_type),
-              String(event.aggregate_id ?? "—"),
-            ].join(" · "),
-          }))}
-          label="Atividade recente"
-        />
-        <Link className="text-link" href="/changes">Abrir histórico completo <ArrowRight size={15} /></Link>
-      </section>}
     </>
   );
 }

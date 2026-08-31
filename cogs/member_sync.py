@@ -197,56 +197,6 @@ async def sync_member_status_roles(
     return " ".join(warnings) or None
 
 
-async def sync_warning_roles(
-    bot: ChoqueBot,
-    guild: discord.Guild,
-    target: discord.Member,
-) -> str | None:
-    """Project active ADV count to the configured 1/2/3 roles."""
-    configured: list[int] = []
-    for key in (
-        "discipline_adv_role_1_id",
-        "discipline_adv_role_2_id",
-        "discipline_adv_role_3_id",
-    ):
-        value = await bot.services.settings.get(guild.id, key)
-        if value:
-            configured.append(int(value))
-    if not configured:
-        return None
-    row = await bot.services.database.fetchone(
-        """
-        SELECT COUNT(*) AS count FROM punishments
-        WHERE guild_id=? AND discord_id=? AND punishment_type='WARNING' AND status='ACTIVE'
-        """,
-        (guild.id, target.id),
-    )
-    count = min(3, int(row["count"] or 0) if row else 0)
-    desired_id = configured[count - 1] if count else None
-    configured_set = set(configured)
-    remove = [role for role in target.roles if role.id in configured_set and role.id != desired_id]
-    add: list[discord.Role] = []
-    if desired_id and target.get_role(desired_id) is None:
-        role = guild.get_role(desired_id)
-        if role:
-            add.append(role)
-    try:
-        if remove:
-            await target.remove_roles(*remove, reason=f"Sincronização de ADV ({count})")
-        if add:
-            await target.add_roles(*add, reason=f"Sincronização de ADV ({count})")
-    except (discord.Forbidden, discord.HTTPException):
-        await bot.services.audit.record(
-            guild.id,
-            "DISCIPLINE_ADV_ROLE_SYNC_FAILED",
-            target_id=target.id,
-            reason="Hierarquia ou permissão insuficiente para sincronizar o cargo de ADV.",
-            after={"active_count": count, "desired_role_id": desired_id},
-        )
-        return "A ADV foi salva, mas o Discord bloqueou a sincronização do cargo."
-    return None
-
-
 async def sync_member_identity(
     bot: ChoqueBot,
     guild: discord.Guild,

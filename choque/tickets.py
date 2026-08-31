@@ -260,7 +260,6 @@ class TicketService:
             SELECT ticket.*, transfer.protocol AS transfer_protocol,
                    transfer.status AS transfer_case_status,
                    transfer.approved_rank_id,
-                   transfer.version AS transfer_version,
                    rank.name AS approved_rank_name
             FROM service_tickets AS ticket
             LEFT JOIN transfer_cases AS transfer
@@ -448,14 +447,7 @@ class TicketService:
             )
         return True
 
-    async def claim(
-        self,
-        guild_id: int,
-        ticket_id: int,
-        actor_id: int,
-        *,
-        expected_version: int | None = None,
-    ):
+    async def claim(self, guild_id: int, ticket_id: int, actor_id: int):
         now = self.clock()
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
@@ -465,8 +457,6 @@ class TicketService:
             ticket = await cursor.fetchone()
             if not ticket:
                 raise NotFoundError("Atendimento não encontrado.")
-            if expected_version is not None and int(ticket["version"]) != expected_version:
-                raise ConflictError("O atendimento foi atualizado por outra ação.")
             if ticket["status"] not in {"PENDING", "IN_REVIEW"}:
                 raise ConflictError("Este atendimento não está aberto.")
             if ticket["claimed_by"] is not None:
@@ -479,9 +469,8 @@ class TicketService:
                 SET claimed_by=?, claimed_at=?, status='IN_REVIEW', updated_at=?, version=version+1
                 WHERE guild_id=? AND id=? AND claimed_by IS NULL
                   AND status IN ('PENDING','IN_REVIEW')
-                  AND version=?
                 """,
-                (actor_id, now, now, guild_id, ticket_id, int(ticket["version"])),
+                (actor_id, now, now, guild_id, ticket_id),
             )
             if cursor.rowcount != 1:
                 raise ConflictError("Outro responsável assumiu este atendimento.")
@@ -505,7 +494,6 @@ class TicketService:
         actor_id: int,
         *,
         force: bool = False,
-        expected_version: int | None = None,
     ):
         now = self.clock()
         async with self.database.transaction() as connection:
@@ -516,8 +504,6 @@ class TicketService:
             ticket = await cursor.fetchone()
             if not ticket:
                 raise NotFoundError("Atendimento não encontrado.")
-            if expected_version is not None and int(ticket["version"]) != expected_version:
-                raise ConflictError("O atendimento foi atualizado por outra ação.")
             claimed_by = ticket["claimed_by"]
             if claimed_by is None:
                 return ticket
@@ -527,9 +513,9 @@ class TicketService:
                 """
                 UPDATE service_tickets
                 SET claimed_by=NULL, claimed_at=NULL, updated_at=?, version=version+1
-                WHERE guild_id=? AND id=? AND claimed_by=? AND version=?
+                WHERE guild_id=? AND id=? AND claimed_by=?
                 """,
-                (now, guild_id, ticket_id, int(claimed_by), int(ticket["version"])),
+                (now, guild_id, ticket_id, int(claimed_by)),
             )
             if cursor.rowcount != 1:
                 raise ConflictError("O responsável foi alterado por outra ação.")
@@ -559,8 +545,6 @@ class TicketService:
         ticket_id: int,
         actor_id: int,
         priority: str,
-        *,
-        expected_version: int | None = None,
     ):
         normalized = priority.upper()
         if normalized not in TICKET_PRIORITIES:
@@ -574,8 +558,6 @@ class TicketService:
             ticket = await cursor.fetchone()
             if not ticket:
                 raise NotFoundError("Atendimento não encontrado.")
-            if expected_version is not None and int(ticket["version"]) != expected_version:
-                raise ConflictError("O atendimento foi atualizado por outra ação.")
             if ticket["status"] not in {"PENDING", "IN_REVIEW"}:
                 raise ConflictError("Este atendimento não está aberto.")
             if str(ticket["priority"]) == normalized:
@@ -625,8 +607,6 @@ class TicketService:
         ticket_id: int,
         discord_id: int,
         actor_id: int,
-        *,
-        expected_version: int | None = None,
     ):
         now = self.clock()
         async with self.database.transaction() as connection:
@@ -637,8 +617,6 @@ class TicketService:
             ticket = await cursor.fetchone()
             if not ticket:
                 raise NotFoundError("Atendimento não encontrado.")
-            if expected_version is not None and int(ticket["version"]) != expected_version:
-                raise ConflictError("O atendimento foi atualizado por outra ação.")
             if ticket["status"] not in {"PENDING", "IN_REVIEW"}:
                 raise ConflictError("Este atendimento não está aberto.")
             if int(ticket["discord_id"]) == discord_id:
@@ -654,10 +632,6 @@ class TicketService:
                 )
             except aiosqlite.IntegrityError as exc:
                 raise ConflictError("Esta pessoa já participa do atendimento.") from exc
-            await connection.execute(
-                "UPDATE service_tickets SET updated_at=?, version=version+1 WHERE guild_id=? AND id=? AND version=?",
-                (now, guild_id, ticket_id, int(ticket["version"])),
-            )
             await self._event(
                 connection,
                 guild_id,
@@ -685,21 +659,9 @@ class TicketService:
         ticket_id: int,
         discord_id: int,
         actor_id: int,
-        *,
-        expected_version: int | None = None,
     ) -> bool:
         now = self.clock()
         async with self.database.transaction() as connection:
-            ticket = await (
-                await connection.execute(
-                    "SELECT * FROM service_tickets WHERE guild_id=? AND id=?",
-                    (guild_id, ticket_id),
-                )
-            ).fetchone()
-            if not ticket:
-                raise NotFoundError("Atendimento não encontrado.")
-            if expected_version is not None and int(ticket["version"]) != expected_version:
-                raise ConflictError("O atendimento foi atualizado por outra ação.")
             cursor = await connection.execute(
                 """
                 UPDATE ticket_participants SET removed_by=?, removed_at=?
@@ -709,10 +671,6 @@ class TicketService:
             )
             if cursor.rowcount != 1:
                 raise NotFoundError("Esta pessoa não participa do atendimento.")
-            await connection.execute(
-                "UPDATE service_tickets SET updated_at=?, version=version+1 WHERE guild_id=? AND id=? AND version=?",
-                (now, guild_id, ticket_id, int(ticket["version"])),
-            )
             await self._event(
                 connection,
                 guild_id,
@@ -846,8 +804,6 @@ class TicketService:
         ticket_id: int,
         actor_id: int,
         reason: str,
-        *,
-        expected_version: int | None = None,
     ):
         normalized_reason = reason.strip()
         if not normalized_reason:
@@ -861,8 +817,6 @@ class TicketService:
             ticket = await cursor.fetchone()
             if not ticket:
                 raise NotFoundError("Atendimento não encontrado.")
-            if expected_version is not None and int(ticket["version"]) != expected_version:
-                raise ConflictError("O atendimento foi atualizado por outra ação.")
             if ticket["status"] not in {"PENDING", "IN_REVIEW"}:
                 raise ConflictError("Este atendimento já foi encerrado.")
             cursor = await connection.execute(
@@ -870,9 +824,9 @@ class TicketService:
                 UPDATE service_tickets
                 SET status='CLOSED', updated_at=?, review_reason=COALESCE(review_reason, ?),
                     version=version+1
-                WHERE guild_id=? AND id=? AND status IN ('PENDING','IN_REVIEW') AND version=?
+                WHERE guild_id=? AND id=? AND status IN ('PENDING','IN_REVIEW')
                 """,
-                (now, normalized_reason, guild_id, ticket_id, int(ticket["version"])),
+                (now, normalized_reason, guild_id, ticket_id),
             )
             if cursor.rowcount != 1:
                 raise ConflictError("Este atendimento foi encerrado por outra pessoa.")
@@ -1023,8 +977,6 @@ class TicketService:
         ticket_id: int,
         actor_id: int,
         reason: str,
-        *,
-        expected_version: int | None = None,
     ):
         normalized_reason = reason.strip()
         if not normalized_reason:
@@ -1038,8 +990,6 @@ class TicketService:
             ticket = await cursor.fetchone()
             if not ticket:
                 raise NotFoundError("Atendimento não encontrado.")
-            if expected_version is not None and int(ticket["version"]) != expected_version:
-                raise ConflictError("O atendimento foi atualizado por outra ação.")
             cursor = await connection.execute(
                 "SELECT * FROM ticket_rooms WHERE guild_id=? AND ticket_id=?",
                 (guild_id, ticket_id),
@@ -1047,18 +997,8 @@ class TicketService:
             room = await cursor.fetchone()
             if not room:
                 raise NotFoundError("Sala do atendimento não encontrada.")
-            if ticket["status"] in {"PENDING", "IN_REVIEW"}:
-                if room["status"] == "OPEN":
-                    return ticket
-                raise ConflictError("O atendimento aberto não possui uma sala reabrível.")
-            if ticket["ticket_type"] != "TRANSFER" and ticket["status"] not in {
-                "CLOSED", "REJECTED", "CANCELLED"
-            }:
-                raise ConflictError(
-                    "Somente atendimentos encerrados, rejeitados ou cancelados podem ser reabertos."
-                )
             if room["status"] == "OPEN":
-                raise ConflictError("A sala já está aberta para este atendimento.")
+                return ticket
             transfer = None
             if ticket["ticket_type"] == "TRANSFER":
                 transfer_cursor = await connection.execute(
@@ -1080,9 +1020,9 @@ class TicketService:
                 UPDATE service_tickets
                 SET status='IN_REVIEW', updated_at=?, claimed_by=NULL, claimed_at=NULL,
                     version=version+1
-                WHERE guild_id=? AND id=? AND status NOT IN ('PENDING','IN_REVIEW') AND version=?
+                WHERE guild_id=? AND id=? AND status NOT IN ('PENDING','IN_REVIEW')
                 """,
-                (now, guild_id, ticket_id, int(ticket["version"])),
+                (now, guild_id, ticket_id),
             )
             if cursor.rowcount != 1:
                 raise ConflictError("O atendimento já foi reaberto por outra ação.")
@@ -1207,20 +1147,6 @@ class TicketService:
             (guild_id, limit),
         )
 
-    async def rooms_requiring_archive(self, guild_id: int, *, limit: int = 100):
-        """Return closed rooms whose Discord archive effect did not finish."""
-        return await self.database.fetchall(
-            """
-            SELECT ticket.* FROM service_tickets AS ticket
-            JOIN ticket_rooms AS room
-              ON room.guild_id=ticket.guild_id AND room.ticket_id=ticket.id
-            WHERE ticket.guild_id=? AND ticket.status IN ('CLOSED','APPROVED','REJECTED','CANCELLED')
-              AND room.status='CLOSED'
-            ORDER BY room.closed_at, room.id LIMIT ?
-            """,
-            (guild_id, limit),
-        )
-
     async def mine(self, guild_id: int, discord_id: int, *, limit: int = 10):
         return await self.database.fetchall(
             """
@@ -1329,7 +1255,6 @@ class TicketService:
         approved: bool,
         reason: str,
         approved_rank_id: int | None = None,
-        expected_version: int | None = None,
     ):
         normalized_reason = reason.strip()
         if not normalized_reason:
@@ -1359,8 +1284,6 @@ class TicketService:
                 raise NotFoundError("Protocolo de transferência não encontrado.")
             if transfer["status"] != "PENDING":
                 raise ConflictError("Esta transferência já foi analisada.")
-            if expected_version is not None and transfer["version"] != expected_version:
-                raise ConflictError("O protocolo mudou. Atualize o dossiê antes de decidir.")
 
             application_id = None
             target_rank = None
@@ -1493,7 +1416,6 @@ class TicketService:
         *,
         approved: bool,
         reason: str,
-        expected_version: int | None = None,
     ):
         if not reason.strip():
             raise ValidationError("Informe o motivo da decisão.")
@@ -1509,7 +1431,6 @@ class TicketService:
                 reviewer_id,
                 approved=False,
                 reason=reason,
-                expected_version=expected_version,
             )
         now = self.clock()
         async with self.database.transaction() as connection:
@@ -1520,8 +1441,6 @@ class TicketService:
             ticket = await cursor.fetchone()
             if not ticket:
                 raise NotFoundError("Atendimento não encontrado.")
-            if expected_version is not None and int(ticket["version"]) != expected_version:
-                raise ConflictError("O atendimento foi atualizado por outra ação.")
             if ticket["status"] not in {"PENDING", "IN_REVIEW"}:
                 raise ConflictError("Este atendimento já foi analisado.")
             application_id = None
@@ -1540,8 +1459,8 @@ class TicketService:
             cursor = await connection.execute(
                 """
                 UPDATE service_tickets SET status=?, reviewed_by=?, reviewed_at=?,
-                    review_reason=?, member_application_id=?, updated_at=?, version=version+1
-                WHERE guild_id=? AND id=? AND status IN ('PENDING','IN_REVIEW') AND version=?
+                    review_reason=?, member_application_id=?, updated_at=?
+                WHERE guild_id=? AND id=? AND status IN ('PENDING','IN_REVIEW')
                 """,
                 (
                     status,
@@ -1552,7 +1471,6 @@ class TicketService:
                     now,
                     guild_id,
                     ticket_id,
-                    int(ticket["version"]),
                 ),
             )
             if cursor.rowcount != 1:

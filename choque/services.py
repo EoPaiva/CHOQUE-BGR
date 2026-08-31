@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from .activity import ActivityService
 from .audit import AuditService
 from .career import CareerService
+from .course_system import CourseManagementService
 from .database import Database
 from .discipline import DisciplineService
 from .duty_patrols import DutyPatrolService
@@ -42,6 +43,7 @@ class Services:
     career: CareerService
     discipline: DisciplineService
     training: TrainingService
+    course_system: CourseManagementService
     activity: ActivityService
     requests: RequestService
     tickets: TicketService

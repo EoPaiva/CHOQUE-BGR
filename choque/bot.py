@@ -13,9 +13,9 @@ from .activity import ActivityService
 from .audit import AuditService
 from .career import CareerService
 from .config import AppConfig
+from .course_system import CourseManagementService
 from .database import Database
 from .discipline import DisciplineService
-from .discord_rate_limit import DiscordRestThrottle
 from .duty_patrols import DutyPatrolService
 from .errors import ChoqueError
 from .financial_aid import FinancialAidService
@@ -55,7 +55,6 @@ COGS = (
     "cogs.discipline_commands",
     "cogs.training_commands",
     "cogs.activity_commands",
-    "cogs.activity_events",
     "cogs.ticket_commands",
     "cogs.tag_commands",
     "cogs.status_commands",
@@ -74,12 +73,7 @@ class ChoqueBot(commands.Bot):
         intents = discord.Intents.default()
         intents.members = True
         intents.voice_states = True
-        self._discord_rest_throttle = DiscordRestThrottle()
-        super().__init__(
-            command_prefix=commands.when_mentioned,
-            intents=intents,
-            http_trace=self._discord_rest_throttle.trace_config(),
-        )
+        super().__init__(command_prefix=commands.when_mentioned, intents=intents)
         self.config = config
         self.check_mode = check_mode
         self.started_at = utc_now_ms()
@@ -108,11 +102,13 @@ class ChoqueBot(commands.Bot):
         career = CareerService(database, settings, audit, personnel, shifts)
         discipline = DisciplineService(database, audit)
         training = TrainingService(database, audit, settings=settings)
+        course_system = CourseManagementService(database, audit)
         activity = ActivityService(database, settings, audit, shifts)
         requests = RequestService(database, audit, clock=utc_now_ms)
         tickets = TicketService(database, settings, audit, members)
         rank_sync = RankSyncService(database, settings, audit)
         operations = OperationsService(database, settings, audit, shifts)
+        operations.personnel = personnel
         duty_patrols = DutyPatrolService(database, settings, audit, shifts, operations)
         recruitment = RecruitmentService(
             database,
@@ -141,6 +137,7 @@ class ChoqueBot(commands.Bot):
             career=career,
             discipline=discipline,
             training=training,
+            course_system=course_system,
             activity=activity,
             requests=requests,
             tickets=tickets,
@@ -160,9 +157,11 @@ class ChoqueBot(commands.Bot):
             await permissions.ensure_defaults(self.guild_id)
             cutover = await validated_source_cutover(database, self.guild_id)
             if cutover.active and cutover.target_guild_id:
+                await course_system.ensure_defaults(cutover.target_guild_id)
                 await recruitment.ensure_defaults(cutover.target_guild_id)
                 await recruitment_analysis.ensure_defaults(cutover.target_guild_id)
             elif not await source_cutover_is_read_only(database, self.guild_id):
+                await course_system.ensure_defaults(self.guild_id)
                 await recruitment.ensure_defaults(self.guild_id)
                 await recruitment_analysis.ensure_defaults(self.guild_id)
             await financial_aid.ensure_defaults(self.guild_id)

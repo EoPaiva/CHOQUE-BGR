@@ -990,6 +990,31 @@ class TrainingService:
             )
 
         if member:
+            # Global course rules (for example Regras Gerais / Corporativas) are evaluated by
+            # the same database-backed rule used by promotion eligibility.
+            global_rules = await (
+                await connection.execute(
+                    """SELECT r.required_course_id, c.name AS required_course_name
+                    FROM course_promotion_rules r JOIN course_catalog c ON c.id=r.required_course_id
+                    WHERE r.guild_id=? AND r.active=1 AND r.applies_to='ALL'
+                      AND r.effective_from<=? AND (r.effective_to IS NULL OR r.effective_to>?)
+                    ORDER BY r.id""",
+                    (guild_id, self.clock(), self.clock()),
+                )
+            ).fetchall()
+            for global_rule in global_rules:
+                if int(global_rule["required_course_id"]) == int(course["id"]):
+                    continue
+                completed = await (
+                    await connection.execute(
+                        "SELECT 1 FROM course_qualifications WHERE guild_id=? AND member_id=? AND course_id=? AND result='APPROVED' LIMIT 1",
+                        (guild_id, member["id"], global_rule["required_course_id"]),
+                    )
+                ).fetchone()
+                if completed is None:
+                    reasons.append(
+                        f"curso obrigatório {global_rule['required_course_name']} não concluído"
+                    )
             minimum_rank = course["minimum_rank_level"]
             if minimum_rank is not None and int(member["rank_level"]) < int(minimum_rank):
                 cursor = await connection.execute(
@@ -1001,7 +1026,9 @@ class TrainingService:
                 )
                 minimum_rank_row = await cursor.fetchone()
                 minimum_rank_name = (
-                    str(minimum_rank_row["name"]) if minimum_rank_row else f"nível {minimum_rank}"
+                    str(minimum_rank_row["name"])
+                    if minimum_rank_row
+                    else f"nível {minimum_rank}"
                 )
                 reasons.append(f"patente mínima não atendida: {minimum_rank_name}")
             history_guild_id, history_member = await self._canonical_member_context(
@@ -1180,9 +1207,7 @@ class TrainingService:
                     ),
                 )
             except aiosqlite.IntegrityError as exc:
-                raise ConflictError(
-                    "Você já possui uma solicitação pendente para esse curso."
-                ) from exc
+                raise ConflictError("Você já possui uma solicitação pendente para esse curso.") from exc
             application_id = int(cursor.lastrowid)
             await self.audit.record(
                 guild_id,
@@ -1203,7 +1228,9 @@ class TrainingService:
             "status": "PENDING",
         }
 
-    async def course_applications_mine(self, guild_id: int, discord_id: int, *, limit: int = 20):
+    async def course_applications_mine(
+        self, guild_id: int, discord_id: int, *, limit: int = 20
+    ):
         return await self.database.fetchall(
             """
             SELECT a.*, c.name AS course_name, c.course_role_id
@@ -1215,40 +1242,18 @@ class TrainingService:
             (guild_id, discord_id, limit),
         )
 
-    async def pending_course_applications(
-        self,
-        guild_id: int,
-        *,
-        limit: int = 25,
-        offset: int = 0,
-        query: str | None = None,
-    ):
-        safe_limit = max(1, min(int(limit), 100))
-        safe_offset = max(0, min(int(offset), 10_000))
-        normalized_query = (query or "").strip()[:100]
-        search_clause = ""
-        params: list[object] = [guild_id]
-        if normalized_query:
-            like = f"%{normalized_query.casefold()}%"
-            search_clause = """
-              AND (LOWER(COALESCE(m.mta_nick, '')) LIKE ?
-                   OR CAST(a.discord_id AS TEXT) LIKE ?
-                   OR LOWER(COALESCE(c.name, '')) LIKE ?)
-            """
-            params.extend((like, like, like))
-        params.extend((safe_limit, safe_offset))
+    async def pending_course_applications(self, guild_id: int, *, limit: int = 25):
         return await self.database.fetchall(
-            f"""
+            """
             SELECT a.*, c.name AS course_name, c.course_role_id,
                    c.passing_score, m.mta_nick
             FROM course_applications a
             JOIN course_catalog c ON c.id=a.course_id
             JOIN members m ON m.id=a.member_id
             WHERE a.guild_id=? AND a.status='PENDING'
-            {search_clause}
-            ORDER BY a.submitted_at, a.id LIMIT ? OFFSET ?
+            ORDER BY a.submitted_at, a.id LIMIT ?
             """,
-            tuple(params),
+            (guild_id, limit),
         )
 
     @block_source_cutover_writes("Cursos")
@@ -1260,7 +1265,6 @@ class TrainingService:
         *,
         approved: bool,
         reason: str,
-        expected_version: int | None = None,
     ) -> dict[str, object]:
         reason = self._required(reason, "o motivo da decisão")
         status = "APPROVED" if approved else "REJECTED"
@@ -1277,10 +1281,6 @@ class TrainingService:
             application = await cursor.fetchone()
             if not application:
                 raise NotFoundError("Solicitação de curso não encontrada.")
-            # Course applications predate versioned rows; their only mutable state is
-            # the PENDING -> terminal transition, so version 1 is the stable token.
-            if expected_version is not None and expected_version != 1:
-                raise ConflictError("A solicitação de curso foi atualizada por outra ação.")
             cursor = await connection.execute(
                 """
                 UPDATE course_applications
@@ -1312,5 +1312,4 @@ class TrainingService:
             "course_name": str(application["course_name"]),
             "status": status,
             "reason": reason,
-            "version": 1,
         }

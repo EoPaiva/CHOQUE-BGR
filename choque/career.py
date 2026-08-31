@@ -35,6 +35,7 @@ def _rank_lookup_keys(value: object) -> tuple[str, ...]:
     compact = normalized.replace(" ", "")
     return (normalized,) if compact == normalized else (normalized, compact)
 
+
 OFFICER_COMPETENCY_WEIGHTS: dict[str, int] = {
     "LIDERANCA": 10,
     "DISCIPLINA": 10,
@@ -51,36 +52,152 @@ OFFICER_COMPETENCY_WEIGHTS: dict[str, int] = {
 # Três perguntas por competência. A versão fica gravada no banco para que uma
 # alteração futura nunca mude o significado de candidaturas já enviadas.
 OFFICER_QUESTIONS: tuple[tuple[str, str, str], ...] = (
-    ("LIDERANCA", "SCENARIO", "Durante uma operação, parte da equipe perde a confiança no plano. Como você reorganiza a liderança?"),
-    ("LIDERANCA", "OPEN", "Descreva uma situação em que você precisou influenciar pessoas sem depender apenas da patente."),
-    ("LIDERANCA", "COMMAND", "Como você distribui autoridade e acompanha uma equipe sem centralizar todas as decisões?"),
-    ("DISCIPLINA", "SCENARIO", "Um militar competente descumpre um procedimento para obter um resultado rápido. Como você age?"),
-    ("DISCIPLINA", "OPEN", "Como você mantém disciplina e constância quando não há supervisão direta?"),
-    ("DISCIPLINA", "MANAGEMENT", "Como corrigiria atrasos repetidos de um integrante sem expô-lo desnecessariamente?"),
-    ("ETICA", "ETHICAL", "Uma ordem legítima pode prejudicar injustamente um terceiro. Como você avalia e documenta a situação?"),
-    ("ETICA", "CONFLICT", "Um amigo próximo é alvo de uma apuração sob sua responsabilidade. Quais salvaguardas você aplica?"),
-    ("ETICA", "OPEN", "Quais limites você nunca ultrapassaria para alcançar um resultado operacional?"),
-    ("DECISAO", "SCENARIO", "Você recebe informações incompletas e precisa decidir rapidamente. Qual é seu processo?"),
-    ("DECISAO", "PRIORITIZATION", "Priorize segurança, missão, comunicação e velocidade em uma ocorrência crítica e justifique."),
-    ("DECISAO", "OPEN", "Conte uma decisão difícil que você revisaria hoje e explique o aprendizado."),
-    ("COMUNICACAO", "COMMAND", "Como transmite uma ordem complexa para garantir entendimento e possibilidade de confirmação?"),
-    ("COMUNICACAO", "CONFLICT", "Dois setores interpretam a mesma orientação de maneiras opostas. Como você alinha os envolvidos?"),
-    ("COMUNICACAO", "OPEN", "Como adapta sua comunicação para novatos, pares e superiores sem perder objetividade?"),
-    ("CONFLITOS", "CONFLICT", "Dois militares entram em conflito durante a operação. Como intervém sem comprometer a missão?"),
-    ("CONFLITOS", "SCENARIO", "Uma crítica pública injusta é dirigida a você. Como responde no momento e depois?"),
+    (
+        "LIDERANCA",
+        "SCENARIO",
+        "Durante uma operação, parte da equipe perde a confiança no plano. Como você reorganiza a liderança?",
+    ),
+    (
+        "LIDERANCA",
+        "OPEN",
+        "Descreva uma situação em que você precisou influenciar pessoas sem depender apenas da patente.",
+    ),
+    (
+        "LIDERANCA",
+        "COMMAND",
+        "Como você distribui autoridade e acompanha uma equipe sem centralizar todas as decisões?",
+    ),
+    (
+        "DISCIPLINA",
+        "SCENARIO",
+        "Um militar competente descumpre um procedimento para obter um resultado rápido. Como você age?",
+    ),
+    (
+        "DISCIPLINA",
+        "OPEN",
+        "Como você mantém disciplina e constância quando não há supervisão direta?",
+    ),
+    (
+        "DISCIPLINA",
+        "MANAGEMENT",
+        "Como corrigiria atrasos repetidos de um integrante sem expô-lo desnecessariamente?",
+    ),
+    (
+        "ETICA",
+        "ETHICAL",
+        "Uma ordem legítima pode prejudicar injustamente um terceiro. Como você avalia e documenta a situação?",
+    ),
+    (
+        "ETICA",
+        "CONFLICT",
+        "Um amigo próximo é alvo de uma apuração sob sua responsabilidade. Quais salvaguardas você aplica?",
+    ),
+    (
+        "ETICA",
+        "OPEN",
+        "Quais limites você nunca ultrapassaria para alcançar um resultado operacional?",
+    ),
+    (
+        "DECISAO",
+        "SCENARIO",
+        "Você recebe informações incompletas e precisa decidir rapidamente. Qual é seu processo?",
+    ),
+    (
+        "DECISAO",
+        "PRIORITIZATION",
+        "Priorize segurança, missão, comunicação e velocidade em uma ocorrência crítica e justifique.",
+    ),
+    (
+        "DECISAO",
+        "OPEN",
+        "Conte uma decisão difícil que você revisaria hoje e explique o aprendizado.",
+    ),
+    (
+        "COMUNICACAO",
+        "COMMAND",
+        "Como transmite uma ordem complexa para garantir entendimento e possibilidade de confirmação?",
+    ),
+    (
+        "COMUNICACAO",
+        "CONFLICT",
+        "Dois setores interpretam a mesma orientação de maneiras opostas. Como você alinha os envolvidos?",
+    ),
+    (
+        "COMUNICACAO",
+        "OPEN",
+        "Como adapta sua comunicação para novatos, pares e superiores sem perder objetividade?",
+    ),
+    (
+        "CONFLITOS",
+        "CONFLICT",
+        "Dois militares entram em conflito durante a operação. Como intervém sem comprometer a missão?",
+    ),
+    (
+        "CONFLITOS",
+        "SCENARIO",
+        "Uma crítica pública injusta é dirigida a você. Como responde no momento e depois?",
+    ),
     ("CONFLITOS", "MANAGEMENT", "Como diferencia discordância saudável de insubordinação?"),
-    ("PLANEJAMENTO", "PRIORITIZATION", "Monte as prioridades para uma operação com equipe reduzida e recursos limitados."),
-    ("PLANEJAMENTO", "SCENARIO", "O plano principal falha nos primeiros minutos. Como aciona contingência e comunica a mudança?"),
-    ("PLANEJAMENTO", "OPEN", "Quais indicadores usa para saber se um plano está funcionando antes do resultado final?"),
-    ("GESTAO_DE_PESSOAS", "MANAGEMENT", "Um integrante apresenta queda de desempenho. Como investiga, apoia e cobra evolução?"),
-    ("GESTAO_DE_PESSOAS", "SCENARIO", "Você precisa formar um sucessor. Como escolhe e desenvolve essa pessoa?"),
-    ("GESTAO_DE_PESSOAS", "OPEN", "Como reconhece mérito sem criar favoritismo ou competição prejudicial?"),
-    ("OPERACIONAL", "SCENARIO", "A situação no terreno diverge do briefing. Quais verificações faz antes de adaptar a operação?"),
-    ("OPERACIONAL", "PRIORITIZATION", "Em risco crescente, como equilibra preservação da equipe, contenção e continuidade da missão?"),
-    ("OPERACIONAL", "COMMAND", "Como registra e transmite uma passagem de comando durante uma ocorrência prolongada?"),
-    ("RESPONSABILIDADE", "ETHICAL", "Uma decisão sua causa um resultado ruim apesar de ter seguido o procedimento. Como presta contas?"),
-    ("RESPONSABILIDADE", "OPEN", "Como documenta decisões importantes para permitir auditoria e aprendizado posterior?"),
-    ("RESPONSABILIDADE", "MANAGEMENT", "Como reage quando identifica um erro próprio antes que outra pessoa o perceba?"),
+    (
+        "PLANEJAMENTO",
+        "PRIORITIZATION",
+        "Monte as prioridades para uma operação com equipe reduzida e recursos limitados.",
+    ),
+    (
+        "PLANEJAMENTO",
+        "SCENARIO",
+        "O plano principal falha nos primeiros minutos. Como aciona contingência e comunica a mudança?",
+    ),
+    (
+        "PLANEJAMENTO",
+        "OPEN",
+        "Quais indicadores usa para saber se um plano está funcionando antes do resultado final?",
+    ),
+    (
+        "GESTAO_DE_PESSOAS",
+        "MANAGEMENT",
+        "Um integrante apresenta queda de desempenho. Como investiga, apoia e cobra evolução?",
+    ),
+    (
+        "GESTAO_DE_PESSOAS",
+        "SCENARIO",
+        "Você precisa formar um sucessor. Como escolhe e desenvolve essa pessoa?",
+    ),
+    (
+        "GESTAO_DE_PESSOAS",
+        "OPEN",
+        "Como reconhece mérito sem criar favoritismo ou competição prejudicial?",
+    ),
+    (
+        "OPERACIONAL",
+        "SCENARIO",
+        "A situação no terreno diverge do briefing. Quais verificações faz antes de adaptar a operação?",
+    ),
+    (
+        "OPERACIONAL",
+        "PRIORITIZATION",
+        "Em risco crescente, como equilibra preservação da equipe, contenção e continuidade da missão?",
+    ),
+    (
+        "OPERACIONAL",
+        "COMMAND",
+        "Como registra e transmite uma passagem de comando durante uma ocorrência prolongada?",
+    ),
+    (
+        "RESPONSABILIDADE",
+        "ETHICAL",
+        "Uma decisão sua causa um resultado ruim apesar de ter seguido o procedimento. Como presta contas?",
+    ),
+    (
+        "RESPONSABILIDADE",
+        "OPEN",
+        "Como documenta decisões importantes para permitir auditoria e aprendizado posterior?",
+    ),
+    (
+        "RESPONSABILIDADE",
+        "MANAGEMENT",
+        "Como reage quando identifica um erro próprio antes que outra pessoa o perceba?",
+    ),
 )
 
 OFFICER_RED_FLAG_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -269,12 +386,6 @@ class CareerService:
             member = await cursor.fetchone()
             if not member:
                 raise NotFoundError("Membro ou patente atual não encontrados.")
-            latest_action = await (await connection.execute(
-                "SELECT movement_kind FROM personnel_actions WHERE guild_id=? AND member_id=? ORDER BY id DESC LIMIT 1",
-                (guild_id, member["id"]),
-            )).fetchone()
-            if latest_action and latest_action["movement_kind"] in {"CORRECTION", "REVERSAL"}:
-                return {"status": "BLOCKED_MANUAL_REVISION", "rank_name": member["rank_name"]}
             cursor = await connection.execute(
                 """
                 SELECT cpr.*, tr.name AS to_rank_name, tr.prefix AS to_prefix,
@@ -293,6 +404,30 @@ class CareerService:
                     else "MANUAL_ONLY"
                 )
                 return {"status": status, "rank_name": member["rank_name"]}
+
+            required_rule = await (
+                await connection.execute(
+                    """SELECT r.*, c.name AS course_name FROM course_promotion_rules r
+                    JOIN course_catalog c ON c.id=r.required_course_id
+                    WHERE r.guild_id=? AND r.active=1 AND r.effective_from<=?
+                      AND (r.effective_to IS NULL OR r.effective_to>?)
+                      AND r.block_automatic=1 AND r.applies_to='ALL'
+                    ORDER BY r.id LIMIT 1""",
+                    (guild_id, now, now),
+                )
+            ).fetchone()
+            if required_rule:
+                completed = await (
+                    await connection.execute(
+                        "SELECT 1 FROM course_qualifications WHERE guild_id=? AND member_id=? AND course_id=? AND result='APPROVED' LIMIT 1",
+                        (guild_id, member["id"], required_rule["required_course_id"]),
+                    )
+                ).fetchone()
+                if not completed:
+                    return {
+                        "status": "BLOCKED_COURSE_REQUIREMENT",
+                        "reason": f"PROMOÇÃO BLOQUEADA: curso obrigatório {required_rule['course_name']} não concluído.",
+                    }
 
             cursor = await connection.execute(
                 """
@@ -313,9 +448,10 @@ class CareerService:
 
             if member["status"] != "ACTIVE":
                 return {"status": "BLOCKED_STATUS", "member_status": member["status"]}
-            if not str(member["mta_nick"] or "").strip() or not str(
-                member["character_id"] or ""
-            ).strip():
+            if (
+                not str(member["mta_nick"] or "").strip()
+                or not str(member["character_id"] or "").strip()
+            ):
                 return {"status": "BLOCKED_IDENTITY"}
             if str(member["rank_sync_status"] or "SYNCED") != "SYNCED":
                 return {
@@ -364,9 +500,7 @@ class CareerService:
             )
             if update.rowcount != 1:
                 raise ConflictError("A patente ou situação do membro mudou durante a progressão.")
-            reason = (
-                "Progressão automática por horas válidas e permanência mínima na patente."
-            )
+            reason = "Progressão automática por horas válidas e permanência mínima na patente."
             cursor = await connection.execute(
                 """
                 INSERT INTO personnel_actions(
@@ -487,7 +621,9 @@ class CareerService:
             "discord_sync": "PENDING",
         }
 
-    async def process_all(self, guild_id: int, *, source: str = "RECOVERY") -> list[dict[str, object]]:
+    async def process_all(
+        self, guild_id: int, *, source: str = "RECOVERY"
+    ) -> list[dict[str, object]]:
         rows = await self.database.fetchall(
             """
             SELECT discord_id FROM members
@@ -497,9 +633,7 @@ class CareerService:
         )
         results: list[dict[str, object]] = []
         for row in rows:
-            result = await self.process_member(
-                guild_id, int(row["discord_id"]), source=source
-            )
+            result = await self.process_member(guild_id, int(row["discord_id"]), source=source)
             if result["status"] == "PROMOTED":
                 results.append(result)
         return results
@@ -531,8 +665,7 @@ class CareerService:
             else "career_negative_merit_categories"
         )
         configured_categories = [
-            str(value)
-            for value in await self.settings.get(guild_id, category_setting, [])
+            str(value) for value in await self.settings.get(guild_id, category_setting, [])
         ]
         configured_by_key = {
             normalize_stylized_label(value): value for value in configured_categories
@@ -644,9 +777,7 @@ class CareerService:
         )
         return [dict(row) for row in rows]
 
-    async def ensure_officer_questionnaire(
-        self, guild_id: int, actor_id: int | None
-    ) -> int:
+    async def ensure_officer_questionnaire(self, guild_id: int, actor_id: int | None) -> int:
         active = await self.database.fetchone(
             """
             SELECT id FROM officer_questionnaire_versions
@@ -806,9 +937,7 @@ class CareerService:
         )
         return max(0, int(row["total_ms"] if row else 0))
 
-    async def officer_eligibility(
-        self, guild_id: int, discord_id: int
-    ) -> dict[str, object]:
+    async def officer_eligibility(self, guild_id: int, discord_id: int) -> dict[str, object]:
         member = await self.database.fetchone(
             """
             SELECT m.id, m.status, m.mta_nick, m.character_id,
@@ -865,9 +994,10 @@ class CareerService:
         missing: list[str] = []
         if member["status"] != "ACTIVE":
             missing.append("STATUS")
-        if not str(member["mta_nick"] or "").strip() or not str(
-            member["character_id"] or ""
-        ).strip():
+        if (
+            not str(member["mta_nick"] or "").strip()
+            or not str(member["character_id"] or "").strip()
+        ):
             missing.append("IDENTIDADE")
         if str(member["identity_sync_status"] or "") != "SYNCED" or not bool(
             member["discord_present"]
@@ -901,9 +1031,7 @@ class CareerService:
             "active_application": dict(active) if active else None,
         }
 
-    async def start_officer_application(
-        self, guild_id: int, discord_id: int
-    ) -> dict[str, object]:
+    async def start_officer_application(self, guild_id: int, discord_id: int) -> dict[str, object]:
         existing = await self.database.fetchone(
             """
             SELECT * FROM officer_applications
@@ -1138,9 +1266,7 @@ class CareerService:
             )
             scores.append((int(row["question_id"]), score, rationale))
             for flag in flags:
-                red_flags.append(
-                    {"question_number": int(row["question_number"]), "reason": flag}
-                )
+                red_flags.append({"question_number": int(row["question_number"]), "reason": flag})
         competencies = {
             competency: round(sum(values) / len(values), 2)
             for competency, values in competency_scores.items()
@@ -1212,9 +1338,7 @@ class CareerService:
             answer_count = int((await cursor.fetchone())["total"])
             if answer_count != 30:
                 raise ValidationError("Responda as 30 perguntas antes de enviar.")
-            report, scores = await self._analyze_officer_application(
-                connection, application_id
-            )
+            report, scores = await self._analyze_officer_application(connection, application_id)
             await connection.executemany(
                 """
                 INSERT INTO officer_question_scores(
@@ -1388,9 +1512,7 @@ class CareerService:
                 raise PermissionDenied("Somente o responsável atual pode decidir.")
             if application["status"] not in {"IN_REVIEW", "INTERVIEW_REQUIRED"}:
                 raise ConflictError("A candidatura não está em decisão.")
-            resubmit_after = (
-                now + cooldown_days * 24 * HOUR_MS if decision == "REJECTED" else None
-            )
+            resubmit_after = now + cooldown_days * 24 * HOUR_MS if decision == "REJECTED" else None
             update = await connection.execute(
                 """
                 UPDATE officer_applications
@@ -1535,9 +1657,7 @@ class CareerService:
             "events": [dict(row) for row in events],
         }
         if reviewer:
-            payload["score_summary"] = json.loads(
-                str(application["score_summary_json"] or "{}")
-            )
+            payload["score_summary"] = json.loads(str(application["score_summary_json"] or "{}"))
             payload["analysis_report"] = json.loads(
                 str(application["analysis_report_json"] or "{}")
             )
@@ -1617,7 +1737,7 @@ class CareerService:
             FROM officer_applications oa
             JOIN members m ON m.id=oa.member_id
             LEFT JOIN ranks r ON r.id=m.rank_id
-            WHERE {' AND '.join(filters)}
+            WHERE {" AND ".join(filters)}
             ORDER BY CASE WHEN oa.status='SUBMITTED' THEN 0 ELSE 1 END,
                      COALESCE(oa.submitted_at, oa.created_at), oa.id
             LIMIT ?
@@ -1668,9 +1788,7 @@ class CareerService:
                 raise NotFoundError("Candidatura não encontrada.")
             if int(application["discord_id"]) == actor_id:
                 raise PermissionDenied("Você não pode avaliar a própria candidatura.")
-            if application["assigned_to"] is None or int(
-                application["assigned_to"]
-            ) != actor_id:
+            if application["assigned_to"] is None or int(application["assigned_to"]) != actor_id:
                 raise PermissionDenied("Somente o responsável atual pode registrar notas.")
             if application["status"] not in {"IN_REVIEW", "INTERVIEW_REQUIRED"}:
                 raise ConflictError("A candidatura não está em avaliação.")
@@ -1745,9 +1863,7 @@ class CareerService:
                 raise NotFoundError("Candidatura não encontrada.")
             if int(application["discord_id"]) == actor_id:
                 raise PermissionDenied("Você não pode entrevistar a si próprio.")
-            if application["assigned_to"] is None or int(
-                application["assigned_to"]
-            ) != actor_id:
+            if application["assigned_to"] is None or int(application["assigned_to"]) != actor_id:
                 raise PermissionDenied("Somente o responsável atual pode registrar a entrevista.")
             if application["status"] not in {"IN_REVIEW", "INTERVIEW_REQUIRED"}:
                 raise ConflictError("A candidatura não está em etapa de entrevista.")

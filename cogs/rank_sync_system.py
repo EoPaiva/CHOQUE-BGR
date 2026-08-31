@@ -10,7 +10,6 @@ import discord
 from discord.ext import commands
 
 from choque.models import MemberStatus
-from choque.rank_catalog import functional_nickname_prefix_for_name
 from choque.rank_sync import ReconciliationSummary
 
 LOGGER = logging.getLogger(__name__)
@@ -313,18 +312,12 @@ class RankSyncSystem(commands.Cog):
         relevant_roles = await self.services.rank_sync.role_change_is_relevant(
             after.guild.id, before_ids, after_ids
         )
-        changed_ids = before_ids.symmetric_difference(after_ids)
-        live_group_role_change = any(
-            int(role.id) in changed_ids
-            and functional_nickname_prefix_for_name(str(role.name))
-            for role in (*before.roles, *after.roles)
-        )
         nickname_changed = before.nick != after.nick and bool(
             await self.services.settings.get(
                 after.guild.id, "enforce_member_nickname", True
             )
         )
-        if relevant_roles or live_group_role_change or nickname_changed:
+        if relevant_roles or nickname_changed:
             await self._schedule(
                 after,
                 source=(

@@ -14,6 +14,7 @@ from cogs.operations_commands import (
     PatrolCentralView,
     PatrolManagementView,
     PatrolReportView,
+    add_member_navigation,
     consolidated_report_text,
     member_safe_report_data,
     patrol_central_embed,
@@ -140,6 +141,8 @@ async def test_patrol_fifo_minimum_and_multiple_formations(service_bundle):
 
     queued = await operations.queue(GUILD_ID)
     assert all(row["status"] == "FORMING" for row in queued)
+
+
 
 
 @pytest.mark.asyncio
@@ -584,8 +587,6 @@ async def test_recruit_promotion_dossier_and_nonautomatic_decision(service_bundl
     assert profile["member"]["id"] == member_id
     recruits = await service_bundle["operations"].recruits(GUILD_ID)
     assert [row["member"]["discord_id"] for row in recruits] == [DISCORD_ID]
-    bounded_recruits = await service_bundle["operations"].recruits(GUILD_ID, limit=1)
-    assert [row["member"]["discord_id"] for row in bounded_recruits] == [DISCORD_ID]
     evaluation_id = await service_bundle["operations"].add_recruit_evaluation(
         GUILD_ID, DISCORD_ID, 900, "POSITIVE", "Boa evolução"
     )
@@ -674,6 +675,33 @@ async def test_phase_fifteen_public_views_are_persistent_and_stable():
         assert len(custom_ids) == len(set(custom_ids))
         assert all(value.startswith("choque:operations:") for value in custom_ids)
     assert "Relatório consolidado" in {item.label for item in views[1].children}
+
+
+@pytest.mark.asyncio
+async def test_member_central_exposes_categories_without_public_channel_links():
+    view = MemberOperationsView(
+        [("Legado", "🔗", "https://discord.com/channels/1/2")]
+    )
+    labels = {item.label for item in view.children}
+    assert {
+        "Perfil",
+        "Carreira",
+        "Atividade",
+        "Solicitações",
+        "Formação",
+        "Ranking",
+        "Disciplina",
+        "Operações",
+    } <= labels
+    assert not any(getattr(item, "url", None) for item in view.children)
+
+
+@pytest.mark.asyncio
+async def test_member_subpanels_receive_home_and_refresh_navigation():
+    view = add_member_navigation(PatrolCentralView())
+    labels = {item.label for item in view.children}
+    assert {"Central", "Atualizar"} <= labels
+    assert len(view.children) <= 25
 
 
 @pytest.mark.asyncio

@@ -16,16 +16,9 @@ Discord, com Centro de Comando Web sobre as mesmas regras de domínio.
 continuam humanas; toda mutação relevante é autorizada no backend, persistida com auditoria e
 sincronizada com o Discord de forma recuperável.
 
-**Status geral:** sistema em produção na migration **58**; a branch `Desenvolvimento` contém a
- migration **59** da política de desligamento, ainda não promovida nem executada em produção.
-Revisões de carreira, motivo público versionado e recovery de boletins publicados após backup
-frio, restore drill e ensaio de migração em cópia. Integridade/FK, processos e HTTP verificados.
-Código `f3cd9e3` promovido por PR13 (`08104d7`); Web READY no domínio principal.
-Evidências: `docs/RELEASE_V57_20260828.md`; fila: `docs/CONTINUATION_20260828.md`.
-Entrega do recorte não equivale ao encerramento integral dos prompts mestres: QA/performance
-adiados. Fonte original do mestre 65 recuperada e conferida em 28/08/2026; cobertura integral
-auditada em `docs/PROMPT_MASTER_COVERAGE_20260828.md`. Novo Analytics validado somente localmente,
-sem alterar a versão publicada. Estado mais recente em `SESSION_HANDOFF.md`.
+**Status geral:** sistema amplo já operado em produção, com evolução local incremental. O código
+local possui migrations até a versão 53. O último estado de produção registrado na documentação do
+repositório é a migration 46; isso não foi revalidado ao vivo nesta inicialização.
 
 ## 2. Stack
 
@@ -86,7 +79,6 @@ Componentes principais:
 
 ```text
 /
-├── AGENTS.md                 # regras operacionais e fluxo Git do repositório
 ├── BOOTSTRAP_PROMPT.md       # protocolo para assumir uma sessão
 ├── PROJECT_STATE.md          # estado estrutural permanente
 ├── SESSION_HANDOFF.md        # checkpoint operacional atual
@@ -133,10 +125,7 @@ cargo apresentado pela interface não constitui autorização.
 ### D004 — Decisão humana em fluxos sensíveis
 
 Recrutamento, punições, promoções, transferências e avaliações assistidas não podem produzir decisão
-administrativa automática. A única exceção explícita é a política de desligamento do efetivo:
-somente ausência de tag por 2 dias ou Recruta/Soldado sem ponto por 2 dias pode gerar desligamento
-automático, sempre com auditoria, punição e fila de sincronização Discord; patentes superiores
-geram apenas alerta para confirmação humana.
+administrativa automática. Análises e indicadores são apenas evidência para um responsável humano.
 
 ### D005 — Identidade por IDs estáveis
 
@@ -149,19 +138,6 @@ Novas sessões começam por `PROJECT_STATE.md` e `SESSION_HANDOFF.md`, validam o
 continuam da próxima ação exata. Informações permanentes ficam aqui; o delta temporário fica no
 handoff.
 
-Todo desenvolvimento ocorre na branch única `Desenvolvimento`. Commits e pushes futuros não usam
-branches por tarefa. A `main` é somente destino de promoção, após gates e autorização explícita do
-proprietário; publicar em `Desenvolvimento` não autoriza deploy ou qualquer mutação em produção.
-
-### D007 — Edição controlada da avaliação
-
-O retorno a respostas de recrutamento é decidido pelo serviço a partir do snapshot imutável da
-questão. `allow_back` não pode ser sobreposto pelo navegador; reabrir rotaciona o token, preserva o
-prazo original, mantém no máximo uma questão ativa e registra o evento no histórico. Questão
-expirada ou bloqueada permanece finalizada. No navegador, dirty guard e retry dependem da diferença
-entre a resposta atual e o último rascunho confirmado pelo servidor; nunca de um aviso visual
-isolado.
-
 ## 6. Regras e invariantes
 
 - Não publicar slash commands, prefix commands ou comandos de texto na guild; a operação é visual.
@@ -169,9 +145,7 @@ isolado.
 - Não executar efeitos externos antes do commit transacional correspondente.
 - Não rodar duas instâncias contra o mesmo SQLite.
 - Não inferir permissão, patente ou identidade por texto/nome visual.
-- Não reduzir patente automaticamente nem aplicar punição/desligamento por indicador de atividade;
-  a exceção de desligamento automático por tag ausente ou falta de ponto de Recruta/Soldado segue
-  a regra D004 e não se baseia em score.
+- Não reduzir patente automaticamente nem aplicar punição/desligamento por indicador.
 - Não representar dados simulados como produção.
 - Não remover funções existentes em reformulações visuais.
 - Alterações de schema exigem migration segura, backup e teste sobre cópia antes do rollout.
@@ -216,8 +190,6 @@ isolado.
   de desligamento com motivo público fechado pelo perfil canônico do responsável.
 - **Treinamentos e cursos:** catálogo, inscrições, resultados, requisitos e qualificações.
 - **Recrutamento e análise:** candidatura versionada, OAuth e análise somente consultiva.
-- **Identidade pública de recrutamento:** OAuth Discord como única autoridade do candidato, prova
-  HMAC BFF→API e posse da conta separada de membership na migration 55; ainda não promovido.
 - **Tickets e transferências:** salas privadas, fila, protocolo, timeline e integração ao cadastro.
 - **Unidades especiais:** candidaturas, vínculos e sincronização multi-servidor.
 - **Configuração, status e segurança:** painéis persistentes, módulos, auditoria e readiness.
@@ -272,52 +244,6 @@ isolado.
   demonstrou que a fase permanece parcial: jornada pública, regressão visual autenticada e várias
   superfícies administrativas ainda precisam de redesign estrutural. A execução completa está em
   `docs/SITE_REFORMULATION_EXECPLAN.md`.
-- Na jornada pública local, P1.1–P1.9 e o P1.10 automatizado estão concluídos em
-  `Desenvolvimento`: requisitos e progresso
-  factuais, navegação anterior controlada, autosave resiliente, revisão privada/read-only e
-  confirmação irreversível separada, sucesso comprovado por `SUBMITTED` e retomada entre
-  dispositivos pela mesma conta OAuth, com recovery/loading específicos. A matriz pública cobre
-  320/390/768/1024/1440/1920, viewport CSS equivalente a zoom 125%, teclado, nomes acessíveis e
-  reduced motion. Zoom real e leitor de tela permanecem gates humanos antes de promoção.
-- O P2.1 registra em `docs/SITE_REFORMULATION_MAP.md` as 45 rotas de página, seis wireframes,
-  fronteiras dos componentes atuais, estratégia mobile, migração incremental e checklist de
-  regressão. O P2.2 substitui screenshots avulsos por 16 baselines comparáveis de login, acesso
-  negado, status e recrutamento em 390/768/1440/1920 px. O P2.3 acrescenta uma sessão Auth.js real,
-  API fixture local HMAC/fail-closed/read-only sem bypass em `web/src` e seis baselines para
-  dashboard, fila e dossiê em 390/1440. O P2.4 extraiu `FilterBar` entre recrutamento e oficialato
-  e `Timeline` entre a candidatura pública e o dossiê de recrutamento, `DomainCard` entre catálogo
-  de cursos e prévia de questões e `FormFeedback` nos dois formulários transacionais de
-  recrutamento. `DecisionPanel`, tooltip e toast não foram criados por falta de contrato real;
-  `ChartFrame` aguarda DTOs do P5. O P3.1 adiciona ao dashboard atividade recente a partir de
-  `changes.events`, filtrada pela capacidade já existente e sem renderizar payload interno. O P3.2
-  entrega capacidades explícitas e ações rápidas de prontidão, patrulhas, inbox e mudanças sem
-  inferir permissões entre rotas. O P3.3 entrega snapshot, resumo e alertas semanais factuais em
-  Readiness sem alegar tendência antes de existir comparação temporal. O P3.4 entrega filtro
-  canônico 1/7/30 e timeline factual em Changes, sem renderizar payload interno nem alterar o
-  backend. O P3.5 entrega filtro 50/100/150/250 e cronologia semântica em Audit, preservando ação,
-  responsável, alvo, motivo, entrega e correlação, sem expor JSON interno; também mantém o link da
-  rota ativa visível no menu lateral. O P3.6 amplia Perfil com o dossiê factual do próprio militar:
-  identidade, funções/acesso, horas válidas, patrulhas, tempo na patente, situação, qualificações e
-  históricos funcional/disciplinar, somente leitura e sem inventar avatar. O P3.7 entrega em
-  Membros busca e filtro canônicos, hierarquia por patente, funções, situação, atividade e tabela
-  factual com navegação para o dossiê, preservando `member.view`, escopo da guild e limite 250. P3.8
-  audita o RBAC/contrato real de `/members/[id]`, aplica DTO server-side sem campos internos,
-  preserva Discord snowflakes como texto e reorganiza o dossiê em seções progressivas/recolhíveis;
-  avatar permanece condicionado a campo factual autorizado. P3.9 já auditou os contratos reais de
-  Carreira/Oficialato e corrigiu a serialização lossless de snowflakes em `/v1/career`, com RED/GREEN
-  cobrindo um ID acima de `Number.MAX_SAFE_INTEGER`. O corte visual P3.9 entrega progresso factual
-  de horas sem afirmar elegibilidade, timeline de movimentações e estados reais da fila de
-  oficialato, com contagens explicitamente limitadas ao recorte de até 100 registros. Decisões
-  permanecem humanas no dossiê. P4.1 projeta DTO disciplinar mínimo e entrega gravidades, prazos,
-  detalhes nativos e histórico factual, sem mudar o status por cálculo de frontend. P4.2 minimiza
-  o payload de Cursos/Treinamentos e renderiza descrição/regras, requisitos de cargo, ocupação e
-  histórico agregado. P4.3 adiciona fila/dossiê de Transferências em `/v1/transfers` e
-  `/transfers`, com TRF-ID, DTO mínimo, isolamento de guild, teto de patente, versão transacional,
-  concorrência/replay protegidos e duas decisões separadas (`ticket.review` e
-  `recruitment.review`). O vínculo de cadastro é derivado do protocolo e o Inbox genérico não
-  contorna o fluxo. Ações Web de ADV/Cursos e suporte de versão no modal Discord continuam
-  pendentes; próximo corte: Tickets.
-  O Firefox deste PC não inicia por erro SideBySide do Windows.
 
 ### Planejado
 
@@ -333,9 +259,10 @@ isolado.
 4. Atualizar este arquivo só para mudanças duradouras de arquitetura, regra, stack ou estrutura.
 5. Atualizar `SESSION_HANDOFF.md` nos checkpoints operacionais relevantes.
 6. Não registrar raciocínio interno, conversa, secrets ou outputs extensos.
-7. Antes de trocar de máquina ou sessão, fechar um checkpoint seguro, atualizar
-   `PROJECT_HANDOFF.md`, este arquivo, `SESSION_HANDOFF.md` e o ExecPlan; fazer o mesmo quando a
-   janela de contexto se aproximar de 10% restante, ou antecipar por sinais conservadores quando a
-   porcentagem não estiver disponível. Enviar os checkpoints para a branch `Desenvolvimento` do
-   repositório canônico. Não criar branches por tarefa nem promover para `main` sem gates e ordem
-   explícita do proprietário.
+7. Quando a janela de contexto se aproximar de 10% restante, parar de abrir novos cortes e atualizar
+   `PROJECT_STATE.md`, `PROJECT_HANDOFF.md`, `SESSION_HANDOFF.md`,
+   `docs/SITE_REFORMULATION_EXECPLAN.md`, `docs/SITE_REFORMULATION_HANDOFF.md` e
+   `docs/CROSS_MACHINE_CONTINUATION.md` com o estado corrente. Dos 10% aos 5% executar somente
+   gates, revisão, reconciliação remota, correções do checkpoint, commit e push. Se a porcentagem não
+   estiver disponível, antecipar por sinais conservadores. Enviar somente blocos íntegros e
+   validados para `private/main`; o remoto público não é destino desta fila sem ordem explícita.

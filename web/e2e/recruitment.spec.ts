@@ -11,8 +11,9 @@ test("recruitment portal keeps its public military layout without exposing data"
     page.getByRole("heading", { name: "Simples do início ao resultado." }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: /Iniciar candidatura/i })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Confira antes de iniciar." })).toBeVisible();
-  await expect(page.getByText("Conta Discord confirmada por OAuth").first()).toBeVisible();
+  // The public shell must keep its structure even when the API is unavailable;
+  // the campaign count is intentionally rendered as a safe fallback then.
+  await expect(page.getByText(/QUESTÕES/, { exact: false }).first()).toBeVisible();
   await expect(
     page.getByText("Decisão final sempre realizada por pessoa autorizada."),
   ).toBeVisible();

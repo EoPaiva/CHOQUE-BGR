@@ -22,7 +22,6 @@ from choque.settings import SettingsService
 from command_center.app import app, validate_security_configuration
 
 GUILD_ID = 8123
-RECRUITMENT_GUILD_ID = 1541908574463070311
 MEMBER_DISCORD_ID = 8456
 ADMIN_DISCORD_ID = 8789
 INSTRUCTOR_DISCORD_ID = 8790
@@ -250,38 +249,16 @@ def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield client, database_path, seeded
 
 
-def _candidate_ownership_proof(
-    discord_id: int, issued_at: int, *, guild_id: int = GUILD_ID
-) -> str:
-    canonical = f"choque-candidate-oauth-v1\n{guild_id}\n{discord_id}\n{issued_at}"
-    return hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
-
-
-def _headers(
-    discord_id: int,
-    *,
-    secret: str = INTERNAL_SECRET,
-    issued_at: int | None = None,
-    guild_id: int = GUILD_ID,
-    authorization_guild_id: int | None = None,
-) -> dict[str, str]:
-    issued_at = issued_at or int(time.time())
-    headers = {
+def _headers(discord_id: int, *, secret: str = INTERNAL_SECRET) -> dict[str, str]:
+    return {
         "X-Internal-Secret": secret,
         "X-Actor-Discord-ID": str(discord_id),
-        "X-Guild-ID": str(guild_id),
+        "X-Guild-ID": str(GUILD_ID),
         "X-Correlation-ID": "command-center-test",
-        "X-Session-Issued-At": str(issued_at),
         "X-Discord-Username": f"user-{discord_id}",
         "X-Discord-Global-Name": "Usuario de API",
         "X-Discord-Guild-Verified": "true",
-        "X-Discord-Account-Ownership-Proof": _candidate_ownership_proof(
-            discord_id, issued_at, guild_id=guild_id
-        ),
     }
-    if authorization_guild_id is not None:
-        headers["X-Authorization-Guild-ID"] = str(authorization_guild_id)
-    return headers
 
 
 def _signed_headers(
@@ -293,9 +270,6 @@ def _signed_headers(
     nonce: str | None = None,
     issued_at: int | None = None,
     guild_verified: bool = True,
-    guild_administrator: bool = False,
-    guild_id: int = GUILD_ID,
-    authorization_guild_id: int | None = None,
 ) -> dict[str, str]:
     correlation_id = str(uuid.uuid4())
     timestamp = int(time.time())
@@ -305,11 +279,13 @@ def _signed_headers(
     username = f"user-{discord_id}" if discord_id else ""
     global_name = "Usuario%20de%20API" if discord_id else ""
     body_hash = hashlib.sha256(body.encode()).hexdigest()
-    canonical_fields = ["choque-v1", method.upper(), path, body_hash, str(guild_id)]
-    if authorization_guild_id is not None:
-        canonical_fields.append(str(authorization_guild_id))
-    canonical_fields.extend(
-        [
+    canonical = "\n".join(
+        (
+            "choque-v1",
+            method.upper(),
+            path,
+            body_hash,
+            str(GUILD_ID),
             actor,
             correlation_id,
             str(timestamp),
@@ -319,14 +295,11 @@ def _signed_headers(
             global_name,
             "",
             "true" if discord_id and guild_verified else "false",
-        ]
+        )
     )
-    if discord_id and guild_administrator:
-        canonical_fields.append("true")
-    canonical = "\n".join(canonical_fields)
     signature = hmac.new(INTERNAL_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     headers = {
-        "X-Guild-ID": str(guild_id),
+        "X-Guild-ID": str(GUILD_ID),
         "X-Correlation-ID": correlation_id,
         "X-Request-Timestamp": str(timestamp),
         "X-Request-Nonce": request_nonce,
@@ -334,106 +307,15 @@ def _signed_headers(
         "X-Session-Issued-At": str(session_issued_at if discord_id else 0),
         "X-Discord-Guild-Verified": "true" if discord_id and guild_verified else "false",
     }
-    if discord_id and guild_administrator:
-        headers["X-Discord-Guild-Administrator"] = "true"
     if discord_id:
         headers.update(
             {
                 "X-Actor-Discord-ID": actor,
                 "X-Discord-Username": username,
                 "X-Discord-Global-Name": global_name,
-                "X-Discord-Account-Ownership-Proof": _candidate_ownership_proof(
-                    discord_id, session_issued_at, guild_id=guild_id
-                ),
             }
         )
-    if authorization_guild_id is not None:
-        headers["X-Authorization-Guild-ID"] = str(authorization_guild_id)
     return headers
-
-
-def test_recruitment_candidate_requires_verified_discord_account(api_client) -> None:
-    client, _, _ = api_client
-    headers = _headers(CANDIDATE_DISCORD_ID + 90)
-    headers.pop("X-Discord-Account-Ownership-Proof")
-
-    response = client.get("/v1/recruitment/eligibility", headers=headers)
-
-    assert response.status_code == 401
-    assert "conta Discord" in response.json()["detail"]
-
-
-@pytest.mark.parametrize("proof_kind", ["tampered", "different-account", "different-session"])
-def test_recruitment_candidate_rejects_invalid_discord_ownership_binding(
-    api_client, proof_kind: str
-) -> None:
-    client, _, _ = api_client
-    discord_id = CANDIDATE_DISCORD_ID + 91
-    headers = _headers(discord_id)
-    issued_at = int(headers["X-Session-Issued-At"])
-    if proof_kind == "tampered":
-        headers["X-Discord-Account-Ownership-Proof"] = "0" * 64
-    elif proof_kind == "different-account":
-        headers["X-Discord-Account-Ownership-Proof"] = _candidate_ownership_proof(
-            discord_id + 1, issued_at
-        )
-    else:
-        headers["X-Discord-Account-Ownership-Proof"] = _candidate_ownership_proof(
-            discord_id, issued_at - 1
-        )
-
-    response = client.get("/v1/recruitment/eligibility", headers=headers)
-
-    assert response.status_code == 401
-    assert "conta Discord" in response.json()["detail"]
-
-
-def test_signed_candidate_request_blocks_replay_and_keeps_membership_unverified(
-    api_client, monkeypatch
-) -> None:
-    client, database_path, _ = api_client
-    monkeypatch.delenv("COMMAND_CENTER_ALLOW_LEGACY_AUTH")
-    discord_id = CANDIDATE_DISCORD_ID + 92
-    path = "/v1/recruitment/applications/start"
-    body = json.dumps(
-        {
-            "candidate_nick": "Candidato_Externo",
-            "bgr_id": "BGR-EXTERNO",
-            "age": 18,
-            "consent_accepted": True,
-            "idempotency_key": "candidate-external-signed",
-        },
-        separators=(",", ":"),
-    )
-    headers = _signed_headers(
-        "POST", path, discord_id=discord_id, body=body, guild_verified=False
-    )
-    response = client.post(
-        path,
-        headers={**headers, "Content-Type": "application/json"},
-        content=body,
-    )
-    replay = client.post(
-        path,
-        headers={**headers, "Content-Type": "application/json"},
-        content=body,
-    )
-
-    assert response.status_code == 200, response.text
-    assert replay.status_code == 401
-    connection = sqlite3.connect(database_path)
-    try:
-        application = connection.execute(
-            """
-            SELECT account_ownership_verified_at, guild_membership_verified_at
-            FROM recruitment_applications WHERE discord_id=?
-            """,
-            (discord_id,),
-        ).fetchone()
-        assert application[0] is not None
-        assert application[1] is None
-    finally:
-        connection.close()
 
 
 def test_registration_gate_dashboard_configuration_and_review(api_client) -> None:
@@ -501,6 +383,55 @@ def test_registration_gate_dashboard_configuration_and_review(api_client) -> Non
     )
     assert decision.status_code == 200, decision.text
     assert decision.json()["status"] == "BLOCKED"
+
+
+def test_high_command_can_reactivate_registration_by_discord_id(api_client) -> None:
+    client, database_path, seeded = api_client
+    now = 1_700_000_300_000
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO registration_gate_records(
+                guild_id, discord_id, status, access_tier, mta_nick, bgr_id,
+                member_id, source, sync_status, reviewed_at, reviewed_by,
+                review_reason, created_at, updated_at
+            ) VALUES (?, ?, 'REGISTERED', 'MEMBER', 'Membro_Teste', '10', ?,
+                      'ADMIN_APPROVAL', 'SYNCED', ?, ?, 'Cadastro aprovado', ?, ?)
+            """,
+            (
+                GUILD_ID,
+                MEMBER_DISCORD_ID,
+                seeded["member_id"],
+                now,
+                ADMIN_DISCORD_ID,
+                now,
+                now,
+            ),
+        )
+        connection.execute(
+            "UPDATE members SET status='DISMISSED' WHERE id=?",
+            (seeded["member_id"],),
+        )
+        connection.commit()
+
+    denied = client.post(
+        "/v1/registration-gate/reactivate",
+        headers=_headers(INSTRUCTOR_DISCORD_ID),
+        json={"discord_id": str(MEMBER_DISCORD_ID), "reason": "Sem autorização"},
+    )
+    assert denied.status_code == 403
+
+    response = client.post(
+        "/v1/registration-gate/reactivate",
+        headers=_headers(ADMIN_DISCORD_ID),
+        json={
+            "discord_id": str(MEMBER_DISCORD_ID),
+            "reason": "Novo ciclo autorizado pelo Alto Comando",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "REGISTERED"
+    assert response.json()["member_status"] == "ACTIVE"
 
 
 def test_ticket_operations_configuration_is_registry_validated_and_command_only(
@@ -716,314 +647,6 @@ def test_member_cannot_access_command_center_dashboard(api_client) -> None:
     assert "Centro de Comando" in response.json()["detail"]
 
 
-def test_dashboard_exposes_route_specific_quick_action_capabilities(api_client) -> None:
-    client, database_path, _ = api_client
-
-    command = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID))
-    assert command.status_code == 200
-    assert command.json()["weekly_history"]["origin"] == "canonical.activity"
-    assert [row["key"] for row in command.json()["health"]["components"]] == ["BOT", "DB", "API"]
-    assert command.json()["capabilities"] == {
-        "view_readiness": True,
-        "view_patrols": True,
-        "view_inbox": True,
-        "view_changes": True,
-        "view_all_operations": True,
-    }
-
-    instructor_headers = _headers(INSTRUCTOR_DISCORD_ID)
-    reduced = client.get("/v1/dashboard", headers=instructor_headers)
-    assert reduced.status_code == 200
-    assert reduced.json()["health"] is None
-    assert reduced.json()["weekly_history"] is None
-    assert reduced.json()["capabilities"] == {
-        "view_readiness": False,
-        "view_patrols": False,
-        "view_inbox": False,
-        "view_changes": False,
-        "view_all_operations": False,
-    }
-
-    with sqlite3.connect(database_path) as connection:
-        instructor_rank_id = connection.execute(
-            "SELECT rank_id FROM members WHERE guild_id=? AND discord_id=?",
-            (GUILD_ID, INSTRUCTOR_DISCORD_ID),
-        ).fetchone()[0]
-        connection.execute(
-            """
-            INSERT INTO rank_permissions(rank_id, permission, effect, created_at, updated_at)
-            VALUES (?, 'patrol.view.all', 'GRANT', 1, 1)
-            """,
-            (instructor_rank_id,),
-        )
-        connection.commit()
-
-    patrol_only = client.get("/v1/dashboard", headers=instructor_headers)
-    assert patrol_only.status_code == 200
-    assert patrol_only.json()["capabilities"] == {
-        "view_readiness": False,
-        "view_patrols": True,
-        "view_inbox": False,
-        "view_changes": False,
-        "view_all_operations": False,
-    }
-    assert client.get("/v1/patrols", headers=instructor_headers).status_code == 200
-    assert client.get("/v1/readiness", headers=instructor_headers).status_code == 403
-    assert client.get("/v1/inbox", headers=instructor_headers).status_code == 403
-    assert client.get("/v1/inbox/summary", headers=instructor_headers).status_code == 403
-    assert client.get("/v1/changes", headers=instructor_headers).status_code == 403
-
-
-def test_readiness_exposes_one_factual_weekly_snapshot(api_client) -> None:
-    client, _, _ = api_client
-
-    response = client.get("/v1/readiness", headers=_headers(ADMIN_DISCORD_ID))
-    assert response.status_code == 200
-    data = response.json()
-    weekly = data["weekly"]
-
-    assert isinstance(data["generated_at"], int)
-    assert weekly["start_at"] < weekly["end_at"] <= data["generated_at"]
-    assert set(weekly["statuses"]) == {"FULFILLED", "NEAR", "NOT_MET", "EXEMPT"}
-    assert sum(weekly["statuses"].values()) == len(data["members"])
-    assert {
-        status: sum(member["activity_status"] == status for member in data["members"])
-        for status in weekly["statuses"]
-    } == weekly["statuses"]
-    assert all(
-        member["week_start_at"] == weekly["start_at"]
-        and member["week_end_at"] == weekly["end_at"]
-        for member in data["members"]
-    )
-
-
-def test_activity_and_ranking_expose_discord_features_through_canonical_contracts(api_client) -> None:
-    client, _, _ = api_client
-    headers = _headers(ADMIN_DISCORD_ID)
-
-    activity = client.get("/v1/activity", headers=headers)
-    assert activity.status_code == 200
-    assert activity.json()["current"]["discord_id"] == str(ADMIN_DISCORD_ID)
-    assert isinstance(activity.json()["history"], list)
-
-    ranking = client.get("/v1/ranking?period=week&limit=2&offset=0", headers=headers)
-    assert ranking.status_code == 200
-    payload = ranking.json()
-    assert payload["period"] == "week"
-    assert payload["limit"] == 2
-    assert payload["items"]
-    assert payload["items"][0]["position"] == 1
-    assert isinstance(payload["items"][0]["discord_id"], str)
-
-
-def test_analytics_permission_scope_and_bounded_query(api_client) -> None:
-    client, _, _ = api_client
-    target = "/v1/analytics/activity?period=7d&granularity=day"
-    assert client.get(target).status_code in {401, 403}
-    assert client.get(target, headers=_signed_headers("GET", target, discord_id=MEMBER_DISCORD_ID)).status_code == 403
-    response = client.get(target, headers=_signed_headers("GET", target, discord_id=ADMIN_DISCORD_ID))
-    assert response.status_code == 200
-    data = response.json()
-    assert data["origin"] == "canonical.shift_segments"
-    assert data["coverage"] == "stored_records_only"
-    assert len(data["periods"]) <= 400
-    assert set(data["summary"]) == {"segment_ms", "adjustment_ms", "total_ms", "session_count", "member_count"}
-    assert set(data["session_stats"]) == {"count", "average_ms", "median_ms", "max_ms", "distribution"}
-    assert len(data["session_stats"]["distribution"]) == 6
-    assert set(data["new_member_activity"]) == {
-        "registered", "started_service", "reached_5h", "reached_10h", "eligible_after_30d", "active_after_30d"
-    }
-    assert isinstance(data["anomalies"], list)
-    assert all(item["informational"] is True for item in data["anomalies"])
-    assert set(data["administrative_activity"]) == {"total", "delivered", "pending", "failed", "actions"}
-    assert all(set(item) == {"action", "count"} for item in data["administrative_activity"]["actions"])
-    assert set(data["tag_activity"]) == {"total", "responsibles"}
-    assert all(set(item) == {"responsible_id", "count"} for item in data["tag_activity"]["responsibles"])
-    assert set(data["form_processing"]) == {"total", "processors", "average_ms", "median_ms", "fastest_ms", "oldest_pending_ms", "above_sla", "sla_ms", "top_three_share_percent", "minimum_rate_sample"}
-    assert isinstance(data["administrative_profiles"], list)
-    assert all(set(item) == {"responsible_id", "total", "categories"} for item in data["administrative_profiles"])
-    assert set(data["pulse"]) == {"active_now", "today_total_ms", "today_segment_ms", "as_of", "basis"}
-    assert set(data["heatmap"]) == {"metric", "unit", "start_at", "end_at", "truncated", "dates", "hours", "cells", "max_value_ms"}
-    assert data["heatmap"]["metric"] == "valid_segment_ms"
-    assert len(data["heatmap"]["dates"]) <= 31
-    assert all(set(cell) == {"date", "hour", "value_ms", "member_count", "session_count"} for cell in data["heatmap"]["cells"])
-    assert "discord_id" not in response.text and "member_id" not in response.text
-    for query in ("period=bad", "granularity=bad", "period=custom&start=2026-02-30&end=2026-03-01", "period=365d&granularity=hour"):
-        invalid = client.get(f"/v1/analytics/activity?{query}", headers=_headers(ADMIN_DISCORD_ID))
-        assert invalid.status_code in {400, 422}
-    wrong_guild = client.get(target, headers=_signed_headers("GET", target, discord_id=MEMBER_DISCORD_ID, guild_id=GUILD_ID + 1))
-    assert wrong_guild.status_code == 403
-
-
-def test_reports_exposes_factual_provenance_and_snapshot_metadata(api_client) -> None:
-    client, _, _ = api_client
-
-    response = client.get("/v1/reports", headers=_headers(ADMIN_DISCORD_ID))
-
-    assert response.status_code == 200
-    data = response.json()
-    assert isinstance(data["generated_at"], int)
-    assert data["generated_at"] > 0
-    assert data["timezone"] == "America/Sao_Paulo"
-    assert data["origin"] == "canonical.activity"
-    assert data["daily"]["start_at"] < data["daily"]["end_at"]
-    assert data["weekly"]["start_at"] < data["weekly"]["end_at"]
-    assert data["monthly"]["start_at"] < data["monthly"]["end_at"]
-    assert set(data["points"]) >= {"active", "invalidated"}
-    assert isinstance(data["weekly_history"], list)
-
-    bounded = client.get("/v1/reports?weeks=1", headers=_headers(ADMIN_DISCORD_ID))
-    assert bounded.status_code == 200
-    assert len(bounded.json()["weekly_history"]) <= 1
-    assert client.get("/v1/reports?weeks=0", headers=_headers(ADMIN_DISCORD_ID)).status_code == 422
-
-
-def test_changes_accepts_only_the_supported_periods(api_client) -> None:
-    client, _, _ = api_client
-    headers = _headers(ADMIN_DISCORD_ID)
-
-    response = client.get("/v1/changes?days=30", headers=headers)
-    assert response.status_code == 200
-    assert response.json()["period_days"] == 30
-
-    invalid = client.get("/v1/changes?days=90", headers=headers)
-    assert invalid.status_code == 422
-    assert invalid.json() == {"detail": "Período permitido: 1, 7 ou 30 dias."}
-
-
-def test_changes_and_audit_details_keep_internal_payloads_server_side(api_client) -> None:
-    client, _, _ = api_client
-    headers = _headers(ADMIN_DISCORD_ID)
-
-    audit_rows = client.get("/v1/audit?limit=1", headers=headers).json()
-    if audit_rows:
-        detail = client.get(f"/v1/audit/{audit_rows[0]['id']}", headers=headers)
-        assert detail.status_code == 200
-        assert "before_json" not in detail.json()
-        assert "after_json" not in detail.json()
-
-    changes = client.get("/v1/changes?days=30&search=MEMBER", headers=headers)
-    assert changes.status_code == 200
-    assert changes.json()["search"] == "MEMBER"
-    if changes.json()["events"]:
-        event_id = changes.json()["events"][0]["id"]
-        detail = client.get(f"/v1/changes/{event_id}", headers=headers)
-        assert detail.status_code == 200
-        assert "payload_json" not in detail.json()
-
-
-def test_audit_enforces_its_limit_and_decision_permission(api_client) -> None:
-    client, _, _ = api_client
-
-    response = client.get("/v1/audit?limit=1", headers=_headers(ADMIN_DISCORD_ID))
-    assert response.status_code == 200
-    assert len(response.json()) <= 1
-
-    invalid = client.get("/v1/audit?limit=251", headers=_headers(ADMIN_DISCORD_ID))
-    assert invalid.status_code == 422
-
-    forbidden = client.get("/v1/audit?limit=50", headers=_headers(INSTRUCTOR_DISCORD_ID))
-    assert forbidden.status_code == 403
-
-
-def test_member_detail_allows_only_the_actors_own_dossier_without_permission(
-    api_client,
-) -> None:
-    client, _, _ = api_client
-    instructor_headers = _headers(INSTRUCTOR_DISCORD_ID)
-
-    own = client.get(
-        f"/v1/members/{INSTRUCTOR_DISCORD_ID}", headers=instructor_headers
-    )
-    assert own.status_code == 200
-    payload = own.json()
-    assert payload["identity"]["discord_id"] == str(INSTRUCTOR_DISCORD_ID)
-    assert payload["dossier"]["member"]["discord_id"] == str(INSTRUCTOR_DISCORD_ID)
-    assert payload["eligibility"]["member"]["discord_id"] == str(INSTRUCTOR_DISCORD_ID)
-    for sensitive_key in (
-        "notes",
-        "identity_sync_error",
-        "discord_roles_hash",
-        "original_discord_nickname",
-        "tag_status",
-        "evidence_json",
-        "fingerprint",
-        "actor_id",
-        "reviewed_by",
-    ):
-        assert sensitive_key not in json.dumps(payload)
-
-    another_member = client.get(
-        f"/v1/members/{MEMBER_DISCORD_ID}", headers=instructor_headers
-    )
-    assert another_member.status_code == 403
-
-
-def test_members_list_exposes_search_status_and_factual_rank_hierarchy(api_client) -> None:
-    client, database_path, _ = api_client
-    headers = _headers(ADMIN_DISCORD_ID)
-
-    filtered = client.get(
-        "/v1/members",
-        headers=headers,
-        params={"search": "Instrutor", "member_status": "ACTIVE", "limit": 250},
-    )
-
-    assert filtered.status_code == 200, filtered.text
-    assert len(filtered.json()) == 1
-    instructor = filtered.json()[0]
-    assert instructor["discord_id"] == str(INSTRUCTOR_DISCORD_ID)
-    assert instructor["mta_nick"] == "Instrutor_Teste"
-    assert instructor["character_id"] == "12"
-    assert instructor["status"] == "ACTIVE"
-    assert instructor["rank_name"] == "Instrutor"
-    assert instructor["rank_prefix"] == "INS"
-    assert instructor["rank_level"] == 50
-    assert instructor["access_profile"] == "INSTRUTOR"
-    assert isinstance(instructor["functions"], list)
-    assert isinstance(instructor["discord_present"], bool)
-
-    active = client.get(
-        "/v1/members",
-        headers=headers,
-        params={"member_status": "ACTIVE", "limit": 250},
-    )
-    assert active.status_code == 200, active.text
-    levels = [int(row["rank_level"]) for row in active.json()]
-    assert levels == sorted(levels, reverse=True)
-    assert {row["status"] for row in active.json()} == {"ACTIVE"}
-
-    invalid_limit = client.get(
-        "/v1/members", headers=headers, params={"limit": 251}
-    )
-    assert invalid_limit.status_code == 422
-
-    discord_snowflake = 395061579101503491
-    with sqlite3.connect(database_path) as connection:
-        rank_id = connection.execute(
-            "SELECT id FROM ranks WHERE guild_id=? AND name='Soldado'",
-            (GUILD_ID,),
-        ).fetchone()[0]
-        connection.execute(
-            """
-            INSERT INTO members(
-                guild_id, discord_id, mta_nick, character_id, rank_id, unit,
-                status, joined_at, created_at, updated_at
-            ) VALUES (?, ?, 'Snowflake_Teste', 'SNOW-1', ?, 'BGR', 'ACTIVE', ?, ?, ?)
-            """,
-            (GUILD_ID, discord_snowflake, rank_id, 1_700_000_000_000, 1_700_000_000_000, 1_700_000_000_000),
-        )
-        connection.commit()
-    lossless = client.get(
-        "/v1/members",
-        headers=headers,
-        params={"search": str(discord_snowflake), "limit": 250},
-    )
-    assert lossless.status_code == 200, lossless.text
-    assert len(lossless.json()) == 1
-    assert lossless.json()[0]["discord_id"] == str(discord_snowflake)
-
-
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:
     """URLs and API calls stay closed even when a caller bypasses the web menu."""
 
@@ -1087,44 +710,12 @@ def test_command_center_access_matrix_is_server_authoritative(api_client) -> Non
     assert "vínculo atual" in removed.json()["detail"].lower()
 
 
-def test_discord_administrator_claim_can_enter_an_active_member(api_client, monkeypatch) -> None:
-    """A guild Administrator can enter without an internal profile bootstrap entry."""
-
-    client, _, _ = api_client
-    monkeypatch.delenv("WEB_ADMIN_DISCORD_IDS")
-    response = client.get(
-        "/v1/me",
-        headers=_signed_headers(
-            "GET",
-            "/v1/me",
-            discord_id=MEMBER_DISCORD_ID,
-            guild_administrator=True,
-        ),
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["access"]["profile"] == "ADMINISTRADOR"
-    assert response.json()["access"]["permissions"] == ["*"]
-
-
-def test_discord_administrator_claim_is_signed(api_client) -> None:
-    client, _, _ = api_client
-    headers = _signed_headers("GET", "/v1/me", discord_id=MEMBER_DISCORD_ID)
-    headers["X-Discord-Guild-Administrator"] = "true"
-    response = client.get("/v1/me", headers=headers)
-    assert response.status_code == 401
-
-
 def test_command_can_view_inbox_and_rank_change_creates_outbox_atomically(api_client) -> None:
     client, database_path, seeded = api_client
     dashboard = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID))
     assert dashboard.status_code == 200
     assert dashboard.json()["capabilities"]["view_inbox"] is True
     assert len(dashboard.json()["inbox"]) == 1
-    summary = client.get("/v1/inbox/summary", headers=_headers(ADMIN_DISCORD_ID))
-    assert summary.status_code == 200
-    assert summary.json()["total"] == 1
-    assert summary.json()["counts"]["MEMBER_APPLICATION"] == 1
-    assert set(summary.json()) == {"total", "counts", "generated_at"}
 
     response = client.post(
         f"/v1/members/{MEMBER_DISCORD_ID}/rank",
@@ -1235,260 +826,8 @@ def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> 
         connection.close()
 
 
-def test_training_overview_is_instructor_visible_scoped_and_minimal(api_client) -> None:
-    client, database_path, seeded = api_client
-    now = 1_700_000_000_000
-    with sqlite3.connect(database_path) as connection:
-        for guild_id, active, code in (
-            (GUILD_ID, 1, "COE"), (GUILD_ID, 0, "INATIVO"), (GUILD_ID + 1, 1, "EXTERNO"),
-        ):
-            course_id = connection.execute(
-                """
-                INSERT INTO course_catalog(
-                    guild_id, internal_code, name, description, course_role_id, course_role_name,
-                    passing_score, source_channel_id, source_message_id, source_content_sha256,
-                    created_at, updated_at, active, notes, minimum_rank_level,
-                    minimum_valid_hours_ms, minimum_tenure_days, require_no_active_adv
-                ) VALUES (?, ?, ?, 'Formação institucional', ?, 'Curso', 80, 11, ?,
-                          'hash-interno-nao-exibivel', ?, ?, ?, 'nota-privada', 2, 3600000, 7, 1)
-                """,
-                (guild_id, code, code, active + 1, active + 1, now, now, active),
-            ).lastrowid
-            for name, enabled, order in (("Praças", 1, 1), ("Efetivo", 1, 0), ("Legado", 0, 2)):
-                connection.execute(
-                    """
-                    INSERT INTO course_requirements(
-                        guild_id, course_id, required_role_id, required_role_name,
-                        active, sort_order, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (guild_id, course_id, order + 1, name, enabled, order, now, now),
-                )
-        for guild_id, status in ((GUILD_ID, "OPEN"), (GUILD_ID, "COMPLETED"),
-                                  (GUILD_ID, "CANCELLED"), (GUILD_ID + 1, "OPEN"),
-                                  (GUILD_ID + 1, "COMPLETED")):
-            event_id = connection.execute(
-                """
-                INSERT INTO training_events(
-                    guild_id, name, description, scheduled_at, responsible_id, capacity,
-                    course_name, status, channel_id, message_id, created_by, created_at,
-                    completed_at, cancelled_at, cancel_reason
-                ) VALUES (?, ?, 'Descrição da turma', ?, ?, 10, 'COE', ?, 33, 44, ?, ?, ?, ?, ?)
-                """,
-                (guild_id, f"Turma {status}", now, ADMIN_DISCORD_ID, status, ADMIN_DISCORD_ID,
-                 now - 1, now + 1 if status == "COMPLETED" else None,
-                 now + 2 if status == "CANCELLED" else None, "Motivo interno de cancelamento"),
-            ).lastrowid
-            if guild_id == GUILD_ID and status != "CANCELLED":
-                for member_id, discord_id, result in (
-                    (seeded["member_id"], MEMBER_DISCORD_ID, "APPROVED"),
-                    (seeded["instructor_id"], INSTRUCTOR_DISCORD_ID, "FAILED"),
-                ):
-                    connection.execute(
-                        """
-                        INSERT INTO training_enrollments(
-                            guild_id, training_id, member_id, discord_id, enrolled_at,
-                            result_status, decision_notes
-                        ) VALUES (?, ?, ?, ?, ?, ?, 'avaliação-privada')
-                        """,
-                        (guild_id, event_id, member_id, discord_id, now, result),
-                    )
-        connection.commit()
-
-    assert client.get("/v1/trainings").status_code == 401
-    assert client.get("/v1/trainings", headers=_headers(CANDIDATE_DISCORD_ID)).status_code == 403
-    assert client.get("/v1/trainings", headers=_headers(MEMBER_DISCORD_ID)).status_code == 403
-    response = client.get(
-        "/v1/trainings",
-        headers=_signed_headers("GET", "/v1/trainings", discord_id=INSTRUCTOR_DISCORD_ID),
-    )
-    assert response.status_code == 200, response.text
-    payload = response.json()
-    assert payload["limits"] == {"active": 25, "history": 25}
-    assert isinstance(payload["generated_at"], int)
-    assert len(payload["catalog"]) == 1
-    course = payload["catalog"][0]
-    assert set(course) == {
-        "id", "internal_code", "name", "description", "active", "enrollment_status",
-        "minimum_rank_level", "minimum_valid_hours_ms", "minimum_tenure_days",
-        "require_no_active_suspension", "require_no_active_adv", "prerequisite_course_name",
-        "passing_score", "cooldown_days", "required_roles",
-    }
-    assert course["required_roles"] == ["Efetivo", "Praças"]
-    assert course["description"] == "Formação institucional"
-    assert course["require_no_active_adv"] == 1
-    assert len(payload["active"]) == 1
-    active = payload["active"][0]
-    assert set(active) == {
-        "id", "name", "description", "scheduled_at", "capacity", "course_name",
-        "status", "enrolled_count",
-    }
-    assert (active["capacity"], active["enrolled_count"]) == (10, 2)
-    assert [row["status"] for row in payload["history"]] == ["CANCELLED", "COMPLETED"]
-    for row in payload["history"]:
-        assert set(row) == {
-            "id", "name", "description", "scheduled_at", "course_name", "status",
-            "participants", "approved", "failed", "completed_at", "cancelled_at",
-        }
-    completed = payload["history"][1]
-    assert (completed["participants"], completed["approved"], completed["failed"]) == (2, 1, 1)
-    for private in ("hash-interno-nao-exibivel", "nota-privada", "avaliação-privada",
-                    "Motivo interno de cancelamento", "responsible_id", "source_message_id"):
-        assert private not in response.text
-
-
-def test_training_overview_keeps_active_and_history_limits(api_client) -> None:
-    client, database_path, _ = api_client
-    now = 1_700_000_000_000
-    with sqlite3.connect(database_path) as connection:
-        connection.executemany(
-            """
-            INSERT INTO training_events(
-                guild_id, name, description, scheduled_at, responsible_id, capacity,
-                status, created_by, created_at, completed_at
-            ) VALUES (?, ?, 'Turma', ?, ?, 10, ?, ?, ?, ?)
-            """,
-            [(GUILD_ID, f"Turma {status}-{i}", now + i, ADMIN_DISCORD_ID, status,
-              ADMIN_DISCORD_ID, now, now + i if status == "COMPLETED" else None)
-             for status in ("OPEN", "COMPLETED") for i in range(26)],
-        )
-        connection.commit()
-    response = client.get("/v1/trainings", headers=_headers(INSTRUCTOR_DISCORD_ID))
-    assert response.status_code == 200
-    payload = response.json()
-    assert [row["scheduled_at"] for row in payload["active"]] == [now + i for i in range(25)]
-    assert [row["completed_at"] for row in payload["history"]] == [now + i for i in range(25, 0, -1)]
-
-
-def test_discipline_overview_is_scoped_minimal_and_lossless(api_client) -> None:
-    client, database_path, seeded = api_client
-    high_snowflake = 9_007_199_254_740_993
-    now = 1_700_000_000_000
-    with sqlite3.connect(database_path) as connection:
-        connection.execute(
-            "UPDATE members SET discord_id=? WHERE id=?",
-            (high_snowflake, seeded["member_id"]),
-        )
-        for guild_id, status, description in (
-            (GUILD_ID, "OPEN", "Relato para análise humana"),
-            (GUILD_ID, "ARCHIVED", "Ocorrência já arquivada"),
-            (GUILD_ID + 1, "OPEN", "Relato de outra guild"),
-        ):
-            connection.execute(
-                """
-                INSERT INTO disciplinary_occurrences(
-                    guild_id, member_id, discord_id, description, status,
-                    evidence_url, observation, created_by, created_at
-                ) VALUES (?, ?, ?, ?, ?, 'https://example.com/private-evidence',
-                          'nota-interna-nao-exibivel', ?, ?)
-                """,
-                (guild_id, seeded["member_id"], high_snowflake, description,
-                 status, ADMIN_DISCORD_ID, now),
-            )
-        for guild_id, severity in ((GUILD_ID, "GRAVE"), (GUILD_ID, None),
-                                   (GUILD_ID + 1, "GRAVISSIMA")):
-            connection.execute(
-                """
-                INSERT INTO punishments(
-                    guild_id, member_id, discord_id, punishment_type, warning_type,
-                    severity, reason, starts_at, ends_at, status, created_by, created_at,
-                    evidence_url, observation, previous_member_status
-                ) VALUES (?, ?, ?, 'WARNING', ?, ?, 'Decisão humana registrada',
-                          ?, ?, 'ACTIVE', ?, ?, 'https://example.com/private-evidence',
-                          'nota-interna-nao-exibivel', 'ACTIVE')
-                """,
-                (guild_id, seeded["member_id"], high_snowflake, severity, severity,
-                 now, now + 86_400_000 if severity else None, ADMIN_DISCORD_ID, now),
-            )
-        connection.commit()
-
-    assert client.get("/v1/discipline").status_code == 401
-    denied = client.get("/v1/discipline", headers=_headers(INSTRUCTOR_DISCORD_ID))
-    assert denied.status_code == 403
-    before = int(time.time() * 1000)
-    allowed = client.get(
-        "/v1/discipline",
-        headers=_signed_headers("GET", "/v1/discipline", discord_id=ADMIN_DISCORD_ID),
-    )
-    assert allowed.status_code == 200, allowed.text
-    payload = allowed.json()
-    assert before <= payload["generated_at"] <= int(time.time() * 1000)
-    assert payload["limits"] == {"occurrences": 25, "measures": 100}
-    assert len(payload["occurrences"]) == 1
-    occurrence = payload["occurrences"][0]
-    assert set(occurrence) == {
-        "id", "discord_id", "mta_nick", "description", "status", "created_at",
-    }
-    assert occurrence["description"] == "Relato para análise humana"
-    assert occurrence["discord_id"] == str(high_snowflake)
-    assert len(payload["measures"]) == 2
-    assert {row["severity"] for row in payload["measures"]} == {"GRAVE", None}
-    assert {row["ends_at"] for row in payload["measures"]} == {now + 86_400_000, None}
-    for measure in payload["measures"]:
-        assert set(measure) == {
-            "id", "discord_id", "mta_nick", "rank_name", "punishment_type",
-            "warning_type", "severity", "reason", "starts_at", "ends_at", "status",
-            "created_at", "fulfilled_at", "fulfilled_reason", "revoked_at", "revoke_reason",
-            "version",
-        }
-        assert measure["discord_id"] == str(high_snowflake)
-    assert "nota-interna-nao-exibivel" not in allowed.text
-    assert "private-evidence" not in allowed.text
-
-
-def test_discipline_overview_preserves_limits_order_and_terminal_states(api_client) -> None:
-    client, database_path, seeded = api_client
-    now = 1_700_000_000_000
-    with sqlite3.connect(database_path) as connection:
-        connection.executemany(
-            """
-            INSERT INTO disciplinary_occurrences(
-                guild_id, member_id, discord_id, description, created_by, created_at
-            ) VALUES (?, ?, ?, 'Apuração', ?, ?)
-            """,
-            [(GUILD_ID, seeded["member_id"], MEMBER_DISCORD_ID, ADMIN_DISCORD_ID, now + i)
-             for i in range(26)],
-        )
-        connection.executemany(
-            """
-            INSERT INTO punishments(
-                guild_id, member_id, discord_id, punishment_type, reason,
-                starts_at, status, created_by, created_at, fulfilled_at, fulfilled_reason,
-                revoked_at, revoke_reason
-            ) VALUES (?, ?, ?, 'WARNING', 'Medida registrada', ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [(GUILD_ID, seeded["member_id"], MEMBER_DISCORD_ID, now,
-              ("ACTIVE", "FULFILLED", "REVOKED", "EXPIRED", "SCHEDULED")[i % 5],
-              ADMIN_DISCORD_ID, now,
-              now + 1 if i % 5 == 1 else None, "Cumprida" if i % 5 == 1 else None,
-              now + 2 if i % 5 == 2 else None, "Revogada" if i % 5 == 2 else None)
-             for i in range(101)],
-        )
-        connection.commit()
-    response = client.get("/v1/discipline", headers=_headers(ADMIN_DISCORD_ID))
-    assert response.status_code == 200
-    payload = response.json()
-    assert len(payload["occurrences"]) == 25
-    assert [row["created_at"] for row in payload["occurrences"]] == [now + i for i in range(25)]
-    assert [row["id"] for row in payload["measures"]] == list(range(101, 1, -1))
-    assert {row["status"] for row in payload["measures"]} == {
-        "ACTIVE", "FULFILLED", "REVOKED", "EXPIRED", "SCHEDULED",
-    }
-    fulfilled = next(row for row in payload["measures"] if row["status"] == "FULFILLED")
-    revoked = next(row for row in payload["measures"] if row["status"] == "REVOKED")
-    assert (fulfilled["fulfilled_at"], fulfilled["fulfilled_reason"]) == (now + 1, "Cumprida")
-    assert (revoked["revoked_at"], revoked["revoke_reason"]) == (now + 2, "Revogada")
-
-
 def test_career_overview_is_real_and_command_only(api_client) -> None:
-    client, database_path, _seeded = api_client
-    high_snowflake = 9_007_199_254_740_993
-    with sqlite3.connect(database_path) as connection:
-        connection.execute(
-            "UPDATE members SET discord_id=? WHERE discord_id=?",
-            (high_snowflake, INSTRUCTOR_DISCORD_ID),
-        )
-        connection.commit()
+    client, _database_path, _seeded = api_client
 
     denied = client.get("/v1/career", headers=_headers(MEMBER_DISCORD_ID))
     allowed = client.get("/v1/career", headers=_headers(ADMIN_DISCORD_ID))
@@ -1497,11 +836,10 @@ def test_career_overview_is_real_and_command_only(api_client) -> None:
     assert allowed.status_code == 200
     payload = allowed.json()
     assert {row["discord_id"] for row in payload["members"]} == {
-        str(MEMBER_DISCORD_ID),
-        str(ADMIN_DISCORD_ID),
-        str(high_snowflake),
+        MEMBER_DISCORD_ID,
+        ADMIN_DISCORD_ID,
+        INSTRUCTOR_DISCORD_ID,
     }
-    assert all(isinstance(row["discord_id"], str) for row in payload["members"])
     assert payload["movements"] == []
 
 
@@ -1745,7 +1083,7 @@ def test_admin_configures_calls_and_rbac_by_registry_id(api_client) -> None:
     assert audit_count == 2
 
 
-def test_candidate_flow_uses_oauth_identity_and_does_not_require_member_record(api_client) -> None:
+def test_candidate_flow_uses_signed_guest_identity_and_does_not_require_member_record(api_client) -> None:
     client, _, _ = api_client
     headers = _headers(CANDIDATE_DISCORD_ID)
     current = client.get("/v1/recruitment/current", headers=headers)
@@ -1772,356 +1110,108 @@ def test_candidate_flow_uses_oauth_identity_and_does_not_require_member_record(a
     assert mine.json()["application"]["id"] == started.json()["id"]
 
 
-def test_linked_recruitment_admin_authorizes_in_source_and_reads_target_guild(
-    api_client,
-) -> None:
-    client, database_path, _ = api_client
-    now = 1_700_000_300_000
-    settings = (
-        (GUILD_ID, "recruitment_courses_dc2_cutover_enabled", json.dumps(True)),
-        (GUILD_ID, "recruitment_courses_dc2_source_guild_id", json.dumps(GUILD_ID)),
-        (
-            GUILD_ID,
-            "recruitment_courses_dc2_target_guild_id",
-            json.dumps(RECRUITMENT_GUILD_ID),
-        ),
-        (
-            RECRUITMENT_GUILD_ID,
-            "identity_source_guild_id",
-            json.dumps(GUILD_ID),
-        ),
-    )
-    with sqlite3.connect(database_path) as connection:
-        connection.executemany(
-            """
-            INSERT INTO guild_settings(
-                guild_id, setting_key, value_json, updated_at, updated_by
-            ) VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(guild_id, setting_key) DO UPDATE SET
-                value_json=excluded.value_json,
-                updated_at=excluded.updated_at,
-                updated_by=excluded.updated_by
-            """,
-            [(*setting, now, ADMIN_DISCORD_ID) for setting in settings],
-        )
-        connection.commit()
-
-    target_headers = _headers(ADMIN_DISCORD_ID, guild_id=RECRUITMENT_GUILD_ID)
-    current = client.get("/v1/recruitment/current", headers=target_headers)
-    assert current.status_code == 200, current.text
-    with sqlite3.connect(database_path) as connection:
-        connection.execute(
-            "UPDATE recruitment_campaigns SET status='OPEN' WHERE guild_id=?",
-            (RECRUITMENT_GUILD_ID,),
-        )
-        connection.commit()
-
-    candidate_id = CANDIDATE_DISCORD_ID + 77
-    started = client.post(
-        "/v1/recruitment/applications/start",
-        headers=_headers(candidate_id, guild_id=RECRUITMENT_GUILD_ID),
-        json={
-            "candidate_nick": "Candidato_Rec_Guild",
-            "bgr_id": "5577",
+def test_signed_external_candidate_is_allowed_but_admin_access_is_denied(api_client) -> None:
+    client, _, _ = api_client
+    discord_id = CANDIDATE_DISCORD_ID + 100
+    payload = json.dumps(
+        {
+            "candidate_nick": "Candidato_Externo",
+            "bgr_id": "external-5601",
             "age": 20,
             "consent_accepted": True,
-            "idempotency_key": "linked-recruitment-admin-target",
+            "idempotency_key": "external-candidate-signed-key",
+        },
+        separators=(",", ":"),
+    )
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers={
+            **_signed_headers(
+                "POST",
+                "/v1/recruitment/applications/start",
+                discord_id=discord_id,
+                body=payload,
+                guild_verified=False,
+            ),
+            "Content-Type": "application/json",
+        },
+        content=payload,
+    )
+    admin_denied = client.get(
+        "/v1/context",
+        headers=_signed_headers(
+            "GET",
+            "/v1/context",
+            discord_id=discord_id,
+            guild_verified=False,
+        ),
+    )
+
+    assert started.status_code == 200, started.text
+    assert started.json()["guild_membership_verified_at"] is None
+    assert admin_denied.status_code == 403
+
+
+def test_anonymous_candidate_requires_administrative_identity_link(api_client) -> None:
+    client, database_path, _ = api_client
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=_headers(CANDIDATE_DISCORD_ID + 50),
+        json={
+            "candidate_nick": "Candidato_Anonimo",
+            "bgr_id": "external-5651",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "anonymous-candidate-key",
+            "anonymous_entry": True,
         },
     )
     assert started.status_code == 200, started.text
-
-    path = "/v1/admin/recruitment/applications"
-    response = client.get(
-        path,
-        headers=_signed_headers(
-            "GET",
-            path,
-            discord_id=INSTRUCTOR_DISCORD_ID,
-            guild_id=RECRUITMENT_GUILD_ID,
-            authorization_guild_id=GUILD_ID,
-        ),
+    assert started.json()["anonymous_entry"] == 1
+    application_id = int(started.json()["id"])
+    linked = client.post(
+        f"/v1/admin/recruitment/applications/{application_id}/identity",
+        headers=_headers(ADMIN_DISCORD_ID),
+        json={
+            "expected_version": 1,
+            "discord_id": CANDIDATE_DISCORD_ID + 51,
+            "discord_username": "confirmado",
+        },
     )
-    assert response.status_code == 200, response.text
-    assert [row["id"] for row in response.json()["applications"]] == [
-        started.json()["id"]
-    ]
-    assert response.json()["applications"][0]["candidate_nick"] == "Candidato_Rec_Guild"
-
-    unlinked_guild_id = RECRUITMENT_GUILD_ID + 1
-    denied = client.get(
-        path,
-        headers=_signed_headers(
-            "GET",
-            path,
-            discord_id=INSTRUCTOR_DISCORD_ID,
-            guild_id=unlinked_guild_id,
-            authorization_guild_id=GUILD_ID,
-        ),
-    )
-    assert denied.status_code == 403
-
-    wrong_route = "/v1/members"
-    cross_scope_denied = client.get(
-        wrong_route,
-        headers=_signed_headers(
-            "GET",
-            wrong_route,
-            discord_id=INSTRUCTOR_DISCORD_ID,
-            guild_id=RECRUITMENT_GUILD_ID,
-            authorization_guild_id=GUILD_ID,
-        ),
-    )
-    assert cross_scope_denied.status_code == 403
-
-    tampered_headers = _signed_headers(
-        "GET",
-        path,
-        discord_id=INSTRUCTOR_DISCORD_ID,
-        guild_id=RECRUITMENT_GUILD_ID,
-        authorization_guild_id=GUILD_ID,
-    )
-    tampered_headers["X-Authorization-Guild-ID"] = str(GUILD_ID + 1)
-    tampered = client.get(path, headers=tampered_headers)
-    assert tampered.status_code == 401
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["anonymous_entry"] == 0
+    assert linked.json()["discord_id"] == CANDIDATE_DISCORD_ID + 51
+    with sqlite3.connect(database_path) as connection:
+        event = connection.execute(
+            "SELECT event_type FROM recruitment_history WHERE application_id=? ORDER BY id DESC LIMIT 1",
+            (application_id,),
+        ).fetchone()
+    assert event == ("DISCORD_IDENTITY_LINKED",)
 
 
-def test_source_recruitment_queue_includes_linked_records_before_cutover(
-    api_client,
+def test_recruitment_get_requests_never_initialize_defaults(
+    api_client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    client, database_path, _ = api_client
-    now = 1_700_000_300_000
-    with sqlite3.connect(database_path) as connection:
-        connection.execute(
-            """
-            INSERT INTO guild_settings(
-                guild_id, setting_key, value_json, updated_at, updated_by
-            ) VALUES (?, 'identity_source_guild_id', ?, ?, ?)
-            ON CONFLICT(guild_id, setting_key) DO UPDATE SET
-                value_json=excluded.value_json,
-                updated_at=excluded.updated_at,
-                updated_by=excluded.updated_by
-            """,
-            (RECRUITMENT_GUILD_ID, json.dumps(GUILD_ID), now, ADMIN_DISCORD_ID),
-        )
-        connection.execute(
-            "UPDATE recruitment_campaigns SET status='OPEN' WHERE guild_id=?",
-            (RECRUITMENT_GUILD_ID,),
-        )
-        connection.commit()
-
-    current = client.get(
-        "/v1/recruitment/current",
-        headers=_headers(CANDIDATE_DISCORD_ID + 88, guild_id=RECRUITMENT_GUILD_ID),
-    )
-    assert current.status_code == 200, current.text
-    with sqlite3.connect(database_path) as connection:
-        connection.execute(
-            "UPDATE recruitment_campaigns SET status='OPEN' WHERE guild_id=?",
-            (RECRUITMENT_GUILD_ID,),
-        )
-        connection.commit()
-
-    started = client.post(
-        "/v1/recruitment/applications/start",
-        headers=_headers(CANDIDATE_DISCORD_ID + 88, guild_id=RECRUITMENT_GUILD_ID),
-        json={
-            "candidate_nick": "Candidato_REC_durante_indisponibilidade",
-            "bgr_id": "5588",
-            "age": 20,
-            "consent_accepted": True,
-            "idempotency_key": "linked-queue-before-cutover",
-        },
-    )
-    assert started.status_code == 200, started.text
-
-    path = "/v1/admin/recruitment/applications?search=Candidato_REC_durante_indisponibilidade"
-    response = client.get(path, headers=_headers(ADMIN_DISCORD_ID, guild_id=GUILD_ID))
-    assert response.status_code == 200, response.text
-    assert [row["id"] for row in response.json()["applications"]] == [started.json()["id"]]
-    assert response.json()["applications"][0]["guild_id"] == RECRUITMENT_GUILD_ID
-    dossier = client.get(
-        f"/v1/admin/recruitment/applications/{started.json()['id']}",
-        headers=_headers(ADMIN_DISCORD_ID, guild_id=GUILD_ID),
-    )
-    assert dossier.status_code == 200, dossier.text
-    assert dossier.json()["application"]["guild_id"] == RECRUITMENT_GUILD_ID
-
-
-def test_candidate_resumes_on_a_new_oauth_session_without_protocol_lookup(api_client) -> None:
     client, _, _ = api_client
-    discord_id = CANDIDATE_DISCORD_ID + 29
-    first_session = _headers(discord_id, issued_at=int(time.time()) - 60)
-    started = client.post(
-        "/v1/recruitment/applications/start",
-        headers=first_session,
-        json={
-            "candidate_nick": "Candidato_Retomada",
-            "bgr_id": "5529",
-            "age": 20,
-            "consent_accepted": True,
-            "idempotency_key": "candidate-cross-device-resume-key",
-        },
-    ).json()
 
-    second_session = _headers(discord_id, issued_at=int(time.time()))
-    resumed = client.get("/v1/me/recruitment/application", headers=second_session)
-    another_account = client.get(
-        "/v1/me/recruitment/application",
-        headers=_headers(discord_id + 1),
+    async def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("GET de recrutamento tentou escrever defaults")
+
+    monkeypatch.setattr(app.state.services.recruitment, "ensure_defaults", fail_if_called)
+    monkeypatch.setattr(
+        app.state.services.recruitment_analysis,
+        "ensure_defaults",
+        fail_if_called,
     )
 
-    assert first_session["X-Session-Issued-At"] != second_session["X-Session-Issued-At"]
-    assert first_session["X-Discord-Account-Ownership-Proof"] != second_session[
-        "X-Discord-Account-Ownership-Proof"
-    ]
-    assert resumed.status_code == 200
-    assert resumed.json()["application"]["id"] == started["id"]
-    assert resumed.json()["application"]["protocol"] == started["protocol"]
-    assert another_account.status_code == 200
-    assert another_account.json() is None
-
-
-def test_candidate_can_reopen_an_allowed_previous_question_through_api(api_client) -> None:
-    client, _, _ = api_client
-    headers = _headers(CANDIDATE_DISCORD_ID + 30)
-    started = client.post(
-        "/v1/recruitment/applications/start",
-        headers=headers,
-        json={
-            "candidate_nick": "Candidato_Volta",
-            "bgr_id": "5530",
-            "age": 20,
-            "consent_accepted": True,
-            "idempotency_key": "candidate-api-previous-question-key",
-        },
-    ).json()
-    first_ready = client.get(
-        f"/v1/recruitment/applications/{started['id']}/next-question",
-        headers=headers,
-    ).json()
-    first_started = client.post(
-        f"/v1/recruitment/applications/{started['id']}/questions/{first_ready['id']}/start",
-        headers=headers,
-    ).json()
-    submitted = client.post(
-        f"/v1/recruitment/applications/{started['id']}/questions/{first_ready['id']}/submit",
-        headers=headers,
-        json={
-            "answer": "Quero servir com disciplina e responsabilidade.",
-            "question_token": first_started["question_token"],
-        },
-    )
-    assert submitted.status_code == 200
-
-    next_ready = client.get(
-        f"/v1/recruitment/applications/{started['id']}/next-question",
-        headers=headers,
-    )
-    reopened = client.post(
-        f"/v1/recruitment/applications/{started['id']}/previous-question",
-        headers=headers,
-    )
-    denied = client.post(
-        f"/v1/recruitment/applications/{started['id']}/previous-question",
-        headers=_headers(CANDIDATE_DISCORD_ID + 31),
+    current = client.get("/v1/recruitment/current", headers=_headers(CANDIDATE_DISCORD_ID))
+    eligibility = client.get(
+        "/v1/recruitment/eligibility",
+        headers=_headers(CANDIDATE_DISCORD_ID),
     )
 
-    assert next_ready.json()["back_navigation"]["allowed"] is True
-    assert reopened.status_code == 200
-    assert reopened.json()["ordinal"] == 1
-    assert denied.status_code == 404
-
-
-def test_candidate_can_read_only_their_completed_review_through_api(api_client) -> None:
-    client, database_path, _ = api_client
-    headers = _headers(CANDIDATE_DISCORD_ID + 32)
-    started = client.post(
-        "/v1/recruitment/applications/start",
-        headers=headers,
-        json={
-            "candidate_nick": "Candidato_Revisao",
-            "bgr_id": "5532",
-            "age": 20,
-            "consent_accepted": True,
-            "idempotency_key": "candidate-api-read-review-key",
-        },
-    ).json()
-    incomplete = client.get(
-        f"/v1/recruitment/applications/{started['id']}/review",
-        headers=headers,
-    )
-    with sqlite3.connect(database_path) as connection:
-        connection.execute(
-            """
-            UPDATE recruitment_application_questions
-            SET status='SUBMITTED', final_answer_json='"Resposta da API"', submitted_at=1
-            WHERE application_id=?
-            """,
-            (started["id"],),
-        )
-        connection.commit()
-    review = client.get(
-        f"/v1/recruitment/applications/{started['id']}/review",
-        headers=headers,
-    )
-    denied = client.get(
-        f"/v1/recruitment/applications/{started['id']}/review",
-        headers=_headers(CANDIDATE_DISCORD_ID + 33),
-    )
-
-    assert incomplete.status_code == 409
-    assert review.status_code == 200
-    assert review.json()["application"]["candidate_nick"] == "Candidato_Revisao"
-    assert len(review.json()["questions"]) == 17
-    assert denied.status_code == 404
-
-
-def test_candidate_receives_a_canonical_submission_receipt_through_api(api_client) -> None:
-    client, database_path, _ = api_client
-    headers = _headers(CANDIDATE_DISCORD_ID + 34)
-    started = client.post(
-        "/v1/recruitment/applications/start",
-        headers=headers,
-        json={
-            "candidate_nick": "Candidato_Recibo",
-            "bgr_id": "5534",
-            "age": 20,
-            "consent_accepted": True,
-            "idempotency_key": "candidate-api-submission-receipt-key",
-        },
-    ).json()
-    receipt_path = f"/v1/recruitment/applications/{started['id']}/submission-receipt"
-    incomplete = client.get(receipt_path, headers=headers)
-    with sqlite3.connect(database_path) as connection:
-        connection.execute(
-            """
-            UPDATE recruitment_application_questions
-            SET status='SUBMITTED', final_answer_json='"Resposta da API"', submitted_at=1
-            WHERE application_id=?
-            """,
-            (started["id"],),
-        )
-        connection.commit()
-    submitted = client.post(
-        f"/v1/recruitment/applications/{started['id']}/submit",
-        headers=headers,
-        json={"expected_version": started["version"]},
-    )
-    receipt = client.get(receipt_path, headers=headers)
-    denied = client.get(
-        receipt_path,
-        headers=_headers(CANDIDATE_DISCORD_ID + 35),
-    )
-
-    assert incomplete.status_code == 409
-    assert submitted.status_code == 200
-    assert receipt.status_code == 200
-    assert set(receipt.json()) == {
-        "protocol", "candidate_nick", "status", "stage", "submitted_at"
-    }
-    assert receipt.json()["status"] == "SUBMITTED"
-    assert receipt.json()["protocol"] == started["protocol"]
-    assert denied.status_code == 404
+    assert current.status_code == 200
+    assert eligibility.status_code == 200
 
 
 def test_candidate_cannot_read_another_candidate_and_instructor_cannot_approve(

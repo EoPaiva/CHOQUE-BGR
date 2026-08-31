@@ -562,25 +562,17 @@ async def require_absence_alert_responsible(
     if source_id == actor.guild.id:
         actor = await require_activity_admin(interaction)
     else:
-        linked_source = await bot.services.settings.get(
-            actor.guild.id, "identity_source_guild_id"
-        )
+        linked_source = await bot.services.settings.get(actor.guild.id, "identity_source_guild_id")
         if not linked_source or int(linked_source) != source_id:
             raise PermissionDenied("Este servidor não administra esse cadastro de pessoal.")
         configured_roles = await bot.services.settings.get(
             actor.guild.id, "activity_absence_alert_manager_role_ids", []
         )
-        allowed = {
-            int(role_id)
-            for role_id in configured_roles
-            if str(role_id).isdigit()
-        }
+        allowed = {int(role_id) for role_id in configured_roles if str(role_id).isdigit()}
         is_owner = actor.id == actor.guild.owner_id
         is_admin = actor.guild_permissions.administrator
         if not (is_owner or is_admin or any(role.id in allowed for role in actor.roles)):
-            raise PermissionDenied(
-                "Somente a equipe autorizada do REC pode decidir este alerta."
-            )
+            raise PermissionDenied("Somente a equipe autorizada do REC pode decidir este alerta.")
     alert = await bot.services.activity.get_absence_alert(source_id, alert_id)
     if alert is None:
         raise NotFoundError("Alerta de ausência não encontrado.")
@@ -815,9 +807,7 @@ class DisableAbsenceAlertButtonV2(
                 label="Desativar alertas",
                 emoji="🔕",
                 style=discord.ButtonStyle.secondary,
-                custom_id=(
-                    f"choque:activity:absence:{source_guild_id}:{alert_id}:disable:v2"
-                ),
+                custom_id=(f"choque:activity:absence:{source_guild_id}:{alert_id}:disable:v2"),
             )
         )
         self.source_guild_id = source_guild_id
@@ -846,9 +836,7 @@ class JustifiedAbsenceButtonV2(
                 label="Registrar ausência justificada",
                 emoji="✅",
                 style=discord.ButtonStyle.success,
-                custom_id=(
-                    f"choque:activity:absence:{source_guild_id}:{alert_id}:justify:v2"
-                ),
+                custom_id=(f"choque:activity:absence:{source_guild_id}:{alert_id}:justify:v2"),
             )
         )
         self.source_guild_id = source_guild_id
@@ -877,9 +865,7 @@ class DismissInactiveMemberButton(
                 label="Desligar por inatividade",
                 emoji="🚫",
                 style=discord.ButtonStyle.danger,
-                custom_id=(
-                    f"choque:activity:absence:{source_guild_id}:{alert_id}:dismiss:v1"
-                ),
+                custom_id=(f"choque:activity:absence:{source_guild_id}:{alert_id}:dismiss:v1"),
             )
         )
         self.source_guild_id = source_guild_id
@@ -924,9 +910,8 @@ class ActivityCommands(commands.Cog):
                 self.bot.config.branding,
                 title="📊 Gestão de Atividade",
                 description=(
-                    "Acompanhe metas, inatividade e relatórios. Recrutas e Soldados sem ponto "
-                    "por 2 dias seguem a regra automática; patentes superiores geram alerta "
-                    "para decisão humana do Comando."
+                    "Acompanhe metas, inatividade e relatórios. Os dados apoiam decisões humanas; "
+                    "o módulo não pune ou desliga membros automaticamente."
                 ),
             ),
             view=ActivityAdminView(),
@@ -956,6 +941,14 @@ class ActivityCommands(commands.Cog):
             return
         for guild in self.bot.guilds:
             channel_id = await self.services.settings.get(guild.id, "activity_panel_channel_id")
+            layout = await self.services.settings.get(guild.id, "discord_layout_registry_v2", {})
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
+            if channel_id and central_id and int(channel_id) == int(central_id):
+                continue
             channel = guild.get_channel(int(channel_id)) if channel_id else None
             if isinstance(channel, discord.TextChannel):
                 try:
@@ -969,76 +962,10 @@ class ActivityCommands(commands.Cog):
     async def weekly_close_loop(self) -> None:
         for guild in self.bot.guilds:
             try:
-                automatic = await self.services.activity.enforce_dismissal_rules(guild.id)
-                if automatic:
-                    LOGGER.info(
-                        "Desligamentos automáticos aplicados na guild %s: %s",
-                        guild.id,
-                        len(automatic),
-                    )
-                await self.deliver_automatic_dismissal_syncs(guild)
                 await self.services.activity.close_completed_weeks(guild.id)
                 await self.deliver_absence_alerts(guild)
             except Exception:
                 LOGGER.exception("Falha no fechamento semanal da guild %s", guild.id)
-
-    async def deliver_automatic_dismissal_syncs(self, guild: discord.Guild) -> int:
-        """Retry the standard Discord cleanup after the DB decision commits."""
-        synced = 0
-        linked_guilds = []
-        for candidate in self.bot.guilds:
-            if candidate.id == guild.id:
-                continue
-            source_id = await self.services.settings.get(candidate.id, "identity_source_guild_id")
-            if source_id and int(source_id) == guild.id:
-                linked_guilds.append(candidate)
-        for item in await self.services.activity.pending_automatic_dismissal_syncs(guild.id):
-            target = guild.get_member(int(item["discord_id"]))
-            if target is None:
-                try:
-                    target = await guild.fetch_member(int(item["discord_id"]))
-                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                    continue
-            if target.bot:
-                await self.services.activity.mark_automatic_dismissal_synced(
-                    guild.id, int(item["id"]), error="Conta de bot ignorada"
-                )
-                continue
-            warning = await sync_member_status_roles(self.bot, guild, target, "DISMISSED")
-            if not warning:
-                for linked_guild in linked_guilds:
-                    linked_target = linked_guild.get_member(int(item["discord_id"]))
-                    if linked_target is None:
-                        try:
-                            linked_target = await linked_guild.fetch_member(int(item["discord_id"]))
-                        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                            warning = "Membro indisponível no servidor vinculado."
-                            break
-                    if linked_target.bot:
-                        continue
-                    warning = await sync_member_status_roles(
-                        self.bot, linked_guild, linked_target, "DISMISSED"
-                    )
-                    if warning:
-                        break
-                    await self.services.database.execute(
-                        "UPDATE members SET status='DISMISSED', updated_at=? "
-                        "WHERE guild_id=? AND discord_id=?",
-                        (self.services.activity.clock(), linked_guild.id, int(item["discord_id"])),
-                    )
-            await self.services.activity.mark_automatic_dismissal_synced(
-                guild.id, int(item["id"]), error=warning
-            )
-            if warning:
-                LOGGER.warning(
-                    "Falha ao sincronizar desligamento automático %s na guild %s: %s",
-                    item["discord_id"],
-                    guild.id,
-                    warning,
-                )
-            else:
-                synced += 1
-        return synced
 
     async def deliver_absence_alerts(self, guild: discord.Guild) -> int:
         delivered = 0
@@ -1056,9 +983,7 @@ class ActivityCommands(commands.Cog):
                 guild.id, "activity_absence_alert_channel_id"
             )
             destination_guild = (
-                self.bot.get_guild(int(destination_guild_id))
-                if destination_guild_id
-                else guild
+                self.bot.get_guild(int(destination_guild_id)) if destination_guild_id else guild
             )
             if destination_guild is None:
                 continue
@@ -1078,33 +1003,19 @@ class ActivityCommands(commands.Cog):
                 if resource and resource["central_channel_id"]
                 else await self.services.settings.get(guild.id, "personnel_admin_channel_id")
             )
-            channel = (
-                destination_guild.get_channel(int(channel_id)) if channel_id else None
-            )
+            channel = destination_guild.get_channel(int(channel_id)) if channel_id else None
             if not isinstance(channel, discord.TextChannel):
                 continue
             threshold = int(alert["threshold_days"])
             title, color = labels[threshold]
-            last_activity = alert.get("last_activity_at")
-            last_activity_label = (
-                discord_timestamp(int(last_activity), "d") if last_activity else "não registrada"
-            )
-            last_point = alert.get("last_point_at")
-            last_point_label = (
-                discord_timestamp(int(last_point), "d") if last_point else "não registrado"
-            )
-            rank_name = str(alert.get("rank_name") or "Patente não informada")
             embed = discord.Embed(
                 title=title,
                 description=(
                     f"O membro <@{alert['discord_id']}> está há **{threshold} dias** "
-                    "sem registro de ponto válido.\n\n"
-                    f"**Patente:** {rank_name}\n"
-                    f"**Último ponto:** {last_point_label}\n"
-                    f"**Última atividade:** {last_activity_label}\n"
+                    "sem atividade registrada na corporação.\n\n"
+                    f"**Última atividade:** {discord_timestamp(int(alert['cycle_started_at']), 'd')}\n"
                     f"**Unidade:** `{unit_code or 'GERAL'}`\n\n"
-                    "Patentes acima de Recruta/Soldado não são desligadas automaticamente. "
-                    "A decisão de desligar "
+                    "O aviso não aplica punição automaticamente. A decisão de desligar "
                     "exige confirmação humana e é registrada no cadastro principal."
                 ),
                 color=color,
@@ -1117,9 +1028,7 @@ class ActivityCommands(commands.Cog):
                     [],
                 )
                 role_mentions.extend(
-                    f"<@&{int(role_id)}>"
-                    for role_id in manager_role_ids
-                    if str(role_id).isdigit()
+                    f"<@&{int(role_id)}>" for role_id in manager_role_ids if str(role_id).isdigit()
                 )
             elif resource:
                 for key in ("command_role_id", "assistant_role_id"):

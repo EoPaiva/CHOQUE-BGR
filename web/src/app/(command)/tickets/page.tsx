@@ -1,12 +1,11 @@
 import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, label } from "@/lib/format";
-import Link from "next/link";
 
 import { updateTicketConfiguration } from "../actions";
 
 type Row = Record<string, unknown>;
-type Resource = { resource_id: string; name: string };
+type Resource = { resource_id: number; name: string };
 type TicketOperationsData = {
   counts: Record<string, number>;
   tickets: Row[];
@@ -56,7 +55,7 @@ export default async function TicketOperationsPage() {
 
     <section className="command-section"><SectionHeader index="01" title="Fila operacional" meta="Prioridade e responsável vêm do estado transacional" />
       <DataTable caption="Fila operacional de tickets" rows={data.tickets} columns={[
-        { key: "id", label: "PROTOCOLO", render: (row) => <Link href={row.ticket_type === "TRANSFER" ? `/transfers/${row.id}` : `/tickets/${row.id}`}><strong>TCK-{String(row.id).padStart(4, "0")}</strong></Link> },
+        { key: "id", label: "PROTOCOLO", render: (row) => <strong>TCK-{String(row.id).padStart(4, "0")}</strong> },
         { key: "ticket_type", label: "TIPO", render: (row) => label(row.ticket_type) },
         { key: "status", label: "SITUAÇÃO", render: (row) => <Status value={row.status} /> },
         { key: "priority", label: "PRIORIDADE", render: (row) => <Status value={row.priority} /> },

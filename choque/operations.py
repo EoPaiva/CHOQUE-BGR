@@ -10,6 +10,7 @@ from .audit import AuditService
 from .channel_names import normalize_stylized_label
 from .database import Database
 from .errors import ConflictError, NotFoundError, ValidationError
+from .models import PersonnelActionType
 from .settings import SettingsService
 from .shifts import ShiftService
 from .time_utils import utc_now_ms
@@ -44,6 +45,7 @@ class OperationsService:
         self.audit = audit
         self.shifts = shifts
         self.clock = clock
+        self.personnel = None
 
     async def _member_in_tx(self, connection: aiosqlite.Connection, guild_id: int, discord_id: int):
         cursor = await connection.execute(
@@ -2949,6 +2951,18 @@ class OperationsService:
             "SELECT COUNT(*) AS total FROM recruit_evaluations WHERE guild_id=? AND member_id=?",
             (guild_id, member["id"]),
         )
+        followup = await self.database.fetchone(
+            "SELECT * FROM recruit_followups WHERE guild_id=? AND member_id=? AND status='ACTIVE' ORDER BY started_at DESC LIMIT 1",
+            (guild_id, member["id"]),
+        )
+        experience_days = max(1, int(await self.settings.get(guild_id, "recruit_experience_days", 7)))
+        experience_ends_at = (
+            int(followup["ends_at"])
+            if followup and followup["ends_at"]
+            else int(followup["started_at"]) + experience_days * DAY_MS
+            if followup
+            else None
+        )
         required_courses = [
             str(value)
             for value in await self.settings.get(guild_id, "recruit_required_courses", [])
@@ -2983,14 +2997,90 @@ class OperationsService:
             "valid_hours_ms": valid_hours_ms,
             "patrols": int(patrol_row["total"] if patrol_row else 0),
             "evaluations": int(evaluation_row["total"] if evaluation_row else 0),
+            "experience": {
+                "active": bool(followup),
+                "started_at": int(followup["started_at"]) if followup else None,
+                "ends_at": experience_ends_at,
+                "days_configured": experience_days,
+                "status": str(followup["status"]) if followup else None,
+            },
             "qualifications": qualifications,
             "missing_courses": missing_courses,
             "requirements": requirements,
             "eligible_for_effective_review": all(requirements.values()),
         }
 
-    async def recruits(self, guild_id: int, *, limit: int = 100) -> list[dict[str, object]]:
-        safe_limit = max(1, min(int(limit), 100))
+    async def decide_recruit_experience(
+        self,
+        guild_id: int,
+        discord_id: int,
+        actor_id: int,
+        outcome: str,
+        reason: str,
+    ) -> dict[str, object]:
+        normalized = outcome.strip().upper()
+        if normalized not in {"EFFECTIVE", "EXTEND", "REJECT"}:
+            raise ValidationError("Decisão de experiência inválida.")
+        note = reason.strip()
+        if len(note) < 3:
+            raise ValidationError("Informe o motivo da decisão de experiência.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            member = await self._member_in_tx(connection, guild_id, discord_id)
+            cursor = await connection.execute(
+                "SELECT * FROM recruit_followups WHERE guild_id=? AND member_id=? AND status='ACTIVE' ORDER BY started_at DESC LIMIT 1",
+                (guild_id, member["id"]),
+            )
+            followup = await cursor.fetchone()
+            if not followup:
+                raise ConflictError("Este membro não possui experiência ativa.")
+            if normalized == "EXTEND":
+                days = max(1, int(await self.settings.get(guild_id, "recruit_experience_days", 7)))
+                await connection.execute(
+                    "UPDATE recruit_followups SET ends_at=?, decision=NULL, decision_reason=NULL, decided_by=NULL, decided_at=NULL WHERE id=? AND status='ACTIVE'",
+                    (now + days * DAY_MS, followup["id"]),
+                )
+                status = "ACTIVE"
+            else:
+                if normalized == "EFFECTIVE" and self.personnel is not None:
+                    target_rank_id = await self.settings.get(guild_id, "recruit_effective_rank_id")
+                    if target_rank_id is None:
+                        rank_cursor = await connection.execute(
+                            "SELECT id FROM ranks WHERE guild_id=? AND active=1 AND level>? ORDER BY level LIMIT 1",
+                            (guild_id, int(member["rank_level"] or 0)),
+                        )
+                        next_rank = await rank_cursor.fetchone()
+                        target_rank_id = int(next_rank["id"]) if next_rank else None
+                    if target_rank_id is not None:
+                        await self.personnel.change_rank_to(
+                            guild_id,
+                            discord_id,
+                            int(target_rank_id),
+                            PersonnelActionType.PROMOTION,
+                            actor_id,
+                            note,
+                            source="RECRUITMENT_EFFECTIVE",
+                            enqueue_discord_sync=True,
+                        )
+                status = "COMPLETED" if normalized == "EFFECTIVE" else "CANCELLED"
+                await connection.execute(
+                    "UPDATE recruit_followups SET status=?, decision=?, decision_reason=?, decided_by=?, decided_at=? WHERE id=? AND status='ACTIVE'",
+                    (status, normalized, note, actor_id, now, followup["id"]),
+                )
+            await self._event(
+                connection, guild_id, "RECRUIT_EXPERIENCE_DECIDED", "MEMBER", int(member["id"]),
+                f"recruit-experience:{followup['id']}:{normalized}:{now}",
+                {"discord_id": discord_id, "followup_id": int(followup["id"]), "outcome": normalized, "reason": note, "actor_id": actor_id},
+            )
+            await self.audit.record(
+                guild_id, "RECRUIT_EXPERIENCE_DECIDED", actor_id=actor_id, target_id=discord_id,
+                before={"status": followup["status"]},
+                after={"status": status, "decision": normalized, "followup_id": int(followup["id"])},
+                reason=note, connection=connection,
+            )
+        return await self.recruit_profile(guild_id, discord_id)
+
+    async def recruits(self, guild_id: int) -> list[dict[str, object]]:
         configured = {
             normalize_stylized_label(str(value))
             for value in await self.settings.get(guild_id, "recruit_rank_names", ["RECRUTA"])
@@ -3000,9 +3090,9 @@ class OperationsService:
             SELECT m.discord_id, r.name AS rank_name, r.prefix AS rank_prefix FROM members m
             LEFT JOIN ranks r ON r.id=m.rank_id
             WHERE m.guild_id=? AND m.status!='DISMISSED'
-            ORDER BY m.joined_at LIMIT ?
+            ORDER BY m.joined_at
             """,
-            (guild_id, safe_limit),
+            (guild_id,),
         )
         result: list[dict[str, object]] = []
         for row in rows:
@@ -3464,9 +3554,10 @@ class OperationsService:
             (guild_id, discord_id, discord_id),
         )
 
-    @staticmethod
-    def _administrative_inbox_sources() -> tuple[tuple[str, str, str, str], ...]:
-        return (
+    async def administrative_inbox(
+        self, guild_id: int, *, item_type: str | None = None, limit: int = 100
+    ) -> list[dict[str, object]]:
+        sources = (
             (
                 "REGISTRATION_GATE",
                 "registration_gate_records",
@@ -3517,84 +3608,19 @@ class OperationsService:
                 "created_at",
             ),
         )
-    async def administrative_inbox_summary(self, guild_id: int) -> dict[str, object]:
-        """Count the same actionable records as Inbox without loading private rows."""
-        sources = self._administrative_inbox_sources()
-        query = " UNION ALL ".join(
-            f"SELECT '{kind}' AS item_type, COUNT(*) AS total FROM {table} "
-            f"WHERE guild_id=? AND ({where})"
-            for kind, table, where, _ in sources
-        )
-        rows = await self.database.fetchall(query, tuple(guild_id for _ in sources))
-        counts = {str(row["item_type"]): int(row["total"]) for row in rows}
-        return {"total": sum(counts.values()), "counts": counts, "generated_at": self.clock()}
-
-    async def administrative_inbox(
-        self, guild_id: int, *, item_type: str | None = None, limit: int = 100
-    ) -> list[dict[str, object]]:
-        sources = self._administrative_inbox_sources()
-        limit = max(1, min(int(limit), 251))
         requested_type = item_type.upper() if item_type else None
         items: list[dict[str, object]] = []
-        private_fields = {
-            "payload_json",
-            "evidence_json",
-            "request_snapshot_json",
-            "metadata_json",
-            "content_sha256",
-            "integrity_hash",
-        }
-        discord_fields = {
-            "discord_id",
-            "subject_discord_id",
-            "requester_discord_id",
-            "target_discord_id",
-            "requester_id",
-            "claimed_by",
-            "reviewed_by",
-            "command_decided_by",
-            "member_decided_by",
-            "actor_id",
-            "channel_id",
-            "role_id",
-        }
         for source_type, table, where, time_column in sources:
             if requested_type and requested_type != source_type:
                 continue
             rows = await self.database.fetchall(
-                f"SELECT *, {time_column} AS inbox_time FROM {table} WHERE guild_id=? AND ({where}) "
-                f"ORDER BY {time_column} DESC, id DESC LIMIT ?",
-                (guild_id, limit),
+                f"SELECT *, {time_column} AS inbox_time FROM {table} WHERE guild_id=? AND ({where})",
+                (guild_id,),
             )
             for row in rows:
-                data: dict[str, object] = {}
-                for key in row.keys():
-                    if key in private_fields or key.endswith("_json"):
-                        continue
-                    value = row[key]
-                    if key in discord_fields and value is not None:
-                        value = str(int(value))
-                    data[key] = value
-                items.append({"type": source_type, "id": int(row["id"]), "data": data})
+                items.append({"type": source_type, "id": int(row["id"]), "data": dict(row)})
         items.sort(key=lambda item: int(item["data"]["inbox_time"]), reverse=True)
-        items = items[:limit]
-        transfers = await self.database.fetchall(
-            """SELECT ticket_id, member_application_id FROM transfer_cases
-               WHERE guild_id=? AND member_application_id IS NOT NULL AND status='APPROVED'""",
-            (guild_id,),
-        )
-        transfer_tickets = {row["member_application_id"]: row["ticket_id"] for row in transfers}
-        for item in items:
-            if item["type"] == "MEMBER_APPLICATION" and item["id"] in transfer_tickets:
-                item["data"]["transfer_ticket_id"] = str(int(transfer_tickets[item["id"]]))
-        return items
-
-    async def administrative_inbox_page(
-        self, guild_id: int, *, item_type: str | None = None, limit: int = 100
-    ) -> tuple[list[dict[str, object]], bool]:
-        """Return the bounded Inbox page and whether more work is waiting."""
-        rows = await self.administrative_inbox(guild_id, item_type=item_type, limit=limit + 1)
-        return rows[:limit], len(rows) > limit
+        return items[:limit]
 
     async def decision_history(
         self, guild_id: int, *, actor_id: int | None = None, limit: int = 50
@@ -3612,32 +3638,16 @@ class OperationsService:
             params,
         )
 
-    async def changes_summary(
-        self,
-        guild_id: int,
-        *,
-        period_days: int = 7,
-        search: str = "",
-    ) -> dict[str, object]:
+    async def changes_summary(self, guild_id: int, *, period_days: int = 7) -> dict[str, object]:
         if period_days not in {1, 7, 30}:
             raise ValidationError("Período permitido: 1, 7 ou 30 dias.")
         since = self.clock() - period_days * DAY_MS
-        normalized_search = search.strip()[:100]
-        search_clause = ""
-        params: list[object] = [guild_id, since]
-        if normalized_search:
-            search_clause = " AND (event_type LIKE ? OR aggregate_type LIKE ? OR event_key LIKE ? OR CAST(aggregate_id AS TEXT) LIKE ?)"
-            pattern = f"%{normalized_search}%"
-            params.extend((pattern, pattern, pattern, pattern))
         events = await self.database.fetchall(
-            f"""
-            SELECT id, guild_id, event_type, aggregate_type, aggregate_id,
-                   event_key, created_at
-            FROM domain_events WHERE guild_id=? AND created_at>=?
-            {search_clause}
-            ORDER BY created_at DESC, id DESC LIMIT 201
+            """
+            SELECT * FROM domain_events WHERE guild_id=? AND created_at>=?
+            ORDER BY created_at DESC, id DESC LIMIT 200
             """,
-            tuple(params),
+            (guild_id, since),
         )
         counts: dict[str, int] = {}
         for event in events:
@@ -3646,8 +3656,6 @@ class OperationsService:
         return {
             "period_days": period_days,
             "since": since,
-            "search": normalized_search,
-            "has_more": len(events) > 200,
             "counts": counts,
-            "events": [dict(row) for row in events[:200]],
+            "events": [dict(row) for row in events],
         }

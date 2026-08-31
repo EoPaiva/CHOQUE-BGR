@@ -232,6 +232,25 @@ export async function decideRegistrationGate(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
+const registrationReactivationSchema = z.object({
+  discordId: z.string().trim().regex(/^\d{15,20}$/, "Informe um ID Discord válido."),
+  reason: z.string().trim().min(3).max(500),
+  confirmation: z.literal("REATIVAR"),
+});
+
+export async function reactivateRegistration(formData: FormData) {
+  const input = registrationReactivationSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch("/v1/registration-gate/reactivate", {
+    method: "POST",
+    body: JSON.stringify({
+      discord_id: input.discordId,
+      reason: input.reason,
+    }),
+  });
+  revalidatePath("/registration");
+  revalidatePath("/dashboard");
+}
+
 const registrationConfigurationSchema = z.object({
   key: z.enum([
     "registration_gate_enabled",

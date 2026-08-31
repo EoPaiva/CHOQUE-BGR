@@ -142,8 +142,6 @@ _COMMAND_PERMISSIONS = {
     "financial.panel.manage",
 }
 _HIGH_COMMAND_PERMISSIONS = {
-    "career.notification.reason",
-    "career.movement.revise",
     "settings.manage",
     "security.manage",
     "identity.configure",

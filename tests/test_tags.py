@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import discord
 import pytest
 
 from choque.errors import ConflictError, PermissionDenied, ValidationError
@@ -2098,6 +2099,50 @@ async def test_tag_cog_flushes_terminal_member_notifications_from_durable_state(
 
     assert delivered == 1
     cog.deliver_terminal_notification.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_terminal_notification_does_not_retry_member_that_left(service_bundle):
+    service = TagService(
+        service_bundle["database"],
+        service_bundle["audit"],
+        clock=service_bundle["clock"],
+    )
+    request = await service.request_tag(GUILD_ID, DISCORD_ID)
+    await service.cancel_request(
+        int(request["id"]),
+        actor_id=900,
+        expected_version=int(request["version"]),
+        reason="Solicitação encerrada após saída do servidor.",
+    )
+    response = SimpleNamespace(status=404, reason="Not Found")
+    guild = SimpleNamespace(
+        id=GUILD_ID,
+        get_member=Mock(return_value=None),
+        fetch_member=AsyncMock(
+            side_effect=discord.NotFound(
+                response,
+                {"message": "Unknown Member", "code": 10007},
+            )
+        ),
+    )
+    cog = object.__new__(TagCommands)
+    cog.bot = SimpleNamespace(config=SimpleNamespace(branding=SimpleNamespace(footer="CHOQUE")))
+    cog.services = SimpleNamespace(
+        tags=service,
+        settings=SimpleNamespace(get=AsyncMock(return_value=True)),
+        audit=service_bundle["audit"],
+    )
+
+    delivered = await cog.deliver_terminal_notification(guild, request)
+    pending = await service.pending_terminal_notifications(GUILD_ID)
+    stored = await service.get_request(int(request["id"]))
+
+    assert delivered is False
+    assert pending == []
+    assert stored is not None
+    assert stored["terminal_notification_status"] == "DELIVERED"
+    assert stored["terminal_notification_message_id"] is None
 
 
 @pytest.mark.asyncio

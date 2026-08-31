@@ -3,17 +3,6 @@ import { describe, expect, it } from "vitest";
 import { accessFingerprint, canAccessPath, normalizeAccessContext } from "./access";
 
 describe("functional access context", () => {
-  it("allows either transfer stage and revokes both routes after permission loss", () => {
-    for (const permission of ["ticket.review", "recruitment.review"]) {
-      const allowed = normalizeAccessContext({ permissions: [permission] });
-      expect(canAccessPath(allowed, "/transfers")).toBe(true);
-      expect(canAccessPath(allowed, "/transfers/9")).toBe(true);
-    }
-    const revoked = normalizeAccessContext({ permissions: ["ticket.view"] });
-    expect(canAccessPath(revoked, "/transfers")).toBe(false);
-    expect(canAccessPath(revoked, "/transfers/9")).toBe(false);
-  });
-
   it("normalizes the nested Discord identity contract", () => {
     const context = normalizeAccessContext({
       guild_id: 10,
@@ -127,7 +116,7 @@ describe("functional access context", () => {
       access: { profile: "ADMINISTRADOR", permissions: ["*"], authorization_version: 9 },
     });
     const commandRoutes = [
-      "/analytics", "/audit", "/career", "/changes", "/dashboard", "/discipline", "/neural-core", "/qg3d",
+      "/audit", "/career", "/changes", "/dashboard", "/discipline",
       "/identity", "/identity/discord", "/inbox", "/maintenance", "/members", "/patrols", "/profile",
       "/qualifications", "/readiness", "/recruitment", "/recruitment/ai",
       "/recruitment/blocks", "/recruitment/campaign", "/recruitment/form",

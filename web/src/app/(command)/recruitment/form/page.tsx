@@ -9,6 +9,8 @@ import {
   publishRecruitmentForm,
   updateRecruitmentQuestion,
   updateRecruitmentQuestionGroup,
+  createRecruitmentInterviewQuestion,
+  updateRecruitmentInterviewQuestion,
 } from "../actions";
 
 type Question = Record<string, unknown>;
@@ -48,6 +50,10 @@ function QuestionFields({ question, groups }: { question?: Question; groups: Gro
     <label>Obrigatória<select defaultValue={String(question ? Boolean(question.required) : true)} name="required"><option value="true">Sim</option><option value="false">Não</option></select></label>
     <label>Segurança<select defaultValue={String(question?.security_level ?? "CONTROLLED")} name="securityLevel"><option>NORMAL</option><option>CONTROLLED</option><option>STRICT</option></select></label>
     <label>Dificuldade<select defaultValue={String(question?.difficulty ?? "MEDIUM")} name="difficulty"><option>EASY</option><option>MEDIUM</option><option>HARD</option></select></label>
+    <label>Peso (%)<input defaultValue={String(question?.weight ?? 1)} min={1} max={100} name="weight" type="number" /></label>
+    <label>Eliminatória<select defaultValue={String(question ? Boolean(question.eliminatory) : false)} name="eliminatory"><option value="true">Sim</option><option value="false">Não</option></select></label>
+    <label className="wide">Critérios de correção<textarea defaultValue={String(question?.evaluation_criteria ?? "")} name="evaluationCriteria" maxLength={4000} rows={2} placeholder="O que uma resposta boa deve demonstrar" /></label>
+    <label className="wide">Resposta esperada<textarea defaultValue={String(question?.expected_answer ?? "")} name="expectedAnswer" maxLength={4000} rows={2} placeholder="Gabarito ou referência esperada para a avaliação" /></label>
     <label>Mínimo<input defaultValue={String(question?.min_length ?? "")} min={0} name="minLength" type="number" /></label>
     <label>Máximo<input defaultValue={String(question?.max_length ?? "")} min={1} name="maxLength" type="number" /></label>
     <label>Esperado mínimo<input defaultValue={String(question?.expected_min_length ?? "")} min={0} name="expectedMinLength" type="number" /></label>
@@ -64,9 +70,10 @@ function QuestionFields({ question, groups }: { question?: Question; groups: Gro
 }
 
 export default async function RecruitmentFormPage() {
-  const [questions, groups] = await Promise.all([
+  const [questions, groups, interviewQuestions] = await Promise.all([
     recruitmentAdminFetch<Question[]>("/v1/admin/recruitment/questions"),
     recruitmentAdminFetch<Group[]>("/v1/admin/recruitment/question-groups"),
+    recruitmentAdminFetch<Question[]>("/v1/admin/recruitment/interview-questions"),
   ]);
   return <>
     <PageHeader code="REC / 03" title="Formulário de alistamento" description="Banco versionado; alterações só alcançam novas candidaturas após publicação." />
@@ -75,5 +82,6 @@ export default async function RecruitmentFormPage() {
     <section className="command-section"><SectionHeader index="02" title="Distribuição por grupos" meta="Quantidade sorteada por candidatura" /><div className="recruitment-group-grid">{groups.map((group) => <form action={updateRecruitmentQuestionGroup} className="question-group-card" key={String(group.id)}><input name="groupId" type="hidden" value={String(group.id)} /><header><Layers3 size={15} /><code>{String(group.code)}</code></header><label>Nome<input defaultValue={String(group.name)} name="name" required /></label><label>Posição<input defaultValue={String(group.position)} min={1} name="position" type="number" /></label><label>Selecionadas por prova<input defaultValue={String(group.questions_per_application)} min={0} name="questionsPerApplication" type="number" /></label><label>Grupo ativo<select defaultValue={String(Boolean(group.active))} name="active"><option value="true">Sim</option><option value="false">Não</option></select></label><small>{String(group.enabled_question_count ?? 0)} ativas de {String(group.question_count ?? 0)}</small><button className="button button-secondary compact" type="submit">Salvar grupo</button></form>)}</div></section>
     <section className="command-section"><SectionHeader index="03" title="Nova questão" meta="Entra no rascunho atual" /><details className="question-create"><summary><Plus size={15} /> Adicionar questão ao banco</summary><form action={createRecruitmentQuestion} className="question-admin-form"><QuestionFields groups={groups} /><button className="button button-primary" type="submit">Criar questão</button></form></details></section>
     <section className="command-section recruitment-question-bank"><SectionHeader index="04" title="Banco de questões" meta={`${questions.length} questões configuradas`} />{questions.map((question) => <details key={String(question.id)}><summary><code>{String(question.stable_key)}</code><div><strong>{String(question.title)}</strong><span>{String(question.group_name)} • {String(question.question_type)} • posição {String(question.position)}</span></div><StatusLabel label={String(question.security_level)} tone={question.security_level === "STRICT" ? "warning" : "success"} /></summary><form action={updateRecruitmentQuestion} className="question-admin-form"><QuestionFields groups={groups} question={question} /><button className="button button-secondary" type="submit">Salvar questão no rascunho</button></form></details>)}</section>
+    <section className="command-section"><SectionHeader index="05" title="Banco de entrevista" meta={`${interviewQuestions.length} perguntas disponíveis`} /><form action={createRecruitmentInterviewQuestion} className="question-admin-form"><label>Identificador<input name="stableKey" pattern="[A-Za-z0-9_]+" placeholder="IQ16" required /></label><label>Categoria<input name="category" placeholder="HIERARQUIA" required /></label><label className="wide">Pergunta<textarea name="prompt" required rows={3} /></label><button className="button button-primary" type="submit">Adicionar pergunta de entrevista</button></form><div className="internal-notes">{interviewQuestions.map((question) => <article key={String(question.id)}><code>{String(question.stable_key)}</code><form action={updateRecruitmentInterviewQuestion} className="question-admin-form"><input name="questionId" type="hidden" value={String(question.id)} /><label>Categoria<input defaultValue={String(question.category)} name="category" required /></label><label className="wide">Pergunta<textarea defaultValue={String(question.prompt)} name="prompt" required rows={2} /></label><label>Ativa<select defaultValue={String(Boolean(question.active))} name="active"><option value="true">Sim</option><option value="false">Não</option></select></label><button className="button button-secondary" type="submit">Salvar</button></form></article>)}</div></section>
   </>;
 }

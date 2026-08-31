@@ -11,7 +11,7 @@ import discord
 import pytest
 
 from choque.rank_sync import format_member_nickname
-from cogs.member_sync import sync_member_status_roles, sync_warning_roles
+from cogs.member_sync import sync_member_status_roles
 from cogs.rank_sync_system import RankSyncSystem
 
 from .conftest import DISCORD_ID, GUILD_ID
@@ -484,99 +484,6 @@ async def test_07_manual_nickname_is_restored_when_enforcement_is_enabled(servic
 
 
 @pytest.mark.asyncio
-async def test_blank_rank_prefix_is_repaired_from_canonical_rank_name(service_bundle):
-    ranks, rank_ids = await seed_ranks(service_bundle, current_level=2)
-    await service_bundle["database"].execute(
-        "UPDATE ranks SET prefix='' WHERE id=?", (rank_ids[2],)
-    )
-    guild = FakeGuild(list(ranks.values()))
-    member = FakeMember(guild, DISCORD_ID, [ranks[2]], nick="sem patente")
-
-    result = await service_bundle["rank_sync"].sync_from_member(
-        member, source="DISCORD_ROLE_CHANGE"
-    )
-
-    assert result.expected_nickname == "[SD] Choque_User [77]"
-    assert member.nick == "[SD] Choque_User [77]"
-
-
-@pytest.mark.asyncio
-async def test_functional_group_role_provides_visual_prefix_without_becoming_rank(
-    service_bundle,
-):
-    group_role = FakeRole(88_001, "Praças Graduados")
-    await service_bundle["database"].execute(
-        """
-        INSERT INTO discord_resource_registry(
-            guild_id, resource_id, resource_type, name, position, active, updated_at
-        ) VALUES (?, ?, 'ROLE', ?, 1, 1, 1)
-        """,
-        (GUILD_ID, group_role.id, group_role.name),
-    )
-    guild = FakeGuild([group_role])
-    member = FakeMember(guild, DISCORD_ID, [group_role], nick="sem patente")
-
-    result = await service_bundle["rank_sync"].sync_from_member(
-        member, source="DISCORD_ROLE_CHANGE"
-    )
-
-    assert result.rank_id is None
-    assert result.expected_nickname == "[PG] Choque_User [77]"
-    assert member.nick == "[PG] Choque_User [77]"
-    assert group_role.id in result.relevant_role_ids
-    assert await service_bundle["rank_sync"].role_change_is_relevant(
-        GUILD_ID, set(), {group_role.id}
-    )
-
-
-@pytest.mark.asyncio
-async def test_functional_group_prefix_uses_highest_group_as_visual_identity(
-    service_bundle,
-):
-    roles = [
-        FakeRole(88_101, "Praça"),
-        FakeRole(88_102, "Praças Graduados"),
-        FakeRole(88_103, "Oficiais"),
-    ]
-    for position, role in enumerate(roles, start=1):
-        await service_bundle["database"].execute(
-            """
-            INSERT INTO discord_resource_registry(
-                guild_id, resource_id, resource_type, name, position, active, updated_at
-            ) VALUES (?, ?, 'ROLE', ?, ?, 1, 1)
-            """,
-            (GUILD_ID, role.id, role.name, position),
-        )
-
-    assert (
-        await service_bundle["rank_sync"]._nickname_prefix_for_roles(
-            GUILD_ID, "", {role.id for role in roles}
-        )
-        == "[OF]"
-    )
-    assert (
-        await service_bundle["rank_sync"]._nickname_prefix_for_roles(
-            GUILD_ID, "[SD]", {role.id for role in roles}
-        )
-        == "[OF]"
-    )
-
-
-@pytest.mark.parametrize(
-    ("role_name", "expected"),
-    [
-        ("PRA" + chr(0x00C7) + "A", "[PR]"),
-        ("PRA" + chr(0x00C7) + "A GRADUADOS", "[PG]"),
-        ("OFICIAL", "[OF]"),
-    ],
-)
-def test_functional_group_prefix_accepts_live_role_name_variants(role_name, expected):
-    from choque.rank_catalog import functional_nickname_prefix_for_name
-
-    assert functional_nickname_prefix_for_name(role_name) == expected
-
-
-@pytest.mark.asyncio
 async def test_08_startup_reconciliation_uses_discord_as_truth(service_bundle):
     ranks, _ = await seed_ranks(service_bundle, current_level=1)
     guild = FakeGuild(list(ranks.values()))
@@ -771,33 +678,3 @@ async def test_canonical_join_imports_previously_approved_satellite_identity(
         member.id,
         actor_id=123_456,
     )
-
-
-@pytest.mark.asyncio
-async def test_warning_roles_follow_active_count_without_creating_roles(service_bundle):
-    role_one = FakeRole(81_001, "ADV 1")
-    role_two = FakeRole(81_002, "ADV 2")
-    role_three = FakeRole(81_003, "ADV 3")
-    guild = FakeGuild([role_one, role_two, role_three])
-    member = FakeMember(guild, DISCORD_ID, [role_one])
-    settings = service_bundle["settings"]
-    database = service_bundle["database"]
-    for index, role in enumerate((role_one, role_two, role_three), start=1):
-        await settings.set(GUILD_ID, f"discipline_adv_role_{index}_id", role.id, DISCORD_ID)
-    await service_bundle["discipline"].apply_warning(
-        GUILD_ID, DISCORD_ID, DISCORD_ID, "LEVE", "Primeira", duration_days=30
-    )
-    await service_bundle["discipline"].apply_warning(
-        GUILD_ID, DISCORD_ID, DISCORD_ID, "MODERADA", "Segunda", duration_days=30
-    )
-    bot = SimpleNamespace(services=SimpleNamespace(**service_bundle))
-    assert await sync_warning_roles(bot, guild, member) is None
-    assert member.get_role(role_one.id) is None
-    assert member.get_role(role_two.id) is role_two
-    await database.execute(
-        "UPDATE punishments SET status='FULFILLED' WHERE guild_id=? AND discord_id=? AND id=(SELECT MIN(id) FROM punishments WHERE guild_id=? AND discord_id=?)",
-        (GUILD_ID, DISCORD_ID, GUILD_ID, DISCORD_ID),
-    )
-    assert await sync_warning_roles(bot, guild, member) is None
-    assert member.get_role(role_two.id) is None
-    assert member.get_role(role_one.id) is role_one

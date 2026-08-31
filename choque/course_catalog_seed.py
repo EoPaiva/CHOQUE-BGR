@@ -6,6 +6,67 @@ HISTORICAL_COURSE_CHANNEL_ID = 1162114694581059584
 
 
 @dataclass(frozen=True, slots=True)
+class CurrentCourse:
+    """Canonical course definition used by the active course operation system."""
+
+    internal_code: str
+    name: str
+    description: str
+    completion_role_name: str
+
+
+# Keep this list deliberately small and explicit.  Historical catalog rows are
+# retained for audit/history, but only these definitions may be active or
+# appear in current menus, panels and scheduling controls.
+CURRENT_COURSES = (
+    CurrentCourse(
+        "regras_gerais_corporativas",
+        "Regras Gerais / Corporativas",
+        "Doutrina, regulamento interno e fundamentos corporativos da CHOQUE-BGR.",
+        "🎓 ᴄᴜʀsᴏ • ʀᴇɢʀᴀs ɢᴇʀᴀɪs / ᴄᴏʀᴘᴏʀᴀᴛɪᴠᴀs",
+    ),
+    CurrentCourse(
+        "codigos_q",
+        "Códigos Q",
+        "Comunicação padronizada e emprego operacional dos códigos Q.",
+        "🎓 ᴄᴜʀsᴏ • ᴄᴏ́ᴅɪɢᴏs Q",
+    ),
+    CurrentCourse(
+        "copom",
+        "COPOM",
+        "Procedimentos de despacho, comunicação e coordenação com o COPOM.",
+        "🎓 ᴄᴜʀsᴏ • COPOM",
+    ),
+    CurrentCourse(
+        "abordagem",
+        "Abordagem",
+        "Técnicas, segurança e postura para abordagens operacionais.",
+        "🎓 ᴄᴜʀsᴏ • ᴀʙᴏʀᴅᴀɢᴇᴍ",
+    ),
+    CurrentCourse(
+        "drop_posicionamento",
+        "Drop / Posicionamento",
+        "Desembarque, formação e posicionamento tático da equipe.",
+        "🎓 ᴄᴜʀsᴏ • ᴅʀᴏᴘ / ᴘᴏsɪᴄɪᴏɴᴀᴍᴇɴᴛᴏ",
+    ),
+    CurrentCourse(
+        "dirigibilidade_p1",
+        "Dirigibilidade e Direção / P1",
+        "Condução operacional, dirigibilidade e fundamentos de P1.",
+        "🎓 ᴄᴜʀsᴏ • ᴅɪʀɪɢɪʙɪʟɪᴅᴀᴅᴇ / ᴅɪʀᴇᴄ̧ᴀ̃ᴏ • P1",
+    ),
+    CurrentCourse(
+        "dosimetria",
+        "Dosimetria",
+        "Proporcionalidade, necessidade e registro do uso progressivo da força.",
+        "🎓 ᴄᴜʀsᴏ • ᴅᴏsɪᴍᴇᴛʀɪᴀ",
+    ),
+)
+
+CURRENT_COURSE_CODES = frozenset(item.internal_code for item in CURRENT_COURSES)
+
+
+@dataclass(frozen=True, slots=True)
 class HistoricalCourse:
     internal_code: str
     source_message_id: int

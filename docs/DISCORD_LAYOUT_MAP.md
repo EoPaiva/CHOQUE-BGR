@@ -29,3 +29,10 @@ a IDs Discord. A definição idempotente está em `scripts/remodel_discord_layou
 IDs funcionais continuam também registrados individualmente em `guild_settings`; mensagens fixas
 continuam identificadas por `panel_type`, `channel_id` e `message_id` em `panels`. O nome estilizado
 é somente apresentação e nunca participa da resolução entre módulos.
+
+## Consolidação da Central do membro (2026-08-29)
+
+Os painéis de Solicitações, Carreira, Disciplina, Atividade semanal e Ranking foram consolidados no
+canal `member.central` (`1540546961114013706`). Os canais antigos foram removidos após snapshot e
+os registros `panels`/`guild_settings` foram apontados para as novas mensagens. O remodelador não
+deve recriar os cinco canais removidos; os links da Central usam o canal unificado.

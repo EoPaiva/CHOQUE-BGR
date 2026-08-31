@@ -40,6 +40,17 @@ INTEGRITY_EVENT_TYPES = {
     "UNUSUAL_INPUT_PATTERN",
 }
 INTERVIEW_RATINGS = {"EXCELLENT", "GOOD", "REGULAR", "INSUFFICIENT"}
+INTERVIEW_SCORE_KEYS = {
+    "communication",
+    "maturity",
+    "emotional_control",
+    "hierarchy",
+    "integrity",
+    "reasoning",
+    "posture",
+    "knowledge",
+    "police_mindset",
+}
 QUESTION_TYPES = {
     "SHORT_TEXT",
     "LONG_TEXT",
@@ -67,9 +78,14 @@ LEGACY_DEFAULT_GROUP_CODES = (
     "Q_CODES",
 )
 GROUPS = (
-    ("ROLEPLAY", "Aplicação de Roleplay", 1, 5),
-    ("PERSONAL", "Conhecimento do candidato", 2, 2),
-    ("BGR", "Regras oficiais BGR", 3, 10),
+    ("MOTIVATION", "Motivação", 1, 1),
+    ("ROLEPLAY", "Conhecimento de Roleplay", 2, 2),
+    ("Q_CODES", "Códigos Q", 3, 4),
+    ("COMMUNICATION", "Comunicação operacional", 4, 1),
+    ("CONDUCT", "Conduta policial", 5, 1),
+    ("CHOQUE", "Postura CHOQUE", 6, 1),
+    ("BGR", "Regras específicas do BGR", 7, 5),
+    ("MENTALITY", "Mentalidade policial", 8, 5),
 )
 
 
@@ -107,26 +123,39 @@ def _question(
 
 
 DEFAULT_QUESTIONS = (
-    # Five applied RP scenarios. These are technical and are scored by the analyst.
-    _question(1, "ROLEPLAY", "Durante uma abordagem, o suspeito tenta provocar sua equipe e quebrar o Roleplay. Como você agiria?", security="NORMAL"),
-    _question(2, "ROLEPLAY", "Explique como você separa informações IC e OOC ao tomar decisões durante uma ocorrência.", security="NORMAL"),
-    _question(3, "ROLEPLAY", "Um amigo envia pelo Discord a localização de um personagem. Como você evita Meta Gaming nessa situação?", security="NORMAL"),
-    _question(4, "ROLEPLAY", "Durante uma perseguição, qual atitude evita Power Gaming e preserva uma reação plausível do personagem?", security="NORMAL"),
-    _question(5, "ROLEPLAY", "Sua equipe comete um erro que prejudica a cena. Descreva como corrigiria a situação sem abandonar o RP.", security="NORMAL"),
-    # Two personal questions are intentionally excluded from the automatic score.
-    _question(6, "PERSONAL", "Por que você deseja ingressar na CHOQUE e o que espera aprender?", security="NORMAL"),
-    _question(7, "PERSONAL", "Qual é sua disponibilidade semanal para treinamentos e operações?", security="NORMAL"),
-    # Ten operational BGR questions. Rule references are documented in the knowledge-base manifest.
-    _question(8, "BGR", "Após desconectar durante uma ação por queda de conexão ou crash, qual é o prazo público para retornar ao servidor?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Até 5 minutos", "Até 30 segundos", "Até 15 minutos", "Não há prazo")),
-    _question(9, "BGR", "Qual situação caracteriza Meta Gaming segundo as regras básicas do BGR?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Usar no personagem informação obtida fora do Roleplay", "Pedir apoio por um meio disponível dentro do RP", "Registrar uma denúncia após a ação", "Seguir uma ordem válida do superior")),
-    _question(10, "BGR", "Qual ação é exemplo de Power Gaming?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Continuar a ação ignorando danos graves de uma colisão", "Dirigir respeitando as limitações da cena", "Pedir que a equipe preserve a cena", "Aguardar a conclusão de uma ação")),
-    _question(11, "BGR", "O que caracteriza RDM?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Matar alguém sem justificativa válida e coerente no RP", "Prender alguém após uma abordagem justificada", "Registrar uma denúncia com provas", "Fugir de uma área segura")),
-    _question(12, "BGR", "Qual prática é estritamente proibida por violar a integridade física e moral no Roleplay?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Dark RP, como assédio, tortura ou discriminação", "Relatar uma ocorrência à administração", "Usar canais oficiais de suporte", "Cooperar com uma ação de RP")),
-    _question(13, "BGR", "Uma ação de combate ao crime dentro de uma área segura só é justificável quando:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Há indícios de crime ou necessidade de proteger pessoas", "A equipe quer iniciar uma perseguição sem motivo", "O jogador provoca a guarnição", "A ação foi combinada fora do servidor")),
-    _question(14, "BGR", "Qual prática é proibida segundo as regras públicas do BGR?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Divulgar outro servidor de RP, MTA ou Discord", "Registrar uma denúncia pelos canais oficiais", "Solicitar ajuda em uma ocorrência", "Participar de treinamento autorizado")),
-    _question(15, "BGR", "Em uma denúncia, o envio do relato significa automaticamente que o denunciado será punido?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Não; a decisão final cabe à administração após análise", "Sim, toda denúncia gera punição imediata", "Sim, se houver discussão no chat", "Não; denúncias nunca são analisadas")),
-    _question(16, "BGR", "Como deve agir quem identifica uma falha ou bug que pode dar vantagem indevida?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Comunicar imediatamente à administração e não usar a falha", "Usar a falha apenas uma vez", "Ensinar a falha para a equipe", "Usar a falha se ninguém estiver olhando")),
-    _question(17, "BGR", "Qual situação pode levar a punição grave ou banimento permanente no BGR?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Uso de cheats, hacks ou macros para obter vantagem", "Participação em patrulha autorizada", "Uso correto dos canais de denúncia", "Treinamento concluído")),
+    _question(1, "MOTIVATION", "Por que você deseja ingressar na CHOQUE?", security="NORMAL"),
+    _question(2, "ROLEPLAY", "Explique o que é Roleplay e por que ele deve ser preservado em uma ação policial.", security="NORMAL"),
+    _question(3, "ROLEPLAY", "Qual situação representa Meta Gaming?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Usar no personagem uma informação obtida fora do RP", "Pedir apoio pelo rádio durante uma ocorrência", "Registrar uma denúncia após a ação", "Seguir a ordem de um superior")),
+    _question(4, "Q_CODES", "No rádio policial, o código QAP significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Na escuta ou disponível", "Localização atual", "Mensagem entendida", "Pedido de apoio urgente")),
+    _question(5, "Q_CODES", "No rádio policial, o código QSL significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Mensagem entendida", "Na escuta ou disponível", "Localização atual", "Encerrar comunicação")),
+    _question(6, "Q_CODES", "No rádio policial, o código QTH significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Localização atual", "Mensagem entendida", "Aguardar no local", "Abordagem iniciada")),
+    _question(7, "Q_CODES", "No rádio policial, o código QRR é usado para:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Solicitar apoio urgente", "Informar localização", "Confirmar entendimento", "Permanecer em silêncio")),
+    _question(8, "COMMUNICATION", "Durante uma ocorrência, vários policiais falam ao mesmo tempo no rádio. Qual é a conduta correta?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Manter objetividade e respeitar a prioridade da comunicação", "Falar mais alto para ser ouvido", "Ignorar o comandante da patrulha", "Usar o chat externo para decidir a ação")),
+    _question(9, "CONDUCT", "Um jogador provoca a equipe e tenta quebrar o Roleplay durante uma abordagem. Como você agiria?", security="NORMAL"),
+    _question(10, "CHOQUE", "Como você deve agir ao discordar de uma ordem durante a operação, sem quebrar a hierarquia nem o Roleplay?", security="NORMAL"),
+    _question(11, "BGR", "Você encontra um veículo circulando sem infração ou indício de crime. Pode abordá-lo apenas por rotina? Explique."),
+    _question(12, "BGR", "Um suspeito desarmado abandona o veículo e foge a pé. Como deve proceder e quais limitações observar?"),
+    _question(13, "BGR", "Um veículo fura uma blitz em alta velocidade. Você pode abrir fogo imediatamente? Explique a conduta correta."),
+    _question(14, "BGR", "Quais condições e cuidados devem ser respeitados para utilizar ROCAM ou helicóptero durante o patrulhamento?"),
+    _question(15, "BGR", "Um cidadão oferece dinheiro para você ignorar uma ocorrência. Como deve proceder?"),
+    _question(16, "MENTALITY", "Durante uma abordagem, o cidadão provoca e xinga, mas cumpre todas as ordens. Como você reage?"),
+    _question(17, "MENTALITY", "Um superior determina algo que viola regra do servidor. O que você faz e como comunica?"),
+    _question(18, "MENTALITY", "Você presencia um policial abusando da autoridade e ele pede silêncio por ser seu amigo. Como procede?"),
+    _question(19, "MENTALITY", "Você percebe que tomou uma decisão errada e prejudicou sua equipe. Como reage depois da ocorrência?"),
+    _question(20, "MENTALITY", "Qual é a principal função de um policial dentro de um servidor de RP?"),
+)
+
+DEFAULT_INTERVIEW_QUESTIONS = (
+    ("IQ01", "Aprofunde o raciocínio apresentado na prova sobre uma situação de RP.", "RP"),
+    ("IQ02", "Você e seu superior discordam durante uma ocorrência. Como resolve?", "HIERARQUIA"),
+    ("IQ03", "Dois policiais discutem durante uma operação. Como você reage?", "TRABALHO_EM_EQUIPE"),
+    ("IQ04", "Como conduz cidadão que provoca sua guarnição para gerar denúncia?", "CONTROLE_EMOCIONAL"),
+    ("IQ05", "Você percebe erro do parceiro durante abordagem. Corrige quando e como?", "CONDUTA"),
+    ("IQ06", "Como reage ao receber crítica de um oficial?", "MATURIDADE"),
+    ("IQ07", "O que pesa mais: ganhar ação ou manter RP correto?", "MENTALIDADE"),
+    ("IQ08", "Por que deseja ingressar na corporação?", "MOTIVAÇÃO"),
+    ("IQ09", "Como lida com pressão e decisões rápidas?", "MATURIDADE"),
+    ("IQ10", "É aceitável encobrir erro de companheiro? Explique.", "INTEGRIDADE"),
 )
 
 
@@ -158,6 +187,12 @@ class RecruitmentService:
         self.token_secret = token_secret
         self.clock = clock
         self.analysis_service = None
+
+    @staticmethod
+    def discord_verification_code(application_id: int, nonce: str) -> str:
+        """Return the short code shown to the candidate and confirmed in Discord."""
+        digest = hashlib.sha256(f"{application_id}:{nonce}".encode()).hexdigest()
+        return digest[:8].upper()
 
     @block_source_cutover_writes("Recrutamento")
     async def ensure_defaults(self, guild_id: int, actor_id: int | None = None) -> dict[str, int]:
@@ -250,6 +285,16 @@ class RecruitmentService:
                         now,
                     ),
                 )
+            for stable_key, prompt, category in DEFAULT_INTERVIEW_QUESTIONS:
+                await connection.execute(
+                    """
+                    INSERT INTO recruitment_interview_question_bank(
+                        guild_id, stable_key, prompt, category, created_by, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(guild_id, stable_key) DO NOTHING
+                    """,
+                    (guild_id, stable_key, prompt, category, actor_id, now, now),
+                )
             cursor = await connection.execute(
                 """
                 SELECT id FROM recruitment_form_versions
@@ -324,7 +369,7 @@ class RecruitmentService:
             else:
                 version_id = int(version["id"])
             cursor = await connection.execute(
-                "SELECT id FROM recruitment_campaigns WHERE guild_id=? ORDER BY id LIMIT 1",
+                "SELECT * FROM recruitment_campaigns WHERE guild_id=? ORDER BY id LIMIT 1",
                 (guild_id,),
             )
             campaign = await cursor.fetchone()
@@ -355,12 +400,23 @@ class RecruitmentService:
                 campaign_id = int(cursor.lastrowid)
             else:
                 campaign_id = int(campaign["id"])
+                if int(campaign["form_version_id"] or 0) != version_id:
+                    existing_count = await connection.execute(
+                        "SELECT COUNT(*) AS total FROM recruitment_applications WHERE campaign_id=?",
+                        (campaign_id,),
+                    )
+                    has_applications = int((await existing_count.fetchone())["total"]) > 0
+                    if str(campaign["status"]) == "DRAFT" or not has_applications:
+                        await connection.execute(
+                            "UPDATE recruitment_campaigns SET form_version_id=?, updated_at=? WHERE id=?",
+                            (version_id, now, campaign_id),
+                        )
                 if created_default_version:
                     await connection.execute(
                         """
                         UPDATE recruitment_campaigns
                         SET form_version_id=?, updated_at=?
-                        WHERE guild_id=? AND status IN ('DRAFT','SCHEDULED')
+                        WHERE guild_id=? AND status!='ARCHIVED'
                         """,
                         (version_id, now, guild_id),
                     )
@@ -406,6 +462,23 @@ class RecruitmentService:
         imported = 0
         async with self.database.transaction() as connection:
             for ticket in rows:
+                # A legacy ticket may belong to a Discord member who already
+                # has an active application created by the current flow. The
+                # active Discord uniqueness index must win over historical
+                # import; skipping is idempotent and preserves both records.
+                existing_active = await (
+                    await connection.execute(
+                        """SELECT id FROM recruitment_applications
+                           WHERE guild_id=? AND discord_id=?
+                             AND status IN ('DRAFT','SUBMITTED','UNDER_REVIEW',
+                                            'INTERVIEW_PENDING','INTERVIEW_SCHEDULED',
+                                            'INTERVIEW_COMPLETED','FINAL_REVIEW')
+                           LIMIT 1""",
+                        (guild_id, ticket["discord_id"]),
+                    )
+                ).fetchone()
+                if existing_active:
+                    continue
                 payload = json.loads(ticket["payload_json"])
                 status, stage = status_map[str(ticket["status"])]
                 protocol = f"LEG-{int(ticket['id']):05d}"
@@ -498,7 +571,118 @@ class RecruitmentService:
             result["status"] = "OPEN"
         if result["status"] == "OPEN" and result["closes_at"] and now >= result["closes_at"]:
             result["status"] = "CLOSED"
+        question_count = await self.database.fetchone(
+            "SELECT COUNT(*) AS total FROM recruitment_form_version_questions WHERE form_version_id=?",
+            (result["form_version_id"],),
+        )
+        result["question_count"] = int(question_count["total"]) if question_count else 0
         return result
+
+    @block_source_cutover_writes("Recrutamento")
+    async def record_theory_evaluation(
+        self,
+        guild_id: int,
+        application_id: int,
+        application_question_id: int,
+        evaluator_id: int,
+        expected_version: int,
+        *,
+        score: int,
+        justification: str,
+        positive_points: list[str] | None = None,
+        negative_points: list[str] | None = None,
+        review_required: bool = False,
+    ) -> dict[str, object]:
+        if not isinstance(score, int) or isinstance(score, bool) or not 0 <= score <= 5:
+            raise ValidationError("Nota teórica deve ficar entre 0 e 5.")
+        normalized = justification.strip()
+        if len(normalized) < 3:
+            raise ValidationError("Informe a justificativa da nota.")
+        positives = [str(item).strip()[:500] for item in (positive_points or []) if str(item).strip()][:20]
+        negatives = [str(item).strip()[:500] for item in (negative_points or []) if str(item).strip()][:20]
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application = await self._application_for_update(
+                connection, guild_id, application_id, expected_version
+            )
+            self._prevent_self_review(application, evaluator_id)
+            if application["status"] not in {"SUBMITTED", "UNDER_REVIEW", "INTERVIEW_PENDING"}:
+                raise ConflictError("A candidatura não aceita correção teórica.")
+            cursor = await connection.execute(
+                """
+                SELECT aq.*
+                FROM recruitment_application_questions aq
+                WHERE aq.id=? AND aq.application_id=?
+                """,
+                (application_question_id, application_id),
+            )
+            question = await cursor.fetchone()
+            if not question:
+                raise NotFoundError("Questão da candidatura não encontrada.")
+            if question["final_answer_json"] is None:
+                raise ConflictError("Questão ainda não possui resposta final.")
+            snapshot = json.loads(str(question["question_snapshot_json"]))
+            critical = bool(snapshot.get("eliminatory")) and score <= 1
+            requires_review = bool(review_required or critical)
+            await connection.execute(
+                """
+                INSERT INTO recruitment_question_evaluations(
+                    guild_id, application_id, application_question_id, evaluator_id,
+                    score, justification, positive_points_json, negative_points_json,
+                    review_required, evaluated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(application_question_id) DO UPDATE SET
+                    evaluator_id=excluded.evaluator_id, score=excluded.score,
+                    justification=excluded.justification,
+                    positive_points_json=excluded.positive_points_json,
+                    negative_points_json=excluded.negative_points_json,
+                    review_required=excluded.review_required,
+                    evaluated_at=excluded.evaluated_at
+                """,
+                (
+                    guild_id, application_id, application_question_id, evaluator_id,
+                    score, normalized[:4000], json.dumps(positives, ensure_ascii=False),
+                    json.dumps(negatives, ensure_ascii=False), int(requires_review), now,
+                ),
+            )
+            cursor = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET updated_at=?, version=version+1
+                WHERE id=? AND version=?
+                """,
+                (now, application_id, expected_version),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("A candidatura foi atualizada simultaneamente.")
+            metadata = {
+                "application_question_id": application_question_id,
+                "score": score,
+                "review_required": requires_review,
+                "critical": critical,
+            }
+            await self._history(
+                connection, guild_id, application_id, "THEORY_QUESTION_EVALUATED",
+                evaluator_id, None, metadata,
+            )
+            await self.audit.record(
+                guild_id,
+                "RECRUITMENT_THEORY_EVALUATED",
+                actor_id=evaluator_id,
+                target_id=int(application["discord_id"]),
+                after=metadata,
+                reason=normalized,
+                connection=connection,
+            )
+            await self._review_card_notification(
+                connection, guild_id, application_id, application["status"],
+                expected_version + 1, now,
+            )
+        return dict(
+            await self.database.fetchone(
+                "SELECT * FROM recruitment_applications WHERE id=?", (application_id,)
+            )
+        )
 
     async def eligibility(self, guild_id: int, discord_id: int) -> dict[str, object]:
         campaign = await self.current_campaign(guild_id)
@@ -565,8 +749,10 @@ class RecruitmentService:
         age: int,
         idempotency_key: str,
         consent_accepted: bool,
-        account_ownership_verified: bool,
-        guild_membership_verified: bool,
+        guild_membership_verified: bool | None,
+        anonymous_entry: bool = False,
+        declared_discord_id: int | None = None,
+        declared_discord_username: str | None = None,
     ) -> dict[str, object]:
         nick = candidate_nick.strip()
         bgr = bgr_id.strip()
@@ -575,8 +761,9 @@ class RecruitmentService:
             raise ValidationError("Nick, ID BGR e chave de idempotência são obrigatórios.")
         if not consent_accepted:
             raise ValidationError("É necessário aceitar os termos e o aviso de privacidade.")
-        if not account_ownership_verified:
-            raise ValidationError("Posse da conta Discord não comprovada.")
+        if declared_discord_id is not None and declared_discord_id <= 0:
+            raise ValidationError("Discord ID declarado inválido.")
+        declared_username = (declared_discord_username or "").strip()[:100] or None
         existing = await self.database.fetchone(
             "SELECT * FROM recruitment_applications WHERE guild_id=? AND idempotency_key=?",
             (guild_id, key),
@@ -603,6 +790,7 @@ class RecruitmentService:
             raise ConflictError("Candidatura indisponível por bloqueio administrativo.")
         now = self.clock()
         public_id = str(uuid.uuid4())
+        verification_nonce = secrets.token_hex(16) if anonymous_entry else None
         try:
             async with self.database.transaction() as connection:
                 campaign_cursor = await connection.execute(
@@ -641,15 +829,18 @@ class RecruitmentService:
                     INSERT INTO recruitment_applications(
                         guild_id, public_id, campaign_id, form_version_id, discord_id,
                         discord_username, discord_global_name, discord_avatar, bgr_id,
-                        account_ownership_verified_at, guild_membership_verified_at,
-                        consent_accepted_at,
+                        anonymous_entry, declared_discord_id, declared_discord_username,
+                        discord_verification_nonce, discord_verification_expires_at,
+                        guild_membership_verified_at, consent_accepted_at,
                         candidate_nick, age, idempotency_key, started_at, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         guild_id, public_id, campaign["id"], campaign["form_version_id"],
                         discord_id, discord_username[:100], (discord_global_name or "")[:100] or None,
-                        (discord_avatar or "")[:500] or None, bgr[:40], now,
+                        (discord_avatar or "")[:500] or None, bgr[:40], int(bool(anonymous_entry)),
+                        declared_discord_id, declared_username, verification_nonce,
+                        now + 86_400_000 if verification_nonce else None,
                         now if guild_membership_verified else None, now,
                         nick[:80], age, key[:100],
                         now, now, now,
@@ -688,70 +879,6 @@ class RecruitmentService:
                 return dict(existing)
             raise ConflictError("Já existe candidatura ativa para este Discord ou ID BGR.") from exc
         return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
-
-    async def confirm_account_ownership(
-        self,
-        guild_id: int,
-        discord_id: int,
-        *,
-        account_ownership_verified: bool,
-    ) -> dict[str, object] | None:
-        if not account_ownership_verified:
-            raise ValidationError("Posse da conta Discord não comprovada.")
-        active_placeholders = ",".join("?" for _ in ACTIVE_APPLICATION_STATUSES)
-        params = (guild_id, discord_id, *sorted(ACTIVE_APPLICATION_STATUSES))
-        existing = await self.database.fetchone(
-            f"""
-            SELECT * FROM recruitment_applications
-            WHERE guild_id=? AND discord_id=?
-              AND status IN ({active_placeholders})
-            ORDER BY id DESC LIMIT 1
-            """,
-            params,
-        )
-        if not existing or existing["account_ownership_verified_at"] is not None:
-            return dict(existing) if existing else None
-        now = self.clock()
-        async with self.database.transaction() as connection:
-            cursor = await connection.execute(
-                f"""
-                UPDATE recruitment_applications
-                SET account_ownership_verified_at=?, updated_at=?
-                WHERE id=? AND guild_id=? AND discord_id=?
-                  AND account_ownership_verified_at IS NULL
-                  AND status IN ({active_placeholders})
-                """,
-                (
-                    now,
-                    now,
-                    int(existing["id"]),
-                    guild_id,
-                    discord_id,
-                    *sorted(ACTIVE_APPLICATION_STATUSES),
-                ),
-            )
-            if cursor.rowcount:
-                await self._history(
-                    connection,
-                    guild_id,
-                    int(existing["id"]),
-                    "ACCOUNT_OWNERSHIP_VERIFIED",
-                    discord_id,
-                    "Conta Discord confirmada com segurança.",
-                    {"source": "DISCORD_OAUTH"},
-                )
-                await self.audit.record(
-                    guild_id,
-                    "RECRUITMENT_ACCOUNT_OWNERSHIP_VERIFIED",
-                    actor_id=discord_id,
-                    target_id=discord_id,
-                    after={"application_id": int(existing["id"]), "source": "DISCORD_OAUTH"},
-                    connection=connection,
-                )
-        row = await self.database.fetchone(
-            "SELECT * FROM recruitment_applications WHERE id=?", (int(existing["id"]),)
-        )
-        return dict(row) if row else None
 
     @block_source_cutover_writes("Recrutamento")
     async def submit_direct_indication(
@@ -819,11 +946,12 @@ class RecruitmentService:
                     """
                     INSERT INTO recruitment_applications(
                         guild_id, public_id, campaign_id, form_version_id, discord_id,
-                        discord_username, consent_accepted_at, bgr_id, candidate_nick, age,
+                        discord_username, guild_membership_verified_at,
+                        consent_accepted_at, bgr_id, candidate_nick, age,
                         status, stage, idempotency_key, started_at, submitted_at,
                         created_at, updated_at, entry_method, indicated_by,
                         requested_unit_code, indication_notes
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0,
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0,
                               'UNDER_REVIEW', 'REVIEW', ?, ?, ?, ?, ?,
                               'INDICATION', ?, ?, ?)
                     """,
@@ -834,6 +962,7 @@ class RecruitmentService:
                         int(campaign["form_version_id"]),
                         discord_id,
                         discord_username[:100],
+                        now,
                         now,
                         bgr[:40],
                         nick[:80],
@@ -1000,329 +1129,134 @@ class RecruitmentService:
             """,
             (row["id"],),
         )
+        application_payload = dict(row)
+        if int(row["anonymous_entry"] or 0) and row["discord_verification_nonce"]:
+            application_payload["verification_code"] = self.discord_verification_code(
+                int(row["id"]), str(row["discord_verification_nonce"])
+            )
         return {
-            "application": dict(row),
+            "application": application_payload,
             "progress": dict(progress),
             "history": [dict(item) for item in history],
         }
 
+    @block_source_cutover_writes("Recrutamento")
+    async def confirm_discord_identity(
+        self,
+        guild_id: int,
+        discord_id: int,
+        protocol: str,
+        code: str,
+        *,
+        discord_username: str,
+    ) -> dict[str, object]:
+        normalized_protocol = protocol.strip().upper()
+        normalized_code = code.strip().upper()
+        if not normalized_protocol or not re.fullmatch(r"AL-\d{5,}", normalized_protocol):
+            raise ValidationError("Protocolo de candidatura inválido.")
+        if not re.fullmatch(r"[A-F0-9]{8}", normalized_code):
+            raise ValidationError("Código de confirmação inválido.")
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_applications WHERE guild_id=? AND protocol=?",
+                (guild_id, normalized_protocol),
+            )
+            application = await cursor.fetchone()
+            if not application:
+                raise NotFoundError("Candidatura não encontrada.")
+            if not int(application["anonymous_entry"] or 0):
+                if int(application["discord_id"]) == discord_id:
+                    return dict(application)
+                raise ConflictError("Esta candidatura já está vinculada a outra conta Discord.")
+            if application["status"] in {"APPROVED", "REJECTED", "WITHDRAWN", "EXPIRED"}:
+                raise ConflictError("A candidatura não aceita mais confirmação de identidade.")
+            if application["status"] == "DRAFT":
+                raise ConflictError("Finalize todas as respostas antes de confirmar o Discord.")
+            if not application["discord_verification_nonce"] or (
+                application["discord_verification_expires_at"]
+                and self.clock() > int(application["discord_verification_expires_at"])
+            ):
+                raise ConflictError("O código expirou. Solicite uma nova candidatura.")
+            expected_code = self.discord_verification_code(
+                int(application["id"]), str(application["discord_verification_nonce"])
+            )
+            if not hmac.compare_digest(normalized_code, expected_code):
+                raise ConflictError("Código de confirmação incorreto.")
+            declared_id = application["declared_discord_id"]
+            if declared_id is None or int(declared_id) != discord_id:
+                raise ConflictError("Este Discord não corresponde ao ID informado na candidatura.")
+            active_member = await connection.execute(
+                "SELECT id FROM members WHERE guild_id=? AND discord_id=? AND status!='DISMISSED' LIMIT 1",
+                (guild_id, discord_id),
+            )
+            if await active_member.fetchone():
+                raise ConflictError("Este Discord já possui vínculo ativo no efetivo.")
+            active_application = await connection.execute(
+                """
+                SELECT id FROM recruitment_applications
+                WHERE guild_id=? AND discord_id=? AND id<>?
+                  AND status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','INTERVIEW_PENDING',
+                                 'INTERVIEW_SCHEDULED','INTERVIEW_COMPLETED','FINAL_REVIEW')
+                LIMIT 1
+                """,
+                (guild_id, discord_id, int(application["id"])),
+            )
+            if await active_application.fetchone():
+                raise ConflictError("Este Discord já possui outra candidatura ativa.")
+            now = self.clock()
+            updated = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET discord_username=?, discord_account_verified_at=?,
+                    guild_membership_verified_at=?, anonymous_entry=0,
+                    stage=CASE WHEN status='SUBMITTED' THEN 'REVIEW' ELSE stage END,
+                    discord_verification_nonce=NULL, discord_verification_expires_at=NULL,
+                    updated_at=?, version=version+1
+                WHERE guild_id=? AND id=? AND anonymous_entry=1 AND version=?
+                """,
+                (
+                    discord_username.strip()[:100] or f"discord-{discord_id}", now, now, now,
+                    guild_id, int(application["id"]), int(application["version"]),
+                ),
+            )
+            if updated.rowcount != 1:
+                raise ConflictError("A candidatura foi alterada simultaneamente.")
+            await self._history(
+                connection, guild_id, int(application["id"]), "DISCORD_IDENTITY_VERIFIED",
+                discord_id, "Identidade Discord confirmada no servidor oficial.",
+                {"discord_id": discord_id},
+            )
+            await self.audit.record(
+                guild_id, "RECRUITMENT_DISCORD_IDENTITY_VERIFIED", actor_id=discord_id,
+                target_id=discord_id,
+                after={"application_id": int(application["id"]), "discord_id": discord_id},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (int(application["id"]),)))
+
     async def next_question(self, guild_id: int, discord_id: int, application_id: int) -> dict[str, object]:
         application = await self._owned_application(guild_id, discord_id, application_id)
         row = await self._next_eligible_question(application_id)
-        back_navigation = await self._back_navigation(application_id, row)
-        progress = await self.database.fetchone(
-            """
-            SELECT COUNT(*) AS total,
-                   COALESCE(SUM(
-                       CASE WHEN status IN ('SUBMITTED','TIME_EXPIRED','SKIPPED')
-                            THEN 1 ELSE 0 END
-                   ), 0) AS completed
-            FROM recruitment_application_questions WHERE application_id=?
-            """,
+        if not row:
+            return {"complete": True, "application_version": application["version"]}
+        snapshot = json.loads(row["question_snapshot_json"])
+        total = await self.database.fetchone(
+            "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
             (application_id,),
         )
-        total = int(progress["total"])
-        completed = int(progress["completed"])
-        if not row:
-            return {
-                "complete": True,
-                "application_version": application["version"],
-                "total": total,
-                "completed": completed,
-                "back_navigation": back_navigation,
-            }
-        snapshot = json.loads(row["question_snapshot_json"])
         adaptation = await self._application_adaptation(application_id)
         response: dict[str, object] = {
             "complete": False,
             "id": int(row["id"]),
             "ordinal": int(row["ordinal"]),
-            "total": total,
-            "completed": completed,
+            "total": int(total["total"]),
             "status": row["status"],
             "security_level": snapshot["security_level"],
             "time_seconds": calculate_question_time(snapshot, int(adaptation["extra_time_percent"])),
-            "back_navigation": back_navigation,
         }
         if row["status"] == "ACTIVE":
             response.update(self._active_question_payload(row, snapshot, adaptation))
         return response
-
-    async def candidate_review(
-        self,
-        guild_id: int,
-        discord_id: int,
-        application_id: int,
-    ) -> dict[str, object]:
-        application = await self._owned_application(guild_id, discord_id, application_id)
-        if await self._next_eligible_question(application_id):
-            raise ConflictError("Conclua todas as questões antes de revisar a candidatura.")
-        campaign = await self.database.fetchone(
-            """
-            SELECT name, minimum_age, closes_at FROM recruitment_campaigns
-            WHERE id=? AND guild_id=?
-            """,
-            (application["campaign_id"], guild_id),
-        )
-        if campaign is None:
-            raise NotFoundError("Processo seletivo da candidatura não encontrado.")
-        rows = await self.database.fetchall(
-            """
-            SELECT ordinal, status, question_snapshot_json, final_answer_json
-            FROM recruitment_application_questions
-            WHERE application_id=? ORDER BY ordinal
-            """,
-            (application_id,),
-        )
-        back_navigation = await self._back_navigation(application_id, None)
-        previous_ordinal = back_navigation["previous_ordinal"]
-        questions: list[dict[str, object]] = []
-        for row in rows:
-            snapshot = json.loads(row["question_snapshot_json"])
-            answer = (
-                json.loads(row["final_answer_json"])
-                if row["final_answer_json"] is not None
-                else None
-            )
-            correction_allowed = bool(
-                back_navigation["allowed"]
-                and previous_ordinal == int(row["ordinal"])
-                and row["status"] == "SUBMITTED"
-            )
-            if correction_allowed:
-                correction_message = str(back_navigation["message"])
-            elif row["status"] == "SKIPPED":
-                correction_message = "Esta questão não se aplicou à candidatura."
-            elif previous_ordinal == int(row["ordinal"]):
-                correction_message = str(back_navigation["message"])
-            else:
-                correction_message = (
-                    "Somente a resposta imediatamente anterior pode ser corrigida."
-                )
-            questions.append(
-                {
-                    "ordinal": int(row["ordinal"]),
-                    "title": snapshot["title"],
-                    "type": snapshot["question_type"],
-                    "status": row["status"],
-                    "answer": answer,
-                    "correction_allowed": correction_allowed,
-                    "correction_message": correction_message,
-                }
-            )
-        return {
-            "application": {
-                "id": int(application["id"]),
-                "protocol": application["protocol"],
-                "version": int(application["version"]),
-                "candidate_nick": application["candidate_nick"],
-                "bgr_id": application["bgr_id"],
-                "age": int(application["age"]),
-                "discord_username": application["discord_username"],
-                "discord_global_name": application["discord_global_name"],
-                "started_at": int(application["started_at"]),
-            },
-            "campaign": {
-                "name": campaign["name"],
-                "minimum_age": int(campaign["minimum_age"]),
-                "closes_at": campaign["closes_at"],
-            },
-            "requirements": {
-                "account_ownership_verified": (
-                    application["account_ownership_verified_at"] is not None
-                ),
-                "consent_accepted": application["consent_accepted_at"] is not None,
-                "minimum_age_met": int(application["age"]) >= int(campaign["minimum_age"]),
-                "guild_membership_required": False,
-                "guild_membership_verified": (
-                    application["guild_membership_verified_at"] is not None
-                ),
-            },
-            "questions": questions,
-            "progress": {"completed": len(rows), "total": len(rows)},
-        }
-
-    async def candidate_submission_receipt(
-        self,
-        guild_id: int,
-        discord_id: int,
-        application_id: int,
-    ) -> dict[str, object]:
-        application = await self.database.fetchone(
-            """
-            SELECT protocol, candidate_nick, status, stage, submitted_at
-            FROM recruitment_applications
-            WHERE id=? AND guild_id=? AND discord_id=?
-            """,
-            (application_id, guild_id, discord_id),
-        )
-        if application is None:
-            raise NotFoundError("Candidatura não encontrada.")
-        if application["status"] != "SUBMITTED" or application["submitted_at"] is None:
-            raise ConflictError("O envio da candidatura ainda não foi confirmado.")
-        return {
-            "protocol": application["protocol"],
-            "candidate_nick": application["candidate_nick"],
-            "status": application["status"],
-            "stage": application["stage"],
-            "submitted_at": int(application["submitted_at"]),
-        }
-
-    async def _back_navigation(
-        self,
-        application_id: int,
-        current: Mapping[str, object] | None,
-    ) -> dict[str, object]:
-        parameters: tuple[object, ...]
-        ordinal_filter = ""
-        if current is None:
-            parameters = (application_id,)
-        else:
-            ordinal_filter = "AND ordinal < ?"
-            parameters = (application_id, int(current["ordinal"]))
-        previous = await self.database.fetchone(
-            f"""
-            SELECT id, ordinal, status, question_snapshot_json, expires_at
-            FROM recruitment_application_questions
-            WHERE application_id=? {ordinal_filter}
-              AND status IN ('SUBMITTED','TIME_EXPIRED')
-            ORDER BY ordinal DESC LIMIT 1
-            """,
-            parameters,
-        )
-        if previous is None:
-            return {
-                "allowed": False,
-                "reason": "FIRST_QUESTION",
-                "message": "Esta é a primeira questão da avaliação.",
-                "previous_ordinal": None,
-            }
-        previous_ordinal = int(previous["ordinal"])
-        if current is not None and current["status"] == "ACTIVE":
-            return {
-                "allowed": False,
-                "reason": "CURRENT_QUESTION_ACTIVE",
-                "message": "Confirme a questão atual antes de retornar à anterior.",
-                "previous_ordinal": previous_ordinal,
-            }
-        if previous["status"] == "TIME_EXPIRED":
-            return {
-                "allowed": False,
-                "reason": "PREVIOUS_QUESTION_TIME_EXPIRED",
-                "message": "A questão anterior foi encerrada pelo tempo e não pode ser alterada.",
-                "previous_ordinal": previous_ordinal,
-            }
-        snapshot = json.loads(previous["question_snapshot_json"])
-        if not bool(snapshot.get("allow_back")):
-            return {
-                "allowed": False,
-                "reason": "PREVIOUS_QUESTION_LOCKED",
-                "message": "A questão anterior não permite alterações após a confirmação.",
-                "previous_ordinal": previous_ordinal,
-            }
-        if previous["expires_at"] and self.clock() > int(previous["expires_at"]) + 5_000:
-            return {
-                "allowed": False,
-                "reason": "PREVIOUS_QUESTION_EXPIRED",
-                "message": "O prazo original da questão anterior já terminou.",
-                "previous_ordinal": previous_ordinal,
-            }
-        return {
-            "allowed": True,
-            "reason": "ALLOWED",
-            "message": "Você pode revisar a questão anterior antes de iniciar esta.",
-            "previous_ordinal": previous_ordinal,
-        }
-
-    @block_source_cutover_writes("Recrutamento")
-    async def reopen_previous_question(
-        self,
-        guild_id: int,
-        discord_id: int,
-        application_id: int,
-    ) -> dict[str, object]:
-        await self._owned_application(guild_id, discord_id, application_id)
-        current = await self._next_eligible_question(application_id)
-        current_ordinal = int(current["ordinal"]) if current is not None else None
-        now = self.clock()
-        async with self.database.transaction() as connection:
-            application_cursor = await connection.execute(
-                """
-                SELECT 1 FROM recruitment_applications
-                WHERE id=? AND guild_id=? AND discord_id=? AND status='DRAFT'
-                """,
-                (application_id, guild_id, discord_id),
-            )
-            if not await application_cursor.fetchone():
-                raise ConflictError("A avaliação desta candidatura não está mais editável.")
-            active_cursor = await connection.execute(
-                """
-                SELECT 1 FROM recruitment_application_questions
-                WHERE application_id=? AND status='ACTIVE' LIMIT 1
-                """,
-                (application_id,),
-            )
-            if await active_cursor.fetchone():
-                raise ConflictError("Confirme a questão atual antes de retornar à anterior.")
-            ordinal_filter = ""
-            parameters: tuple[object, ...] = (application_id,)
-            if current_ordinal is not None:
-                ordinal_filter = "AND ordinal < ?"
-                parameters = (application_id, current_ordinal)
-            previous_cursor = await connection.execute(
-                f"""
-                SELECT * FROM recruitment_application_questions
-                WHERE application_id=? {ordinal_filter}
-                  AND status IN ('SUBMITTED','TIME_EXPIRED')
-                ORDER BY ordinal DESC LIMIT 1
-                """,
-                parameters,
-            )
-            previous = await previous_cursor.fetchone()
-            if previous is None:
-                raise ConflictError("Não há questão anterior disponível para revisão.")
-            if previous["status"] == "TIME_EXPIRED":
-                raise ConflictError(
-                    "A questão anterior foi encerrada pelo tempo e não pode ser alterada."
-                )
-            snapshot = json.loads(previous["question_snapshot_json"])
-            if not bool(snapshot.get("allow_back")):
-                raise ConflictError(
-                    "A questão anterior não permite alterações após a confirmação."
-                )
-            if previous["expires_at"] and now > int(previous["expires_at"]) + 5_000:
-                raise ConflictError("O prazo original da questão anterior já terminou.")
-            nonce = secrets.token_urlsafe(24)
-            update_cursor = await connection.execute(
-                """
-                UPDATE recruitment_application_questions
-                SET status='ACTIVE', token_nonce=?,
-                    draft_answer_json=COALESCE(final_answer_json, draft_answer_json),
-                    submitted_at=NULL, duration_ms=NULL
-                WHERE id=? AND application_id=? AND status='SUBMITTED'
-                """,
-                (nonce, previous["id"], application_id),
-            )
-            if update_cursor.rowcount != 1:
-                raise ConflictError("A questão anterior foi atualizada simultaneamente.")
-            await self._history(
-                connection,
-                guild_id,
-                application_id,
-                "QUESTION_REOPENED",
-                discord_id,
-                None,
-                {
-                    "application_question_id": int(previous["id"]),
-                    "ordinal": int(previous["ordinal"]),
-                    "original_deadline_preserved": True,
-                },
-            )
-        return {
-            "reopened": True,
-            "id": int(previous["id"]),
-            "ordinal": int(previous["ordinal"]),
-        }
 
     async def _next_eligible_question(self, application_id: int):
         while True:
@@ -1553,6 +1487,23 @@ class RecruitmentService:
                 "QUESTION_TIMEOUT" if expired else "QUESTION_SUBMITTED", now,
                 duration_ms=max(0, now - int(row["started_at"])),
             )
+            elapsed_ms = max(0, now - int(row["started_at"]))
+            expected_ms = (
+                max(0, int(row["expires_at"]) - int(row["started_at"]))
+                if row["expires_at"]
+                else 0
+            )
+            if (
+                not expired
+                and isinstance(text_value, str)
+                and len(text_value.strip()) >= 80
+                and elapsed_ms < max(5_000, round(expected_ms * 0.15))
+            ):
+                await self._integrity(
+                    connection, guild_id, application_id, application_question_id,
+                    "UNUSUAL_INPUT_PATTERN", now, duration_ms=elapsed_ms,
+                    metadata={"reason": "LONG_RESPONSE_TOO_FAST", "characters": len(text_value)},
+                )
         return {"saved": True, "submitted": True, "expired": expired, "status": status}
 
     def _validate_answer(self, snapshot: Mapping[str, object], answer: object) -> object:
@@ -1648,7 +1599,12 @@ class RecruitmentService:
             if not application:
                 raise NotFoundError("Candidatura não encontrada.")
             if application["status"] == "SUBMITTED":
-                return dict(application)
+                payload = dict(application)
+                if int(application["anonymous_entry"] or 0) and application["discord_verification_nonce"]:
+                    payload["verification_code"] = self.discord_verification_code(
+                        int(application["id"]), str(application["discord_verification_nonce"])
+                    )
+                return payload
             if application["status"] != "DRAFT" or int(application["version"]) != expected_version:
                 raise ConflictError("A candidatura foi atualizada. Recarregue antes de enviar.")
             cursor = await connection.execute(
@@ -1665,7 +1621,8 @@ class RecruitmentService:
             )
             cursor = await connection.execute(
                 """
-                UPDATE recruitment_applications SET status='SUBMITTED', stage='REVIEW',
+                UPDATE recruitment_applications SET status='SUBMITTED',
+                    stage='REVIEW',
                     submitted_at=?, updated_at=?, version=version+1
                 WHERE id=? AND status='DRAFT' AND version=?
                 """,
@@ -1675,7 +1632,8 @@ class RecruitmentService:
                 raise ConflictError("A candidatura foi enviada simultaneamente.")
             await self._history(
                 connection, guild_id, application_id, "APPLICATION_SUBMITTED", discord_id,
-                "Candidatura recebida.", {},
+                "Candidatura recebida. A equipe de recrutamento fará a análise pelo protocolo informado.",
+                {"official_discord": "https://discord.gg/KxjZ5agWak"},
             )
             await self._notification(
                 connection, guild_id, application_id, "RECRUITMENT_APPLICATION_SUBMITTED",
@@ -1697,7 +1655,12 @@ class RecruitmentService:
                 await self.analysis_service.enqueue_automatic_if_enabled(
                     guild_id, application_id, connection
                 )
-        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+        submitted = dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+        if int(submitted["anonymous_entry"] or 0) and submitted["discord_verification_nonce"]:
+            submitted["verification_code"] = self.discord_verification_code(
+                int(submitted["id"]), str(submitted["discord_verification_nonce"])
+            )
+        return submitted
 
     async def _flag_similar_responses(
         self,
@@ -1893,74 +1856,6 @@ class RecruitmentService:
         query += " ORDER BY active DESC, created_at DESC, id DESC"
         return [dict(row) for row in await self.database.fetchall(query, (guild_id,))]
 
-    async def administrative_guild_ids(self, source_guild_id: int) -> list[int]:
-        """Return the source plus explicitly linked recruitment data guilds.
-
-        This transitional read path keeps the source guild as the authorization
-        boundary while making records created in the linked REC visible before
-        the formal cutover is completed.
-        """
-        rows = await self.database.fetchall(
-            """
-            SELECT guild_id, value_json FROM guild_settings
-            WHERE setting_key='identity_source_guild_id'
-            ORDER BY guild_id
-            """
-        )
-        guild_ids = {int(source_guild_id)}
-        # The web admin can address the REC guild directly while the formal
-        # cutover flag is still disabled.  In that case promote its explicit
-        # identity source to the read scope so the queue remains complete.
-        source_row = await self.database.fetchone(
-            """
-            SELECT value_json FROM guild_settings
-            WHERE guild_id=? AND setting_key='identity_source_guild_id'
-            """,
-            (int(source_guild_id),),
-        )
-        if source_row:
-            try:
-                linked_source = int(json.loads(str(source_row["value_json"])))
-            except (TypeError, ValueError, json.JSONDecodeError):
-                linked_source = 0
-            if linked_source > 0:
-                guild_ids.add(linked_source)
-        for row in rows:
-            try:
-                configured_source = int(json.loads(str(row["value_json"])))
-                linked_guild_id = int(row["guild_id"])
-            except (TypeError, ValueError, json.JSONDecodeError):
-                continue
-            if configured_source == int(source_guild_id) and linked_guild_id > 0:
-                guild_ids.add(linked_guild_id)
-        return sorted(guild_ids)
-
-    async def resolve_administrative_application_guild(
-        self, source_guild_id: int, application_id: int
-    ) -> int:
-        guild_ids = await self.administrative_guild_ids(source_guild_id)
-        placeholders = ",".join("?" for _ in guild_ids)
-        row = await self.database.fetchone(
-            f"SELECT guild_id FROM recruitment_applications WHERE id=? AND guild_id IN ({placeholders})",
-            (application_id, *guild_ids),
-        )
-        if not row:
-            raise NotFoundError("Candidatura não encontrada.")
-        return int(row["guild_id"])
-
-    async def resolve_administrative_analysis_guild(
-        self, source_guild_id: int, result_id: int
-    ) -> int:
-        guild_ids = await self.administrative_guild_ids(source_guild_id)
-        placeholders = ",".join("?" for _ in guild_ids)
-        row = await self.database.fetchone(
-            f"SELECT guild_id FROM recruitment_analysis_results WHERE id=? AND guild_id IN ({placeholders})",
-            (result_id, *guild_ids),
-        )
-        if not row:
-            raise NotFoundError("Análise não encontrada.")
-        return int(row["guild_id"])
-
     async def list_applications(
         self,
         guild_id: int,
@@ -1997,135 +1892,6 @@ class RecruitmentService:
             tuple(params),
         )
         return [dict(row) for row in rows]
-
-    async def list_administrative_applications(
-        self,
-        source_guild_id: int,
-        *,
-        status: str | None = None,
-        search: str = "",
-        assigned_to: int | None = None,
-        limit: int = 200,
-    ) -> list[dict[str, object]]:
-        guild_ids = await self.administrative_guild_ids(source_guild_id)
-        placeholders = ",".join("?" for _ in guild_ids)
-        filters = [f"a.guild_id IN ({placeholders})"]
-        params: list[object] = [*guild_ids]
-        if status:
-            filters.append("a.status=?")
-            params.append(status.upper())
-        if assigned_to is not None:
-            filters.append("a.assigned_to=?")
-            params.append(assigned_to)
-        if search.strip():
-            filters.append(
-                "(a.protocol LIKE ? OR a.candidate_nick LIKE ? OR a.bgr_id LIKE ? OR CAST(a.discord_id AS TEXT) LIKE ?)"
-            )
-            term = f"%{search.strip()}%"
-            params.extend([term, term, term, term])
-        params.append(max(1, min(limit, 500)))
-        rows = await self.database.fetchall(
-            f"""
-            SELECT a.*, c.name AS campaign_name,
-                   (SELECT COUNT(*) FROM recruitment_integrity_events ie
-                    WHERE ie.application_id=a.id AND ie.event_type IN
-                    ('PASTE_BLOCKED','COPY_BLOCKED','CUT_BLOCKED','DROP_BLOCKED','UNUSUAL_INPUT_PATTERN'))
-                    AS integrity_signals
-            FROM recruitment_applications a JOIN recruitment_campaigns c ON c.id=a.campaign_id
-            WHERE {' AND '.join(filters)}
-            ORDER BY COALESCE(a.submitted_at,a.created_at) DESC LIMIT ?
-            """,
-            tuple(params),
-        )
-        return [dict(row) for row in rows]
-
-    async def list_waitlist(
-        self,
-        source_guild_id: int,
-        *,
-        status: str | None = "WAITING",
-        campaign_id: int | None = None,
-        limit: int = 200,
-    ) -> list[dict[str, object]]:
-        """Return the durable recruitment waitlist across authorized data guilds."""
-        guild_ids = await self.administrative_guild_ids(source_guild_id)
-        placeholders = ",".join("?" for _ in guild_ids)
-        filters = [f"w.guild_id IN ({placeholders})"]
-        params: list[object] = [*guild_ids]
-        if status:
-            normalized = status.strip().upper()
-            if normalized not in {"WAITING", "CONVOCATION_SENT", "ADMITTED", "CANCELLED"}:
-                raise ValidationError("Status da fila de espera inválido.")
-            filters.append("w.status=?")
-            params.append(normalized)
-        if campaign_id is not None:
-            filters.append("w.campaign_id=?")
-            params.append(campaign_id)
-        params.append(max(1, min(int(limit), 500)))
-        rows = await self.database.fetchall(
-            f"""
-            SELECT w.*, a.protocol, a.candidate_nick, a.discord_id, a.bgr_id,
-                   c.name AS campaign_name
-            FROM recruitment_waitlist_entries w
-            JOIN recruitment_applications a ON a.id=w.application_id
-            JOIN recruitment_campaigns c ON c.id=w.campaign_id
-            WHERE {' AND '.join(filters)}
-            ORDER BY w.priority DESC, w.created_at, w.id
-            LIMIT ?
-            """,
-            tuple(params),
-        )
-        return [dict(row) for row in rows]
-
-    @block_source_cutover_writes("Recrutamento")
-    async def enqueue_waitlist(
-        self,
-        guild_id: int,
-        application_id: int,
-        actor_id: int,
-        *,
-        priority: int = 0,
-        reason: str | None = None,
-    ) -> dict[str, object]:
-        """Add application to waitlist idempotently, preserving application status."""
-        if priority < 0:
-            raise ValidationError("Prioridade da fila não pode ser negativa.")
-        now = self.clock()
-        async with self.database.transaction() as connection:
-            cursor = await connection.execute(
-                "SELECT * FROM recruitment_applications WHERE guild_id=? AND id=?",
-                (guild_id, application_id),
-            )
-            application = await cursor.fetchone()
-            if not application:
-                raise NotFoundError("Candidatura não encontrada.")
-            if application["status"] in {"REJECTED", "WITHDRAWN", "EXPIRED"}:
-                raise ConflictError("Candidatura encerrada não pode entrar na fila de espera.")
-            await connection.execute(
-                """
-                INSERT INTO recruitment_waitlist_entries(
-                    guild_id,campaign_id,application_id,priority,reason,created_by,created_at,updated_at
-                ) VALUES (?,?,?,?,?,?,?,?)
-                ON CONFLICT(guild_id,application_id) DO UPDATE SET
-                    priority=excluded.priority, reason=excluded.reason, updated_at=excluded.updated_at
-                """,
-                (guild_id, application["campaign_id"], application_id, priority,
-                 reason.strip() if reason else None, actor_id, now, now),
-            )
-            await self.audit.record(
-                guild_id,
-                "RECRUITMENT_WAITLIST_ENQUEUED",
-                actor_id=actor_id,
-                target_id=int(application["discord_id"]),
-                after={"application_id": application_id, "priority": priority},
-                reason=reason,
-                connection=connection,
-            )
-        row = await self.database.fetchone(
-            "SELECT * FROM recruitment_waitlist_entries WHERE guild_id=? AND application_id=?",
-            (guild_id, application_id),
-        )
-        return dict(row)
 
     async def statistics(self, guild_id: int) -> dict[str, object]:
         rows = await self.database.fetchall(
@@ -2180,41 +1946,6 @@ class RecruitmentService:
             "stale_hours": stale_hours,
         }
 
-    async def administrative_statistics(self, source_guild_id: int) -> dict[str, object]:
-        guild_ids = await self.administrative_guild_ids(source_guild_id)
-        placeholders = ",".join("?" for _ in guild_ids)
-        rows = await self.database.fetchall(
-            f"SELECT status, COUNT(*) AS total FROM recruitment_applications WHERE guild_id IN ({placeholders}) GROUP BY status",
-            tuple(guild_ids),
-        )
-        stale_hours = max(
-            1,
-            min(
-                720,
-                int(
-                    await self.audit.settings.get(
-                        source_guild_id, "recruitment_stale_warning_hours", 24
-                    )
-                )
-                if self.audit.settings
-                else 24,
-            ),
-        )
-        stale = await self.database.fetchone(
-            f"""
-            SELECT COUNT(*) AS total FROM recruitment_applications
-            WHERE guild_id IN ({placeholders}) AND status IN ('SUBMITTED','UNDER_REVIEW')
-              AND submitted_at IS NOT NULL AND submitted_at<=?
-            """,
-            (*guild_ids, self.clock() - stale_hours * 3_600_000),
-        )
-        return {
-            "by_status": {str(row["status"]): int(row["total"]) for row in rows},
-            "averages": {"application_ms": None, "review_ms": None},
-            "stale": int(stale["total"] if stale else 0),
-            "stale_hours": stale_hours,
-        }
-
     async def application_dossier(self, guild_id: int, application_id: int) -> dict[str, object]:
         application = await self.database.fetchone(
             "SELECT * FROM recruitment_applications WHERE guild_id=? AND id=?",
@@ -2222,9 +1953,16 @@ class RecruitmentService:
         )
         if not application:
             raise NotFoundError("Candidatura não encontrada.")
-        questions, integrity, interviews, evaluations, notes, adaptations, history = await self._dossier_rows(
+        decision_review = await self.database.fetchone(
+            "SELECT * FROM recruitment_decision_reviews WHERE guild_id=? AND application_id=?",
+            (guild_id, application_id),
+        )
+        questions, integrity, interviews, evaluations, practical, notes, adaptations, history, theory_evaluations, interview_questions = await self._dossier_rows(
             application_id
         )
+        evaluations_by_question = {
+            int(row["application_question_id"]): dict(row) for row in theory_evaluations
+        }
         counts = Counter(str(event["event_type"]) for event in integrity)
         attention = sum(
             counts[event]
@@ -2244,12 +1982,77 @@ class RecruitmentService:
                 events_by_question.setdefault(int(event["application_question_id"]), []).append(
                     dict(event)
                 )
+        question_views = [
+            self._question_for_admin(
+                row,
+                events_by_question.get(int(row["id"]), []),
+                evaluations_by_question.get(int(row["id"])),
+            )
+            for row in questions
+        ]
+        evaluated = [item for item in question_views if item.get("evaluation")]
+        weight_total = sum(float(item.get("weight", 1)) for item in evaluated)
+        weighted_score = (
+            sum(
+                float(item["evaluation"]["score"]) / 5 * float(item.get("weight", 1))
+                for item in evaluated
+            )
+            / weight_total
+            * 100
+            if weight_total
+            else None
+        )
+        by_group: dict[str, dict[str, float | int | None]] = {}
+        for item in evaluated:
+            group = str(item.get("group") or "OUTROS")
+            bucket = by_group.setdefault(group, {"weight": 0.0, "score": 0.0, "evaluated": 0})
+            weight = float(item.get("weight", 1))
+            bucket["weight"] = float(bucket["weight"] or 0) + weight
+            bucket["score"] = float(bucket["score"] or 0) + float(item["evaluation"]["score"]) / 5 * weight * 100
+            bucket["evaluated"] = int(bucket["evaluated"] or 0) + 1
+        for bucket in by_group.values():
+            bucket["score"] = float(bucket["score"] or 0) / float(bucket["weight"] or 1)
+        interview_score = None
+        if evaluations:
+            interview_values = list(json.loads(str(evaluations[-1]["scores_json"] or "{}")).values())
+            if interview_values:
+                interview_score = sum(float(value) for value in interview_values) / len(interview_values) * 10
+        practical_score = None
+        if practical:
+            practical_values = list(json.loads(str(practical[-1]["scores_json"] or "{}")).values())
+            if practical_values:
+                practical_score = sum(float(value) for value in practical_values) / len(practical_values) * 10
+        final_components = [
+            value for value in (weighted_score, interview_score, practical_score) if value is not None
+        ]
+        final_score = sum(final_components) / len(final_components) if final_components else None
         return {
             "application": dict(application),
-            "questions": [
-                self._question_for_admin(row, events_by_question.get(int(row["id"]), []))
-                for row in questions
-            ],
+            "questions": question_views,
+            "theory_summary": {
+                "score": round(weighted_score, 2) if weighted_score is not None else None,
+                "evaluated": len(evaluated),
+                "total": len(question_views),
+                "review_required": any(
+                    bool(item["evaluation"].get("review_required")) for item in evaluated
+                ),
+                "by_group": by_group,
+            },
+            "decision_summary": {
+                "rp_score": round(float(by_group.get("ROLEPLAY", {}).get("score") or 0), 2),
+                "bgr_score": round(float(by_group.get("BGR", {}).get("score") or 0), 2),
+                "mentality_score": round(float(by_group.get("MENTALITY", {}).get("score") or 0), 2),
+                "theory_score": round(weighted_score, 2) if weighted_score is not None else None,
+                "interview_score": round(interview_score, 2) if interview_score is not None else None,
+                "practical_score": round(practical_score, 2) if practical_score is not None else None,
+                "final_score": round(final_score, 2) if final_score is not None else None,
+                "flags": attention,
+                "recommendation": (
+                    "REVIEW" if attention or any(
+                        bool(item["evaluation"].get("review_required")) for item in evaluated
+                    ) else "ELIGIBLE"
+                ),
+            },
             "integrity": {
                 "classification": classification,
                 "counts": dict(counts),
@@ -2257,9 +2060,13 @@ class RecruitmentService:
             },
             "interviews": [dict(row) for row in interviews],
             "evaluations": [dict(row) for row in evaluations],
+            "interview_questions": [dict(row) for row in interview_questions],
+            "practical_assessments": [dict(row) for row in practical],
             "notes": [dict(row) for row in notes],
             "adaptations": [dict(row) for row in adaptations],
             "history": [dict(row) for row in history],
+            "theory_evaluations": [dict(row) for row in theory_evaluations],
+            "decision_review": dict(decision_review) if decision_review else None,
         }
 
     async def _dossier_rows(self, application_id: int):
@@ -2270,9 +2077,19 @@ class RecruitmentService:
             self.database.fetchall("SELECT * FROM recruitment_integrity_events WHERE application_id=? ORDER BY occurred_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_interviews WHERE application_id=? ORDER BY scheduled_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_evaluations WHERE application_id=? ORDER BY evaluated_at", (application_id,)),
+            self.database.fetchall("SELECT * FROM recruitment_practical_assessments WHERE application_id=? ORDER BY evaluated_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_internal_notes WHERE application_id=? ORDER BY created_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_adaptations WHERE application_id=? ORDER BY created_at", (application_id,)),
             self.database.fetchall("SELECT * FROM recruitment_history WHERE application_id=? ORDER BY created_at,id", (application_id,)),
+            self.database.fetchall("SELECT * FROM recruitment_question_evaluations WHERE application_id=? ORDER BY evaluated_at", (application_id,)),
+            self.database.fetchall(
+                """
+                SELECT iq.* FROM recruitment_interview_questions iq
+                JOIN recruitment_interviews i ON i.id=iq.interview_id
+                WHERE i.application_id=? ORDER BY iq.interview_id, iq.ordinal
+                """,
+                (application_id,),
+            ),
         )
 
     @block_source_cutover_writes("Recrutamento")
@@ -2346,16 +2163,33 @@ class RecruitmentService:
         self,
         row: Mapping[str, object],
         integrity_events: list[dict[str, object]] | None = None,
+        evaluation: Mapping[str, object] | None = None,
     ) -> dict[str, object]:
         snapshot = json.loads(row["question_snapshot_json"])
-        return {
+        result = {
             "id": row["id"], "ordinal": row["ordinal"], "status": row["status"],
             "title": snapshot["title"], "security_level": snapshot["security_level"],
+            "stable_key": snapshot.get("stable_key"), "group": snapshot.get("group_code") or snapshot.get("group"),
+            "weight": int(snapshot.get("weight", 1)), "eliminatory": bool(snapshot.get("eliminatory", False)),
+            "evaluation_criteria": snapshot.get("evaluation_criteria"),
+            "expected_answer": snapshot.get("expected_answer"),
             "started_at": row["started_at"], "expires_at": row["expires_at"],
             "duration_ms": row["duration_ms"],
             "answer": json.loads(row["final_answer_json"]) if row["final_answer_json"] else None,
             "integrity_events": integrity_events or [],
         }
+        if evaluation is not None:
+            result["evaluation"] = {
+                "id": evaluation["id"],
+                "evaluator_id": evaluation["evaluator_id"],
+                "score": evaluation["score"],
+                "justification": evaluation["justification"],
+                "positive_points": json.loads(str(evaluation["positive_points_json"] or "[]")),
+                "negative_points": json.loads(str(evaluation["negative_points_json"] or "[]")),
+                "review_required": bool(evaluation["review_required"]),
+                "evaluated_at": evaluation["evaluated_at"],
+            }
+        return result
 
     @block_source_cutover_writes("Recrutamento")
     async def assign(
@@ -2381,6 +2215,107 @@ class RecruitmentService:
         return result
 
     @block_source_cutover_writes("Recrutamento")
+    async def change_assignment(
+        self,
+        guild_id: int,
+        application_id: int,
+        actor_id: int,
+        expected_version: int,
+        *,
+        reviewer_id: int | None,
+        reason: str,
+    ) -> dict[str, object]:
+        normalized_reason = reason.strip()
+        if len(normalized_reason) < 3:
+            raise ValidationError("Informe o motivo da alteração de responsável.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application = await self._application_for_update(
+                connection, guild_id, application_id, expected_version
+            )
+            self._prevent_self_review(application, actor_id)
+            if application["status"] not in ACTIVE_APPLICATION_STATUSES or application["status"] == "DRAFT":
+                raise ConflictError("A candidatura não aceita alteração de responsável.")
+            current_reviewer = application["assigned_to"]
+            if current_reviewer is None:
+                raise ConflictError("A candidatura não possui responsável para alterar.")
+            if reviewer_id is not None:
+                if reviewer_id <= 0:
+                    raise ValidationError("Novo responsável inválido.")
+                if reviewer_id == int(application["discord_id"]):
+                    raise ValidationError("O candidato não pode revisar a própria candidatura.")
+                if reviewer_id == int(current_reviewer):
+                    raise ConflictError("O novo responsável já está atribuído à candidatura.")
+            action = "APPLICATION_TRANSFERRED" if reviewer_id is not None else "APPLICATION_RELEASED"
+            cursor = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET assigned_to=?, assigned_at=?, updated_at=?, version=version+1
+                WHERE id=? AND version=? AND assigned_to=?
+                """,
+                (
+                    reviewer_id,
+                    now if reviewer_id is not None else None,
+                    now,
+                    application_id,
+                    expected_version,
+                    current_reviewer,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("A candidatura foi atualizada simultaneamente.")
+            metadata = {
+                "from_reviewer_id": int(current_reviewer),
+                "to_reviewer_id": reviewer_id,
+                "reason": normalized_reason[:2000],
+            }
+            await self._history(
+                connection, guild_id, application_id, action, actor_id, None, metadata
+            )
+            await connection.execute(
+                """
+                INSERT INTO recruitment_reviews(
+                    guild_id, application_id, reviewer_id, action, reason,
+                    from_status, to_status, application_version, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    guild_id,
+                    application_id,
+                    actor_id,
+                    action,
+                    normalized_reason[:2000],
+                    application["status"],
+                    application["status"],
+                    expected_version + 1,
+                    now,
+                ),
+            )
+            await self.audit.record(
+                guild_id,
+                f"RECRUITMENT_{action}",
+                actor_id=actor_id,
+                target_id=int(application["discord_id"]),
+                before={"assigned_to": int(current_reviewer)},
+                after={"assigned_to": reviewer_id},
+                reason=normalized_reason,
+                connection=connection,
+            )
+            await self._review_card_notification(
+                connection,
+                guild_id,
+                application_id,
+                application["status"],
+                expected_version + 1,
+                now,
+            )
+        return dict(
+            await self.database.fetchone(
+                "SELECT * FROM recruitment_applications WHERE id=?", (application_id,)
+            )
+        )
+
+    @block_source_cutover_writes("Recrutamento")
     async def schedule_interview(
         self,
         guild_id: int,
@@ -2399,7 +2334,7 @@ class RecruitmentService:
             self._prevent_self_review(application, actor_id)
             if application["status"] not in {"SUBMITTED", "UNDER_REVIEW", "INTERVIEW_PENDING"}:
                 raise ConflictError("A candidatura não está pronta para entrevista.")
-            await connection.execute(
+            cursor = await connection.execute(
                 """
                 INSERT INTO recruitment_interviews(
                     guild_id, application_id, scheduled_at, interviewer_id, notes, created_at
@@ -2407,6 +2342,23 @@ class RecruitmentService:
                 """,
                 (guild_id, application_id, scheduled_at, interviewer_id, (notes or "")[:1000] or None, now),
             )
+            interview_id = int(cursor.lastrowid)
+            bank_cursor = await connection.execute(
+                """
+                SELECT id, prompt FROM recruitment_interview_question_bank
+                WHERE guild_id=? AND active=1 ORDER BY id
+                """,
+                (guild_id,),
+            )
+            for ordinal, bank_question in enumerate(await bank_cursor.fetchall(), start=1):
+                await connection.execute(
+                    """
+                    INSERT INTO recruitment_interview_questions(
+                        guild_id, interview_id, bank_question_id, ordinal, prompt_snapshot
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (guild_id, interview_id, bank_question["id"], ordinal, bank_question["prompt"]),
+                )
             await self._set_application_status(
                 connection, application, "INTERVIEW_SCHEDULED", actor_id, "INTERVIEW_SCHEDULED", now
             )
@@ -2452,10 +2404,17 @@ class RecruitmentService:
         discipline: str,
         result: str,
         observation: str | None,
+        scores: Mapping[str, int] | None = None,
     ) -> dict[str, object]:
         ratings = {communication.upper(), posture.upper(), knowledge.upper(), discipline.upper()}
         if not ratings.issubset(INTERVIEW_RATINGS) or result.upper() not in {"FIT", "UNFIT", "REEVALUATE"}:
             raise ValidationError("Avaliação de entrevista inválida.")
+        numeric_scores = dict(scores or {})
+        if numeric_scores:
+            if set(numeric_scores) - INTERVIEW_SCORE_KEYS:
+                raise ValidationError("Critérios numéricos de entrevista inválidos.")
+            if any(not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 10 for value in numeric_scores.values()):
+                raise ValidationError("Notas numéricas devem estar entre 0 e 10.")
         now = self.clock()
         async with self.database.transaction() as connection:
             application = await self._application_for_update(connection, guild_id, application_id, expected_version)
@@ -2471,10 +2430,17 @@ class RecruitmentService:
                 """
                 INSERT INTO recruitment_evaluations(
                     guild_id, application_id, interview_id, evaluator_id, communication,
-                    posture, knowledge, discipline, result, observation, evaluated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    posture, knowledge, discipline, result, observation, scores_json,
+                    review_required, evaluated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (guild_id, application_id, interview_id, evaluator_id, communication.upper(), posture.upper(), knowledge.upper(), discipline.upper(), result.upper(), (observation or "")[:2000] or None, now),
+                (
+                    guild_id, application_id, interview_id, evaluator_id,
+                    communication.upper(), posture.upper(), knowledge.upper(), discipline.upper(),
+                    result.upper(), (observation or "")[:2000] or None,
+                    json.dumps(numeric_scores, ensure_ascii=False, sort_keys=True),
+                    int(result.upper() == "REEVALUATE"), now,
+                ),
             )
             await connection.execute(
                 "UPDATE recruitment_interviews SET status='COMPLETED', completed_at=? WHERE id=? AND status='SCHEDULED'",
@@ -2506,6 +2472,154 @@ class RecruitmentService:
         return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
 
     @block_source_cutover_writes("Recrutamento")
+    async def record_practical_assessment(
+        self,
+        guild_id: int,
+        application_id: int,
+        evaluator_id: int,
+        expected_version: int,
+        *,
+        scenario: str,
+        scores: Mapping[str, int],
+        result: str,
+        observation: str | None,
+    ) -> dict[str, object]:
+        normalized_scenario = scenario.strip()
+        normalized_result = result.strip().upper()
+        allowed = {
+            "communication", "approach", "safety", "positioning", "interpretation",
+            "rules", "proportionality", "emotional_control", "decision_making",
+            "radio", "teamwork", "obedience", "initiative", "posture",
+        }
+        if len(normalized_scenario) < 3 or len(normalized_scenario) > 200:
+            raise ValidationError("Informe o cenário da avaliação prática.")
+        if normalized_result not in {"FIT", "UNFIT", "REEVALUATE"}:
+            raise ValidationError("Resultado da avaliação prática inválido.")
+        if set(scores) - allowed or not scores:
+            raise ValidationError("Critérios da avaliação prática inválidos.")
+        normalized_scores = {str(key): int(value) for key, value in scores.items()}
+        if any(value < 0 or value > 10 for value in normalized_scores.values()):
+            raise ValidationError("As notas práticas devem estar entre 0 e 10.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application = await self._application_for_update(
+                connection, guild_id, application_id, expected_version
+            )
+            self._prevent_self_review(application, evaluator_id)
+            if application["status"] not in {"INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
+                raise ConflictError("A candidatura ainda não está pronta para avaliação prática.")
+            await connection.execute(
+                """
+                INSERT INTO recruitment_practical_assessments(
+                    guild_id, application_id, evaluator_id, scenario,
+                    scores_json, result, observation, evaluated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    guild_id, application_id, evaluator_id, normalized_scenario,
+                    json.dumps(normalized_scores, ensure_ascii=False, sort_keys=True),
+                    normalized_result, (observation or "").strip()[:2000] or None, now,
+                ),
+            )
+            cursor = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET stage='PRACTICAL', status='FINAL_REVIEW', updated_at=?, version=version+1
+                WHERE id=? AND version=? AND status=?
+                """,
+                (now, application_id, expected_version, application["status"]),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("A candidatura foi avaliada simultaneamente.")
+            await self._history(
+                connection, guild_id, application_id, "PRACTICAL_ASSESSMENT_COMPLETED",
+                evaluator_id, "Avaliação prática registrada; aguardando decisão humana.",
+                {"scenario": normalized_scenario, "result": normalized_result, "scores": normalized_scores},
+            )
+            await self._public_status_notification(connection, guild_id, application_id, "FINAL_REVIEW", now)
+            await self._review_card_notification(connection, guild_id, application_id, "FINAL_REVIEW", expected_version + 1, now)
+            await self.audit.record(
+                guild_id, "RECRUITMENT_PRACTICAL_ASSESSMENT", actor_id=evaluator_id,
+                target_id=int(application["discord_id"]),
+                after={"application_id": application_id, "result": normalized_result, "scenario": normalized_scenario},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def recommend_decision(
+        self, guild_id: int, application_id: int, actor_id: int, *, approved: bool, reason: str
+    ) -> dict[str, object]:
+        note = reason.strip()
+        if len(note) < 3:
+            raise ValidationError("Informe o motivo da recomendação.")
+        now = self.clock()
+        recommendation = "APPROVE" if approved else "REJECT"
+        async with self.database.transaction() as connection:
+            application = await connection.execute(
+                "SELECT * FROM recruitment_applications WHERE guild_id=? AND id=?",
+                (guild_id, application_id),
+            )
+            row = await application.fetchone()
+            if not row:
+                raise NotFoundError("Candidatura não encontrada.")
+            self._prevent_self_review(row, actor_id)
+            if row["status"] not in {"UNDER_REVIEW", "INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
+                raise ConflictError("A candidatura não está pronta para recomendação.")
+            await connection.execute(
+                """
+                INSERT INTO recruitment_decision_reviews(
+                    guild_id, application_id, recommendation, reason,
+                    recommended_by, recommended_at, status
+                ) VALUES (?, ?, ?, ?, ?, ?, 'PENDING')
+                ON CONFLICT(application_id) DO UPDATE SET
+                    recommendation=excluded.recommendation, reason=excluded.reason,
+                    recommended_by=excluded.recommended_by, recommended_at=excluded.recommended_at,
+                    status='PENDING', confirmed_by=NULL, confirmed_at=NULL
+                """,
+                (guild_id, application_id, recommendation, note[:2000], actor_id, now),
+            )
+            await self._history(
+                connection, guild_id, application_id, "DECISION_RECOMMENDED", actor_id,
+                None, {"recommendation": recommendation, "reason": note[:2000]},
+            )
+            await self.audit.record(
+                guild_id, "RECRUITMENT_DECISION_RECOMMENDED", actor_id=actor_id,
+                target_id=int(row["discord_id"]), after={"recommendation": recommendation},
+                reason=note, connection=connection,
+            )
+        return dict(await self.database.fetchone(
+            "SELECT * FROM recruitment_decision_reviews WHERE application_id=?", (application_id,)
+        ))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def confirm_recommended_decision(
+        self, guild_id: int, application_id: int, actor_id: int, expected_version: int,
+        *, candidate_message: str,
+    ) -> dict[str, object]:
+        review = await self.database.fetchone(
+            "SELECT * FROM recruitment_decision_reviews WHERE guild_id=? AND application_id=? AND status='PENDING'",
+            (guild_id, application_id),
+        )
+        if not review:
+            raise NotFoundError("Nenhuma recomendação pendente para confirmar.")
+        if int(review["recommended_by"]) == actor_id:
+            raise PermissionDenied("A confirmação deve ser feita por outro responsável.")
+        result = await self.decide(
+            guild_id, application_id, actor_id, expected_version,
+            approved=review["recommendation"] == "APPROVE",
+            internal_reason=str(review["reason"]),
+            candidate_message=candidate_message,
+            origin="DOUBLE_VALIDATION",
+        )
+        now = self.clock()
+        await self.database.execute(
+            "UPDATE recruitment_decision_reviews SET status='CONFIRMED', confirmed_by=?, confirmed_at=? WHERE id=? AND status='PENDING'",
+            (actor_id, now, review["id"]),
+        )
+        return result
+
+    @block_source_cutover_writes("Recrutamento")
     async def decide(
         self,
         guild_id: int,
@@ -2524,7 +2638,7 @@ class RecruitmentService:
         if len(internal) < 3 or len(public) < 3:
             raise ValidationError("Informe motivo interno e mensagem ao candidato.")
         normalized_origin = origin.strip().upper()
-        if normalized_origin not in {"WEB", "DISCORD"}:
+        if normalized_origin not in {"WEB", "DISCORD", "DOUBLE_VALIDATION"}:
             raise ValidationError("Origem de decisão de recrutamento inválida.")
         correlation = correlation_id.strip() if correlation_id else str(uuid.uuid4())
         target = "APPROVED" if approved else "REJECTED"
@@ -2559,6 +2673,86 @@ class RecruitmentService:
                 raise
             if application["status"] not in {"UNDER_REVIEW", "INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
                 raise ConflictError("A candidatura não está em decisão final.")
+            if approved:
+                critical_cursor = await connection.execute(
+                    """
+                    SELECT
+                      EXISTS(SELECT 1 FROM recruitment_question_evaluations
+                             WHERE application_id=? AND review_required=1) AS theory_review,
+                      EXISTS(SELECT 1 FROM recruitment_evaluations
+                             WHERE application_id=? AND review_required=1) AS interview_review,
+                      EXISTS(SELECT 1 FROM recruitment_practical_assessments
+                             WHERE application_id=? AND result IN ('UNFIT','REEVALUATE')) AS practical_review,
+                      EXISTS(SELECT 1 FROM recruitment_integrity_events
+                             WHERE application_id=? AND event_type IN (
+                               'POSSIBLE_SIMILAR_RESPONSE','UNUSUAL_INPUT_PATTERN'
+                             )) AS integrity_review,
+                      (SELECT COUNT(*) FROM recruitment_applications previous
+                       WHERE previous.guild_id=? AND previous.discord_id=?
+                         AND previous.id<>? AND previous.status='REJECTED') AS prior_rejections
+                    """,
+                    (
+                        application_id, application_id, application_id, application_id,
+                        guild_id, application["discord_id"], application_id,
+                    ),
+                )
+                critical = await critical_cursor.fetchone()
+                needs_double_validation = any(
+                    int(critical[key] or 0) > 0
+                    for key in (
+                        "theory_review", "interview_review", "practical_review",
+                        "integrity_review", "prior_rejections",
+                    )
+                )
+                if needs_double_validation and normalized_origin != "DOUBLE_VALIDATION":
+                    raise ConflictError(
+                        "Esta candidatura possui sinais críticos e exige recomendação seguida de confirmação por outro responsável."
+                    )
+                campaign_cursor = await connection.execute(
+                    "SELECT passing_score, group_minimums_json FROM recruitment_campaigns WHERE id=?",
+                    (application["campaign_id"],),
+                )
+                campaign = await campaign_cursor.fetchone()
+                question_cursor = await connection.execute(
+                    """
+                    SELECT aq.question_snapshot_json, qe.score
+                    FROM recruitment_application_questions aq
+                    LEFT JOIN recruitment_question_evaluations qe ON qe.application_question_id=aq.id
+                    WHERE aq.application_id=? AND aq.final_answer_json IS NOT NULL
+                    """,
+                    (application_id,),
+                )
+                question_rows = await question_cursor.fetchall()
+                scored_rows = [row for row in question_rows if row["score"] is not None]
+                if scored_rows and len(scored_rows) == len(question_rows):
+                    weighted_total = sum(
+                        float(json.loads(str(row["question_snapshot_json"])).get("weight", 1))
+                        for row in scored_rows
+                    )
+                    overall = sum(
+                        float(row["score"]) / 5 * float(json.loads(str(row["question_snapshot_json"])).get("weight", 1))
+                        for row in scored_rows
+                    ) / weighted_total * 100 if weighted_total else 0
+                    passing_score = int(campaign["passing_score"] if campaign else 70)
+                    if overall < passing_score:
+                        raise ConflictError(
+                            f"Nota teórica {overall:.1f}% abaixo do mínimo configurado ({passing_score}%)."
+                        )
+                    try:
+                        group_minimums = json.loads(str(campaign["group_minimums_json"] or "{}")) if campaign else {}
+                    except json.JSONDecodeError:
+                        group_minimums = {}
+                    group_scores: dict[str, list[float]] = {}
+                    for row in scored_rows:
+                        snapshot = json.loads(str(row["question_snapshot_json"]))
+                        group = str(snapshot.get("group_code") or snapshot.get("group") or "OUTROS").upper()
+                        group_scores.setdefault(group, []).append(float(row["score"]) / 5 * 100)
+                    for group, minimum in group_minimums.items():
+                        values = group_scores.get(str(group).upper())
+                        if values and sum(values) / len(values) < int(minimum):
+                            raise ConflictError(
+                                f"Nota do grupo {str(group).upper()} abaixo do mínimo configurado ({int(minimum)}%)."
+                            )
             cursor = await connection.execute(
                 """
                 UPDATE recruitment_applications
@@ -2655,6 +2849,7 @@ class RecruitmentService:
     async def _approve_member(
         self, connection: aiosqlite.Connection, application: Mapping[str, object], actor_id: int, now: int
     ) -> int:
+        discord_id = int(application["declared_discord_id"] or application["discord_id"])
         cursor = await connection.execute(
             "SELECT initial_rank_id FROM recruitment_campaigns WHERE id=?", (application["campaign_id"],)
         )
@@ -2675,7 +2870,7 @@ class RecruitmentService:
             WHERE guild_id=? AND discord_id=?
             LIMIT 1
             """,
-            (application["guild_id"], application["discord_id"]),
+            (application["guild_id"], discord_id),
         )
         discord_member = await cursor.fetchone()
         if (
@@ -2699,7 +2894,7 @@ class RecruitmentService:
             (
                 application["guild_id"],
                 application["bgr_id"],
-                application["discord_id"],
+                discord_id,
             ),
         )
         conflicting_member = await cursor.fetchone()
@@ -2722,7 +2917,7 @@ class RecruitmentService:
                     origin_recruitment_application_id=excluded.origin_recruitment_application_id
                 """,
                 (
-                    application["guild_id"], application["discord_id"], application["discord_username"],
+                    application["guild_id"], discord_id, application["discord_username"],
                     application["candidate_nick"], application["bgr_id"], rank_id,
                     now, now, now, now, application["id"],
                 ),
@@ -2736,7 +2931,7 @@ class RecruitmentService:
             raise
         cursor = await connection.execute(
             "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
-            (application["guild_id"], application["discord_id"]),
+            (application["guild_id"], discord_id),
         )
         member_id = int((await cursor.fetchone())["id"])
         await connection.execute(
@@ -2761,7 +2956,7 @@ class RecruitmentService:
             """,
             (
                 application["guild_id"],
-                application["discord_id"],
+                discord_id,
                 application["candidate_nick"],
                 application["bgr_id"],
                 member_id,
@@ -2781,7 +2976,7 @@ class RecruitmentService:
             SELECT id FROM registration_gate_records
             WHERE guild_id=? AND discord_id=?
             """,
-            (application["guild_id"], application["discord_id"]),
+            (application["guild_id"], discord_id),
         )
         registration_id = int((await cursor.fetchone())["id"])
         await connection.execute(
@@ -2818,7 +3013,7 @@ class RecruitmentService:
             ) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(guild_id, origin_application_id) DO NOTHING
             """,
-            (application["guild_id"], member_id, application["discord_id"], application["id"], now),
+            (application["guild_id"], member_id, discord_id, application["id"], now),
         )
         correlation = str(uuid.uuid4())
         await connection.execute(
@@ -2829,7 +3024,7 @@ class RecruitmentService:
             ) VALUES (?, 'MEMBER_SYNC', ?, ?, ?, ?, ?, ?)
             """,
             (
-                application["guild_id"], application["discord_id"],
+                application["guild_id"], discord_id,
                 json.dumps(
                     {
                         "source": "REGISTRATION",
@@ -2845,7 +3040,7 @@ class RecruitmentService:
             int(application["guild_id"]),
             "RECRUIT_CREATED",
             actor_id=actor_id,
-            target_id=int(application["discord_id"]),
+            target_id=discord_id,
             after={
                 "member_id": member_id,
                 "application_id": int(application["id"]),
@@ -2857,7 +3052,7 @@ class RecruitmentService:
             int(application["guild_id"]),
             "REGISTRATION_COMPLETED",
             actor_id=actor_id,
-            target_id=int(application["discord_id"]),
+            target_id=discord_id,
             after={
                 "registration_id": registration_id,
                 "member_id": member_id,
@@ -3304,6 +3499,89 @@ class RecruitmentService:
             return int(cursor.lastrowid)
 
     @block_source_cutover_writes("Recrutamento")
+    async def link_application_identity(
+        self,
+        guild_id: int,
+        application_id: int,
+        actor_id: int,
+        discord_id: int,
+        *,
+        expected_version: int,
+        discord_username: str | None = None,
+    ) -> dict[str, object]:
+        if discord_id <= 0:
+            raise ValidationError("Discord ID inválido.")
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_applications WHERE guild_id=? AND id=?",
+                (guild_id, application_id),
+            )
+            application = await cursor.fetchone()
+            if not application:
+                raise NotFoundError("Candidatura não encontrada.")
+            if application["status"] in {"APPROVED", "REJECTED", "WITHDRAWN", "EXPIRED"}:
+                raise ConflictError("A identidade só pode ser vinculada antes da decisão final.")
+            if not int(application["anonymous_entry"] or 0):
+                if int(application["discord_id"]) == discord_id:
+                    return dict(application)
+                raise ConflictError("Esta candidatura já possui identidade Discord vinculada.")
+            if int(application["version"]) != expected_version:
+                raise ConflictError("A candidatura foi alterada. Recarregue o dossiê antes de vincular.")
+            member = await connection.execute(
+                "SELECT id FROM members WHERE guild_id=? AND discord_id=? AND status!='DISMISSED' LIMIT 1",
+                (guild_id, discord_id),
+            )
+            if await member.fetchone():
+                raise ConflictError("Este Discord já possui vínculo ativo no efetivo.")
+            active = await connection.execute(
+                """
+                SELECT id FROM recruitment_applications
+                WHERE guild_id=? AND discord_id=? AND id<>?
+                  AND status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','INTERVIEW_PENDING',
+                                 'INTERVIEW_SCHEDULED','INTERVIEW_COMPLETED','FINAL_REVIEW')
+                LIMIT 1
+                """,
+                (guild_id, discord_id, application_id),
+            )
+            if await active.fetchone():
+                raise ConflictError("Este Discord já possui outra candidatura ativa.")
+            now = self.clock()
+            username = (discord_username or "").strip()[:100] or f"discord-{discord_id}"
+            updated = await connection.execute(
+                """
+                UPDATE recruitment_applications
+                SET discord_id=?, discord_username=?, discord_account_verified_at=?,
+                    guild_membership_verified_at=?, anonymous_entry=0,
+                    stage=CASE WHEN status='SUBMITTED' THEN 'REVIEW' ELSE stage END,
+                    discord_verification_nonce=NULL, discord_verification_expires_at=NULL,
+                    updated_at=?, version=version+1
+                WHERE guild_id=? AND id=? AND version=? AND anonymous_entry=1
+                """,
+                (discord_id, username, now, now, now, guild_id, application_id, expected_version),
+            )
+            if updated.rowcount != 1:
+                raise ConflictError("A candidatura foi alterada simultaneamente.")
+            await self._history(
+                connection,
+                guild_id,
+                application_id,
+                "DISCORD_IDENTITY_LINKED",
+                actor_id,
+                "Conta Discord vinculada por revisão administrativa.",
+                {"discord_id": discord_id},
+            )
+            await self.audit.record(
+                guild_id,
+                "RECRUITMENT_DISCORD_IDENTITY_LINKED",
+                actor_id=actor_id,
+                target_id=discord_id,
+                before={"discord_id": application["discord_id"], "anonymous_entry": 1},
+                after={"discord_id": discord_id, "anonymous_entry": 0},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+
+    @block_source_cutover_writes("Recrutamento")
     async def update_campaign(
         self, guild_id: int, campaign_id: int, actor_id: int, values: Mapping[str, object]
     ) -> dict[str, object]:
@@ -3315,6 +3593,18 @@ class RecruitmentService:
         closes_at = values.get("closes_at")
         if opens_at and closes_at and int(closes_at) <= int(opens_at):
             raise ValidationError("O encerramento deve ocorrer depois da abertura.")
+        passing_score = int(values.get("passing_score", 70))
+        if not 0 <= passing_score <= 100:
+            raise ValidationError("Nota mínima geral deve ficar entre 0 e 100.")
+        group_minimums = values.get("group_minimums", {}) or {}
+        if not isinstance(group_minimums, Mapping):
+            raise ValidationError("Mínimos por grupo inválidos.")
+        normalized_group_minimums = {}
+        for code, minimum in group_minimums.items():
+            value = int(minimum)
+            if not 0 <= value <= 100:
+                raise ValidationError("Mínimos por grupo devem ficar entre 0 e 100.")
+            normalized_group_minimums[str(code).strip().upper()] = value
         if status in {"SCHEDULED", "OPEN"}:
             form = await self.database.fetchone(
                 """
@@ -3340,13 +3630,15 @@ class RecruitmentService:
                 UPDATE recruitment_campaigns
                 SET name=?, status=?, opens_at=?, closes_at=?, cooldown_days=?, minimum_age=?,
                     maximum_applications=?, initial_rank_id=?, candidate_role_id=?,
-                    interview_channel_id=?, updated_at=? WHERE guild_id=? AND id=?
+                    interview_channel_id=?, passing_score=?, group_minimums_json=?, updated_at=?
+                    WHERE guild_id=? AND id=?
                 """,
                 (
                     str(values["name"]).strip(), status, values.get("opens_at"), values.get("closes_at"),
                     int(values["cooldown_days"]), int(values["minimum_age"]),
                     values.get("maximum_applications"), values.get("initial_rank_id"),
-                    values.get("candidate_role_id"), values.get("interview_channel_id"), now,
+                    values.get("candidate_role_id"), values.get("interview_channel_id"),
+                    passing_score, json.dumps(normalized_group_minimums, ensure_ascii=False, sort_keys=True), now,
                     guild_id, campaign_id,
                 ),
             )
@@ -3384,6 +3676,114 @@ class RecruitmentService:
             )
         ]
 
+    async def interview_questions_for_admin(self, guild_id: int) -> list[dict[str, object]]:
+        return [
+            dict(row)
+            for row in await self.database.fetchall(
+                "SELECT * FROM recruitment_interview_question_bank WHERE guild_id=? ORDER BY category, id",
+                (guild_id,),
+            )
+        ]
+
+    @block_source_cutover_writes("Recrutamento")
+    async def create_interview_question(
+        self, guild_id: int, actor_id: int, *, stable_key: str, prompt: str, category: str
+    ) -> dict[str, object]:
+        key = stable_key.strip().upper()
+        text = prompt.strip()
+        group = category.strip().upper() or "GENERAL"
+        if not re.fullmatch(r"[A-Z0-9_]{2,50}", key):
+            raise ValidationError("Identificador de pergunta de entrevista inválido.")
+        if len(text) < 5 or len(text) > 1000:
+            raise ValidationError("Pergunta de entrevista deve ter entre 5 e 1000 caracteres.")
+        now = self.clock()
+        try:
+            async with self.database.transaction() as connection:
+                cursor = await connection.execute(
+                    """
+                    INSERT INTO recruitment_interview_question_bank(
+                        guild_id, stable_key, prompt, category, created_by, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (guild_id, key, text, group, actor_id, now, now),
+                )
+                question_id = int(cursor.lastrowid)
+                await self.audit.record(
+                    guild_id, "RECRUITMENT_INTERVIEW_QUESTION_CREATED", actor_id=actor_id,
+                    after={"question_id": question_id, "stable_key": key}, connection=connection,
+                )
+        except aiosqlite.IntegrityError as exc:
+            raise ConflictError("Já existe uma pergunta de entrevista com esse identificador.") from exc
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_interview_question_bank WHERE id=?", (question_id,)))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def update_interview_question(
+        self, guild_id: int, actor_id: int, question_id: int, *, prompt: str, category: str, active: bool
+    ) -> dict[str, object]:
+        text = prompt.strip()
+        group = category.strip().upper() or "GENERAL"
+        if len(text) < 5 or len(text) > 1000:
+            raise ValidationError("Pergunta de entrevista deve ter entre 5 e 1000 caracteres.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_interview_question_bank WHERE guild_id=? AND id=?",
+                (guild_id, question_id),
+            )
+            before = await cursor.fetchone()
+            if not before:
+                raise NotFoundError("Pergunta de entrevista não encontrada.")
+            await connection.execute(
+                "UPDATE recruitment_interview_question_bank SET prompt=?, category=?, active=?, updated_at=? WHERE guild_id=? AND id=?",
+                (text, group, int(active), now, guild_id, question_id),
+            )
+            await self.audit.record(
+                guild_id, "RECRUITMENT_INTERVIEW_QUESTION_UPDATED", actor_id=actor_id,
+                before=dict(before), after={"prompt": text, "category": group, "active": active},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_interview_question_bank WHERE id=?", (question_id,)))
+
+    @block_source_cutover_writes("Recrutamento")
+    async def record_interview_question_response(
+        self, guild_id: int, application_id: int, question_id: int, actor_id: int,
+        expected_version: int, *, notes: str, asked: bool = True,
+    ) -> dict[str, object]:
+        text = notes.strip()
+        if len(text) < 2 or len(text) > 4000:
+            raise ValidationError("Observação da pergunta deve ter entre 2 e 4000 caracteres.")
+        now = self.clock()
+        async with self.database.transaction() as connection:
+            application = await self._application_for_update(connection, guild_id, application_id, expected_version)
+            self._prevent_self_review(application, actor_id)
+            cursor = await connection.execute(
+                "SELECT * FROM recruitment_interview_questions WHERE id=? AND interview_id IN (SELECT id FROM recruitment_interviews WHERE application_id=?)",
+                (question_id, application_id),
+            )
+            row = await cursor.fetchone()
+            if not row:
+                raise NotFoundError("Pergunta da entrevista não encontrada.")
+            await connection.execute(
+                "UPDATE recruitment_interview_questions SET answer_notes=?, asked_at=COALESCE(asked_at, ?) WHERE id=?",
+                (text, now if asked else None, question_id),
+            )
+            cursor = await connection.execute(
+                "UPDATE recruitment_applications SET updated_at=?, version=version+1 WHERE id=? AND version=?",
+                (now, application_id, expected_version),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("A candidatura foi atualizada simultaneamente.")
+            await self._history(
+                connection, guild_id, application_id, "INTERVIEW_QUESTION_NOTED", actor_id,
+                None, {"interview_question_id": question_id, "asked": asked},
+            )
+            await self.audit.record(
+                guild_id, "RECRUITMENT_INTERVIEW_QUESTION_NOTED", actor_id=actor_id,
+                target_id=int(application["discord_id"]), after={"question_id": question_id},
+                connection=connection,
+            )
+        return dict(await self.database.fetchone("SELECT * FROM recruitment_applications WHERE id=?", (application_id,)))
+
     @staticmethod
     def _validate_question_values(values: Mapping[str, object]) -> tuple[str, str, str, str]:
         question_type = str(values["question_type"]).upper()
@@ -3411,6 +3811,9 @@ class RecruitmentService:
             raise ValidationError("O mínimo esperado não pode superar o máximo esperado.")
         if timer_mode == "FIXED" and not values.get("fixed_time_seconds"):
             raise ValidationError("Informe o tempo fixo da questão.")
+        weight = int(values.get("weight", 1))
+        if not 1 <= weight <= 100:
+            raise ValidationError("Peso da questão deve ficar entre 1 e 100.")
         options = values.get("options") or []
         if question_type in {"SINGLE_SELECT", "MULTI_SELECT"} and len(options) < 2:
             raise ValidationError("Questões de seleção exigem ao menos duas opções.")
@@ -3471,8 +3874,8 @@ class RecruitmentService:
                         expected_min_length, expected_max_length, security_level,
                         timer_enabled, timer_mode, fixed_time_seconds, allow_back,
                         shuffle_position, difficulty, options_json, condition_json,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        weight, eliminatory, evaluation_criteria, expected_answer, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         guild_id,
@@ -3499,6 +3902,10 @@ class RecruitmentService:
                         json.dumps(condition, ensure_ascii=False)
                         if condition
                         else None,
+                        int(values.get("weight", 1)),
+                        int(bool(values.get("eliminatory", False))),
+                        (str(values.get("evaluation_criteria") or "").strip()[:4000] or None),
+                        (str(values.get("expected_answer") or "").strip()[:4000] or None),
                         now,
                         now,
                     ),
@@ -3601,7 +4008,7 @@ class RecruitmentService:
                     min_length=?, max_length=?, expected_min_length=?, expected_max_length=?,
                     security_level=?, timer_enabled=?, timer_mode=?, fixed_time_seconds=?,
                     allow_back=?, shuffle_position=?, difficulty=?, options_json=?,
-                    condition_json=?, updated_at=?
+                    condition_json=?, weight=?, eliminatory=?, evaluation_criteria=?, expected_answer=?, updated_at=?
                 WHERE guild_id=? AND id=?
                 """,
                 (
@@ -3616,6 +4023,10 @@ class RecruitmentService:
                     json.dumps(condition, ensure_ascii=False)
                     if condition
                     else None,
+                    int(values.get("weight", 1)),
+                    int(bool(values.get("eliminatory", False))),
+                    (str(values.get("evaluation_criteria") or "").strip()[:4000] or None),
+                    (str(values.get("expected_answer") or "").strip()[:4000] or None),
                     now, guild_id, question_id,
                 ),
             )

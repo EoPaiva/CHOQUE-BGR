@@ -1,13 +1,5 @@
 import NextAuth from "next-auth";
 import Discord from "next-auth/providers/discord";
-import { hasDiscordAdministratorPermission } from "@/lib/discord-permissions";
-
-type DiscordGuild = {
-  id?: string;
-  owner?: boolean;
-  permissions?: string | number;
-  permissions_new?: string | number;
-};
 
 const discordConfigured = Boolean(
   process.env.AUTH_DISCORD_ID && process.env.AUTH_DISCORD_SECRET,
@@ -28,17 +20,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/login", error: "/login" },
   callbacks: {
     async jwt({ token, profile, account }) {
-      if (account?.provider === "discord" && profile?.id) {
-        token.discordId = profile.id;
-        token.accountVerified = true;
-      }
-      if (account?.provider === "discord" && account.access_token) {
+      if (profile?.id) token.discordId = profile.id;
+      if (account?.access_token) {
         // A completed OAuth callback is the only event that can renew the
         // recent-authentication window accepted by the API. Keep ordinary JWT
         // refreshes from extending it indefinitely.
         token.sessionIssuedAt = Math.floor(Date.now() / 1000);
         token.guildVerified = false;
-        token.guildAdministrator = false;
         const guildId = process.env.DEFAULT_GUILD_ID;
         if (guildId) {
           try {
@@ -48,12 +36,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               signal: AbortSignal.timeout(8_000),
             });
             if (response.ok) {
-              const guilds = await response.json() as DiscordGuild[];
-              const officialGuild = guilds.find((guild) => guild.id === guildId.trim());
-              token.guildVerified = Boolean(officialGuild);
-              token.guildAdministrator = Boolean(
-                officialGuild && hasDiscordAdministratorPermission(officialGuild),
-              );
+              const guilds = await response.json() as { id?: string }[];
+              token.guildVerified = guilds.some((guild) => guild.id === guildId);
             }
           } catch {
             token.guildVerified = false;
@@ -65,22 +49,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     session({ session, token }) {
       if (session.user) {
-        session.user.discordId = String(token.discordId ?? "");
-        session.user.accountVerified = token.accountVerified === true;
+        session.user.discordId = String(token.discordId ?? token.sub ?? "");
         session.user.sessionIssuedAt = Number(token.sessionIssuedAt ?? token.iat ?? 0);
         session.user.guildVerified = token.guildVerified === true;
-        session.user.guildAdministrator = token.guildAdministrator === true;
       }
       return session;
     },
   },
   cookies: {
     sessionToken: {
-      // Rotate cookie so JWTs issued before the Administrator claim cannot survive
-      // until their original eight-hour expiry.
-      name: process.env.NODE_ENV === "production"
-        ? "__Secure-choque.session.v2"
-        : "choque.session.v2",
+      name: process.env.NODE_ENV === "production" ? "__Secure-choque.session" : "choque.session",
       options: {
         httpOnly: true,
         sameSite: "lax",

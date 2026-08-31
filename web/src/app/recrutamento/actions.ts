@@ -7,8 +7,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { CommandCenterApiError, recruitmentCandidateFetch } from "@/lib/api";
+import { setRecruitmentGuestIdentity } from "@/lib/identity";
 
 const startSchema = z.object({
+  discordId: z.string().trim().regex(/^\d{15,22}$/, "Informe o ID numérico do Discord."),
+  discordUsername: z.string().trim().min(2).max(100),
   candidateNick: z.string().trim().min(2).max(80),
   bgrId: z.string().trim().min(1).max(40),
   age: z.coerce.number().int().min(13).max(100),
@@ -17,17 +20,21 @@ const startSchema = z.object({
 
 export async function startRecruitmentApplication(formData: FormData) {
   const input = startSchema.parse(Object.fromEntries(formData));
+  await setRecruitmentGuestIdentity();
   try {
     await recruitmentCandidateFetch("/v1/recruitment/applications/start", {
       method: "POST",
       body: JSON.stringify({
         candidate_nick: input.candidateNick,
         bgr_id: input.bgrId,
+        declared_discord_id: input.discordId,
+        declared_discord_username: input.discordUsername,
         age: input.age,
         consent_accepted: true,
         idempotency_key: randomUUID(),
+        anonymous_entry: true,
       }),
-    });
+    }, { preferGuest: true });
   } catch (error) {
     if (error instanceof CommandCenterApiError && error.status === 409) {
       // A identidade já foi persistida. A página consegue mostrar a restrição
@@ -68,29 +75,11 @@ export async function startRecruitmentQuestion(
     const data = await recruitmentCandidateFetch<CandidateQuestionPayload>(
       `/v1/recruitment/applications/${applicationId}/questions/${questionId}/start`,
       { method: "POST" },
+      { preferGuest: true },
     );
     return { ok: true, data };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Falha ao iniciar questão." };
-  }
-}
-
-export async function returnToPreviousRecruitmentQuestion(
-  applicationId: number,
-): Promise<{ ok: boolean; error?: string }> {
-  try {
-    await recruitmentCandidateFetch(
-      `/v1/recruitment/applications/${applicationId}/previous-question`,
-      { method: "POST" },
-    );
-    revalidatePath("/recrutamento/avaliacao");
-    revalidatePath("/minha-candidatura");
-    return { ok: true };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : "Falha ao retornar à questão anterior.",
-    };
   }
 }
 
@@ -110,6 +99,7 @@ export async function saveRecruitmentAnswer(input: {
         method,
         body: JSON.stringify({ answer: input.answer, question_token: input.questionToken }),
       },
+      { preferGuest: true },
     );
     revalidatePath("/recrutamento/avaliacao");
     revalidatePath("/minha-candidatura");
@@ -135,6 +125,7 @@ export async function recordRecruitmentIntegrity(input: {
           duration_ms: input.durationMs ?? null,
         }),
       },
+      { preferGuest: true },
     );
   } catch {
     // Telemetria de UX não deve interromper a resposta do candidato.
@@ -149,7 +140,7 @@ export async function submitRecruitmentApplication(
     await recruitmentCandidateFetch(`/v1/recruitment/applications/${applicationId}/submit`, {
       method: "POST",
       body: JSON.stringify({ expected_version: expectedVersion }),
-    });
+    }, { preferGuest: true });
     revalidatePath("/minha-candidatura");
     return { ok: true };
   } catch (error) {
@@ -171,6 +162,7 @@ export async function withdrawRecruitmentApplication(formData: FormData) {
       method: "POST",
       body: JSON.stringify({ expected_version: input.expectedVersion }),
     },
+    { preferGuest: true },
   );
   revalidatePath("/minha-candidatura");
   revalidatePath("/recrutamento");

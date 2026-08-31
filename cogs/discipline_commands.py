@@ -16,7 +16,7 @@ from choque.errors import ConflictError, NotFoundError, PermissionDenied, Valida
 from choque.models import PunishmentType
 from choque.time_utils import discord_timestamp
 from cogs.config_ui import respond_error
-from cogs.member_sync import sync_member_status_roles, sync_warning_roles
+from cogs.member_sync import sync_member_status_roles
 
 HISTORY_PAGE_SIZE = 10
 ADV_PAGE_SIZE = 5
@@ -126,10 +126,7 @@ async def build_adv_dashboard_embeds(bot: ChoqueBot, guild_id: int) -> list[disc
                 else "Sem prazo definido (registro legado)"
             )
             embed.add_field(
-                name=(
-                    f"{icon} ADV #{row['id']} • "
-                    f"{row.get('mta_nick') or 'MTA não informado'} • <@{row['discord_id']}>"
-                ),
+                name=f"{icon} ADV #{row['id']} • <@{row['discord_id']}>",
                 value=(
                     f"**Gravidade:** {label}\n"
                     f"**Patente:** {row.get('rank_name') or 'Não definida'}\n"
@@ -730,20 +727,7 @@ class WarningConfirmationView(AdminView):
             observation=self.observation,
             occurrence_id=self.occurrence_id,
         )
-        bot = get_bot(interaction)
         target = actor.guild.get_member(self.target_id)
-        role_warning = None
-        if target:
-            try:
-                role_warning = await sync_warning_roles(bot, actor.guild, target)
-            except Exception as exc:
-                await bot.services.audit.record(
-                    actor.guild.id,
-                    "DISCIPLINE_ADV_ROLE_SYNC_FAILED",
-                    target_id=target.id,
-                    reason=str(exc),
-                )
-                role_warning = "A ADV foi salva, mas a sincronização do cargo falhou."
         if target:
             try:
                 await target.send(
@@ -753,20 +737,12 @@ class WarningConfirmationView(AdminView):
             except discord.Forbidden:
                 pass
         await interaction.response.edit_message(
-            content=(
-                f"✅ Advertência **#{result['punishment_id']}** aplicada."
-                + (f"\n⚠️ {role_warning}" if role_warning else "")
-            ),
+            content=f"✅ Advertência **#{result['punishment_id']}** aplicada.",
             embed=None,
             view=None,
         )
-        cog = bot.get_cog("DisciplineCommands")
+        cog = get_bot(interaction).get_cog("DisciplineCommands")
         if isinstance(cog, DisciplineCommands):
-            delivery_warning = await cog.publish_individual_adv(
-                actor.guild, int(result["punishment_id"])
-            )
-            if delivery_warning:
-                await interaction.followup.send(f"⚠️ {delivery_warning}", ephemeral=True)
             await cog.refresh_adv_dashboard(actor.guild)
 
     @discord.ui.button(label="Cancelar", emoji="✖️", style=discord.ButtonStyle.secondary)
@@ -1067,7 +1043,6 @@ class MeasureDecisionModal(ErrorModal, title="Decidir medida disciplinar"):
                 actor.guild.id, self.punishment_id, actor.id, str(self.reason)
             )
             label = "cumprida"
-            target = actor.guild.get_member(int(result["discord_id"]))
         else:
             result = await bot.services.personnel.revoke_punishment(
                 actor.guild.id, self.punishment_id, actor.id, str(self.reason)
@@ -1078,22 +1053,11 @@ class MeasureDecisionModal(ErrorModal, title="Decidir medida disciplinar"):
                 await sync_member_status_roles(
                     bot, actor.guild, target, str(result["member_status"])
                 )
-        if target:
-            try:
-                await sync_warning_roles(bot, actor.guild, target)
-            except Exception as exc:
-                await bot.services.audit.record(
-                    actor.guild.id,
-                    "DISCIPLINE_ADV_ROLE_SYNC_FAILED",
-                    target_id=target.id,
-                    reason=str(exc),
-                )
         await interaction.response.send_message(
             f"✅ Medida **#{self.punishment_id}** marcada como {label}.", ephemeral=True
         )
         cog = bot.get_cog("DisciplineCommands")
         if isinstance(cog, DisciplineCommands):
-            await cog.update_individual_adv(actor.guild, self.punishment_id)
             await cog.refresh_adv_dashboard(actor.guild)
 
 
@@ -1162,7 +1126,13 @@ class DisciplineCommands(commands.Cog):
                         message_id=excluded.message_id,
                         updated_at=excluded.updated_at
                     """,
-                    (guild.id, page_number, channel.id, message.id, self.services.discipline.clock()),
+                    (
+                        guild.id,
+                        page_number,
+                        channel.id,
+                        message.id,
+                        self.services.discipline.clock(),
+                    ),
                 )
             for row in stored[len(embeds) :]:
                 old_channel = guild.get_channel(int(row["channel_id"]))
@@ -1183,9 +1153,7 @@ class DisciplineCommands(commands.Cog):
                     "DELETE FROM discipline_adv_panel_pages WHERE guild_id=? AND page_number=?",
                     (guild.id, int(row["page_number"])),
                 )
-            await self.services.settings.upsert_panel(
-                guild.id, "ADV", channel.id, messages[0].id
-            )
+            await self.services.settings.upsert_panel(guild.id, "ADV", channel.id, messages[0].id)
             if not messages[0].pinned:
                 try:
                     await messages[0].pin(reason="Painel global de ADVs ativas")
@@ -1200,127 +1168,12 @@ class DisciplineCommands(commands.Cog):
             return None
         return await self.publish_adv_dashboard(guild, channel)
 
-    async def _adv_embed(self, guild_id: int, punishment_id: int) -> discord.Embed | None:
-        row = await self.services.database.fetchone(
-            """
-            SELECT p.*, m.mta_nick, r.name AS rank_name
-            FROM punishments p JOIN members m ON m.id=p.member_id
-            LEFT JOIN ranks r ON r.id=m.rank_id
-            WHERE p.guild_id=? AND p.id=? AND p.punishment_type='WARNING'
-            """,
-            (guild_id, punishment_id),
-        )
-        if not row:
-            return None
-        ends = discord_timestamp(int(row["ends_at"]), "F") if row["ends_at"] else "Sem prazo"
-        return branded_embed(
-            self.bot.config.branding,
-            title=f"⚠️ ADV #{punishment_id} • {row['status']}",
-            description=(
-                f"**Advertido:** {row['mta_nick'] or '—'} (<@{row['discord_id']}>)\n"
-                f"**Discord ID:** `{row['discord_id']}`\n"
-                f"**Patente:** {row['rank_name'] or '—'}\n"
-                f"**Gravidade:** {row['severity'] or row['warning_type'] or '—'}\n"
-                f"**Motivo:** {row['reason']}\n"
-                f"**Válida até:** {ends}\n"
-                f"**Status:** {row['status']}"
-            ),
-        )
-
-    async def publish_individual_adv(self, guild: discord.Guild, punishment_id: int) -> str | None:
-        channel_id = await self.services.settings.get(guild.id, "discipline_adv_channel_id")
-        channel = guild.get_channel(int(channel_id)) if channel_id else None
-        if not isinstance(channel, discord.TextChannel):
-            return None
-        embed = await self._adv_embed(guild.id, punishment_id)
-        if embed is None:
-            return None
-        existing = await self.services.database.fetchone(
-            "SELECT channel_id, message_id FROM discipline_adv_messages WHERE guild_id=? AND punishment_id=?",
-            (guild.id, punishment_id),
-        )
-        if existing:
-            try:
-                old_channel = guild.get_channel(int(existing["channel_id"])) or channel
-                message = await old_channel.fetch_message(int(existing["message_id"]))
-                await message.edit(embed=embed)
-                return None
-            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                pass
-        try:
-            message = await channel.send(embed=embed)
-        except (discord.Forbidden, discord.HTTPException) as exc:
-            await self.services.audit.record(
-                guild.id,
-                "DISCIPLINE_ADV_MESSAGE_DELIVERY_FAILED",
-                target_id=punishment_id,
-                reason=str(exc),
-            )
-            return "A ADV foi salva, mas a mensagem individual não pôde ser enviada."
-        now = self.services.discipline.clock()
-        await self.services.database.execute(
-            """
-            INSERT INTO discipline_adv_messages(guild_id, punishment_id, channel_id, message_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(guild_id, punishment_id) DO UPDATE SET
-                channel_id=excluded.channel_id, message_id=excluded.message_id, updated_at=excluded.updated_at
-            """,
-            (guild.id, punishment_id, channel.id, message.id, now, now),
-        )
-        return None
-
-    async def update_individual_adv(self, guild: discord.Guild, punishment_id: int) -> None:
-        embed = await self._adv_embed(guild.id, punishment_id)
-        if embed is None:
-            return
-        row = await self.services.database.fetchone(
-            "SELECT channel_id, message_id FROM discipline_adv_messages WHERE guild_id=? AND punishment_id=?",
-            (guild.id, punishment_id),
-        )
-        if not row:
-            return
-        channel = guild.get_channel(int(row["channel_id"]))
-        if not isinstance(channel, discord.TextChannel):
-            return
-        try:
-            message = await channel.fetch_message(int(row["message_id"]))
-            await message.edit(embed=embed)
-            await self.services.database.execute(
-                "UPDATE discipline_adv_messages SET updated_at=? WHERE guild_id=? AND punishment_id=?",
-                (self.services.discipline.clock(), guild.id, punishment_id),
-            )
-        except (discord.NotFound, discord.Forbidden, discord.HTTPException) as exc:
-            await self.services.audit.record(
-                guild.id,
-                "DISCIPLINE_ADV_MESSAGE_UPDATE_FAILED",
-                target_id=punishment_id,
-                reason=str(exc),
-            )
-
     @tasks.loop(seconds=60)
     async def expire_adv_warnings(self) -> None:
         for guild in self.bot.guilds:
             try:
                 expired = await self.services.discipline.expire_due_warnings(guild.id)
                 if expired:
-                    for punishment_id in expired:
-                        target_row = await self.services.database.fetchone(
-                            "SELECT discord_id FROM punishments WHERE guild_id=? AND id=?",
-                            (guild.id, punishment_id),
-                        )
-                        if target_row:
-                            target = guild.get_member(int(target_row["discord_id"]))
-                            if target:
-                                try:
-                                    await sync_warning_roles(self.bot, guild, target)
-                                except Exception as exc:
-                                    await self.services.audit.record(
-                                        guild.id,
-                                        "DISCIPLINE_ADV_ROLE_SYNC_FAILED",
-                                        target_id=target.id,
-                                        reason=str(exc),
-                                    )
-                        await self.update_individual_adv(guild, punishment_id)
                     await self.refresh_adv_dashboard(guild)
             except Exception:
                 LOGGER.exception("Falha ao expirar ADVs da guild %s", guild.id)
@@ -1419,6 +1272,14 @@ class DisciplineCommands(commands.Cog):
                     guild.id,
                 )
             channel_id = await self.services.settings.get(guild.id, "discipline_panel_channel_id")
+            layout = await self.services.settings.get(guild.id, "discord_layout_registry_v2", {})
+            central_id = (
+                layout.get("channels", {}).get("member.central")
+                if isinstance(layout, dict)
+                else None
+            )
+            if channel_id and central_id and int(channel_id) == int(central_id):
+                continue
             channel = guild.get_channel(int(channel_id)) if channel_id else None
             if isinstance(channel, discord.TextChannel):
                 try:

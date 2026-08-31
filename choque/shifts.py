@@ -147,15 +147,6 @@ class ShiftService:
                     "UPDATE members SET last_activity_at=?, updated_at=? WHERE id=?",
                     (now, now, member["id"]),
                 )
-                await connection.execute(
-                    """
-                    INSERT INTO member_activity_events(
-                        guild_id, member_id, discord_id, event_type, occurred_at,
-                        source, metadata_json
-                    ) VALUES (?, ?, ?, 'POINT', ?, 'POINT_START', '{}')
-                    """,
-                    (guild_id, member["id"], discord_id, now),
-                )
                 await self.audit.record(
                     guild_id,
                     "SHIFT_STARTED",
@@ -295,21 +286,6 @@ class ShiftService:
                                 ),
                             }
                         ),
-                    ),
-                )
-                await connection.execute(
-                    """
-                    INSERT INTO member_activity_events(
-                        guild_id, member_id, discord_id, event_type, occurred_at,
-                        source, metadata_json
-                    ) VALUES (?, ?, ?, 'VOICE', ?, 'SHIFT_VOICE_STATE', ?)
-                    """,
-                    (
-                        guild_id,
-                        member["id"],
-                        discord_id,
-                        now,
-                        json.dumps({"before": before_channel_id, "after": after_channel_id}),
                     ),
                 )
                 if not shift:

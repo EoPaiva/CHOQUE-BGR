@@ -13,8 +13,6 @@ from urllib.parse import unquote
 
 from fastapi import Header, HTTPException, Request, status
 
-from choque.source_cutover import linked_recruitment_target, validated_source_cutover
-
 LOGGER = logging.getLogger(__name__)
 SIGNATURE_VERSION = "choque-v1"
 NONCE_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{16,128}$")
@@ -55,7 +53,6 @@ class CandidateIdentity:
     global_name: str | None
     avatar: str | None
     correlation_id: str
-    account_verified: bool
     guild_verified: bool
 
 
@@ -99,17 +96,11 @@ async def authenticate_request(
     x_request_nonce: str = Header(default=""),
     x_session_issued_at: str = Header(default=""),
     x_discord_guild_verified: str = Header(default=""),
-    x_discord_guild_administrator: str = Header(default=""),
     x_actor_discord_id: str = Header(default=""),
     x_guild_id: str = Header(default=""),
-    x_authorization_guild_id: str = Header(default=""),
     x_correlation_id: str = Header(default=""),
 ) -> WebActor:
-    if (
-        not x_actor_discord_id.isdigit()
-        or not x_guild_id.isdigit()
-        or (x_authorization_guild_id and not x_authorization_guild_id.isdigit())
-    ):
+    if not x_actor_discord_id.isdigit() or not x_guild_id.isdigit():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identidade web inválida.")
     guild_id, correlation_id, issued_at = await _authenticate_internal(
         request,
@@ -120,63 +111,31 @@ async def authenticate_request(
         x_session_issued_at=x_session_issued_at,
         x_actor_discord_id=x_actor_discord_id,
         x_guild_id=x_guild_id,
-        x_authorization_guild_id=x_authorization_guild_id,
         x_correlation_id=x_correlation_id,
         x_discord_username=request.headers.get("x-discord-username", ""),
         x_discord_global_name=request.headers.get("x-discord-global-name", ""),
         x_discord_avatar=request.headers.get("x-discord-avatar", ""),
         x_discord_guild_verified=x_discord_guild_verified,
-        x_discord_guild_administrator=x_discord_guild_administrator,
     )
     if issued_at <= 0:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão web inválida.")
     if x_discord_guild_verified.lower() != "true":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Acesso restrito ao servidor oficial.")
     discord_id, guild_id = int(x_actor_discord_id), int(x_guild_id)
-    authorization_guild_id = int(x_authorization_guild_id or x_guild_id)
     services = request.app.state.services
-    if authorization_guild_id != guild_id:
-        recruitment_admin_path = request.url.path.startswith("/v1/admin/recruitment/")
-        if not recruitment_admin_path:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "Autorização entre servidores não permitida para esta rota.",
-            )
-        cutover = await validated_source_cutover(
-            services.database, authorization_guild_id
-        )
-        linked_target = await linked_recruitment_target(
-            services.database, authorization_guild_id, guild_id
-        )
-        if (not cutover.active or cutover.target_guild_id != guild_id) and not linked_target:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "Servidor de recrutamento não vinculado à origem autorizadora.",
-            )
-    access = await services.permissions.resolve_member_access(
-        authorization_guild_id, discord_id
-    )
-    discord_guild_administrator = x_discord_guild_administrator.lower() == "true"
-    technical_bootstrap = discord_id in _admin_ids() or discord_guild_administrator
+    access = await services.permissions.resolve_member_access(guild_id, discord_id)
+    technical_bootstrap = discord_id in _admin_ids()
     if not access or access.member_status in {"DISMISSED", "SUSPENDED"}:
-        await _record_access(
-            request, authorization_guild_id, discord_id, "AUTH", "DENIED"
-        )
+        await _record_access(request, guild_id, discord_id, "AUTH", "DENIED")
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Acesso restrito ao efetivo cadastrado.")
     # The bootstrap list can elevate an already-authorized administrator, but it
     # must never keep a former guild member inside the Command Center. Presence
     # is resolved afresh from the identity projection on every request.
     if not access.discord_present:
-        await _record_access(
-            request, authorization_guild_id, discord_id, "AUTH", "DENIED"
-        )
+        await _record_access(request, guild_id, discord_id, "AUTH", "DENIED")
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Vínculo atual com o Discord não confirmado.")
-    if not await services.security.session_allowed(
-        authorization_guild_id, discord_id, issued_at
-    ):
-        await _record_access(
-            request, authorization_guild_id, discord_id, "AUTH", "DENIED"
-        )
+    if not await services.security.session_allowed(guild_id, discord_id, issued_at):
+        await _record_access(request, guild_id, discord_id, "AUTH", "DENIED")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão revogada. Entre novamente.")
     has_scoped_command_access = any(
         access.can(permission) for permission in COMMAND_CENTER_ENTRY_PERMISSIONS
@@ -186,9 +145,7 @@ async def authenticate_request(
         and access.profile not in COMMAND_CENTER_PROFILES
         and not has_scoped_command_access
     ):
-        await _record_access(
-            request, authorization_guild_id, discord_id, "AUTH", "DENIED"
-        )
+        await _record_access(request, guild_id, discord_id, "AUTH", "DENIED")
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             "Centro de Comando restrito ao Comando ou função administrativa autorizada.",
@@ -280,10 +237,6 @@ def _is_sensitive_mutation(request: Request) -> bool:
             "/v1/members/",
             "/v1/discord/",
             "/v1/inbox/",
-            "/v1/transfers/",
-            "/v1/tickets/",
-            "/v1/discipline/",
-            "/v1/trainings/",
             "/v1/requests/",
             "/v1/maintenance/",
             "/v1/officer-applications/",
@@ -322,13 +275,11 @@ async def _authenticate_internal(
     x_session_issued_at: str,
     x_actor_discord_id: str,
     x_guild_id: str,
-    x_authorization_guild_id: str,
     x_correlation_id: str,
     x_discord_username: str,
     x_discord_global_name: str,
     x_discord_avatar: str,
     x_discord_guild_verified: str,
-    x_discord_guild_administrator: str = "",
 ) -> tuple[int, str, int]:
     expected = _configured_secret()
     if not x_guild_id.isdigit():
@@ -358,17 +309,13 @@ async def _authenticate_internal(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credencial interna expirada.")
     body = await request.body()
     body_hash = hashlib.sha256(body).hexdigest()
-    canonical_fields = [
-        SIGNATURE_VERSION,
-        request.method.upper(),
-        _request_target(request),
-        body_hash,
-        x_guild_id,
-    ]
-    if x_authorization_guild_id:
-        canonical_fields.append(x_authorization_guild_id)
-    canonical_fields.extend(
-        [
+    canonical = "\n".join(
+        (
+            SIGNATURE_VERSION,
+            request.method.upper(),
+            _request_target(request),
+            body_hash,
+            x_guild_id,
             x_actor_discord_id,
             correlation_id,
             x_request_timestamp,
@@ -378,11 +325,8 @@ async def _authenticate_internal(
             x_discord_global_name,
             x_discord_avatar,
             x_discord_guild_verified.lower(),
-        ]
+        )
     )
-    if x_discord_guild_administrator:
-        canonical_fields.append(x_discord_guild_administrator.lower())
-    canonical = "\n".join(canonical_fields)
     calculated = hmac.new(expected.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(calculated, x_request_signature.lower()):
         await _security_failure(request, guild_id, "SECURITY_AUTH_FAILED")
@@ -426,13 +370,11 @@ async def authenticate_internal_request(
         x_session_issued_at=x_session_issued_at,
         x_actor_discord_id="",
         x_guild_id=x_guild_id,
-        x_authorization_guild_id="",
         x_correlation_id=x_correlation_id,
         x_discord_username="",
         x_discord_global_name="",
         x_discord_avatar="",
         x_discord_guild_verified="false",
-        x_discord_guild_administrator="",
     )
     return InternalCaller(guild_id, correlation_id)
 
@@ -450,9 +392,7 @@ async def authenticate_candidate_request(
     x_discord_username: str = Header(default=""),
     x_discord_global_name: str = Header(default=""),
     x_discord_avatar: str = Header(default=""),
-    x_discord_account_ownership_proof: str = Header(default=""),
     x_discord_guild_verified: str = Header(default=""),
-    x_discord_guild_administrator: str = Header(default=""),
 ) -> CandidateIdentity:
     if not x_actor_discord_id.isdigit():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identidade Discord inválida.")
@@ -465,38 +405,16 @@ async def authenticate_candidate_request(
         x_session_issued_at=x_session_issued_at,
         x_actor_discord_id=x_actor_discord_id,
         x_guild_id=x_guild_id,
-        x_authorization_guild_id="",
         x_correlation_id=x_correlation_id,
         x_discord_username=x_discord_username,
         x_discord_global_name=x_discord_global_name,
         x_discord_avatar=x_discord_avatar,
         x_discord_guild_verified=x_discord_guild_verified,
-        x_discord_guild_administrator=x_discord_guild_administrator,
     )
     if issued_at <= 0 or not await request.app.state.services.security.session_allowed(
         guild_id, int(x_actor_discord_id), issued_at
     ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão revogada. Entre novamente.")
-    expected_secret = _configured_secret()
-    ownership_canonical = "\n".join(
-        (
-            "choque-candidate-oauth-v1",
-            str(guild_id),
-            x_actor_discord_id,
-            str(issued_at),
-        )
-    )
-    expected_ownership_proof = hmac.new(
-        expected_secret.encode(), ownership_canonical.encode(), hashlib.sha256
-    ).hexdigest()
-    if not re.fullmatch(r"[0-9a-fA-F]{64}", x_discord_account_ownership_proof) or not hmac.compare_digest(
-        expected_ownership_proof, x_discord_account_ownership_proof.lower()
-    ):
-        await _security_failure(request, guild_id, "SECURITY_CANDIDATE_IDENTITY_DENIED")
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED,
-            "Posse da conta Discord não comprovada. Entre novamente pelo Discord.",
-        )
     identity = CandidateIdentity(
         guild_id=guild_id,
         discord_id=int(x_actor_discord_id),
@@ -504,7 +422,6 @@ async def authenticate_candidate_request(
         global_name=unquote(x_discord_global_name.strip())[:100] or None,
         avatar=x_discord_avatar.strip()[:500] or None,
         correlation_id=correlation_id,
-        account_verified=True,
         guild_verified=x_discord_guild_verified.lower() == "true",
     )
     request.state.candidate = identity

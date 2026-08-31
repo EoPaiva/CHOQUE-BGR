@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,10 +32,8 @@ from choque.identity_queue import (
 )
 from choque.models import PersonnelActionType, RbacProfile
 from choque.rbac import ALL_KNOWN_PERMISSIONS
-from choque.time_utils import period_bounds, utc_now_ms
+from choque.time_utils import utc_now_ms
 
-from .discipline import router as discipline_router
-from .health import request_health
 from .rate_limit import SlidingWindowRateLimiter
 from .security import (
     CandidateIdentity,
@@ -47,9 +45,6 @@ from .security import (
     require_permission,
 )
 from .services import CommandCenterServices
-from .tickets import router as tickets_router
-from .training_actions import router as training_actions_router
-from .transfers import router as transfers_router
 
 LOGGER = logging.getLogger(__name__)
 MAX_REQUEST_BODY_BYTES = 256 * 1024
@@ -106,12 +101,7 @@ def qualification_matrix_payload(value: Any) -> dict[str, object]:
 
 
 def officer_payload(value: Any) -> Any:
-    """Keep Discord snowflakes lossless at the browser boundary.
-
-    The helper is shared by the officer and career command contracts; database
-    services retain native integers for Discord operations, while browser
-    consumers receive decimal strings that cannot be rounded by JavaScript.
-    """
+    """Keep Discord snowflakes lossless at the browser boundary."""
 
     snowflake_keys = {
         "discord_id",
@@ -134,145 +124,6 @@ def officer_payload(value: Any) -> Any:
     if isinstance(value, list | tuple):
         return [officer_payload(item) for item in value]
     return value
-
-
-_DOSSIER_MEMBER_FIELDS = (
-    "discord_id",
-    "mta_nick",
-    "character_id",
-    "rank_id",
-    "rank_name",
-    "rank_prefix",
-    "rank_level",
-    "unit",
-    "status",
-    "joined_at",
-    "last_activity_at",
-    "rank_sync_status",
-    "rank_sync_checked_at",
-    "primary_position_id",
-    "access_profile_id",
-    "discord_roles_synced_at",
-    "authorization_version",
-    "identity_sync_status",
-    "discord_present",
-)
-
-_DOSSIER_HISTORY_FIELDS: dict[str, tuple[str, ...]] = {
-    "personnel_actions": ("id", "action_type", "movement_kind", "related_action_id", "reason", "created_at"),
-    "punishments": (
-        "id",
-        "punishment_type",
-        "warning_type",
-        "reason",
-        "starts_at",
-        "ends_at",
-        "status",
-        "created_at",
-    ),
-    "absences": (
-        "id",
-        "starts_at",
-        "ends_at",
-        "reason",
-        "status",
-        "submitted_at",
-        "reviewed_at",
-        "ended_at",
-    ),
-    "training_evaluations": (
-        "id",
-        "attendance",
-        "result",
-        "performance",
-        "observation",
-        "created_at",
-    ),
-    "recruit_evaluations": ("id", "outcome", "observation", "created_at"),
-    "flags": ("id", "flag_type", "reason", "status", "created_at", "reviewed_at"),
-    "qualifications": (
-        "id",
-        "course_id",
-        "internal_code",
-        "course_name",
-        "result",
-        "recorded_at",
-    ),
-}
-
-
-def _project_dossier_row(value: Any, fields: tuple[str, ...]) -> dict[str, object]:
-    row = plain(value) if value is not None else {}
-    if not isinstance(row, dict):
-        return {}
-    return {field: row[field] for field in fields if field in row}
-
-
-def _public_dossier_payload(value: Any) -> dict[str, object]:
-    """Expose only browser-safe dossier fields at the API boundary.
-
-    The operations service intentionally works with richer database rows. A
-    dossier request can be self-service, so the HTTP contract must never pass
-    through ``SELECT *`` output (notes, hashes, evidence and actor IDs).
-    """
-
-    payload = plain(value)
-    if not isinstance(payload, dict):
-        return {}
-    member = _project_dossier_row(payload.get("member"), _DOSSIER_MEMBER_FIELDS)
-    if "discord_id" in member and member["discord_id"] is not None:
-        member["discord_id"] = str(int(member["discord_id"]))
-    result: dict[str, object] = {
-        "member": member,
-        "valid_hours_ms": int(payload.get("valid_hours_ms") or 0),
-    }
-    stats = payload.get("patrol_statistics")
-    if isinstance(stats, dict):
-        result["patrol_statistics"] = _project_dossier_row(
-            stats,
-            ("total", "total_ms", "average_ms", "longest_ms", "valid_shifts", "invalid_shifts"),
-        )
-    else:
-        result["patrol_statistics"] = {}
-    for key, fields in _DOSSIER_HISTORY_FIELDS.items():
-        rows = payload.get(key)
-        result[key] = (
-            [_project_dossier_row(row, fields) for row in rows]
-            if isinstance(rows, list)
-            else []
-        )
-    return result
-
-
-def _public_eligibility_payload(value: Any) -> dict[str, object]:
-    payload = plain(value)
-    if not isinstance(payload, dict):
-        return {}
-    result = {
-        key: payload[key]
-        for key in (
-            "rank_days",
-            "valid_hours_ms",
-            "missing_courses",
-            "checks",
-            "eligible_for_human_review",
-            "automatic_promotion",
-        )
-        if key in payload
-    }
-    member = _project_dossier_row(payload.get("member"), _DOSSIER_MEMBER_FIELDS)
-    if member.get("discord_id") is not None:
-        member["discord_id"] = str(int(member["discord_id"]))
-    result["member"] = member
-    next_rank = payload.get("next_rank")
-    result["next_rank"] = _project_dossier_row(
-        next_rank, ("id", "name", "prefix", "level")
-    ) if next_rank else None
-    automatic_rule = payload.get("automatic_rule")
-    result["automatic_rule"] = _project_dossier_row(
-        automatic_rule, ("target_total_ms", "minimum_tenure_ms", "to_rank_id", "to_rank_name")
-    ) if automatic_rule else None
-    return result
 
 
 def _job_with_observability(value: Any, *, observed_at: int) -> dict[str, object]:
@@ -478,8 +329,6 @@ app.add_middleware(
         "X-Request-Nonce",
         "X-Session-Issued-At",
         "X-Discord-Guild-Verified",
-        "X-Discord-Guild-Administrator",
-        "X-Discord-Account-Ownership-Proof",
         "X-Actor-Discord-ID",
         "X-Guild-ID",
         "X-Correlation-ID",
@@ -503,32 +352,184 @@ async def platform_healthcheck(request: Request, call_next):
         return _apply_security_headers(JSONResponse({"status": "ok"}), request_id)
     return await call_next(request)
 
+
 Actor = Annotated[WebActor, Depends(authenticate_request)]
-app.include_router(transfers_router)
-app.include_router(discipline_router)
-app.include_router(training_actions_router)
 Candidate = Annotated[CandidateIdentity, Depends(authenticate_candidate_request)]
 Internal = Annotated[InternalCaller, Depends(authenticate_internal_request)]
 
 
-async def bind_recruitment_candidate_ownership(
-    request: Request, candidate: Candidate
-) -> CandidateIdentity:
-    await request.app.state.services.recruitment.confirm_account_ownership(
-        candidate.guild_id,
-        candidate.discord_id,
-        account_ownership_verified=candidate.account_verified,
-    )
-    return candidate
-
-
-RecruitmentCandidate = Annotated[
-    CandidateIdentity, Depends(bind_recruitment_candidate_ownership)
-]
-
-
 class StrictBody(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class CourseCategoryBody(StrictBody):
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=120)
+    sort_order: int = 0
+
+
+class CourseCreateBody(StrictBody):
+    internal_code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=160)
+    description: str = ""
+    category_id: int | None = None
+    duration_minute: int = Field(default=60, ge=1, le=1440)
+    capacity: int = Field(default=20, ge=1, le=500)
+    passing_score: int = Field(default=70, ge=0, le=100)
+    course_role_id: int = 0
+    course_role_name: str = ""
+    enrollment_status: str = "OPEN"
+    presence_min_percent: float = Field(default=80, ge=0, le=100)
+    prerequisite_course_id: int | None = None
+    minimum_rank_level: int | None = Field(default=None, ge=0, le=999)
+    minimum_valid_hours_ms: int = Field(default=0, ge=0)
+    minimum_tenure_days: int = Field(default=0, ge=0, le=36500)
+    require_no_active_suspension: bool = True
+    require_no_active_adv: bool = False
+
+
+class CourseUpdateBody(StrictBody):
+    name: str | None = None
+    description: str | None = None
+    category_id: int | None = None
+    duration_minute: int | None = Field(default=None, ge=1, le=1440)
+    capacity: int | None = Field(default=None, ge=1, le=500)
+    passing_score: int | None = Field(default=None, ge=0, le=100)
+    course_role_id: int | None = None
+    course_role_name: str | None = None
+    enrollment_status: str | None = None
+    presence_min_percent: float | None = Field(default=None, ge=0, le=100)
+    prerequisite_course_id: int | None = None
+    minimum_rank_level: int | None = Field(default=None, ge=0, le=999)
+    minimum_valid_hours_ms: int | None = Field(default=None, ge=0)
+    minimum_tenure_days: int | None = Field(default=None, ge=0, le=36500)
+    require_no_active_suspension: bool | None = None
+    require_no_active_adv: bool | None = None
+    active: bool | None = None
+    expected_version: int | None = None
+
+
+class CourseHabilitationBody(StrictBody):
+    instructor_id: int
+    priority: int = 0
+    active: bool = True
+
+
+class CourseBlackoutBody(StrictBody):
+    starts_at: int
+    ends_at: int
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class InstructorBody(StrictBody):
+    discord_id: int
+    display_name: str = Field(min_length=1, max_length=120)
+    availability: dict[str, Any] = {}
+    active: bool = True
+    can_primary: bool = True
+    can_auxiliary: bool = True
+    can_assume: bool = True
+    reserve_mode: bool = False
+    max_courses: int | None = None
+    notes: str | None = None
+
+
+class ScheduleRuleBody(StrictBody):
+    course_id: int
+    weekday: int = Field(ge=0, le=6)
+    start_minute: int = Field(ge=0, le=1439)
+    duration_minute: int = Field(default=60, ge=1, le=1440)
+    capacity: int = Field(default=20, ge=1, le=500)
+    primary_instructor_id: int | None = None
+    auxiliary_instructor_id: int | None = None
+    recurrence: str = "WEEKLY"
+    effective_from: int | None = None
+    effective_to: int | None = None
+    channel_id: int | None = None
+    voice_channel_id: int | None = None
+
+
+class ClassRescheduleBody(StrictBody):
+    scheduled_at: int
+    expected_version: int | None = None
+    affect_future: bool = False
+    reason: str = ""
+
+
+class ClassCancelBody(StrictBody):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class GenerateClassesBody(StrictBody):
+    starts_at: int
+    ends_at: int
+
+
+class ClassResultBody(StrictBody):
+    results: dict[int, str] = {}
+
+
+class InstructorConfirmationBody(StrictBody):
+    role: str = "PRIMARY"
+    available: bool = True
+    reason: str = ""
+
+
+class SubstituteBody(StrictBody):
+    instructor_id: int
+    force: bool = False
+    reason: str = ""
+
+
+class AttendanceSnapshotBody(StrictBody):
+    present_discord_ids: list[int] = []
+
+
+class AttendanceOverrideBody(StrictBody):
+    discord_id: int = Field(gt=0)
+    attendance_status: str
+    result_status: str | None = None
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class BoosterConfigurationBody(StrictBody):
+    enabled: bool = False
+    booster_role_id: int | None = None
+    boosts_for_role: int = Field(default=1, ge=1)
+    promotion_enabled: bool = True
+    boosts_for_promotion: int = Field(default=2, ge=1)
+    rank_increment: int = Field(default=1, ge=1)
+    max_rank_level: int | None = None
+
+
+class BoosterReconcileBody(StrictBody):
+    discord_id: int = Field(gt=0)
+    boost_count: int = Field(ge=0, le=20)
+
+
+class CourseDuplicateBody(StrictBody):
+    internal_code: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, max_length=160)
+
+
+class DuplicateClassBody(StrictBody):
+    scheduled_at: int | None = None
+
+
+class DuplicateWeekBody(StrictBody):
+    starts_at: int
+    ends_at: int
+    target_starts_at: int
+
+
+class PromotionRuleBody(StrictBody):
+    name: str = Field(min_length=2, max_length=160)
+    required_course_id: int = Field(gt=0)
+    applies_to: str = Field(default="ALL", min_length=1, max_length=80)
+    block_automatic: bool = True
+    block_manual: bool = True
+    effective_from: int | None = None
+    effective_to: int | None = None
 
 
 class DecisionBody(StrictBody):
@@ -566,6 +567,11 @@ class RegistrationGateDecisionBody(StrictBody):
     reason: str = Field(min_length=3, max_length=500)
     bgr_id: str | None = Field(default=None, min_length=1, max_length=32)
     member_id: int | None = Field(default=None, ge=1)
+
+
+class RegistrationGateReactivationBody(StrictBody):
+    discord_id: int = Field(gt=0)
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class RegistrationGateConfigurationBody(StrictBody):
@@ -645,9 +651,12 @@ class QualificationChangeBody(StrictBody):
 class RecruitmentStartBody(StrictBody):
     candidate_nick: str = Field(min_length=2, max_length=80)
     bgr_id: str = Field(min_length=1, max_length=40)
+    declared_discord_id: int | None = Field(default=None, gt=0)
+    declared_discord_username: str | None = Field(default=None, min_length=2, max_length=100)
     age: int = Field(ge=13, le=100)
     consent_accepted: bool
     idempotency_key: str = Field(min_length=12, max_length=100)
+    anonymous_entry: bool = False
 
 
 class RecruitmentQuestionBody(StrictBody):
@@ -668,6 +677,16 @@ class RecruitmentAssignBody(RecruitmentSubmitBody):
     pass
 
 
+class RecruitmentAssignmentChangeBody(RecruitmentSubmitBody):
+    reviewer_id: int | None = Field(default=None, gt=0)
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class RecruitmentIdentityLinkBody(RecruitmentSubmitBody):
+    discord_id: int = Field(gt=0)
+    discord_username: str | None = Field(default=None, max_length=100)
+
+
 class RecruitmentInterviewBody(RecruitmentSubmitBody):
     scheduled_at: int
     interviewer_id: int
@@ -682,6 +701,23 @@ class RecruitmentEvaluationBody(RecruitmentSubmitBody):
     discipline: str
     result: str
     observation: str | None = Field(default=None, max_length=2000)
+    scores: dict[str, int] = Field(default_factory=dict, max_length=20)
+
+
+class RecruitmentTheoryEvaluationBody(RecruitmentSubmitBody):
+    application_question_id: int = Field(gt=0)
+    score: int = Field(ge=0, le=5)
+    justification: str = Field(min_length=3, max_length=4000)
+    positive_points: list[str] = Field(default_factory=list, max_length=20)
+    negative_points: list[str] = Field(default_factory=list, max_length=20)
+    review_required: bool = False
+
+
+class RecruitmentPracticalBody(RecruitmentSubmitBody):
+    scenario: str = Field(min_length=3, max_length=200)
+    scores: dict[str, int] = Field(min_length=1, max_length=20)
+    result: str
+    observation: str | None = Field(default=None, max_length=2000)
 
 
 class RecruitmentDecisionBody(RecruitmentSubmitBody):
@@ -689,9 +725,13 @@ class RecruitmentDecisionBody(RecruitmentSubmitBody):
     candidate_message: str = Field(min_length=3, max_length=2000)
 
 
-class RecruitmentWaitlistBody(StrictBody):
-    priority: int = Field(default=0, ge=0, le=1000)
-    reason: str | None = Field(default=None, max_length=2000)
+class RecruitmentDecisionRecommendationBody(RecruitmentSubmitBody):
+    approved: bool
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class RecruitmentDecisionConfirmationBody(RecruitmentSubmitBody):
+    candidate_message: str = Field(min_length=3, max_length=2000)
 
 
 class RecruitmentNoteBody(StrictBody):
@@ -711,6 +751,16 @@ class RecruitmentAdaptationBody(StrictBody):
     reason: str = Field(min_length=3, max_length=2000)
 
 
+class RecruitExperienceDecisionBody(StrictBody):
+    outcome: str = Field(min_length=5, max_length=20)
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class RecruitEvaluationBody(StrictBody):
+    outcome: str = Field(min_length=3, max_length=30)
+    observation: str = Field(min_length=3, max_length=2000)
+
+
 class RecruitmentCampaignBody(StrictBody):
     name: str = Field(min_length=3, max_length=150)
     status: str
@@ -722,6 +772,8 @@ class RecruitmentCampaignBody(StrictBody):
     initial_rank_id: int | None = None
     candidate_role_id: int | None = None
     interview_channel_id: int | None = None
+    passing_score: int = Field(default=70, ge=0, le=100)
+    group_minimums: dict[str, int] = Field(default_factory=dict, max_length=20)
 
 
 class RecruitmentQuestionAdminBody(StrictBody):
@@ -745,6 +797,10 @@ class RecruitmentQuestionAdminBody(StrictBody):
     difficulty: str
     options: list[str] = Field(default_factory=list, max_length=50)
     condition: dict[str, Any] | None = None
+    weight: int = Field(default=1, ge=1, le=100)
+    eliminatory: bool = False
+    evaluation_criteria: str | None = Field(default=None, max_length=4000)
+    expected_answer: str | None = Field(default=None, max_length=4000)
 
 
 class RecruitmentQuestionCreateBody(RecruitmentQuestionAdminBody):
@@ -756,6 +812,23 @@ class RecruitmentQuestionGroupBody(StrictBody):
     position: int = Field(ge=1, le=1000)
     questions_per_application: int = Field(ge=0, le=100)
     active: bool = True
+
+
+class RecruitmentInterviewQuestionBody(StrictBody):
+    stable_key: str = Field(min_length=2, max_length=50)
+    prompt: str = Field(min_length=5, max_length=1000)
+    category: str = Field(default="GENERAL", min_length=2, max_length=50)
+
+
+class RecruitmentInterviewQuestionUpdateBody(StrictBody):
+    prompt: str = Field(min_length=5, max_length=1000)
+    category: str = Field(default="GENERAL", min_length=2, max_length=50)
+    active: bool = True
+
+
+class RecruitmentInterviewResponseBody(RecruitmentSubmitBody):
+    notes: str = Field(min_length=2, max_length=4000)
+    asked: bool = True
 
 
 class RecruitmentAiConfigurationBody(StrictBody):
@@ -945,7 +1018,7 @@ async def _member_identity_projection(
     )
     return {
         "id": int(row["id"]),
-        "discord_id": str(int(row["discord_id"])),
+        "discord_id": int(row["discord_id"]),
         "mta_nick": row["mta_nick"],
         "character_id": row["character_id"],
         "status": row["status"],
@@ -1015,9 +1088,7 @@ async def security_revoke_sessions(
 @app.get("/v1/me")
 @app.get("/v1/context")
 async def context(request: Request, actor: Actor) -> dict[str, object]:
-    member = await _member_identity_projection(
-        request, actor.guild_id, member_id=actor.member_id
-    )
+    member = await _member_identity_projection(request, actor.guild_id, member_id=actor.member_id)
     if member is None:
         raise HTTPException(404, "Membro não encontrado.")
     # Keep the original flat fields during the web client's transition to the
@@ -1069,26 +1140,10 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
         readiness = {"counts": {}, "generated_at": int(time.time() * 1000)}
     inbox = []
     changes: dict[str, object] = {"counts": {}, "events": []}
-    status_snapshot: dict[str, object] | None = None
-    weekly_history = None
-    health_snapshot = None
-    if actor.can("reports.view"):
-        weekly_history = {
-            "periods": await services.activity.weekly_history(actor.guild_id, limit=8),
-            "timezone": str(await services.settings.get(actor.guild_id, "timezone")),
-            "origin": "canonical.activity",
-        }
-    if actor.can("operations.view"):
-        status_snapshot = plain(await services.status.snapshot(actor.guild_id))
-        health_snapshot = request_health(status_snapshot, utc_now_ms())
     if actor.can("admin.inbox.view"):
         inbox = (await services.operations.administrative_inbox(actor.guild_id))[:8]
     if actor.can("changes.view"):
         changes = plain(await services.operations.changes_summary(actor.guild_id))
-    discord_links = {
-        "primary": await services.settings.get(actor.guild_id, "discord_primary_invite_url"),
-        "recruitment": await services.settings.get(actor.guild_id, "discord_recruitment_invite_url"),
-    }
     return plain(
         {
             "generated_at": int(time.time() * 1000),
@@ -1097,13 +1152,7 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
             "queue": queue,
             "inbox": inbox,
             "changes": changes,
-            "status": status_snapshot,
-            "weekly_history": weekly_history,
-            "health": health_snapshot,
-            "discord_links": discord_links,
             "capabilities": {
-                "view_readiness": actor.can("operations.view"),
-                "view_patrols": actor.can("patrol.view.all"),
                 "view_inbox": actor.can("admin.inbox.view"),
                 "view_changes": actor.can("changes.view"),
                 "view_all_operations": actor.can("operations.view"),
@@ -1115,83 +1164,13 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
 @app.get("/v1/readiness")
 async def readiness(request: Request, actor: Actor) -> Any:
     require_permission(actor, "operations.view")
-    services = request.app.state.services
     dashboard_rows, summary = await asyncio.gather(
-        services.activity.current_dashboard(actor.guild_id),
-        services.operations.readiness(actor.guild_id),
+        request.app.state.services.activity.current_dashboard(actor.guild_id),
+        request.app.state.services.operations.readiness(actor.guild_id),
     )
-    weekly, history = await asyncio.gather(
-        services.activity.weekly_report(actor.guild_id, dashboard=dashboard_rows),
-        services.activity.weekly_history(actor.guild_id, limit=8),
-    )
-    return plain(
-        {
-            "generated_at": int(time.time() * 1000),
-            "summary": summary,
-            "weekly": weekly,
-            "history": history,
-            "timezone": str(await services.settings.get(actor.guild_id, "timezone")),
-            "members": dashboard_rows,
-        }
-    )
+    return plain({"summary": summary, "members": dashboard_rows})
 
 
-@app.get("/v1/activity")
-async def activity(request: Request, actor: Actor) -> Any:
-    require_permission(actor, "activity.view.self")
-    services = request.app.state.services
-    current, history = await asyncio.gather(
-        services.activity.member_activity(actor.guild_id, actor.discord_id),
-        services.activity.snapshot_history(actor.guild_id, actor.discord_id, limit=12),
-    )
-    payload = plain({"generated_at": utc_now_ms(), "current": current, "history": history})
-    if isinstance(payload.get("current"), dict) and payload["current"].get("discord_id") is not None:
-        payload["current"]["discord_id"] = str(int(payload["current"]["discord_id"]))
-    return payload
-
-
-@app.get("/v1/ranking")
-async def ranking(
-    request: Request,
-    actor: Actor,
-    period: Literal["today", "week", "month", "total"] = "week",
-    search: str = Query("", max_length=100),
-    limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0, le=10_000),
-) -> Any:
-    require_permission(actor, "activity.view.all")
-    services = request.app.state.services
-    timezone_name = str(await services.settings.get(actor.guild_id, "timezone"))
-    start_at, end_at = (0, utc_now_ms()) if period == "total" else period_bounds(period, timezone_name)
-    rows, total = await asyncio.gather(
-        services.personnel.ranking(
-            actor.guild_id, start_at, end_at, limit=limit, offset=offset, search=search
-        ),
-        services.personnel.ranking_count(actor.guild_id, search=search),
-    )
-    return plain(
-        {
-            "period": period,
-            "timezone": timezone_name,
-            "start_at": start_at,
-            "end_at": end_at,
-            "search": search.strip(),
-            "limit": limit,
-            "offset": offset,
-            "total": total,
-            "items": [
-                {
-                    "discord_id": str(int(row["discord_id"])),
-                    "mta_nick": row["mta_nick"],
-                    "rank_name": row["rank_name"],
-                    "status": row["status"],
-                    "total_ms": int(row["total_ms"] or 0),
-                    "position": offset + index + 1,
-                }
-                for index, row in enumerate(rows)
-            ],
-        }
-    )
 @app.get("/v1/patrols")
 async def patrols(request: Request, actor: Actor) -> Any:
     require_permission(actor, "patrol.view.all")
@@ -1277,7 +1256,7 @@ async def members(
             SELECT mp.member_id, fp.id, fp.code, fp.name, fp.priority, mp.is_primary
             FROM member_positions mp
             JOIN functional_positions fp ON fp.id=mp.position_id
-            WHERE mp.member_id IN ({','.join('?' for _ in member_ids)}) AND fp.enabled=1
+            WHERE mp.member_id IN ({",".join("?" for _ in member_ids)}) AND fp.enabled=1
             ORDER BY mp.member_id, mp.is_primary DESC, fp.priority DESC, fp.id
             """,
             tuple(member_ids),
@@ -1288,7 +1267,6 @@ async def members(
             )
     for row in result:
         row["functions"] = positions_by_member[int(row["id"])]
-        row["discord_id"] = str(int(row["discord_id"]))
         row["discord_present"] = bool(row["discord_present"])
     return result
 
@@ -1304,19 +1282,13 @@ async def member_detail(request: Request, discord_id: int, actor: Actor) -> Any:
     )
     if identity is None:
         raise HTTPException(404, "Membro não encontrado.")
-    return {
-        "dossier": _public_dossier_payload(dossier),
-        "eligibility": _public_eligibility_payload(eligibility),
-        "identity": plain(identity),
-    }
+    return plain({"dossier": dossier, "eligibility": eligibility, "identity": identity})
 
 
 @app.get("/v1/career")
 async def career_overview(request: Request, actor: Actor) -> Any:
     require_permission(actor, "career.manage")
-    return officer_payload(
-        await request.app.state.services.operations.career_overview(actor.guild_id)
-    )
+    return plain(await request.app.state.services.operations.career_overview(actor.guild_id))
 
 
 async def _require_officer_candidate(request: Request, candidate: CandidateIdentity):
@@ -1419,9 +1391,7 @@ async def officer_application_queue(
 
 
 @app.get("/v1/officer-applications/{application_id}")
-async def officer_application_detail(
-    request: Request, application_id: int, actor: Actor
-) -> Any:
+async def officer_application_detail(request: Request, application_id: int, actor: Actor) -> Any:
     require_permission(actor, "officer.review")
     return officer_payload(
         await request.app.state.services.career.officer_application_detail(
@@ -1434,9 +1404,7 @@ async def officer_application_detail(
 
 
 @app.post("/v1/officer-applications/{application_id}/claim")
-async def claim_officer_application(
-    request: Request, application_id: int, actor: Actor
-) -> Any:
+async def claim_officer_application(request: Request, application_id: int, actor: Actor) -> Any:
     require_permission(actor, "officer.assign")
     return officer_payload(
         await request.app.state.services.career.claim_officer_application(
@@ -2046,7 +2014,9 @@ async def upsert_discord_role_mapping(
             value is not None for value in (body.rank_id, body.position_id)
         ):
             raise HTTPException(422, "Mapeamento ACCESS exige somente um perfil de acesso.")
-    elif any(value is not None for value in (body.rank_id, body.position_id, body.access_profile_id)):
+    elif any(
+        value is not None for value in (body.rank_id, body.position_id, body.access_profile_id)
+    ):
         raise HTTPException(422, "Este tipo não aceita patente, função ou perfil de acesso.")
     if mapping_type != "POSITION" and body.is_primary_position_candidate:
         raise HTTPException(422, "Somente POSITION pode ser candidato a cargo principal.")
@@ -2179,9 +2149,7 @@ async def upsert_discord_role_mapping(
 
 
 @app.delete("/v1/discord/role-mappings/{mapping_id}")
-async def disable_discord_role_mapping(
-    request: Request, mapping_id: int, actor: Actor
-) -> Any:
+async def disable_discord_role_mapping(request: Request, mapping_id: int, actor: Actor) -> Any:
     require_permission(actor, "identity.configure")
     services = request.app.state.services
     now = utc_now_ms()
@@ -2291,11 +2259,7 @@ async def discord_identity_status(request: Request, actor: Actor) -> Any:
             "pending_queue": int(pending["total"] if pending else 0),
             "pending_jobs": int(pending["total"] if pending else 0),
             "running_job_id": next(
-                (
-                    int(job["id"])
-                    for job in jobs
-                    if str(job["status"]) in {"PENDING", "PROCESSING"}
-                ),
+                (int(job["id"]) for job in jobs if str(job["status"]) in {"PENDING", "PROCESSING"}),
                 None,
             ),
         }
@@ -2311,9 +2275,7 @@ async def discord_identity_status(request: Request, actor: Actor) -> Any:
 
 
 @app.post("/v1/discord/identity/sync/{discord_id}")
-async def sync_discord_identity(
-    request: Request, discord_id: int, actor: Actor
-) -> Any:
+async def sync_discord_identity(request: Request, discord_id: int, actor: Actor) -> Any:
     require_permission(actor, "identity.reconcile")
     services = request.app.state.services
     now = utc_now_ms()
@@ -2460,9 +2422,7 @@ async def apply_discord_identity_reconciliation(
 
 @app.get("/v1/discord/reconciliations/{job_id}")
 @app.get("/v1/discord/identity/reconciliations/{job_id}")
-async def discord_identity_reconciliation(
-    request: Request, job_id: int, actor: Actor
-) -> Any:
+async def discord_identity_reconciliation(request: Request, job_id: int, actor: Actor) -> Any:
     require_permission(actor, "identity.reconcile")
     services = request.app.state.services
     job = await services.database.fetchone(
@@ -2526,122 +2486,439 @@ async def manage_qualification(
 @app.get("/v1/recruits")
 async def recruits(request: Request, actor: Actor) -> Any:
     require_permission(actor, "recruitment.review")
-    return plain(await request.app.state.services.operations.recruits(actor.guild_id, limit=100))
+    return plain(await request.app.state.services.operations.recruits(actor.guild_id))
+
+
+@app.post("/v1/recruits/{discord_id}/evaluations")
+async def recruit_evaluation(
+    request: Request, discord_id: int, body: RecruitEvaluationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.review")
+    evaluation_id = await request.app.state.services.operations.add_recruit_evaluation(
+        actor.guild_id, discord_id, actor.discord_id, body.outcome, body.observation
+    )
+    return {"id": evaluation_id}
+
+
+@app.post("/v1/recruits/{discord_id}/experience-decision")
+async def recruit_experience_decision(
+    request: Request,
+    discord_id: int,
+    body: RecruitExperienceDecisionBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.review")
+    return plain(
+        await request.app.state.services.operations.decide_recruit_experience(
+            actor.guild_id, discord_id, actor.discord_id, body.outcome, body.reason
+        )
+    )
 
 
 @app.get("/v1/trainings")
 async def trainings(request: Request, actor: Actor) -> Any:
     require_permission(actor, "training.view.self")
-    limit = 25
-    catalog, active, history, requirements = await asyncio.gather(
+    catalog, active, history = await asyncio.gather(
         request.app.state.services.training.catalog(actor.guild_id),
-        request.app.state.services.training.active_trainings(actor.guild_id, limit=limit),
-        request.app.state.services.training.history(actor.guild_id, limit=limit),
-        request.app.state.services.database.fetchall(
-            """
-            SELECT r.course_id, r.required_role_name FROM course_requirements r
-            JOIN course_catalog c ON c.id=r.course_id AND c.guild_id=r.guild_id
-            WHERE r.guild_id=? AND r.active=1 AND c.active=1
-            ORDER BY r.course_id, r.sort_order, r.id
-            """,
-            (actor.guild_id,),
-        ),
+        request.app.state.services.training.active_trainings(actor.guild_id),
+        request.app.state.services.training.history(actor.guild_id),
     )
-    roles_by_course: dict[int, list[str]] = {}
-    for requirement in requirements:
-        roles_by_course.setdefault(int(requirement["course_id"]), []).append(
-            str(requirement["required_role_name"])
+    return plain({"catalog": catalog, "active": active, "history": history})
+
+
+@app.get("/v1/course-system")
+async def course_system_dashboard(request: Request, actor: Actor) -> Any:
+    require_permission(actor, "training.view.self")
+    services = request.app.state.services.course_system
+    return plain(
+        {
+            "categories": await services.categories(actor.guild_id),
+            "courses": await services.courses(actor.guild_id),
+            "instructors": await services.instructors(actor.guild_id),
+            "schedule": await services.schedule_rules(actor.guild_id),
+            "promotion_rules": await services.promotion_rules(actor.guild_id),
+            "dashboard": await services.dashboard(actor.guild_id),
+            "booster": await services.booster_config(actor.guild_id),
+        }
+    )
+
+
+@app.post("/v1/course-system/categories")
+async def create_course_category(request: Request, body: CourseCategoryBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.create_category(
+            actor.guild_id, actor.discord_id, body.code, body.name, sort_order=body.sort_order
         )
-    pending_applications = (
-        await request.app.state.services.training.pending_course_applications(
-            actor.guild_id, limit=25
+    )
+
+
+@app.post("/v1/course-system/courses")
+async def create_course_definition(request: Request, body: CourseCreateBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.create_course(
+            actor.guild_id, actor.discord_id, **body.model_dump()
         )
-        if actor.can("training.manage")
-        else []
     )
-    # Administrative/source metadata and individual evaluations stay server-side.
-    course_fields = (
-        "id", "internal_code", "name", "description", "active", "enrollment_status",
-        "minimum_rank_level", "minimum_valid_hours_ms", "minimum_tenure_days",
-        "require_no_active_suspension", "require_no_active_adv", "prerequisite_course_name",
-        "passing_score", "cooldown_days",
-    )
-    active_fields = (
-        "id", "name", "description", "scheduled_at", "capacity", "course_name",
-        "status", "enrolled_count",
-    )
-    history_fields = (
-        "id", "name", "description", "scheduled_at", "course_name", "status",
-        "participants", "approved", "failed", "completed_at", "cancelled_at",
-    )
-    application_fields = (
-        "id", "discord_id", "mta_nick", "course_id", "course_name",
-        "status", "submitted_at",
-    )
-    return {
-        "generated_at": utc_now_ms(),
-        "limits": {"active": limit, "history": limit},
-        "catalog": [
-            {**{field: row[field] for field in course_fields},
-             "required_roles": roles_by_course.get(int(row["id"]), [])}
-            for row in catalog
-        ],
-        "active": [{field: row[field] for field in active_fields} for row in active],
-        "history": [{field: row[field] for field in history_fields} for row in history],
-        "applications": [
-            {
-                **{field: row[field] for field in application_fields},
-                "discord_id": str(int(row["discord_id"])),
-                "version": 1,
-            }
-            for row in pending_applications
-        ],
-    }
 
 
-InboxItemType = Literal[
-    "ALL",
-    "REGISTRATION_GATE",
-    "REGISTRATION_ACCESS",
-    "MEMBER_APPLICATION",
-    "SERVICE_TICKET",
-    "RECRUITMENT_APPLICATION",
-    "ADMIN_REQUEST",
-    "ABSENCE",
-    "COURSE_APPLICATION",
-    "ACTIVITY_SWAP",
-    "SHIFT_REVIEW",
-    "INTEGRITY",
-    "OPERATIONAL_FLAG",
-    "PATROL_COMMANDER_FLAG",
-]
+@app.post("/v1/course-system/courses/{course_id}/duplicate")
+async def duplicate_course_definition(
+    request: Request, course_id: int, body: CourseDuplicateBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.duplicate_course(
+            actor.guild_id,
+            course_id,
+            actor.discord_id,
+            internal_code=body.internal_code,
+            name=body.name,
+        )
+    )
 
 
-@app.get("/v1/inbox/summary")
-async def inbox_summary(request: Request, actor: Actor) -> Any:
-    require_permission(actor, "admin.inbox.view")
-    return await request.app.state.services.operations.administrative_inbox_summary(actor.guild_id)
+@app.post("/v1/course-system/instructors")
+async def update_course_instructor(request: Request, body: InstructorBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.upsert_instructor(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.put("/v1/course-system/courses/{course_id}")
+async def update_course_definition(
+    request: Request, course_id: int, body: CourseUpdateBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    values = body.model_dump(exclude_unset=True)
+    expected_version = values.pop("expected_version", None)
+    return plain(
+        await request.app.state.services.course_system.update_course(
+            actor.guild_id, course_id, actor.discord_id, expected_version=expected_version, **values
+        )
+    )
+
+
+@app.delete("/v1/course-system/courses/{course_id}")
+async def deactivate_course_definition(request: Request, course_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.deactivate_course(
+            actor.guild_id, course_id, actor.discord_id, "Desativado pelo painel"
+        )
+    )
+
+
+@app.post("/v1/course-system/courses/{course_id}/instructors")
+async def set_course_instructor_habilitation(
+    request: Request, course_id: int, body: CourseHabilitationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.set_instructor_habilitation(
+            actor.guild_id,
+            actor.discord_id,
+            body.instructor_id,
+            course_id,
+            priority=body.priority,
+            active=body.active,
+        )
+    )
+
+
+@app.post("/v1/course-system/schedule")
+async def create_course_schedule(request: Request, body: ScheduleRuleBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.create_schedule_rule(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.post("/v1/course-system/blackouts")
+async def create_course_blackout(request: Request, body: CourseBlackoutBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.add_blackout(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.post("/v1/course-system/suspensions")
+async def suspend_course_schedule(request: Request, body: CourseBlackoutBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.suspend_schedule(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/generate")
+async def generate_course_classes(request: Request, body: GenerateClassesBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        {
+            "classes": await request.app.state.services.course_system.generate_classes(
+                actor.guild_id, actor.discord_id, **body.model_dump()
+            )
+        }
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/duplicate")
+async def duplicate_course_class(
+    request: Request, class_id: int, body: DuplicateClassBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.duplicate_class(
+            actor.guild_id, class_id, actor.discord_id, scheduled_at=body.scheduled_at
+        )
+    )
+
+
+@app.post("/v1/course-system/weeks/duplicate")
+async def duplicate_course_week(request: Request, body: DuplicateWeekBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        {
+            "classes": await request.app.state.services.course_system.duplicate_week(
+                actor.guild_id, actor.discord_id, **body.model_dump()
+            )
+        }
+    )
+
+
+@app.get("/v1/course-system/promotion-rules")
+async def list_course_promotion_rules(request: Request, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(await request.app.state.services.course_system.promotion_rules(actor.guild_id))
+
+
+@app.post("/v1/course-system/promotion-rules")
+async def create_course_promotion_rule(
+    request: Request, body: PromotionRuleBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.create_promotion_rule(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.get("/v1/course-system/classes/{class_id}/roster")
+async def course_class_roster(request: Request, class_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.view.self")
+    return plain(
+        await request.app.state.services.course_system.class_roster(actor.guild_id, class_id)
+    )
+
+
+@app.get("/v1/course-system/members/{discord_id}/history")
+async def course_member_history(request: Request, discord_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.view.self")
+    if discord_id != actor.discord_id:
+        require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.member_course_history(
+            actor.guild_id, discord_id
+        )
+    )
+
+
+@app.get("/v1/course-system/instructors/{discord_id}/history")
+async def course_instructor_history(request: Request, discord_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.view.self")
+    if discord_id != actor.discord_id:
+        require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.instructor_history(
+            actor.guild_id, discord_id
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/enroll")
+async def enroll_course_class(request: Request, class_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.view.self")
+    return plain(
+        await request.app.state.services.course_system.enroll_in_class(
+            actor.guild_id, class_id, actor.discord_id
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/confirm")
+async def confirm_course_class(request: Request, class_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.view.self")
+    return plain(
+        await request.app.state.services.course_system.confirm_class_enrollment(
+            actor.guild_id, class_id, actor.discord_id
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/finish")
+async def finish_course_class(
+    request: Request, class_id: int, body: ClassResultBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.finish_class(
+            actor.guild_id, class_id, actor.discord_id, results=body.results
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/attendance")
+async def snapshot_course_attendance(
+    request: Request, class_id: int, body: AttendanceSnapshotBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.start_class(
+            actor.guild_id, class_id, actor.discord_id, body.present_discord_ids
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/attendance/override")
+async def override_course_attendance(
+    request: Request, class_id: int, body: AttendanceOverrideBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.override_attendance(
+            actor.guild_id,
+            class_id,
+            body.discord_id,
+            actor.discord_id,
+            attendance_status=body.attendance_status,
+            result_status=body.result_status,
+            reason=body.reason,
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/instructor-confirmation")
+async def confirm_course_instructor(
+    request: Request, class_id: int, body: InstructorConfirmationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.view.self")
+    return plain(
+        await request.app.state.services.course_system.confirm_instructor(
+            actor.guild_id,
+            class_id,
+            actor.discord_id,
+            role=body.role,
+            available=body.available,
+            reason=body.reason,
+        )
+    )
+
+
+@app.get("/v1/course-system/classes/{class_id}/substitutes")
+async def list_course_substitutes(request: Request, class_id: int, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.available_substitutes(
+            actor.guild_id, class_id
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/substitute")
+async def assign_course_substitute(
+    request: Request, class_id: int, body: SubstituteBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.assign_substitute(
+            actor.guild_id,
+            class_id,
+            body.instructor_id,
+            actor.discord_id,
+            force=body.force,
+            reason=body.reason,
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/reschedule")
+async def reschedule_course_class(
+    request: Request, class_id: int, body: ClassRescheduleBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.reschedule_class(
+            actor.guild_id, class_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.post("/v1/course-system/classes/{class_id}/cancel")
+async def cancel_course_class(
+    request: Request, class_id: int, body: ClassCancelBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.cancel_class(
+            actor.guild_id, class_id, actor.discord_id, body.reason
+        )
+    )
+
+
+@app.get("/v1/course-system/booster")
+async def get_course_booster(request: Request, actor: Actor) -> Any:
+    require_permission(actor, "training.view.self")
+    return plain(await request.app.state.services.course_system.booster_config(actor.guild_id))
+
+
+@app.put("/v1/course-system/booster")
+async def put_course_booster(request: Request, body: BoosterConfigurationBody, actor: Actor) -> Any:
+    require_permission(actor, "training.manage")
+    return plain(
+        await request.app.state.services.course_system.save_booster_config(
+            actor.guild_id, actor.discord_id, **body.model_dump()
+        )
+    )
+
+
+@app.post("/v1/course-system/booster/reconcile")
+async def reconcile_course_booster(
+    request: Request, body: BoosterReconcileBody, actor: Actor
+) -> Any:
+    require_permission(actor, "training.manage")
+    decision = await request.app.state.services.course_system.booster_decision(
+        actor.guild_id, body.discord_id, body.boost_count
+    )
+    reward = None
+    if decision.get("grant_role"):
+        try:
+            reward = await request.app.state.services.course_system.record_booster_reward(
+                actor.guild_id,
+                body.discord_id,
+                reward_type="ROLE",
+                boost_count=body.boost_count,
+            )
+        except ConflictError:
+            reward = {"status": "ALREADY_RECORDED"}
+    return plain({"decision": decision, "reward": reward})
 
 
 @app.get("/v1/inbox")
-async def inbox(
-    request: Request,
-    actor: Actor,
-    item_type: Annotated[InboxItemType | None, Query()] = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 100,
-) -> Any:
+async def inbox(request: Request, actor: Actor) -> Any:
     require_permission(actor, "admin.inbox.view")
-    items, has_more = await request.app.state.services.operations.administrative_inbox_page(
-        actor.guild_id, item_type=None if item_type in {None, "ALL"} else item_type, limit=limit
-    )
-    return plain(
-        {
-            "items": items,
-            "limit": limit,
-            "has_more": has_more,
-            "filter": {"item_type": item_type},
-        }
-    )
+    result = await request.app.state.services.operations.administrative_inbox(actor.guild_id)
+    return plain(result)
 
 
 @app.get("/v1/registration-gate")
@@ -2760,6 +3037,23 @@ async def registration_gate_decision(
         )
     else:
         raise HTTPException(422, "Ação de Portaria não suportada.")
+    return plain(result)
+
+
+@app.post("/v1/registration-gate/reactivate")
+async def registration_gate_reactivate(
+    request: Request,
+    body: RegistrationGateReactivationBody,
+    actor: Actor,
+) -> Any:
+    """Restaura um cadastro pelo ID Discord, exclusivamente para o Alto Comando."""
+    require_permission(actor, "registration.directory.manage")
+    result = await request.app.state.services.registration_gate.reactivate_by_discord_id(
+        actor.guild_id,
+        body.discord_id,
+        actor_id=actor.discord_id,
+        reason=body.reason,
+    )
     return plain(result)
 
 
@@ -2910,52 +3204,11 @@ async def ticket_operations_dashboard(request: Request, actor: Actor) -> Any:
     )
     if responsible_role_id and not hierarchy_valid:
         blockers.append("bot-role-hierarchy:not-validated")
-    resource_payload = {
-        key: [
-            {**dict(row), "resource_id": str(int(row["resource_id"]))}
-            for row in resource_rows
-        ]
-        for key, resource_rows in {
-            "roles": roles,
-            "channels": channels,
-            "categories": categories,
-        }.items()
-    }
-    ticket_fields = (
-        "id", "ticket_type", "status", "priority", "submitted_at", "updated_at",
-        "claimed_at", "reviewed_at", "room_status", "channel_id", "responsible_role_id",
-    )
-    ticket_rows = []
-    for row in dashboard["tickets"]:
-        item = {field: row[field] for field in ticket_fields}
-        for field in ("channel_id", "responsible_role_id"):
-            if item[field] is not None:
-                item[field] = str(int(item[field]))
-        if row["claimed_by"] is not None:
-            item["claimed_by"] = str(int(row["claimed_by"]))
-        ticket_rows.append(item)
-    room_fields = (
-        "id", "ticket_id", "status", "channel_id", "control_message_id",
-        "active_category_id", "archive_category_id", "responsible_role_id", "created_at",
-        "closed_at", "archived_at",
-    )
-    room_rows = []
-    for row in dashboard["rooms"]:
-        item = {field: row[field] for field in room_fields}
-        for field in (
-            "channel_id", "control_message_id", "active_category_id", "archive_category_id",
-            "responsible_role_id",
-        ):
-            if item[field] is not None:
-                item[field] = str(int(item[field]))
-        room_rows.append(item)
     return plain(
         {
-            "tickets": ticket_rows,
-            "rooms": room_rows,
-            "counts": dashboard["counts"],
+            **dashboard,
             "configuration": configuration,
-            "resources": resource_payload,
+            "resources": {"roles": roles, "channels": channels, "categories": categories},
             "validation": {
                 "ready": not blockers,
                 "hierarchy_valid": hierarchy_valid,
@@ -3059,7 +3312,13 @@ async def decide_inbox_item(
         )
     elif normalized == "SERVICE_TICKET":
         require_permission(actor, "ticket.review")
-        raise HTTPException(422, "Decida pelo controle privado do ticket com a versão atual.")
+        result = await services.tickets.decide(
+            actor.guild_id,
+            item_id,
+            actor.discord_id,
+            approved=body.approved,
+            reason=body.reason,
+        )
     elif normalized == "COURSE_APPLICATION":
         require_permission(actor, "training.manage")
         result = await services.training.decide_course_application(
@@ -3108,12 +3367,6 @@ async def decide_inbox_item(
         application = await services.members.get_application(item_id)
         if not application or int(application["guild_id"]) != actor.guild_id:
             raise HTTPException(404, "Solicitação de membro não encontrada.")
-        transfer = await services.database.fetchone(
-            "SELECT ticket_id FROM transfer_cases WHERE guild_id=? AND member_application_id=?",
-            (actor.guild_id, item_id),
-        )
-        if transfer:
-            raise HTTPException(422, "Decida pelo dossiê de transferência com a versão atual.")
         result = await services.members.review_application(
             item_id,
             actor.discord_id,
@@ -3174,46 +3427,18 @@ async def decide_inbox_item(
 @app.get("/v1/discipline")
 async def discipline(request: Request, actor: Actor) -> Any:
     require_permission(actor, "discipline.manage")
-    occurrence_limit, measure_limit = 25, 100
     occurrences, punishments = await asyncio.gather(
-        request.app.state.services.discipline.open_occurrences(
-            actor.guild_id, limit=occurrence_limit
-        ),
+        request.app.state.services.discipline.open_occurrences(actor.guild_id),
         request.app.state.services.database.fetchall(
             """
             SELECT p.*, m.mta_nick, r.name AS rank_name FROM punishments p
             JOIN members m ON m.id=p.member_id LEFT JOIN ranks r ON r.id=m.rank_id
-            WHERE p.guild_id=? ORDER BY p.created_at DESC, p.id DESC LIMIT ?
+            WHERE p.guild_id=? ORDER BY p.created_at DESC LIMIT 100
             """,
-            (actor.guild_id, measure_limit),
+            (actor.guild_id,),
         ),
     )
-
-    def project(rows: Any, fields: tuple[str, ...]) -> list[dict[str, object]]:
-        # Keep evidence, private notes, actor IDs and storage metadata server-side.
-        result: list[dict[str, object]] = []
-        for row in rows:
-            item = {field: row[field] for field in fields}
-            item["discord_id"] = str(int(row["discord_id"]))
-            result.append(item)
-        return result
-
-    return {
-        "generated_at": utc_now_ms(),
-        "limits": {"occurrences": occurrence_limit, "measures": measure_limit},
-        "occurrences": project(
-            occurrences, ("id", "discord_id", "mta_nick", "description", "status", "created_at")
-        ),
-        "measures": project(
-            punishments,
-            (
-                "id", "discord_id", "mta_nick", "rank_name", "punishment_type",
-                "warning_type", "severity", "reason", "starts_at", "ends_at", "status",
-                "created_at", "fulfilled_at", "fulfilled_reason", "revoked_at", "revoke_reason",
-                "version",
-            ),
-        ),
-    }
+    return plain({"occurrences": occurrences, "measures": punishments})
 
 
 @app.get("/v1/changes")
@@ -3221,75 +3446,24 @@ async def changes(
     request: Request,
     actor: Actor,
     days: int = Query(7, ge=1, le=90),
-    search: str = Query("", max_length=100),
 ) -> Any:
     require_permission(actor, "changes.view")
     result = await request.app.state.services.operations.changes_summary(
-        actor.guild_id, period_days=days, search=search
+        actor.guild_id, period_days=days
     )
     return plain(result)
 
 
-@app.get("/v1/changes/{event_id}")
-async def change_detail(request: Request, event_id: int, actor: Actor) -> Any:
-    require_permission(actor, "changes.view")
-    row = await request.app.state.services.database.fetchone(
-        """
-        SELECT id, event_type, aggregate_type, aggregate_id, event_key, created_at
-        FROM domain_events WHERE guild_id=? AND id=?
-        """,
-        (actor.guild_id, event_id),
-    )
-    if not row:
-        raise NotFoundError("Evento de mudança não encontrado.")
-    return plain(dict(row))
-
-
-@app.get("/v1/analytics/activity")
-async def activity_analytics(
-    request: Request,
-    actor: Actor,
-    period: Literal["24h", "7d", "30d", "90d", "180d", "365d", "all", "custom"] = "30d",
-    granularity: Literal["hour", "day", "week", "month"] = "day",
-    start: str | None = Query(None, max_length=10),
-    end: str | None = Query(None, max_length=10),
-) -> Any:
-    require_permission(actor, "reports.view")
-    return await request.app.state.services.activity.analytics(
-        actor.guild_id, period=period, granularity=granularity, start=start, end=end,
-    )
-
-
 @app.get("/v1/reports")
-async def reports(
-    request: Request,
-    actor: Actor,
-    weeks: int = Query(8, ge=1, le=12),
-) -> Any:
+async def reports(request: Request, actor: Actor) -> Any:
     require_permission(actor, "reports.view")
-    generated_at = int(time.time() * 1000)
-    daily, weekly, monthly, points, weekly_history, daily_history = await asyncio.gather(
+    daily, weekly, monthly, points = await asyncio.gather(
         request.app.state.services.activity.daily_report(actor.guild_id),
         request.app.state.services.activity.weekly_report(actor.guild_id),
         request.app.state.services.activity.monthly_report(actor.guild_id),
         request.app.state.services.activity.points_report(actor.guild_id),
-        request.app.state.services.activity.weekly_history(actor.guild_id, limit=weeks),
-        request.app.state.services.activity.daily_history(actor.guild_id, days=31),
     )
-    timezone = str(await request.app.state.services.settings.get(actor.guild_id, "timezone"))
-    return plain(
-        {
-            "generated_at": generated_at,
-            "timezone": timezone,
-            "origin": "canonical.activity",
-            "daily": daily,
-            "weekly": weekly,
-            "monthly": monthly,
-            "points": points,
-            "weekly_history": weekly_history,
-            "daily_history": daily_history,
-        }
-    )
+    return plain({"daily": daily, "weekly": weekly, "monthly": monthly, "points": points})
 
 
 @app.get("/v1/audit")
@@ -3297,45 +3471,30 @@ async def audit(
     request: Request,
     actor: Actor,
     limit: int = Query(100, ge=1, le=250),
-    search: str = Query("", max_length=100),
+    action: str = Query(default="", max_length=100),
+    actor_id: str = Query(default="", max_length=30),
+    search: str = Query(default="", max_length=100),
 ) -> Any:
-    if not (actor.can("decisions.view") or actor.can("audit.read")):
-        raise HTTPException(403, "Permissão insuficiente para consultar auditoria.")
-    normalized_search = search.strip()
+    require_permission(actor, "decisions.view")
+    filters = ["guild_id=?"]
     params: list[object] = [actor.guild_id]
-    search_clause = ""
-    if normalized_search:
-        search_clause = " AND (action LIKE ? OR CAST(actor_id AS TEXT) LIKE ? OR CAST(target_id AS TEXT) LIKE ? OR reason LIKE ? OR correlation_id LIKE ?)"
-        pattern = f"%{normalized_search}%"
-        params.extend((pattern, pattern, pattern, pattern, pattern))
-    params.append(limit + 1)
+    if action.strip():
+        filters.append("action=?")
+        params.append(action.strip().upper())
+    if actor_id.strip().isdigit():
+        filters.append("actor_id=?")
+        params.append(int(actor_id.strip()))
+    if search.strip():
+        filters.append("(action LIKE ? OR reason LIKE ? OR correlation_id LIKE ?)")
+        term = f"%{search.strip()}%"
+        params.extend([term, term, term])
+    params.append(limit)
     rows = await request.app.state.services.database.fetchall(
-        f"""
-        SELECT id, correlation_id, action, actor_id, target_id, reason,
-               created_at, delivery_status, delivered_at
-        FROM audit_logs WHERE guild_id=?{search_clause}
-        ORDER BY created_at DESC, id DESC LIMIT ?
-        """,
+        f"SELECT * FROM audit_logs WHERE {' AND '.join(filters)} "
+        "ORDER BY created_at DESC, id DESC LIMIT ?",
         tuple(params),
     )
-    return plain(rows[:limit])
-
-
-@app.get("/v1/audit/{audit_id}")
-async def audit_detail(request: Request, audit_id: int, actor: Actor) -> Any:
-    if not (actor.can("decisions.view") or actor.can("audit.read")):
-        raise HTTPException(403, "Permissão insuficiente para consultar auditoria.")
-    row = await request.app.state.services.database.fetchone(
-        """
-        SELECT id, correlation_id, action, actor_id, target_id, reason,
-               created_at, delivery_status, delivered_at
-        FROM audit_logs WHERE guild_id=? AND id=?
-        """,
-        (actor.guild_id, audit_id),
-    )
-    if not row:
-        raise NotFoundError("Registro de auditoria não encontrado.")
-    return plain(dict(row))
+    return plain(rows)
 
 
 @app.get("/v1/integrity")
@@ -3640,21 +3799,8 @@ async def update_general_setting(
         "recruit_required_courses",
         "recruitment_public_url",
         "recruitment_stale_warning_hours",
-        "discipline_adv_role_1_id",
-        "discipline_adv_role_2_id",
-        "discipline_adv_role_3_id",
-        "discord_primary_invite_url",
-        "discord_recruitment_invite_url",
-        "activity_signal_window_days",
-        "activity_low_threshold",
-        "activity_possible_inactivity_threshold",
-        "activity_inactive_threshold",
-        "activity_weight_voice",
-        "activity_weight_point",
-        "activity_weight_message",
-        "activity_weight_interaction",
-        "activity_weight_weekly_hours",
-        "activity_weight_relevant",
+        "course_reconfirmation_required",
+        "course_change_notice_hours",
     }
     if body.key not in allowed:
         raise HTTPException(422, "Regra não editável por esta interface.")
@@ -3695,7 +3841,6 @@ async def update_channel_setting(
         "discipline_panel_channel_id": "TEXT_CHANNEL",
         "training_panel_channel_id": "TEXT_CHANNEL",
         "activity_panel_channel_id": "TEXT_CHANNEL",
-        "member_departure_alert_channel_id": "TEXT_CHANNEL",
         "recruitment_panel_channel_id": "TEXT_CHANNEL",
         "recruitment_queue_channel_id": "TEXT_CHANNEL",
         "recruitment_review_channel_id": "TEXT_CHANNEL",
@@ -3704,6 +3849,8 @@ async def update_channel_setting(
         "recruitment_approved_channel_id": "TEXT_CHANNEL",
         "recruitment_rejected_channel_id": "TEXT_CHANNEL",
         "ticket_panel_channel_id": "TEXT_CHANNEL",
+        "course_schedule_channel_id": "TEXT_CHANNEL",
+        "course_instructor_channel_id": "TEXT_CHANNEL",
     }
     expected_type = allowed.get(body.key)
     if not expected_type:
@@ -3832,8 +3979,6 @@ async def maintenance(
 @app.get("/v1/recruitment/current")
 async def recruitment_current(request: Request, caller: Internal) -> Any:
     services = request.app.state.services
-    await services.recruitment.ensure_defaults(caller.guild_id)
-    await services.recruitment_analysis.ensure_defaults(caller.guild_id)
     campaign = await services.recruitment.current_campaign(caller.guild_id)
     if not campaign:
         return {"campaign": None}
@@ -3848,15 +3993,14 @@ async def recruitment_current(request: Request, caller: Internal) -> Any:
             "closes_at",
             "minimum_age",
             "maximum_applications",
+            "question_count",
         )
     }
     return {"campaign": plain(public_fields)}
 
 
 @app.get("/v1/recruitment/eligibility")
-async def recruitment_eligibility(request: Request, candidate: RecruitmentCandidate) -> Any:
-    await request.app.state.services.recruitment.ensure_defaults(candidate.guild_id)
-    await request.app.state.services.recruitment_analysis.ensure_defaults(candidate.guild_id)
+async def recruitment_eligibility(request: Request, candidate: Candidate) -> Any:
     result = await request.app.state.services.recruitment.eligibility(
         candidate.guild_id, candidate.discord_id
     )
@@ -3872,6 +4016,7 @@ async def recruitment_eligibility(request: Request, candidate: RecruitmentCandid
                 "closes_at",
                 "minimum_age",
                 "maximum_applications",
+                "question_count",
             )
         }
     return plain(result)
@@ -3879,7 +4024,7 @@ async def recruitment_eligibility(request: Request, candidate: RecruitmentCandid
 
 @app.post("/v1/recruitment/applications/start")
 async def recruitment_start_application(
-    request: Request, body: RecruitmentStartBody, candidate: RecruitmentCandidate
+    request: Request, body: RecruitmentStartBody, candidate: Candidate
 ) -> Any:
     await request.app.state.services.recruitment.ensure_defaults(candidate.guild_id)
     await request.app.state.services.recruitment_analysis.ensure_defaults(candidate.guild_id)
@@ -3895,14 +4040,16 @@ async def recruitment_start_application(
             age=body.age,
             idempotency_key=body.idempotency_key,
             consent_accepted=body.consent_accepted,
-            account_ownership_verified=candidate.account_verified,
             guild_membership_verified=candidate.guild_verified,
+            anonymous_entry=body.anonymous_entry,
+            declared_discord_id=body.declared_discord_id,
+            declared_discord_username=body.declared_discord_username,
         )
     )
 
 
 @app.get("/v1/me/recruitment/application")
-async def recruitment_my_application(request: Request, candidate: RecruitmentCandidate) -> Any:
+async def recruitment_my_application(request: Request, candidate: Candidate) -> Any:
     return plain(
         await request.app.state.services.recruitment.my_application(
             candidate.guild_id, candidate.discord_id
@@ -3912,7 +4059,7 @@ async def recruitment_my_application(request: Request, candidate: RecruitmentCan
 
 @app.get("/v1/recruitment/applications/{application_id}/next-question")
 async def recruitment_next_question(
-    request: Request, application_id: int, candidate: RecruitmentCandidate
+    request: Request, application_id: int, candidate: Candidate
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.next_question(
@@ -3921,42 +4068,9 @@ async def recruitment_next_question(
     )
 
 
-@app.get("/v1/recruitment/applications/{application_id}/review")
-async def recruitment_candidate_review(
-    request: Request, application_id: int, candidate: RecruitmentCandidate
-) -> Any:
-    return plain(
-        await request.app.state.services.recruitment.candidate_review(
-            candidate.guild_id, candidate.discord_id, application_id
-        )
-    )
-
-
-@app.get("/v1/recruitment/applications/{application_id}/submission-receipt")
-async def recruitment_candidate_submission_receipt(
-    request: Request, application_id: int, candidate: RecruitmentCandidate
-) -> Any:
-    return plain(
-        await request.app.state.services.recruitment.candidate_submission_receipt(
-            candidate.guild_id, candidate.discord_id, application_id
-        )
-    )
-
-
-@app.post("/v1/recruitment/applications/{application_id}/previous-question")
-async def recruitment_previous_question(
-    request: Request, application_id: int, candidate: RecruitmentCandidate
-) -> Any:
-    return plain(
-        await request.app.state.services.recruitment.reopen_previous_question(
-            candidate.guild_id, candidate.discord_id, application_id
-        )
-    )
-
-
 @app.post("/v1/recruitment/applications/{application_id}/questions/{question_id}/start")
 async def recruitment_start_question(
-    request: Request, application_id: int, question_id: int, candidate: RecruitmentCandidate
+    request: Request, application_id: int, question_id: int, candidate: Candidate
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.start_question(
@@ -3971,7 +4085,7 @@ async def recruitment_autosave_question(
     application_id: int,
     question_id: int,
     body: RecruitmentQuestionBody,
-    candidate: RecruitmentCandidate,
+    candidate: Candidate,
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.save_answer(
@@ -3992,7 +4106,7 @@ async def recruitment_submit_question(
     application_id: int,
     question_id: int,
     body: RecruitmentQuestionBody,
-    candidate: RecruitmentCandidate,
+    candidate: Candidate,
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.save_answer(
@@ -4013,7 +4127,7 @@ async def recruitment_integrity_event(
     application_id: int,
     question_id: int,
     body: RecruitmentIntegrityBody,
-    candidate: RecruitmentCandidate,
+    candidate: Candidate,
 ) -> Any:
     await request.app.state.services.recruitment.record_integrity_event(
         candidate.guild_id,
@@ -4031,7 +4145,7 @@ async def recruitment_submit_application(
     request: Request,
     application_id: int,
     body: RecruitmentSubmitBody,
-    candidate: RecruitmentCandidate,
+    candidate: Candidate,
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.submit_application(
@@ -4048,7 +4162,7 @@ async def recruitment_withdraw_application(
     request: Request,
     application_id: int,
     body: RecruitmentSubmitBody,
-    candidate: RecruitmentCandidate,
+    candidate: Candidate,
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.withdraw_application(
@@ -4070,52 +4184,19 @@ async def recruitment_admin_applications(
 ) -> Any:
     require_permission(actor, "recruitment.view")
     applications, statistics = await asyncio.gather(
-        request.app.state.services.recruitment.list_administrative_applications(
+        request.app.state.services.recruitment.list_applications(
             actor.guild_id, status=status_filter, search=search, assigned_to=assigned_to
         ),
-        request.app.state.services.recruitment.administrative_statistics(actor.guild_id),
+        request.app.state.services.recruitment.statistics(actor.guild_id),
     )
     return plain({"applications": applications, "statistics": statistics})
-
-
-@app.get("/v1/admin/recruitment/waitlist")
-async def recruitment_admin_waitlist(
-    request: Request,
-    actor: Actor,
-    status_filter: str | None = Query(default="WAITING", alias="status"),
-    campaign_id: int | None = Query(default=None, ge=1),
-) -> Any:
-    require_permission(actor, "recruitment.view")
-    return plain({"entries": await request.app.state.services.recruitment.list_waitlist(
-        actor.guild_id, status=status_filter, campaign_id=campaign_id
-    )})
-
-
-@app.post("/v1/admin/recruitment/applications/{application_id}/waitlist")
-async def recruitment_admin_enqueue_waitlist(
-    request: Request,
-    application_id: int,
-    body: RecruitmentWaitlistBody,
-    actor: Actor,
-) -> Any:
-    require_permission(actor, "recruitment.review")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
-    return plain(await request.app.state.services.recruitment.enqueue_waitlist(
-        data_guild_id, application_id, actor.discord_id,
-        priority=body.priority, reason=body.reason,
-    ))
 
 
 @app.get("/v1/admin/recruitment/applications/{application_id}")
 async def recruitment_admin_dossier(request: Request, application_id: int, actor: Actor) -> Any:
     require_permission(actor, "recruitment.read")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     dossier = await request.app.state.services.recruitment.application_dossier(
-        data_guild_id, application_id
+        actor.guild_id, application_id
     )
     if not actor.can("recruitment.integrity.read"):
         dossier.pop("integrity", None)
@@ -4125,7 +4206,7 @@ async def recruitment_admin_dossier(request: Request, application_id: int, actor
         dossier[
             "automated_analysis"
         ] = await request.app.state.services.recruitment_analysis.dossier(
-            data_guild_id, application_id
+            actor.guild_id, application_id
         )
     return plain(dossier)
 
@@ -4138,12 +4219,29 @@ async def recruitment_admin_assign(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.assign")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     return plain(
         await request.app.state.services.recruitment.assign(
-            data_guild_id, application_id, actor.discord_id, body.expected_version
+            actor.guild_id, application_id, actor.discord_id, body.expected_version
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/assignment-change")
+async def recruitment_admin_assignment_change(
+    request: Request,
+    application_id: int,
+    body: RecruitmentAssignmentChangeBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.assign")
+    return plain(
+        await request.app.state.services.recruitment.change_assignment(
+            actor.guild_id,
+            application_id,
+            actor.discord_id,
+            body.expected_version,
+            reviewer_id=body.reviewer_id,
+            reason=body.reason,
         )
     )
 
@@ -4156,12 +4254,9 @@ async def recruitment_admin_interview(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.interview")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     return plain(
         await request.app.state.services.recruitment.schedule_interview(
-            data_guild_id,
+            actor.guild_id,
             application_id,
             actor.discord_id,
             body.expected_version,
@@ -4180,12 +4275,9 @@ async def recruitment_admin_evaluate(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.evaluate")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     return plain(
         await request.app.state.services.recruitment.evaluate_interview(
-            data_guild_id,
+            actor.guild_id,
             application_id,
             body.interview_id,
             actor.discord_id,
@@ -4196,6 +4288,31 @@ async def recruitment_admin_evaluate(
             discipline=body.discipline,
             result=body.result,
             observation=body.observation,
+            scores=body.scores,
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/theory-evaluation")
+async def recruitment_admin_theory_evaluation(
+    request: Request,
+    application_id: int,
+    body: RecruitmentTheoryEvaluationBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.evaluate")
+    return plain(
+        await request.app.state.services.recruitment.record_theory_evaluation(
+            actor.guild_id,
+            application_id,
+            body.application_question_id,
+            actor.discord_id,
+            body.expected_version,
+            score=body.score,
+            justification=body.justification,
+            positive_points=body.positive_points,
+            negative_points=body.negative_points,
+            review_required=body.review_required,
         )
     )
 
@@ -4208,18 +4325,69 @@ async def recruitment_admin_approve(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.approve")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     return plain(
         await request.app.state.services.recruitment.decide(
-            data_guild_id,
+            actor.guild_id,
             application_id,
             actor.discord_id,
             body.expected_version,
             approved=True,
             internal_reason=body.internal_reason,
             candidate_message=body.candidate_message,
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/recommend")
+async def recruitment_admin_recommend(
+    request: Request, application_id: int, body: RecruitmentDecisionRecommendationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.approve")
+    return plain(
+        await request.app.state.services.recruitment.recommend_decision(
+            actor.guild_id,
+            application_id,
+            actor.discord_id,
+            approved=body.approved,
+            reason=body.reason,
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/confirm")
+async def recruitment_admin_confirm(
+    request: Request, application_id: int, body: RecruitmentDecisionConfirmationBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.approve")
+    return plain(
+        await request.app.state.services.recruitment.confirm_recommended_decision(
+            actor.guild_id,
+            application_id,
+            actor.discord_id,
+            body.expected_version,
+            candidate_message=body.candidate_message,
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/practical")
+async def recruitment_admin_practical(
+    request: Request,
+    application_id: int,
+    body: RecruitmentPracticalBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.evaluate")
+    return plain(
+        await request.app.state.services.recruitment.record_practical_assessment(
+            actor.guild_id,
+            application_id,
+            actor.discord_id,
+            body.expected_version,
+            scenario=body.scenario,
+            scores=body.scores,
+            result=body.result,
+            observation=body.observation,
         )
     )
 
@@ -4232,12 +4400,9 @@ async def recruitment_admin_reject(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.reject")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     return plain(
         await request.app.state.services.recruitment.decide(
-            data_guild_id,
+            actor.guild_id,
             application_id,
             actor.discord_id,
             body.expected_version,
@@ -4256,13 +4421,30 @@ async def recruitment_admin_note(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.notes.create")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     note_id = await request.app.state.services.recruitment.add_note(
-        data_guild_id, application_id, actor.discord_id, body.note
+        actor.guild_id, application_id, actor.discord_id, body.note
     )
     return {"id": note_id}
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/identity")
+async def recruitment_admin_link_identity(
+    request: Request,
+    application_id: int,
+    body: RecruitmentIdentityLinkBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.review")
+    return plain(
+        await request.app.state.services.recruitment.link_application_identity(
+            actor.guild_id,
+            application_id,
+            actor.discord_id,
+            body.discord_id,
+            expected_version=body.expected_version,
+            discord_username=body.discord_username,
+        )
+    )
 
 
 @app.post("/v1/admin/recruitment/applications/{application_id}/adaptations")
@@ -4273,11 +4455,8 @@ async def recruitment_admin_adaptation(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.adaptation.manage")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     adaptation_id = await request.app.state.services.recruitment.add_adaptation(
-        data_guild_id,
+        actor.guild_id,
         application_id,
         actor.discord_id,
         extra_time_percent=body.extra_time_percent,
@@ -4405,6 +4584,70 @@ async def recruitment_admin_question_groups(request: Request, actor: Actor) -> A
     require_permission(actor, "recruitment.form.manage")
     await request.app.state.services.recruitment.ensure_defaults(actor.guild_id, actor.discord_id)
     return plain(await request.app.state.services.recruitment.groups_for_admin(actor.guild_id))
+
+
+@app.get("/v1/admin/recruitment/interview-questions")
+async def recruitment_admin_interview_questions(request: Request, actor: Actor) -> Any:
+    require_permission(actor, "recruitment.form.manage")
+    await request.app.state.services.recruitment.ensure_defaults(actor.guild_id, actor.discord_id)
+    return plain(
+        await request.app.state.services.recruitment.interview_questions_for_admin(actor.guild_id)
+    )
+
+
+@app.post("/v1/admin/recruitment/interview-questions")
+async def recruitment_admin_create_interview_question(
+    request: Request, body: RecruitmentInterviewQuestionBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.form.manage")
+    return plain(
+        await request.app.state.services.recruitment.create_interview_question(
+            actor.guild_id,
+            actor.discord_id,
+            stable_key=body.stable_key,
+            prompt=body.prompt,
+            category=body.category,
+        )
+    )
+
+
+@app.put("/v1/admin/recruitment/interview-questions/{question_id}")
+async def recruitment_admin_update_interview_question(
+    request: Request, question_id: int, body: RecruitmentInterviewQuestionUpdateBody, actor: Actor
+) -> Any:
+    require_permission(actor, "recruitment.form.manage")
+    return plain(
+        await request.app.state.services.recruitment.update_interview_question(
+            actor.guild_id,
+            actor.discord_id,
+            question_id,
+            prompt=body.prompt,
+            category=body.category,
+            active=body.active,
+        )
+    )
+
+
+@app.post("/v1/admin/recruitment/applications/{application_id}/interview-questions/{question_id}")
+async def recruitment_admin_interview_response(
+    request: Request,
+    application_id: int,
+    question_id: int,
+    body: RecruitmentInterviewResponseBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "recruitment.interview")
+    return plain(
+        await request.app.state.services.recruitment.record_interview_question_response(
+            actor.guild_id,
+            application_id,
+            question_id,
+            actor.discord_id,
+            body.expected_version,
+            notes=body.notes,
+            asked=body.asked,
+        )
+    )
 
 
 @app.post("/v1/admin/recruitment/questions")
@@ -4594,11 +4837,8 @@ async def recruitment_ai_reanalyze(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.ai.reanalyze")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_application_guild(
-        actor.guild_id, application_id
-    )
     job_id = await request.app.state.services.recruitment_analysis.enqueue(
-        data_guild_id,
+        actor.guild_id,
         application_id,
         requested_by=actor.discord_id,
         request_reason="MANUAL",
@@ -4615,11 +4855,8 @@ async def recruitment_ai_feedback(
     actor: Actor,
 ) -> Any:
     require_permission(actor, "recruitment.ai.read")
-    data_guild_id = await request.app.state.services.recruitment.resolve_administrative_analysis_guild(
-        actor.guild_id, result_id
-    )
     feedback_id = await request.app.state.services.recruitment_analysis.record_feedback(
-        data_guild_id,
+        actor.guild_id,
         result_id,
         actor.discord_id,
         body.usefulness,
@@ -4643,8 +4880,3 @@ async def sync_status(request: Request, correlation_id: str, actor: Actor) -> An
     if int(row["requested_by"]) != actor.discord_id and not actor.can("identity.reconcile"):
         raise HTTPException(404, "Sincronização não encontrada.")
     return plain(row)
-
-
-# Keep legacy static ticket routes (operations/configuration) ahead of the
-# parameterized dossier/action routes registered by this router.
-app.include_router(tickets_router)

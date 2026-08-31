@@ -2,7 +2,7 @@ import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/com
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, label } from "@/lib/format";
 
-import { decideRegistrationGate, updateRegistrationGateConfiguration } from "../actions";
+import { decideRegistrationGate, reactivateRegistration, updateRegistrationGateConfiguration } from "../actions";
 
 type Row = Record<string, unknown>;
 type Resource = { resource_id: number; name: string };
@@ -30,7 +30,7 @@ function ResourceSetting({
     <div><strong>{title}</strong><span>Registry Discord</span></div>
     <input name="key" type="hidden" value={settingKey} />
     <input name="valueType" type="hidden" value="id" />
-    <select aria-label={`Selecionar ${title.toLowerCase()}`} defaultValue={String(current ?? "")} name="value" required>
+    <select defaultValue={String(current ?? "")} name="value" required>
       <option disabled value="">Selecione por ID</option>
       {resources.map((resource) => <option key={resource.resource_id} value={resource.resource_id}>{resource.name}</option>)}
     </select>
@@ -54,7 +54,17 @@ export default async function RegistrationGatePage() {
       { label: "ACHADOS", value: data.findings.length, tone: data.findings.length ? "danger" : "success" },
     ]} />
 
-    <section className="command-section"><SectionHeader index="01" title="Cadastros para revisão" meta="Decisões humanas, transacionais e auditadas" />
+    <section className="command-section registration-reactivation"><SectionHeader index="01" title="Reativar cadastro" meta="Restaurar um membro desligado sem apagar histórico" />
+      <form action={reactivateRegistration} className="registration-reactivation-form">
+        <div><strong>Restauração administrativa</strong><span>Use somente após confirmar a autorização para devolver o acesso ao membro.</span></div>
+        <label>ID Discord<input name="discordId" inputMode="numeric" pattern="[0-9]{15,20}" placeholder="777223419577630765" required /></label>
+        <label>Motivo<textarea minLength={3} maxLength={500} name="reason" placeholder="Informe por que o cadastro será reativado" required rows={2} /></label>
+        <label>Confirmação<input name="confirmation" placeholder="Digite REATIVAR" required /></label>
+        <button className="button button-primary compact" type="submit">Reativar cadastro</button>
+      </form>
+    </section>
+
+    <section className="command-section"><SectionHeader index="02" title="Cadastros para revisão" meta="Decisões humanas, transacionais e auditadas" />
       <DataTable caption="Cadastros para revisão" rows={data.records} columns={[
         { key: "id", label: "PROTOCOLO", render: (row) => <strong>CAD-{String(row.id).padStart(4, "0")}</strong> },
         { key: "discord_id", label: "DISCORD", render: (row) => <code>{String(row.discord_id)}</code> },
@@ -64,21 +74,21 @@ export default async function RegistrationGatePage() {
         { key: "conflict_code", label: "DIVERGÊNCIA", render: (row) => label(row.conflict_code ?? "NONE") },
         { key: "action", label: "DECISÃO", render: (row) => <form action={decideRegistrationGate} className="table-action-stack">
           <input name="registrationId" type="hidden" value={String(row.id)} />
-          <select aria-label={`Decisão do cadastro CAD-${String(row.id).padStart(4, "0")}`} defaultValue={row.conflict_member_id ? "LINK_EXISTING" : "APPROVE"} name="action">
+          <select defaultValue={row.conflict_member_id ? "LINK_EXISTING" : "APPROVE"} name="action">
             <option value="APPROVE">Aprovar novo membro</option>
             <option value="LINK_EXISTING">Vincular perfil existente</option>
             <option value="CORRECT_ID">Corrigir ID</option>
             <option value="DENY">Negar cadastro</option>
           </select>
-          <input aria-label="ID interno do membro para vínculo" name="memberId" placeholder="Member ID para vínculo" />
-          <input aria-label="Novo ID BGR para correção" name="bgrId" placeholder="Novo ID para correção" />
-          <textarea aria-label="Motivo obrigatório da decisão" minLength={3} name="reason" placeholder="Motivo obrigatório" required rows={2} />
+          <input name="memberId" placeholder="Member ID para vínculo" />
+          <input name="bgrId" placeholder="Novo ID para correção" />
+          <textarea minLength={3} name="reason" placeholder="Motivo obrigatório" required rows={2} />
           <button className="button button-primary compact" type="submit">Registrar decisão</button>
         </form> },
       ]} />
     </section>
 
-    <section className="command-section settings-section"><SectionHeader index="02" title="Configuração de acesso" meta="Recursos localizados exclusivamente pelo registry de IDs" />
+    <section className="command-section settings-section"><SectionHeader index="03" title="Configuração de acesso" meta="Recursos localizados exclusivamente pelo registry de IDs" />
       <div className="settings-grid">
         <ResourceSetting title="Cargo não cadastrado" settingKey="unregistered_role_id" current={config.unregistered_role_id} resources={data.resources.roles} />
         <ResourceSetting title="Cargo de candidato" settingKey="candidate_role_id" current={config.candidate_role_id} resources={data.resources.roles} />
@@ -86,15 +96,15 @@ export default async function RegistrationGatePage() {
         <ResourceSetting title="Categoria de recepção" settingKey="registration_onboarding_category_id" current={config.registration_onboarding_category_id} resources={data.resources.categories} />
         <ResourceSetting title="Canal da Portaria" settingKey="registration_panel_channel_id" current={config.registration_panel_channel_id} resources={data.resources.channels} />
         <ResourceSetting title="Canal de suporte" settingKey="registration_support_channel_id" current={config.registration_support_channel_id} resources={data.resources.channels} />
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Cadastro obrigatório</strong><span>Ative apenas com zero achados bloqueadores</span></div><input name="key" type="hidden" value="registration_gate_enabled" /><input name="valueType" type="hidden" value="boolean" /><select aria-label="Cadastro obrigatório" defaultValue={String(Boolean(config.registration_gate_enabled))} name="value"><option value="true">Ativo</option><option value="false">Inativo</option></select><button className="button button-danger compact" type="submit">Aplicar</button></form>
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>DM de boas-vindas</strong><span>Falha de DM nunca bloqueia o fluxo</span></div><input name="key" type="hidden" value="registration_dm_enabled" /><input name="valueType" type="hidden" value="boolean" /><select aria-label="DM de boas-vindas" defaultValue={String(Boolean(config.registration_dm_enabled))} name="value"><option value="true">Ativa</option><option value="false">Inativa</option></select><button className="button button-secondary compact" type="submit">Salvar</button></form>
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Canais adicionais de onboarding</strong><span>IDs separados por vírgula</span></div><input name="key" type="hidden" value="registration_onboarding_channel_ids" /><input name="valueType" type="hidden" value="id_list" /><input aria-label="Canais adicionais de onboarding" defaultValue={(config.registration_onboarding_channel_ids as number[] ?? []).join(",")} name="value" /><button className="button button-secondary compact" type="submit">Salvar</button></form>
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Cargos de bypass</strong><span>Alteração de alto privilégio</span></div><input name="key" type="hidden" value="registration_bypass_role_ids" /><input name="valueType" type="hidden" value="id_list" /><input aria-label="Cargos de bypass" defaultValue={(config.registration_bypass_role_ids as number[] ?? []).join(",")} name="value" /><button className="button button-danger compact" type="submit">Auditar e salvar</button></form>
-        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Contas de bypass</strong><span>Discord IDs separados por vírgula</span></div><input name="key" type="hidden" value="registration_bypass_user_ids" /><input name="valueType" type="hidden" value="id_list" /><input aria-label="Contas de bypass" defaultValue={(config.registration_bypass_user_ids as number[] ?? []).join(",")} name="value" /><button className="button button-danger compact" type="submit">Auditar e salvar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Cadastro obrigatório</strong><span>Ative apenas com zero achados bloqueadores</span></div><input name="key" type="hidden" value="registration_gate_enabled" /><input name="valueType" type="hidden" value="boolean" /><select defaultValue={String(Boolean(config.registration_gate_enabled))} name="value"><option value="true">Ativo</option><option value="false">Inativo</option></select><button className="button button-danger compact" type="submit">Aplicar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>DM de boas-vindas</strong><span>Falha de DM nunca bloqueia o fluxo</span></div><input name="key" type="hidden" value="registration_dm_enabled" /><input name="valueType" type="hidden" value="boolean" /><select defaultValue={String(Boolean(config.registration_dm_enabled))} name="value"><option value="true">Ativa</option><option value="false">Inativa</option></select><button className="button button-secondary compact" type="submit">Salvar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Canais adicionais de onboarding</strong><span>IDs separados por vírgula</span></div><input name="key" type="hidden" value="registration_onboarding_channel_ids" /><input name="valueType" type="hidden" value="id_list" /><input defaultValue={(config.registration_onboarding_channel_ids as number[] ?? []).join(",")} name="value" /><button className="button button-secondary compact" type="submit">Salvar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Cargos de bypass</strong><span>Alteração de alto privilégio</span></div><input name="key" type="hidden" value="registration_bypass_role_ids" /><input name="valueType" type="hidden" value="id_list" /><input defaultValue={(config.registration_bypass_role_ids as number[] ?? []).join(",")} name="value" /><button className="button button-danger compact" type="submit">Auditar e salvar</button></form>
+        <form action={updateRegistrationGateConfiguration} className="setting-row"><div><strong>Contas de bypass</strong><span>Discord IDs separados por vírgula</span></div><input name="key" type="hidden" value="registration_bypass_user_ids" /><input name="valueType" type="hidden" value="id_list" /><input defaultValue={(config.registration_bypass_user_ids as number[] ?? []).join(",")} name="value" /><button className="button button-danger compact" type="submit">Auditar e salvar</button></form>
       </div>
     </section>
 
-    <section className="command-section"><SectionHeader index="03" title="Integridade das permissões" meta={`${classificationCounts.ONBOARDING_VISIBLE?.length ?? 0} recursos de entrada • ${classificationCounts.MEMBER_ONLY?.length ?? 0} internos • ${classificationCounts.STAFF_ONLY?.length ?? 0} staff`} />
+    <section className="command-section"><SectionHeader index="04" title="Integridade das permissões" meta={`${classificationCounts.ONBOARDING_VISIBLE?.length ?? 0} recursos de entrada • ${classificationCounts.MEMBER_ONLY?.length ?? 0} internos • ${classificationCounts.STAFF_ONLY?.length ?? 0} staff`} />
       <DataTable caption="Achados de integridade" rows={data.findings} columns={[
         { key: "finding_type", label: "ACHADO", render: (row) => <Status value={row.finding_type} /> },
         { key: "resource_id", label: "RECURSO", render: (row) => <code>{String(row.resource_id ?? "—")}</code> },

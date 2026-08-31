@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
       throw new Error(`REDIRECT:${location}`);
     }),
     revalidatePath: vi.fn(),
+    setGuestIdentity: vi.fn(),
   };
 });
 
@@ -26,10 +27,16 @@ vi.mock("@/lib/api", () => ({
   CommandCenterApiError: mocks.ApiError,
   recruitmentCandidateFetch: mocks.candidateFetch,
 }));
+vi.mock("@/lib/identity", () => ({
+  setRecruitmentGuestIdentity: mocks.setGuestIdentity,
+}));
+
 import { startRecruitmentApplication } from "./actions";
 
 function validFormData() {
   const formData = new FormData();
+  formData.set("discordId", "123456789012345678");
+  formData.set("discordUsername", "Candidato#0001");
   formData.set("candidateNick", "Candidato BGR");
   formData.set("bgrId", "3270");
   formData.set("age", "18");
@@ -41,21 +48,20 @@ describe("candidate recruitment start", () => {
   beforeEach(() => {
     mocks.candidateFetch.mockReset();
     mocks.redirect.mockClear();
+    mocks.setGuestIdentity.mockReset();
   });
 
-  it("starts from the OAuth session without accepting a self-declared Discord identity", async () => {
+  it("redirects an eligible candidate to the assessment", async () => {
     mocks.candidateFetch.mockResolvedValue({ application_id: 1 });
 
     await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
       "REDIRECT:/recrutamento/avaliacao",
     );
-    expect(mocks.candidateFetch).toHaveBeenCalledWith(
-      "/v1/recruitment/applications/start",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.not.stringContaining("discord"),
-      }),
-    );
+    expect(mocks.setGuestIdentity).toHaveBeenCalledWith();
+    const body = mocks.candidateFetch.mock.calls[0][1].body as string;
+    expect(body).toContain('"declared_discord_id":"123456789012345678"');
+    expect(body).toContain('"declared_discord_username":"Candidato#0001"');
+    expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({ preferGuest: true });
   });
 
   it("returns a cooldown conflict to the landing page instead of React error 441", async () => {

@@ -17,7 +17,6 @@ from choque.recruitment import DEFAULT_QUESTIONS, GROUPS, RecruitmentService
 from choque.registration_gate import RegistrationGateService
 from choque.settings import SettingsService
 from choque.web_outbox import (
-    OFFICIAL_DISCORD_URL,
     WebActionWorker,
     build_recruitment_review_embed,
     build_recruitment_review_view,
@@ -144,8 +143,6 @@ async def test_direct_indication_skips_form_reuses_approval_and_blocks_duplicate
     assert application["status"] == "UNDER_REVIEW"
     assert application["entry_method"] == "INDICATION"
     assert application["protocol"].startswith("IND-")
-    assert application["account_ownership_verified_at"] is None
-    assert application["guild_membership_verified_at"] is None
     questions = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (application["id"],),
@@ -223,7 +220,6 @@ async def _start(
         age=19,
         idempotency_key=key or f"application-{discord_id}-key",
         consent_accepted=True,
-        account_ownership_verified=True,
         guild_membership_verified=True,
     )
 
@@ -232,11 +228,8 @@ async def _start(
 async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]
-    assert len(DEFAULT_QUESTIONS) == 17
-    assert sum(group[3] for group in GROUPS) == 17
-    assert sum(question["group"] == "ROLEPLAY" for question in DEFAULT_QUESTIONS) == 5
-    assert sum(question["group"] == "PERSONAL" for question in DEFAULT_QUESTIONS) == 2
-    assert sum(question["group"] == "BGR" for question in DEFAULT_QUESTIONS) == 10
+    assert len(DEFAULT_QUESTIONS) == 20
+    assert sum(group[3] for group in GROUPS) == 20
     questions = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_questions WHERE guild_id=?",
         (GUILD_ID,),
@@ -246,8 +239,8 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (application["id"],),
     )
-    assert int(questions["total"]) == 17
-    assert int(assigned["total"]) == 17
+    assert int(questions["total"]) == 20
+    assert int(assigned["total"]) == 20
     assert all(
         question["min_length"] in {None, 10}
         for question in DEFAULT_QUESTIONS
@@ -258,123 +251,79 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
 
 
 @pytest.mark.asyncio
-async def test_new_seed_does_not_replace_an_open_campaign_form(recruitment_bundle) -> None:
+async def test_discord_identity_requires_submitted_application_and_matches_declaration(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]
-    campaign = await service.current_campaign(GUILD_ID)
-    assert campaign
-    old_version_id = int(campaign["form_version_id"])
-    await database.execute(
-        "UPDATE recruitment_form_versions SET settings_json='{\"seed_revision\":2}' WHERE id=?",
-        (old_version_id,),
-    )
-    await service.update_campaign(
-        GUILD_ID,
-        int(campaign["id"]),
-        ADMIN_ID,
-        {
-            "name": campaign["name"],
-            "status": "OPEN",
-            "opens_at": None,
-            "closes_at": None,
-            "cooldown_days": 30,
-            "minimum_age": 15,
-            "maximum_applications": None,
-            "initial_rank_id": campaign["initial_rank_id"],
-            "candidate_role_id": None,
-            "interview_channel_id": None,
-        },
-    )
-
-    seeded = await service.ensure_defaults(GUILD_ID, ADMIN_ID)
-    current = await service.current_campaign(GUILD_ID)
-
-    assert int(current["form_version_id"]) == old_version_id
-    assert int(seeded["form_version_id"]) != old_version_id
-
-
-@pytest.mark.asyncio
-async def test_oauth_ownership_is_distinct_from_optional_guild_membership(
-    recruitment_bundle,
-) -> None:
-    service = recruitment_bundle["service"]
     application = await service.start_application(
         GUILD_ID,
-        CANDIDATE_ID + 50,
-        discord_username="external-candidate",
-        discord_global_name="Candidato Externo",
+        9_001_001_001_001_001,
+        discord_username="candidato-anonimo",
+        discord_global_name=None,
         discord_avatar=None,
-        candidate_nick="Candidato_Externo",
-        bgr_id="ownership-50",
+        candidate_nick="Candidato Anônimo",
+        bgr_id="identity-1842",
         age=19,
-        idempotency_key="oauth-ownership-distinct-membership",
+        idempotency_key="identity-proof-key",
         consent_accepted=True,
-        account_ownership_verified=True,
         guild_membership_verified=False,
+        anonymous_entry=True,
+        declared_discord_id=CANDIDATE_ID,
+        declared_discord_username="Candidato#0001",
     )
-
-    assert application["account_ownership_verified_at"] is not None
-    assert application["guild_membership_verified_at"] is None
+    code = service.discord_verification_code(
+        int(application["id"]), str(application["discord_verification_nonce"])
+    )
+    with pytest.raises(ConflictError, match="Finalize"):
+        await service.confirm_discord_identity(
+            GUILD_ID, CANDIDATE_ID, str(application["protocol"]), code,
+            discord_username="Candidato#0001",
+        )
+    await database.execute(
+        "UPDATE recruitment_applications SET status='SUBMITTED', stage='REVIEW' WHERE id=?",
+        (application["id"],),
+    )
+    confirmed = await service.confirm_discord_identity(
+        GUILD_ID, CANDIDATE_ID, str(application["protocol"]), code,
+        discord_username="Candidato#0001",
+    )
+    assert confirmed["anonymous_entry"] == 0
+    assert confirmed["discord_id"] == 9_001_001_001_001_001
+    assert confirmed["declared_discord_id"] == CANDIDATE_ID
+    assert confirmed["guild_membership_verified_at"]
 
 
 @pytest.mark.asyncio
-async def test_matching_oauth_identity_reconciles_legacy_active_application_once(
-    recruitment_bundle,
-) -> None:
+async def test_practical_assessment_is_scored_and_keeps_human_decision(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]
-    application = await _start(
-        service,
-        CANDIDATE_ID + 51,
-        bgr_id="ownership-51",
-        key="legacy-account-ownership-reconciliation",
-    )
+    application = await _start(service, bgr_id="practical-1842")
     await database.execute(
-        "UPDATE recruitment_applications SET account_ownership_verified_at=NULL WHERE id=?",
+        "UPDATE recruitment_applications SET status='INTERVIEW_COMPLETED', stage='INTERVIEW', version=2 WHERE id=?",
         (application["id"],),
     )
-
-    assert (
-        await service.confirm_account_ownership(
-            GUILD_ID,
-            CANDIDATE_ID + 52,
-            account_ownership_verified=True,
-        )
-        is None
-    )
-    reconciled = await service.confirm_account_ownership(
+    result = await service.record_practical_assessment(
         GUILD_ID,
-        CANDIDATE_ID + 51,
-        account_ownership_verified=True,
+        int(application["id"]),
+        ADMIN_ID,
+        2,
+        scenario="ABORDAGEM DE TRÂNSITO",
+        scores={"communication": 8, "approach": 9, "safety": 8, "proportionality": 7},
+        result="FIT",
+        observation="Boa condução e comunicação.",
     )
-    repeated = await service.confirm_account_ownership(
-        GUILD_ID,
-        CANDIDATE_ID + 51,
-        account_ownership_verified=True,
-    )
-
-    assert reconciled is not None
-    assert reconciled["account_ownership_verified_at"] is not None
-    assert repeated is not None
-    events = await database.fetchone(
-        """
-        SELECT COUNT(*) AS total FROM recruitment_history
-        WHERE application_id=? AND event_type='ACCOUNT_OWNERSHIP_VERIFIED'
-        """,
-        (application["id"],),
-    )
-    assert int(events["total"]) == 1
+    assert result["status"] == "FINAL_REVIEW"
+    assert result["stage"] == "PRACTICAL"
+    dossier = await service.application_dossier(GUILD_ID, int(application["id"]))
+    assert dossier["practical_assessments"][0]["result"] == "FIT"
+    assert json.loads(dossier["practical_assessments"][0]["scores_json"])["safety"] == 8
 
 
 @pytest.mark.asyncio
 async def test_question_is_hidden_until_idempotent_server_start(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
-    database = recruitment_bundle["database"]
     application = await _start(service)
     ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
     assert ready["status"] == "NOT_STARTED"
-    assert ready["completed"] == 0
-    assert ready["total"] == 17
     assert "question" not in ready
     started = await service.start_question(
         GUILD_ID, CANDIDATE_ID, int(application["id"]), int(ready["id"])
@@ -386,286 +335,6 @@ async def test_question_is_hidden_until_idempotent_server_start(recruitment_bund
     assert started_again["expires_at"] == started["expires_at"]
     assert started_again["question_token"] == started["question_token"]
     assert started["question"]["title"]
-    await database.execute(
-        """
-        UPDATE recruitment_application_questions
-        SET status='SUBMITTED', final_answer_json='"ok"', submitted_at=1
-        WHERE application_id=?
-        """,
-        (application["id"],),
-    )
-    complete = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
-    assert complete["complete"] is True
-    assert complete["completed"] == 17
-    assert complete["total"] == 17
-
-
-@pytest.mark.asyncio
-async def test_candidate_can_reopen_allowed_previous_question_without_resetting_state(
-    recruitment_bundle,
-) -> None:
-    service = recruitment_bundle["service"]
-    database = recruitment_bundle["database"]
-    application = await _start(service)
-    first_ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
-    assigned = await database.fetchone(
-        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
-        (first_ready["id"],),
-    )
-    snapshot = json.loads(assigned["question_snapshot_json"])
-    snapshot.update(timer_enabled=1, timer_mode="FIXED", fixed_time_seconds=300)
-    await database.execute(
-        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
-        (json.dumps(snapshot), first_ready["id"]),
-    )
-    first_started = await service.start_question(
-        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(first_ready["id"])
-    )
-    await service.save_answer(
-        GUILD_ID,
-        CANDIDATE_ID,
-        int(application["id"]),
-        int(first_ready["id"]),
-        answer="Quero servir com disciplina e responsabilidade.",
-        question_token=str(first_started["question_token"]),
-        submit=True,
-    )
-
-    second_ready = await service.next_question(
-        GUILD_ID, CANDIDATE_ID, int(application["id"])
-    )
-    assert second_ready["back_navigation"] == {
-        "allowed": True,
-        "reason": "ALLOWED",
-        "message": "Você pode revisar a questão anterior antes de iniciar esta.",
-        "previous_ordinal": 1,
-    }
-
-    reopened = await service.reopen_previous_question(
-        GUILD_ID, CANDIDATE_ID, int(application["id"])
-    )
-    resumed = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
-    history = await database.fetchone(
-        """
-        SELECT COUNT(*) AS total FROM recruitment_history
-        WHERE application_id=? AND event_type='QUESTION_REOPENED'
-        """,
-        (application["id"],),
-    )
-
-    assert reopened["reopened"] is True
-    assert reopened["ordinal"] == 1
-    assert resumed["id"] == first_ready["id"]
-    assert resumed["status"] == "ACTIVE"
-    assert resumed["completed"] == 0
-    assert resumed["draft"] == "Quero servir com disciplina e responsabilidade."
-    assert resumed["question_token"] != first_started["question_token"]
-    assert resumed["started_at"] == first_started["started_at"]
-    assert resumed["expires_at"] == first_started["expires_at"]
-    assert int(history["total"]) == 1
-
-    with pytest.raises(ConflictError, match="questão atual"):
-        await service.reopen_previous_question(
-            GUILD_ID, CANDIDATE_ID, int(application["id"])
-        )
-
-
-@pytest.mark.asyncio
-async def test_candidate_cannot_reopen_question_after_its_original_deadline(
-    recruitment_bundle,
-) -> None:
-    service = recruitment_bundle["service"]
-    database = recruitment_bundle["database"]
-    clock = recruitment_bundle["clock"]
-    application = await _start(service)
-    first_ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
-    assigned = await database.fetchone(
-        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
-        (first_ready["id"],),
-    )
-    snapshot = json.loads(assigned["question_snapshot_json"])
-    snapshot.update(timer_enabled=1, timer_mode="FIXED", fixed_time_seconds=300)
-    await database.execute(
-        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
-        (json.dumps(snapshot), first_ready["id"]),
-    )
-    first_started = await service.start_question(
-        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(first_ready["id"])
-    )
-    await service.save_answer(
-        GUILD_ID,
-        CANDIDATE_ID,
-        int(application["id"]),
-        int(first_ready["id"]),
-        answer="Resposta confirmada antes do encerramento do prazo.",
-        question_token=str(first_started["question_token"]),
-        submit=True,
-    )
-    clock.value = int(first_started["expires_at"]) + 5_001
-
-    second_ready = await service.next_question(
-        GUILD_ID, CANDIDATE_ID, int(application["id"])
-    )
-    assert second_ready["back_navigation"]["allowed"] is False
-    assert second_ready["back_navigation"]["reason"] == "PREVIOUS_QUESTION_EXPIRED"
-    with pytest.raises(ConflictError, match="prazo original"):
-        await service.reopen_previous_question(
-            GUILD_ID, CANDIDATE_ID, int(application["id"])
-        )
-
-
-@pytest.mark.asyncio
-async def test_candidate_cannot_reopen_previous_question_when_snapshot_forbids_it(
-    recruitment_bundle,
-) -> None:
-    service = recruitment_bundle["service"]
-    database = recruitment_bundle["database"]
-    application = await _start(service)
-    first_ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
-    assigned = await database.fetchone(
-        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
-        (first_ready["id"],),
-    )
-    snapshot = json.loads(assigned["question_snapshot_json"])
-    snapshot["allow_back"] = 0
-    await database.execute(
-        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
-        (json.dumps(snapshot), first_ready["id"]),
-    )
-    first_started = await service.start_question(
-        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(first_ready["id"])
-    )
-    await service.save_answer(
-        GUILD_ID,
-        CANDIDATE_ID,
-        int(application["id"]),
-        int(first_ready["id"]),
-        answer="Resposta válida que deve permanecer bloqueada.",
-        question_token=str(first_started["question_token"]),
-        submit=True,
-    )
-
-    second_ready = await service.next_question(
-        GUILD_ID, CANDIDATE_ID, int(application["id"])
-    )
-    assert second_ready["back_navigation"]["allowed"] is False
-    assert second_ready["back_navigation"]["reason"] == "PREVIOUS_QUESTION_LOCKED"
-    assert "não permite alterações" in second_ready["back_navigation"]["message"]
-    with pytest.raises(ConflictError, match="não permite alterações"):
-        await service.reopen_previous_question(
-            GUILD_ID, CANDIDATE_ID, int(application["id"])
-        )
-
-    stored = await database.fetchone(
-        "SELECT status, final_answer_json FROM recruitment_application_questions WHERE id=?",
-        (first_ready["id"],),
-    )
-    assert stored["status"] == "SUBMITTED"
-    assert json.loads(stored["final_answer_json"]) == "Resposta válida que deve permanecer bloqueada."
-
-
-@pytest.mark.asyncio
-async def test_candidate_review_is_owned_complete_and_exposes_only_public_fields(
-    recruitment_bundle,
-) -> None:
-    service = recruitment_bundle["service"]
-    database = recruitment_bundle["database"]
-    application = await _start(service)
-
-    with pytest.raises(ConflictError, match="Conclua todas as questões"):
-        await service.candidate_review(GUILD_ID, CANDIDATE_ID, int(application["id"]))
-
-    await database.execute(
-        """
-        UPDATE recruitment_application_questions
-        SET status='SUBMITTED', final_answer_json='"Resposta final do candidato"',
-            draft_answer_json='"Resposta final do candidato"', submitted_at=?
-        WHERE application_id=?
-        """,
-        (recruitment_bundle["clock"](), application["id"]),
-    )
-    review = await service.candidate_review(
-        GUILD_ID, CANDIDATE_ID, int(application["id"])
-    )
-
-    assert set(review) == {"application", "campaign", "requirements", "questions", "progress"}
-    assert set(review["application"]) == {
-        "id",
-        "protocol",
-        "version",
-        "candidate_nick",
-        "bgr_id",
-        "age",
-        "discord_username",
-        "discord_global_name",
-        "started_at",
-    }
-    assert review["application"]["candidate_nick"] == f"Candidato_{CANDIDATE_ID}"
-    assert review["requirements"] == {
-        "account_ownership_verified": True,
-        "consent_accepted": True,
-        "minimum_age_met": True,
-        "guild_membership_required": False,
-        "guild_membership_verified": True,
-    }
-    assert review["progress"] == {"completed": 17, "total": 17}
-    assert len(review["questions"]) == 17
-    assert review["questions"][-1]["correction_allowed"] is True
-    assert all(
-        question["correction_allowed"] is False
-        for question in review["questions"][:-1]
-    )
-    assert review["questions"][0]["answer"] == "Resposta final do candidato"
-    serialized = json.dumps(review, ensure_ascii=False)
-    assert "question_snapshot_json" not in serialized
-    assert "token_nonce" not in serialized
-    assert "integrity" not in serialized.casefold()
-
-    with pytest.raises(NotFoundError):
-        await service.candidate_review(
-            GUILD_ID, CANDIDATE_ID + 1, int(application["id"])
-        )
-
-
-@pytest.mark.asyncio
-async def test_submission_receipt_requires_canonical_state_and_exposes_minimum_fields(
-    recruitment_bundle,
-) -> None:
-    service = recruitment_bundle["service"]
-    database = recruitment_bundle["database"]
-    application = await _start(service)
-
-    with pytest.raises(ConflictError, match="ainda não foi confirmado"):
-        await service.candidate_submission_receipt(
-            GUILD_ID, CANDIDATE_ID, int(application["id"])
-        )
-
-    await database.execute(
-        """
-        UPDATE recruitment_application_questions
-        SET status='SUBMITTED', final_answer_json='"Resposta final"', submitted_at=?
-        WHERE application_id=?
-        """,
-        (recruitment_bundle["clock"](), application["id"]),
-    )
-    submitted = await service.submit_application(
-        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(application["version"])
-    )
-    receipt = await service.candidate_submission_receipt(
-        GUILD_ID, CANDIDATE_ID, int(application["id"])
-    )
-
-    assert receipt == {
-        "protocol": submitted["protocol"],
-        "candidate_nick": submitted["candidate_nick"],
-        "status": "SUBMITTED",
-        "stage": "REVIEW",
-        "submitted_at": submitted["submitted_at"],
-    }
-    with pytest.raises(NotFoundError):
-        await service.candidate_submission_receipt(
-            GUILD_ID, CANDIDATE_ID + 1, int(application["id"])
-        )
 
 
 @pytest.mark.asyncio
@@ -864,7 +533,6 @@ async def test_duplicate_bgr_and_missing_consent_are_blocked(recruitment_bundle)
             age=19,
             idempotency_key="missing-consent-key",
             consent_accepted=False,
-            account_ownership_verified=True,
             guild_membership_verified=True,
         )
 
@@ -1601,69 +1269,6 @@ async def test_review_card_refresh_without_original_card_finishes_without_duplic
 
 
 @pytest.mark.asyncio
-async def test_approved_candidate_dm_contains_official_discord_link(recruitment_bundle) -> None:
-    database = recruitment_bundle["database"]
-    service = recruitment_bundle["service"]
-    application = await _start(service)
-    await database.execute(
-        "UPDATE recruitment_applications SET status='APPROVED', candidate_message=? WHERE id=?",
-        ("Aprovado após conferência humana.", application["id"]),
-    )
-    await database.execute(
-        """
-        INSERT INTO recruitment_notification_outbox(
-            guild_id, application_id, event_type, event_key, payload_json,
-            status, available_at, created_at
-        ) VALUES (?, ?, 'RECRUITMENT_APPLICATION_APPROVED', ?, '{}', 'PENDING', ?, ?)
-        """,
-        (
-            GUILD_ID,
-            application["id"],
-            f"approved-link:{application['id']}",
-            recruitment_bundle["clock"](),
-            recruitment_bundle["clock"](),
-        ),
-    )
-    row = await database.fetchone(
-        "SELECT * FROM recruitment_notification_outbox WHERE event_type='RECRUITMENT_APPLICATION_APPROVED'"
-    )
-
-    class Member:
-        roles: list[object] = []
-
-        async def send(self, *, embed):
-            self.embed = embed
-            return SimpleNamespace(channel=SimpleNamespace(id=81), id=82)
-
-    member = Member()
-    guild = SimpleNamespace(
-        get_member=lambda discord_id: member if discord_id == CANDIDATE_ID else None,
-        get_role=lambda role_id: None,
-        text_channels=[],
-    )
-    bot = SimpleNamespace(
-        config=SimpleNamespace(branding=Branding()),
-        get_guild=lambda guild_id: guild if guild_id == GUILD_ID else None,
-    )
-    settings = SimpleNamespace(
-        get=lambda guild_id, key, default=None: _async_default(default),
-    )
-    worker = WebActionWorker(
-        database,
-        None,
-        SimpleNamespace(settings=settings, branding=Branding()),
-        bot,
-    )
-
-    assert await worker._dispatch_recruitment(row) == (81, 82)
-    assert OFFICIAL_DISCORD_URL in member.embed.description
-
-
-async def _async_default(value):
-    return value
-
-
-@pytest.mark.asyncio
 async def test_review_card_refresh_dispatch_converts_database_row_to_mapping(
     recruitment_bundle, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1943,8 +1548,8 @@ async def test_group_distribution_is_versioned_and_new_form_changes_only_new_app
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (second["id"],),
     )
-    assert int(first_total["total"]) == 17
-    assert int(second_total["total"]) == 13
+    assert int(first_total["total"]) == 20
+    assert int(second_total["total"]) == 19
 
 
 @pytest.mark.asyncio

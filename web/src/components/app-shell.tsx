@@ -3,12 +3,11 @@
 import clsx from "clsx";
 import {
   Activity,
-  Box,
+  CalendarDays,
   BookOpenCheck,
   BriefcaseBusiness,
   ChevronDown,
   ClipboardCheck,
-  ClipboardList,
   FileClock,
   Fingerprint,
   Gauge,
@@ -19,7 +18,6 @@ import {
   Menu,
   Network,
   Radio,
-  BarChart3,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -37,7 +35,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { logout } from "@/app/login/actions";
-import { InboxIndicator } from "@/components/inbox-indicator";
 import {
   accessFingerprint,
   can,
@@ -55,23 +52,6 @@ type NavigationItem = {
   permissions?: readonly string[];
 };
 
-const PAGE_CONTEXT: Record<string, [string, string]> = {
-  "/dashboard": ["CENTRO", "Centro de comando"], "/readiness": ["OPERAÇÃO", "Prontidão"],
-  "/patrols": ["OPERAÇÃO", "Patrulhas"], "/shifts": ["OPERAÇÃO", "Controle de ponto"],
-  "/activity": ["OPERAÇÃO", "Minha atividade"], "/ranking": ["OPERAÇÃO", "Ranking"],
-  "/members": ["EFETIVO", "Efetivo"], "/recruitment": ["EFETIVO", "Recrutamento"],
-  "/transfers": ["EFETIVO", "Transferências"], "/career": ["EFETIVO", "Carreira"],
-  "/inbox": ["ADMINISTRAÇÃO", "Caixa de entrada"], "/requests": ["ADMINISTRAÇÃO", "Solicitações"],
-  "/tickets": ["ADMINISTRAÇÃO", "Atendimentos"], "/discipline": ["ADMINISTRAÇÃO", "Disciplina"],
-  "/changes": ["INTELIGÊNCIA", "O que mudou"], "/reports": ["INTELIGÊNCIA", "Relatórios"], "/analytics": ["INTELIGÊNCIA", "Analytics"], "/neural-core": ["INTELIGÊNCIA", "Neural Core"], "/qg3d": ["INTELIGÊNCIA", "QG 3D"],
-  "/audit": ["INTELIGÊNCIA", "Auditoria"], "/identity": ["INTELIGÊNCIA", "Integridade"],
-};
-
-function pageContext(pathname: string): [string, string] {
-  const entry = Object.entries(PAGE_CONTEXT).find(([path]) => pathname === path || pathname.startsWith(`${path}/`));
-  return entry?.[1] ?? ["CENTRO", "Centro de comando"];
-}
-
 const groups: { label: string; items: NavigationItem[] }[] = [
   {
     label: "VISÃO GERAL",
@@ -86,8 +66,6 @@ const groups: { label: string; items: NavigationItem[] }[] = [
       { href: "/readiness", label: "Prontidão", icon: Activity, permission: "operations.view" },
       { href: "/patrols", label: "Patrulhas", icon: Radio, permission: "patrol.view.all" },
       { href: "/shifts", label: "Controle de ponto", icon: FileClock, permission: "shift.view.all" },
-      { href: "/activity", label: "Minha atividade", icon: BarChart3, permission: "activity.view.self" },
-      { href: "/ranking", label: "Ranking", icon: Activity, permission: "activity.view.all" },
     ],
   },
   {
@@ -96,18 +74,17 @@ const groups: { label: string; items: NavigationItem[] }[] = [
       { href: "/members", label: "Efetivo", icon: Users, permission: "member.view" },
       { href: "/recruitment", label: "Recrutamento", icon: ClipboardCheck, permission: "recruitment.view" },
       { href: "/recruits", label: "Recrutas", icon: ShieldCheck, permission: "recruitment.review" },
-      { href: "/transfers", label: "Transferências", icon: TicketCheck, permissions: ["ticket.review", "recruitment.review"] },
       { href: "/career", label: "Carreira", icon: BriefcaseBusiness, permission: "career.manage" },
       { href: "/officer-candidacies", label: "Oficialato", icon: ShieldCheck, permission: "officer.review" },
       { href: "/qualifications", label: "Qualificações", icon: BookOpenCheck, permission: "qualification.view.all" },
       { href: "/trainings", label: "Treinamentos", icon: GraduationCap, permission: "training.view.self" },
+      { href: "/course-system", label: "Agenda de cursos", icon: CalendarDays, permission: "training.manage" },
     ],
   },
   {
     label: "ADMINISTRAÇÃO",
     items: [
       { href: "/inbox", label: "Caixa de entrada", icon: Inbox, permission: "admin.inbox.view" },
-      { href: "/requests", label: "Solicitações", icon: ClipboardList, permission: "admin.inbox.view" },
       { href: "/registration", label: "Portaria Digital", icon: ShieldCheck, permission: "registration.view" },
       { href: "/tickets", label: "Atendimentos", icon: TicketCheck, permission: "ticket.view" },
       { href: "/discipline", label: "Disciplina", icon: Siren, permission: "discipline.manage" },
@@ -118,9 +95,6 @@ const groups: { label: string; items: NavigationItem[] }[] = [
     items: [
       { href: "/changes", label: "O que mudou", icon: History, permission: "changes.view" },
       { href: "/reports", label: "Relatórios", icon: ClipboardCheck, permission: "reports.view" },
-      { href: "/analytics", label: "Analytics", icon: BarChart3, permission: "reports.view" },
-      { href: "/neural-core", label: "Neural Core", icon: Network, permission: "reports.view" },
-      { href: "/qg3d", label: "QG 3D", icon: Box, permission: "reports.view" },
       { href: "/audit", label: "Auditoria", icon: ScrollText, permission: "decisions.view" },
       { href: "/identity", label: "Integridade", icon: Fingerprint, permission: "integrity.view" },
     ],
@@ -143,12 +117,6 @@ const groups: { label: string; items: NavigationItem[] }[] = [
 
 function Sidebar({ context, close }: { context: AccessContext; close?: () => void }) {
   const pathname = usePathname();
-  const activeItemRef = useRef<HTMLAnchorElement>(null);
-
-  useEffect(() => {
-    activeItemRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [pathname]);
-
   return (
     <>
       <div className="sidebar-brand">
@@ -175,7 +143,6 @@ function Sidebar({ context, close }: { context: AccessContext; close?: () => voi
                     href={item.href}
                     key={item.href}
                     onClick={close}
-                    ref={active ? activeItemRef : undefined}
                   >
                     <Icon size={16} strokeWidth={1.7} aria-hidden="true" />
                     <span>{item.label}</span>
@@ -207,14 +174,6 @@ export function AppShell({ context, children }: { context: AccessContext; childr
   const drawerWasOpenRef = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
-  const [now, setNow] = useState<Date | null>(null);
-
-  useEffect(() => {
-    const update = () => setNow(new Date());
-    update();
-    const interval = window.setInterval(update, 30_000);
-    return () => window.clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     if (!open) {
@@ -334,8 +293,6 @@ export function AppShell({ context, children }: { context: AccessContext; childr
     liveContext.member.rank_name ?? "Sem patente",
     liveContext.member.primary_position?.name,
   ].filter(Boolean).join(" · ");
-  const [contextGroup, contextTitle] = pageContext(pathname);
-  const formattedNow = now?.toLocaleString("pt-BR", { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <div className="app-shell">
@@ -386,17 +343,12 @@ export function AppShell({ context, children }: { context: AccessContext; childr
               {revalidationState === "CURRENT" ? "IDENTIDADE SINCRONIZADA" : revalidationState === "CHECKING" ? "REVALIDANDO ACESSO" : "REVALIDAÇÃO PENDENTE"}
             </span>
           </div>
-          <div className="topbar-context" aria-label="Contexto da página">
-            <span>{contextGroup}</span><strong>{contextTitle}</strong>
-            {formattedNow && <time dateTime={now?.toISOString()}>{formattedNow}</time>}
-          </div>
           <p aria-atomic="true" aria-live="polite" className="visually-hidden">
             {revalidationState === "DEGRADED" ? "Revalidação de acesso pendente." : ""}
           </p>
           <div className="member-control">
             <div><strong>{liveContext.member.mta_nick}</strong><span>{identityLine}</span></div>
             <ChevronDown className="member-chevron" size={15} aria-hidden="true" />
-            {!accessRevoked && can(liveContext, "admin.inbox.view") && <InboxIndicator key={liveContext.authorization_version} pathname={pathname} />}
             <form action={logout}>
               <button className="account-exit" type="submit" aria-label="Sair do Centro de Comando"><LogOut size={15} aria-hidden="true" /></button>
             </form>

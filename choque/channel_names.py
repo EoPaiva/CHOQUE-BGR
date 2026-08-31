@@ -113,6 +113,25 @@ def format_small_caps_channel_name(value: str, emoji: str | None = None) -> str:
     return f"{emoji}{CHANNEL_EMOJI_SEPARATOR}{styled}" if emoji else styled
 
 
+def format_small_caps_text(value: str) -> str:
+    """Apply the approved Small Caps glyphs without channel separators."""
+    compact = " ".join(str(value).strip().split())
+    # NFD removes accents while preserving meaningful symbols such as ``º``.
+    decomposed = unicodedata.normalize("NFD", compact)
+    normalized = "".join(
+        character for character in decomposed if not unicodedata.combining(character)
+    )
+    if not normalized:
+        raise ValueError("O texto não pode ficar vazio após a normalização.")
+    return normalized.casefold().translate(_SMALL_CAPS_TRANSLATION)
+
+
+def format_role_name(value: str, emoji: str | None = None) -> str:
+    """Return a role label using the same Small Caps visual language."""
+    styled = format_small_caps_text(value)
+    return f"{emoji} {styled}" if emoji else styled
+
+
 def format_channel_name(value: str, emoji: str | None = None) -> str:
     """Return the approved CHOQUE channel style used by every creation path."""
 

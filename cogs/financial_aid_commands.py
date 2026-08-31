@@ -3,10 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import datetime
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import discord
 from discord.ext import commands, tasks
@@ -132,14 +130,10 @@ def project_embed(bot: ChoqueBot, project: dict[str, object]) -> discord.Embed:
         inline=True,
     )
     embed.add_field(name="Progresso", value=f"`{int(project['percent'])}%`", inline=True)
-    embed.add_field(
-        name="Responsável", value=f"<@{int(project['responsible_id'])}>" if project.get("responsible_id") else "Não definido",
-        inline=True,
-    )
-    embed.add_field(
-        name="Prazo", value=discord_timestamp(int(project["deadline_at"])) if project.get("deadline_at") else "Não definido",
-        inline=True,
-    )
+    if project.get("deadline_at"):
+        embed.add_field(
+            name="Prazo", value=discord_timestamp(int(project["deadline_at"])), inline=True
+        )
     supporters = cast(list[dict[str, object]], project.get("supporters") or [])
     if supporters:
         embed.add_field(
@@ -627,10 +621,9 @@ class ContributionDestinationView(ErrorView):
 
 
 class ProjectSponsorView(ErrorView):
-    def __init__(self, project_id: int, *, active: bool, page_offset: int = 0) -> None:
+    def __init__(self, project_id: int, *, active: bool) -> None:
         super().__init__(timeout=600)
         self.project_id = project_id
-        self.page_offset = page_offset
         self.sponsor_public.disabled = not active
         self.sponsor_anonymous.disabled = not active
 
@@ -653,22 +646,12 @@ class ProjectSponsorView(ErrorView):
     async def sponsor_anonymous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._sponsor(interaction, "ANONIMO")
 
-    @discord.ui.button(label="Linha do tempo", style=discord.ButtonStyle.secondary)
-    async def timeline(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await show_project_timeline(interaction, self.project_id, admin=False, page_offset=self.page_offset)
-
-    @discord.ui.button(label="Voltar às metas", style=discord.ButtonStyle.secondary)
-    async def back(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await show_project_page(interaction, admin=False, offset=self.page_offset)
-
 
 class ProjectSelect(discord.ui.Select):
-    def __init__(self, projects: list[dict[str, object]], *, admin: bool = False, page_offset: int = 0) -> None:
+    def __init__(self, projects: list[dict[str, object]], *, admin: bool = False) -> None:
         self.admin = admin
-        self.page_offset = page_offset
         super().__init__(
             placeholder="Escolha uma meta",
-            row=0,
             options=[
                 discord.SelectOption(
                     label=f"{row['public_code']} • {row['name']}"[:100],
@@ -690,100 +673,18 @@ class ProjectSelect(discord.ui.Select):
         view: discord.ui.View
         if self.admin:
             view = FinancialProjectAdminView(
-                int(project["id"]), int(project["version"]), str(project["status"]), page_offset=self.page_offset,
+                int(project["id"]), int(project["version"]), str(project["status"])
             )
         else:
-            view = ProjectSponsorView(int(project["id"]), active=str(project["status"]) == "EM_ANDAMENTO", page_offset=self.page_offset)
-        await interaction.response.edit_message(content=None, embed=project_embed(bot, project), view=view, allowed_mentions=discord.AllowedMentions.none())
-
-
-async def show_project_page(interaction: discord.Interaction, *, admin: bool, offset: int = 0) -> None:
-    member = await require_financial_member(interaction, "financial.project.manage" if admin else "financial.view.public")
-    rows = await get_bot(interaction).services.financial_aid.project_page(
-        member.guild.id, statuses=None if admin else ("EM_ANDAMENTO",), limit=26, offset=offset,
-    )
-    await interaction.response.edit_message(
-        content=f"Metas • página {offset // 25 + 1}. " + ("Escolha uma meta para consultar." if rows else "Nenhuma meta nesta página."),
-        embed=None, view=ProjectSelectView(rows, admin=admin, offset=offset),
-    )
+            view = ProjectSponsorView(int(project["id"]), active=str(project["status"]) == "EM_ANDAMENTO")
+        await interaction.response.edit_message(embed=project_embed(bot, project), view=view)
 
 
 class ProjectSelectView(ErrorView):
-    def __init__(self, projects: list[dict[str, object]], *, admin: bool = False, offset: int = 0) -> None:
+    def __init__(self, projects: list[dict[str, object]], *, admin: bool = False) -> None:
         super().__init__(timeout=600)
-        self.admin = admin
-        self.offset = max(0, offset)
-        self.previous.disabled = self.offset == 0
-        self.next_page.disabled = len(projects) <= 25
         if projects:
-            self.add_item(ProjectSelect(projects[:25], admin=admin, page_offset=self.offset))
-
-    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary, row=1)
-    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await show_project_page(interaction, admin=self.admin, offset=max(0, self.offset - 25))
-
-    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary, row=1)
-    async def next_page(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await show_project_page(interaction, admin=self.admin, offset=self.offset + 25)
-
-
-async def show_project_timeline(
-    interaction: discord.Interaction, project_id: int, *, admin: bool,
-    offset: int = 0, page_offset: int = 0,
-) -> None:
-    member = await require_financial_member(interaction, "financial.project.manage" if admin else "financial.view.public")
-    bot = get_bot(interaction)
-    rows = await bot.services.financial_aid.project_timeline(
-        member.guild.id, project_id, include_admin=admin, offset=offset, limit=11,
-    )
-    embed = branded_embed(
-        bot.config.branding, title=f"Linha do tempo • META-{project_id:05d}",
-        description="Eventos institucionais registrados. Metas antigas podem ter histórico parcial; contribuintes, valores individuais e notas não são exibidos.",
-    )
-    labels = {
-        "FINANCIAL_PROJECT_CREATED": "Meta criada", "FINANCIAL_PROJECT_UPDATED": "Meta atualizada",
-        "FINANCIAL_PROJECT_COMPLETED": "Conclusão automática", "FINANCIAL_PROJECT_REOPENED": "Meta reaberta",
-    }
-    for row in rows[:10]:
-        details = discord_timestamp(int(row["occurred_at"]))
-        if row["status"]:
-            details += f" • {_status_label(str(row['status']))}"
-        if admin:
-            details += f"\nResponsável pela ação: <@{row['actor_id']}>" if row.get("actor_id") else "\nAção do sistema"
-            details += f"\n{str(row.get('reason') or 'Sem justificativa registrada')[:300]}"
-        embed.add_field(name=f"#{row['id']} • {labels[str(row['event_type'])]}", value=details, inline=False)
-    if not rows:
-        embed.add_field(name="Histórico", value="Nenhum evento nesta página.")
-    embed.set_footer(text=f"Página {offset // 10 + 1} • histórico canônico da meta")
-    await interaction.response.edit_message(
-        content=None, embed=embed,
-        view=ProjectTimelineView(project_id, admin=admin, offset=offset, has_next=len(rows) > 10, page_offset=page_offset),
-        allowed_mentions=discord.AllowedMentions.none(),
-    )
-
-
-class ProjectTimelineView(ErrorView):
-    def __init__(self, project_id: int, *, admin: bool, offset: int, has_next: bool, page_offset: int) -> None:
-        super().__init__(timeout=600)
-        self.project_id, self.admin, self.offset, self.page_offset = project_id, admin, offset, page_offset
-        self.previous.disabled = offset == 0
-        self.next_page.disabled = not has_next
-
-    @discord.ui.button(label="Anterior", style=discord.ButtonStyle.secondary)
-    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await show_project_timeline(interaction, self.project_id, admin=self.admin, offset=max(0, self.offset - 10), page_offset=self.page_offset)
-
-    @discord.ui.button(label="Próxima", style=discord.ButtonStyle.secondary)
-    async def next_page(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await show_project_timeline(interaction, self.project_id, admin=self.admin, offset=self.offset + 10, page_offset=self.page_offset)
-
-    @discord.ui.button(label="Voltar à meta", style=discord.ButtonStyle.secondary)
-    async def back(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        member = await require_financial_member(interaction, "financial.project.manage" if self.admin else "financial.view.public")
-        bot = get_bot(interaction)
-        project = await bot.services.financial_aid.project_snapshot(member.guild.id, self.project_id)
-        view = FinancialProjectAdminView(self.project_id, int(project["version"]), str(project["status"]), page_offset=self.page_offset) if self.admin else ProjectSponsorView(self.project_id, active=project["status"] == "EM_ANDAMENTO", page_offset=self.page_offset)
-        await interaction.response.edit_message(content=None, embed=project_embed(bot, project), view=view, allowed_mentions=discord.AllowedMentions.none())
+            self.add_item(ProjectSelect(projects, admin=admin))
 
 
 class SuggestionModal(ErrorModal):
@@ -901,7 +802,7 @@ class FinancialAidPanelView(ErrorView):
     async def goals(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         member = await require_financial_member(interaction, "financial.view.public")
         bot = get_bot(interaction)
-        projects = await bot.services.financial_aid.project_page(member.guild.id, statuses=("EM_ANDAMENTO",), limit=26)
+        projects = await bot.services.financial_aid.active_projects(member.guild.id)
         if not projects:
             await interaction.response.send_message("Não há metas em andamento neste momento.", ephemeral=True)
             return
@@ -997,10 +898,7 @@ class ProjectCreateModal(ErrorModal):
             notes=str(self.notes),
         )
         await interaction.response.send_message(
-            "✅ Meta criada. Use Responsável e prazo para completar o planejamento.",
-            embed=project_embed(get_bot(interaction), project),
-            view=FinancialProjectAdminView(int(project["id"]), int(project["version"]), str(project["status"])),
-            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
+            "✅ Meta criada.", embed=project_embed(get_bot(interaction), project), ephemeral=True
         )
         await refresh_financial_panels(admin.guild)
 
@@ -1066,89 +964,12 @@ class ProjectDecisionModal(ErrorModal):
         await refresh_financial_panels(admin.guild)
 
 
-class ProjectPlanningModal(ErrorModal):
-    deadline = discord.ui.TextInput(
-        label="Prazo DD/MM/AAAA HH:MM (vazio: remover)", required=False, max_length=16,
-        placeholder="28/08/2026 21:00",
-    )
-    reason = discord.ui.TextInput(label="Motivo do planejamento", min_length=3, max_length=500)
-
-    def __init__(
-        self, project: dict[str, object], timezone_name: str, *,
-        responsible_id: int | None = None, clear_responsible: bool = False, page_offset: int = 0,
-    ) -> None:
-        super().__init__(title="Planejamento da meta")
-        self.project_id, self.version = int(project["id"]), int(project["version"])
-        self.responsible_id, self.clear_responsible = responsible_id, clear_responsible
-        self.page_offset = page_offset
-        try:
-            self.zone = ZoneInfo(timezone_name)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValidationError("O fuso horário do servidor precisa ser corrigido antes de definir o prazo.") from exc
-        if project.get("deadline_at"):
-            self.deadline.default = datetime.fromtimestamp(int(project["deadline_at"]) / 1000, self.zone).strftime("%d/%m/%Y %H:%M")
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        admin = await require_financial_member(interaction, "financial.project.manage")
-        raw = str(self.deadline).strip()
-        deadline_at = None
-        if raw:
-            try:
-                local = datetime.strptime(raw, "%d/%m/%Y %H:%M").replace(tzinfo=self.zone)
-                deadline_at = int(local.timestamp() * 1000)
-            except (ValueError, OverflowError, OSError) as exc:
-                raise ValidationError("Use prazo válido no formato DD/MM/AAAA HH:MM.") from exc
-        bot = get_bot(interaction)
-        project = await bot.services.financial_aid.update_project(
-            admin.guild.id, self.project_id, actor_id=admin.id, expected_version=self.version,
-            responsible_id=self.responsible_id, clear_responsible=self.clear_responsible,
-            deadline_at=deadline_at, clear_deadline=not raw, reason=str(self.reason),
-        )
-        await interaction.response.send_message(
-            "✅ Planejamento atualizado.", embed=project_embed(bot, project),
-            view=FinancialProjectAdminView(self.project_id, int(project["version"]), str(project["status"]), page_offset=self.page_offset),
-            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
-        )
-        await refresh_financial_panels(admin.guild)
-
-
-class ProjectResponsibleSelect(discord.ui.UserSelect):
-    def __init__(self, project: dict[str, object], timezone_name: str, page_offset: int) -> None:
-        self.project, self.timezone_name, self.page_offset = project, timezone_name, page_offset
-        super().__init__(placeholder="Escolha o membro responsável pela meta", min_values=1, max_values=1, row=0)
-
-    async def callback(self, interaction: discord.Interaction) -> None:
-        await require_financial_member(interaction, "financial.project.manage")
-        await interaction.response.send_modal(ProjectPlanningModal(
-            self.project, self.timezone_name, responsible_id=self.values[0].id, page_offset=self.page_offset,
-        ))
-
-
-class ProjectPlanningView(ErrorView):
-    def __init__(self, project: dict[str, object], timezone_name: str, page_offset: int) -> None:
-        super().__init__(timeout=600)
-        self.project, self.timezone_name, self.page_offset = project, timezone_name, page_offset
-        self.remove_responsible.disabled = not project.get("responsible_id")
-        self.add_item(ProjectResponsibleSelect(project, timezone_name, page_offset))
-
-    @discord.ui.button(label="Alterar somente o prazo", style=discord.ButtonStyle.secondary, row=1)
-    async def deadline(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_financial_member(interaction, "financial.project.manage")
-        await interaction.response.send_modal(ProjectPlanningModal(self.project, self.timezone_name, page_offset=self.page_offset))
-
-    @discord.ui.button(label="Remover responsável", style=discord.ButtonStyle.secondary, row=1)
-    async def remove_responsible(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await require_financial_member(interaction, "financial.project.manage")
-        await interaction.response.send_modal(ProjectPlanningModal(self.project, self.timezone_name, clear_responsible=True, page_offset=self.page_offset))
-
-
 class FinancialProjectAdminView(ErrorView):
-    def __init__(self, project_id: int, version: int, status: str, *, page_offset: int = 0) -> None:
+    def __init__(self, project_id: int, version: int, status: str) -> None:
         super().__init__(timeout=600)
         self.project_id = project_id
         self.version = version
         self.status = status
-        self.page_offset = page_offset
         self.start.disabled = status not in {"EM_PLANEJAMENTO", "SUSPENSA"}
         self.suspend.disabled = status != "EM_ANDAMENTO"
         self.complete.disabled = status not in {"EM_ANDAMENTO", "SUSPENSA"}
@@ -1163,7 +984,7 @@ class FinancialProjectAdminView(ErrorView):
         )
         await interaction.response.edit_message(
             embed=project_embed(get_bot(interaction), project),
-            view=FinancialProjectAdminView(self.project_id, int(project["version"]), str(project["status"]), page_offset=self.page_offset),
+            view=FinancialProjectAdminView(self.project_id, int(project["version"]), str(project["status"])),
         )
         await refresh_financial_panels(admin.guild)
 
@@ -1188,26 +1009,6 @@ class FinancialProjectAdminView(ErrorView):
         await require_financial_member(interaction, "financial.project.manage")
         await interaction.response.send_modal(ProjectDecisionModal(self.project_id, self.version, status="CANCELADA"))
 
-    @discord.ui.button(label="Responsável e prazo", style=discord.ButtonStyle.secondary, row=1)
-    async def planning(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        admin = await require_financial_member(interaction, "financial.project.manage")
-        bot = get_bot(interaction)
-        project = await bot.services.financial_aid.project_snapshot(admin.guild.id, self.project_id)
-        timezone_name = str(await bot.services.settings.get(admin.guild.id, "timezone"))
-        await interaction.response.send_message(
-            f"Planejamento • fuso {timezone_name}. Selecione um responsável ativo ou altere apenas o prazo; todas as decisões exigem motivo.",
-            view=ProjectPlanningView(project, timezone_name, self.page_offset), ephemeral=True,
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
-
-    @discord.ui.button(label="Linha do tempo", style=discord.ButtonStyle.secondary, row=1)
-    async def timeline(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await show_project_timeline(interaction, self.project_id, admin=True, page_offset=self.page_offset)
-
-    @discord.ui.button(label="Voltar às metas", style=discord.ButtonStyle.secondary, row=1)
-    async def back(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
-        await show_project_page(interaction, admin=True, offset=self.page_offset)
-
 
 class MetaManagementView(ErrorView):
     def __init__(self) -> None:
@@ -1221,7 +1022,7 @@ class MetaManagementView(ErrorView):
     @discord.ui.button(label="Gerenciar metas", emoji="🎯", style=discord.ButtonStyle.primary)
     async def manage(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         admin = await require_financial_member(interaction, "financial.project.manage")
-        rows = await get_bot(interaction).services.financial_aid.project_page(admin.guild.id, limit=26)
+        rows = await get_bot(interaction).services.financial_aid.project_page(admin.guild.id)
         await interaction.response.send_message(
             "Escolha uma meta para editar, ativar, suspender, concluir ou cancelar.",
             view=ProjectSelectView(rows, admin=True), ephemeral=True,
@@ -2168,21 +1969,14 @@ class FinancialAidCommands(commands.Cog):
                 )
             configured_roles[honor_key] = role
 
-        protected_tokens = ("admin", "comando", "comandante", "subcomandante", "propriet")
-        protected_positions = [
-            role.position
-            for role in guild.roles
-            if role.position < bot_member.top_role.position
-            and any(token in role.name.casefold() for token in protected_tokens)
-        ]
-        ceiling = bot_member.top_role.position - 1
-        if protected_positions:
-            ceiling = min(ceiling, min(protected_positions) - 1)
         tier_order = ("APOIADOR", "COLABORADOR", "BENFEITOR", "PATRONO")
         movable = [configured_roles[key] for key in tier_order if key in configured_roles]
-        if movable and ceiling >= len(movable):
+        # Symbolic honors must remain at the bottom of the role list. This
+        # keeps them visibly separate from command/rank/access roles while
+        # still placing them above @everyone (position 0).
+        if movable and bot_member.top_role.position > len(movable):
             positions = {
-                role: ceiling - (len(movable) - index - 1)
+                role: index + 1
                 for index, role in enumerate(movable)
             }
             try:

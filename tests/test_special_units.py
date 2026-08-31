@@ -12,6 +12,7 @@ from choque.members import MemberService
 from choque.settings import SettingsService
 from choque.special_units import SpecialUnitService
 from choque.web_outbox import WebActionWorker
+from cogs.special_unit_commands import special_unit_role_name
 
 PRIMARY = 1146622062895579186
 REC = 1541908574463070311
@@ -124,9 +125,12 @@ async def test_approval_never_demotes_higher_rank(tmp_path):
         (PRIMARY, MEMBER),
     )
     assert row["level"] == 5
-    assert await database.fetchone(
-        "SELECT id FROM personnel_actions WHERE correlation_id LIKE 'special-unit-rank:%'"
-    ) is None
+    assert (
+        await database.fetchone(
+            "SELECT id FROM personnel_actions WHERE correlation_id LIKE 'special-unit-rank:%'"
+        )
+        is None
+    )
     await database.close()
 
 
@@ -320,3 +324,13 @@ async def test_worker_converges_roles_without_touching_unmanaged_roles(tmp_path)
     )
     assert {role.id for role in member.roles} == {201, 999}
     await database.close()
+
+
+def test_special_unit_roles_use_function_emoji_and_project_small_caps_font():
+    assert special_unit_role_name("ROCAM", "MEMBER") == "🏍️ ʀᴏᴄᴀᴍ"
+    assert special_unit_role_name("TATICO", "COMMAND") == "🚓 ᴄᴏᴍᴀɴᴅᴏ • ᴛᴀᴛɪᴄᴏ"
+    assert special_unit_role_name("ELITE", "ASSISTANT") == "💀 ᴀᴜxɪʟɪᴀʀ • ᴇʟɪᴛᴇ"
+    assert special_unit_role_name("CORREGEDORIA", "COMMAND") == "⚖️ ᴄᴏᴍᴀɴᴅᴏ • ᴄᴏʀʀᴇɢᴇᴅᴏʀɪᴀ"
+    assert special_unit_role_name("GOA", "MEMBER") == "🚁 ɢᴏᴀ"
+    assert special_unit_role_name("GOA", "ASSISTANT") == "🚁 ᴀᴜxɪʟɪᴀʀ • ɢᴏᴀ"
+    assert special_unit_role_name("GOA", "COMMAND") == "🚁 ᴄᴏᴍᴀɴᴅᴏ • ɢᴏᴀ"

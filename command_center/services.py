@@ -8,6 +8,7 @@ from choque.activity import ActivityService
 from choque.audit import AuditService
 from choque.career import CareerService
 from choque.config import Branding
+from choque.course_system import CourseManagementService
 from choque.database import Database
 from choque.discipline import DisciplineService
 from choque.members import MemberService
@@ -23,7 +24,6 @@ from choque.requests import RequestService
 from choque.security import SecurityService
 from choque.settings import SettingsService
 from choque.shifts import ShiftService
-from choque.status import StatusService
 from choque.tags import TagService
 from choque.tickets import TicketService
 from choque.training import TrainingService
@@ -42,6 +42,7 @@ class CommandCenterServices:
     career: CareerService
     discipline: DisciplineService
     training: TrainingService
+    course_system: CourseManagementService
     activity: ActivityService
     requests: RequestService
     tickets: TicketService
@@ -52,7 +53,6 @@ class CommandCenterServices:
     registration_gate: RegistrationGateService
     tags: TagService
     security: SecurityService
-    status: StatusService
 
     @classmethod
     async def open(cls, database_path: Path) -> CommandCenterServices:
@@ -67,12 +67,14 @@ class CommandCenterServices:
         personnel = PersonnelService(database, audit)
         career = CareerService(database, settings, audit, personnel, shifts)
         discipline = DisciplineService(database, audit)
-        training = TrainingService(database, audit)
+        training = TrainingService(database, audit, settings=settings)
+        course_system = CourseManagementService(database, audit)
         activity = ActivityService(database, settings, audit, shifts)
         requests = RequestService(database, audit)
         tickets = TicketService(database, settings, audit, members)
         rank_sync = RankSyncService(database, settings, audit)
         operations = OperationsService(database, settings, audit, shifts)
+        operations.personnel = personnel
         recruitment_secret = (
             os.getenv("RECRUITMENT_TOKEN_SECRET")
             or os.getenv("COMMAND_CENTER_INTERNAL_SECRET")
@@ -89,7 +91,6 @@ class CommandCenterServices:
         registration_gate = RegistrationGateService(database, settings, audit)
         tags = TagService(database, audit)
         security = SecurityService(database, settings, audit)
-        status = StatusService(database, audit)
         recruitment.analysis_service = recruitment_analysis
         return cls(
             database,
@@ -103,6 +104,7 @@ class CommandCenterServices:
             career,
             discipline,
             training,
+            course_system,
             activity,
             requests,
             tickets,
@@ -113,7 +115,6 @@ class CommandCenterServices:
             registration_gate,
             tags,
             security,
-            status,
         )
 
     async def close(self) -> None:

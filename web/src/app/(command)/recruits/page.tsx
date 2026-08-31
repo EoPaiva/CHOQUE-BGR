@@ -10,6 +10,13 @@ type Recruit = {
   valid_hours_ms: number;
   patrols: number;
   evaluations: number;
+  experience: {
+    active: boolean;
+    started_at: number | null;
+    ends_at: number | null;
+    days_configured: number;
+    status: string | null;
+  };
   missing_courses: string[];
   requirements: Record<string, boolean>;
   eligible_for_effective_review: boolean;
@@ -32,6 +39,12 @@ export default async function RecruitsPage() {
         { key: "valid_hours_ms", label: "HORAS", render: (row) => duration(Number(row.valid_hours_ms)) },
         { key: "patrols", label: "PATRULHAS" },
         { key: "evaluations", label: "AVALIAÇÕES" },
+        { key: "experience", label: "EXPERIÊNCIA", render: (row) => {
+          const experience = row.experience as Recruit["experience"];
+          if (!experience.active || !experience.ends_at) return <Status value="SEM EXPERIÊNCIA ATIVA" />;
+          const expired = experience.ends_at <= Date.now();
+          return <Status value={expired ? "AGUARDANDO DECISÃO" : `ATÉ ${new Date(experience.ends_at).toLocaleDateString("pt-BR")}`} />;
+        } },
         { key: "requirements", label: "REQUISITOS", render: (row) => {
           const requirements = row.requirements as Record<string, boolean>;
           const passed = Object.values(requirements).filter(Boolean).length;

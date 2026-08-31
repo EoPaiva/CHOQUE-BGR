@@ -5,7 +5,6 @@ import json
 import pytest
 
 from choque.models import RbacProfile
-from choque.rank_catalog import rank_prefix_for_name
 from choque.rbac import PROFILE_PERMISSIONS
 from choque.settings import MODULE_DEFAULTS
 from cogs.activity_commands import ActivityPanelView
@@ -208,22 +207,6 @@ def test_military_rank_detection_ignores_decorative_and_managed_roles():
         ("COMANDANTE", "[CMD]"),
         ("COMANDANTE GERAL", "[CMDG]"),
     ]
-
-
-@pytest.mark.parametrize(
-    ("role_name", "prefix"),
-    (
-        ("SUBTENENTE", "[ST]"),
-        ("SUBCOMANDANTE", "[SCMD]"),
-        ("COMANDANTEGERAL", "[CMDG]"),
-        ("3º SGT", "[3SGT]"),
-        ("2º SGTO", "[2SGT]"),
-        ("TEN", "[TEN]"),
-        ("CEL", "[CEL]"),
-    ),
-)
-def test_rank_prefix_accepts_compact_and_discord_short_forms(role_name, prefix):
-    assert rank_prefix_for_name(role_name) == prefix
 
 
 @pytest.mark.asyncio
@@ -500,7 +483,7 @@ async def test_phase_four_and_five_panels_are_persistent_and_have_stable_custom_
         4,
         9,
         3,
-        4,
+        5,
         5,
         3,
     ]

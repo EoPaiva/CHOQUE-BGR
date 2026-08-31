@@ -30,11 +30,4 @@ Nenhum token ou endereço de e-mail foi encontrado nessas fontes antes da cópia
 | `16-vehicle-operation-ptr-career-merit-officer-original.md` | `11EC9D26F62AB5C646C66CAE7215F633C6748A7E884AB9BAC020C15A5F12AD15` |
 | `17-dismissal-records-original.md` | `B626412356E33510440E4D2E4262008C3CAF36BCE717064B752F21016B6CB46B` |
 | `18-central-tags-set-identity-original.md` | `6330CC70FE7920C2BA0DA5B4F85A9A29310F935530BDC837475DD8F81A8978B1` |
-| `19-ecosystem-master-original.md` (cópia LF, sem linha vazia final) | `D2E3DDD9E21798B7E629D7848E20A2D6F5278F2F593062E8DDA8DEEF3161EC80` |
 | `C:\Users\mpaii\.codex\attachments\dbcc3e73-3d46-4cc6-a021-2680bab85abc\pasted-text.txt` (Auxílio Financeiro, 40 blocos) | `EC9FA0507AC4CC2F43C1CAD93BF739A050488FB57A8584573273CB7AF70F75B2` |
-
-O Prompt Master do ecossistema foi reanexado em 28/08/2026. SHA-256 do anexo original:
-`797967256032CBA953CC3493D745E4706AD5EDC506EAF2D2AE68444B170B44A6`.
-Texto da cópia 19 comparado integralmente após normalização CRLF/LF e remoção de newline final;
-conteúdo equivalente. O texto-fonte contém as 65 seções completas; isso não significa implementação
-concluída. Cobertura em `../PROMPT_MASTER_COVERAGE_20260828.md`.

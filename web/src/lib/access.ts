@@ -195,7 +195,6 @@ const PUBLIC_ROUTES = new Set([
 
 /** Cada página real do route group `(command)` possui uma regra explícita. */
 const ROUTE_RULES: RouteRule[] = [
-  { path: "/activity", permissions: ["activity.view.self"] },
   { path: "/audit", permissions: ["decisions.view", "audit.read"] },
   { path: "/career", permissions: ["career.manage"] },
   { path: "/changes", permissions: ["changes.view"] },
@@ -211,7 +210,6 @@ const ROUTE_RULES: RouteRule[] = [
   { path: "/profile", permissions: [] },
   { path: "/qualifications", permissions: ["qualification.view.all"] },
   { path: "/readiness", permissions: ["operations.view"] },
-  { path: "/ranking", permissions: ["activity.view.all"] },
   { path: "/recruitment", permissions: ["recruitment.view"] },
   { path: "/recruitment/ai", permissions: ["recruitment.ai.config"] },
   { path: "/recruitment/blocks", permissions: ["recruitment.block.manage"] },
@@ -221,16 +219,12 @@ const ROUTE_RULES: RouteRule[] = [
   { path: "/recruits", permissions: ["recruitment.review"] },
   { path: "/registration", permissions: ["registration.view"] },
   { path: "/reports", permissions: ["reports.view"] },
-  { path: "/analytics", permissions: ["reports.view"] },
-  { path: "/neural-core", permissions: ["reports.view"] },
-  { path: "/qg3d", permissions: ["reports.view"] },
   { path: "/requests", permissions: ["admin.inbox.view"] },
   { path: "/security", permissions: ["security.manage"] },
   { path: "/settings", permissions: ["settings.manage"] },
   { path: "/shifts", permissions: ["shift.view.all"] },
   { path: "/tickets", permissions: ["ticket.view"] },
   { path: "/trainings", permissions: ["training.view.self"] },
-  { path: "/transfers", permissions: ["ticket.review", "recruitment.review"] },
 ];
 
 function normalizedPath(pathname: string): string {
@@ -248,10 +242,6 @@ export function canAccessPath(context: AccessContext, pathname: string): boolean
   }
   if (/^\/recruitment\/\d+$/.test(path)) return can(context, "recruitment.read");
   if (/^\/officer-candidacies\/\d+$/.test(path)) return can(context, "officer.review");
-  if (/^\/transfers\/\d+$/.test(path)) return canAny(context, ["ticket.review", "recruitment.review"]);
-  if (/^\/tickets\/\d+$/.test(path)) return can(context, "ticket.view");
-  if (/^\/changes\/\d+$/.test(path)) return can(context, "changes.view");
-  if (/^\/audit\/\d+$/.test(path)) return canAny(context, ["decisions.view", "audit.read"]);
   if (/^\/settings\/[^/]+$/.test(path)) return can(context, "settings.manage");
 
   const rule = ROUTE_RULES.find((candidate) => path === candidate.path);

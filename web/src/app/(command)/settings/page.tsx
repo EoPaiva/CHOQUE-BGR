@@ -31,12 +31,6 @@ const editableGeneral = [
   "recruit_min_valid_hours", "recruit_min_patrols", "recruit_min_evaluations",
   "recruit_required_courses",
   "recruitment_public_url", "recruitment_stale_warning_hours",
-  "discipline_adv_role_1_id", "discipline_adv_role_2_id", "discipline_adv_role_3_id",
-  "discord_primary_invite_url", "discord_recruitment_invite_url",
-  "activity_signal_window_days", "activity_low_threshold",
-  "activity_possible_inactivity_threshold", "activity_inactive_threshold",
-  "activity_weight_voice", "activity_weight_point", "activity_weight_message",
-  "activity_weight_interaction", "activity_weight_weekly_hours", "activity_weight_relevant",
 ];
 
 const channelKeys = [
@@ -45,7 +39,6 @@ const channelKeys = [
   "hierarchy_channel_id", "config_panel_channel_id", "personnel_admin_channel_id",
   "absence_panel_channel_id", "requests_panel_channel_id", "career_panel_channel_id",
   "discipline_panel_channel_id", "training_panel_channel_id", "activity_panel_channel_id",
-  "member_departure_alert_channel_id",
   "recruitment_panel_channel_id", "recruitment_queue_channel_id",
   "recruitment_notification_channel_id", "recruitment_approved_channel_id",
   "recruitment_rejected_channel_id", "ticket_panel_channel_id",
@@ -79,12 +72,12 @@ export default async function SettingsPage() {
       <div className="settings-grid">{editableGeneral.map((key) => {
         const value = byKey[key]; const valueType = typeOf(value);
         return <form action={updateGeneralSetting} className="setting-row" key={key}><div><strong>{label(key)}</strong><span>{data.general.find((item) => item.setting_key === key)?.source}</span></div><input type="hidden" name="key" value={key} /><input type="hidden" name="valueType" value={valueType} />
-          {valueType === "boolean" ? <select aria-label={`Valor de ${label(key)}`} name="value" defaultValue={String(value)}><option value="true">Ativo</option><option value="false">Inativo</option></select> : <input aria-label={`Valor de ${label(key)}`} name="value" defaultValue={printable(value)} type={valueType === "number" ? "number" : "text"} />}
+          {valueType === "boolean" ? <select name="value" defaultValue={String(value)}><option value="true">Ativo</option><option value="false">Inativo</option></select> : <input name="value" defaultValue={printable(value)} type={valueType === "number" ? "number" : "text"} />}
           <button className="button button-secondary compact" type="submit">Salvar</button></form>;
       })}</div>
     </section>
     <section className="command-section settings-section"><SectionHeader index="02" title="Canais e painéis" meta={`${textChannels.length} canais sincronizados do Discord`} />
-      <div className="settings-grid">{channelKeys.map((key) => <form action={updateChannelSetting} className="setting-row" key={key}><div><strong>{label(key)}</strong><span>Registry Discord</span></div><input type="hidden" name="key" value={key} /><select aria-label={`Canal para ${label(key)}`} name="resourceId" defaultValue={String(byKey[key] ?? "")} required><option value="" disabled>Selecione um canal</option>{textChannels.map((channel) => <option key={String(channel.resource_id)} value={String(channel.resource_id)}>{String(channel.name)}</option>)}</select><button className="button button-secondary compact" type="submit">Vincular</button></form>)}</div>
+      <div className="settings-grid">{channelKeys.map((key) => <form action={updateChannelSetting} className="setting-row" key={key}><div><strong>{label(key)}</strong><span>Registry Discord</span></div><input type="hidden" name="key" value={key} /><select name="resourceId" defaultValue={String(byKey[key] ?? "")} required><option value="" disabled>Selecione um canal</option>{textChannels.map((channel) => <option key={String(channel.resource_id)} value={String(channel.resource_id)}>{String(channel.name)}</option>)}</select><button className="button button-secondary compact" type="submit">Vincular</button></form>)}</div>
     </section>
     <section className="command-section settings-section"><SectionHeader index="03" title="Patentes e RBAC" meta={`${data.ranks.length} níveis cadastrados`} />
       <div className="rank-settings">{data.ranks.map((rank) => <form action={updateRankSetting} className="rank-setting-row" key={String(rank.id)}><code>{String(rank.level).padStart(2, "0")}</code><input type="hidden" name="rankId" value={String(rank.id)} /><label>Patente<input name="name" defaultValue={String(rank.name)} required /></label><label>Sigla<input name="prefix" defaultValue={String(rank.prefix ?? "")} /></label><label>Nível<input name="level" type="number" defaultValue={String(rank.level)} required /></label><label>Cargo Discord<select name="discordRoleId" defaultValue={String(rank.discord_role_id ?? "")}><option value="">Sem vínculo</option>{roles.map((role) => <option value={String(role.resource_id)} key={String(role.resource_id)}>{String(role.name)}</option>)}</select></label><label>Perfil<select name="rbacProfile" defaultValue={String(rank.rbac_profile)}>{["CANDIDATO", "RECRUTA", "MEMBRO", "GRADUADO", "INSTRUTOR", "SUPERVISOR", "COMANDO", "ALTO_COMANDO", "ADMINISTRADOR"].map((profile) => <option key={profile}>{profile}</option>)}</select></label><input type="hidden" name="active" value={String(Boolean(rank.active))} /><button className="button button-secondary compact" type="submit">Atualizar</button></form>)}</div>

@@ -13,9 +13,8 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { recruitmentCandidateFetch, recruitmentPublicFetch } from "@/lib/api";
-import { getRecruitmentCandidateIdentity } from "@/lib/identity";
+import { getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "@/lib/identity";
 
-import { loginForRecruitment } from "../login/actions";
 import { startRecruitmentApplication } from "./actions";
 
 export const metadata: Metadata = {
@@ -33,6 +32,7 @@ type Campaign = {
   closes_at: number | null;
   minimum_age: number;
   maximum_applications: number | null;
+  question_count: number;
 };
 
 type Eligibility = {
@@ -55,60 +55,35 @@ const steps = [
   {
     number: "01",
     title: "Identificação",
-    description: "Informe somente os dados necessários para localizar sua ficha no Discord e no BGR.",
-    meta: "Conta Discord e dados BGR",
+    description: "Informe somente os dados necessários para abrir sua ficha no BGR.",
+    meta: "cerca de 2 min",
   },
   {
     number: "02",
-    title: "Requisitos",
-    description: "Confira idade mínima, identidade e dados exigidos pela campanha ativa.",
-    meta: "Regras da campanha",
+    title: "Avaliação operacional",
+    description: "Responda às questões da campanha sobre Roleplay policial, regras e postura.",
+    meta: "cerca de 6 a 9 min",
   },
   {
     number: "03",
-    title: "Avaliação",
-    description: "Responda às questões publicadas sobre Roleplay policial, comunicação e códigos Q.",
-    meta: "Progresso salvo pelo sistema",
-  },
-  {
-    number: "04",
-    title: "Revisão",
-    description: "Confira o preenchimento antes de confirmar o envio definitivo.",
-    meta: "Conferência do candidato",
-  },
-  {
-    number: "05",
-    title: "Envio",
-    description: "A candidatura recebe protocolo e segue para análise humana do Comando.",
-    meta: "Acompanhamento por protocolo",
+    title: "Análise humana",
+    description: "O Comando confere o alistamento, registra a decisão e atualiza o protocolo no Discord.",
+    meta: "acompanhamento por protocolo",
   },
 ];
 
-function campaignClosingLabel(campaign: Campaign | null) {
-  if (!campaign) return "Indisponível";
-  if (!campaign.closes_at) return "Sem encerramento programado";
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "long",
-    timeStyle: "short",
-    timeZone: "America/Sao_Paulo",
-  }).format(new Date(campaign.closes_at));
-}
-
 export default async function RecruitmentLandingPage() {
-  const identity = await getRecruitmentCandidateIdentity();
+  const identity = await getRecruitmentGuestIdentity() ?? await getRecruitmentCandidateIdentity();
   let campaign: Campaign | null = null;
   let eligibility: Eligibility | null = null;
   let unavailable = "";
   try {
     campaign = (await recruitmentPublicFetch<{ campaign: Campaign | null }>("/v1/recruitment/current")).campaign;
-    if (identity) eligibility = await recruitmentCandidateFetch<Eligibility>("/v1/recruitment/eligibility");
+    if (identity) eligibility = await recruitmentCandidateFetch<Eligibility>("/v1/recruitment/eligibility", {}, { preferGuest: true });
   } catch {
     unavailable = "A Central de Recrutamento não respondeu. Nenhuma candidatura foi iniciada ou alterada.";
   }
   const open = campaign?.status === "OPEN";
-  const minimumAge = campaign ? campaign.minimum_age : 13;
-  const minimumAgeLabel = campaign ? `${campaign.minimum_age} anos` : "Definida pela campanha";
-  const closingLabel = campaignClosingLabel(campaign);
   const activeApplication = eligibility?.active_application;
   const primaryHref = activeApplication
     ? activeApplication.status === "DRAFT"
@@ -116,8 +91,6 @@ export default async function RecruitmentLandingPage() {
       : "/minha-candidatura"
     : "#candidatura";
   const primaryLabel = activeApplication ? "Continuar candidatura" : "Iniciar candidatura";
-  const primaryInvite = process.env.NEXT_PUBLIC_DISCORD_PRIMARY_INVITE_URL;
-  const recruitmentInvite = process.env.NEXT_PUBLIC_DISCORD_RECRUITMENT_INVITE_URL;
 
   return (
     <main className="recruitment-shell recruitment-redesign">
@@ -131,8 +104,6 @@ export default async function RecruitmentLandingPage() {
         <nav aria-label="Navegação do recrutamento">
           <Link href="/minha-candidatura"><Search size={14} /> Consultar candidatura</Link>
           {identity && <Link href="/dashboard">Centro de Comando</Link>}
-          {primaryInvite && <a href={primaryInvite} target="_blank" rel="noreferrer">Discord Principal</a>}
-          {recruitmentInvite && <a href={recruitmentInvite} target="_blank" rel="noreferrer">Discord Recrutamento</a>}
         </nav>
       </header>
 
@@ -146,7 +117,7 @@ export default async function RecruitmentLandingPage() {
           <h1>Seu primeiro passo<br /><strong>começa pela postura.</strong></h1>
           <p className="enlistment-lead">
             Entre para a CHOQUE - BGR por um processo direto, transparente e feito para respeitar
-            seu tempo. Você avança no seu ritmo e acompanha o resultado pelo protocolo.
+            seu tempo. Você conclui tudo em poucos minutos e acompanha o resultado pelo protocolo.
           </p>
           <div className="enlistment-actions">
             <Link className="enlistment-primary-action" href={primaryHref}>
@@ -156,7 +127,7 @@ export default async function RecruitmentLandingPage() {
               <Search size={16} /> Já me candidatei
             </Link>
           </div>
-          <div className="enlistment-time"><Clock3 size={17} /><span><strong>Idade mínima: {minimumAgeLabel}</strong> • sem anexos</span></div>
+          <div className="enlistment-time"><Clock3 size={17} /><span><strong>8 a 12 minutos</strong> para concluir • sem anexos</span></div>
         </div>
         <aside className="enlistment-brief">
           <span className="enlistment-serial">DIRETRIZ / 01</span>
@@ -165,35 +136,18 @@ export default async function RecruitmentLandingPage() {
           </div>
           <h2>O que você precisa</h2>
           <ul>
-            <li><Check size={15} /> Conta Discord confirmada por OAuth</li>
+            <li><Check size={15} /> Idade mínima da campanha</li>
             <li><Check size={15} /> Nick e ID utilizados no BGR</li>
-            <li><Check size={15} /> Idade mínima: {minimumAgeLabel}</li>
+            <li><Check size={15} /> Noções de RP policial e códigos Q</li>
           </ul>
-          <p>REQUISITOS DA CAMPANHA <i /> 1 PROTOCOLO</p>
+          <p>{campaign?.question_count ?? 0} QUESTÕES <i /> 3 ETAPAS <i /> 1 PROTOCOLO</p>
         </aside>
         <a className="enlistment-scroll" href="#como-funciona"><ArrowDown size={16} /> Entenda o processo</a>
       </section>
 
-      <section className="recruitment-requirements" id="requisitos" aria-labelledby="requirements-title">
-        <header>
-          <span className="technical-index">ETAPA / REQUISITOS</span>
-          <h2 id="requirements-title">Confira antes de iniciar.</h2>
-          <p>Estas condições vêm da campanha ativa e das regras aplicadas pelo sistema.</p>
-        </header>
-        <dl>
-          <div><dt>Campanha</dt><dd>{campaign?.name ?? "Nenhuma campanha disponível"}</dd></div>
-          <div><dt>Idade mínima</dt><dd>{minimumAgeLabel}</dd></div>
-          <div><dt>Encerramento</dt><dd>{closingLabel}</dd></div>
-          <div><dt>Identidade</dt><dd>Conta Discord confirmada por OAuth</dd></div>
-          <div><dt>Dados necessários</dt><dd>Nick, ID BGR e idade</dd></div>
-          <div><dt>Presença no servidor</dt><dd>Não é obrigatória para iniciar</dd></div>
-        </dl>
-        <a className="enlistment-secondary-action" href="#candidatura">Li os requisitos <ArrowRight size={16} /></a>
-      </section>
-
       <section className="enlistment-process" id="como-funciona" aria-labelledby="process-title">
         <header>
-          <span className="technical-index">PROCESSO / 05 ETAPAS</span>
+          <span className="technical-index">PROCESSO / 03 ETAPAS</span>
           <h2 id="process-title">Simples do início ao resultado.</h2>
           <p>Uma etapa por vez, sem telas desnecessárias e sem repetir informações.</p>
         </header>
@@ -233,30 +187,13 @@ export default async function RecruitmentLandingPage() {
                 <div><h3>Candidatura em andamento</h3><p>Protocolo <strong>{activeApplication.protocol}</strong> • {activeApplication.status}</p></div>
                 <Link className="button button-primary" href={primaryHref}>Continuar <ArrowRight size={16} /></Link>
               </div>
-            ) : open && !identity ? (
-              <div className="candidate-login">
-                <ShieldCheck size={28} />
-                <div>
-                  <h3>Confirme sua conta Discord</h3>
-                  <p>O Discord informa sua identidade com segurança. Você não precisa estar no servidor para iniciar.</p>
-                </div>
-                <form action={loginForRecruitment}>
-                  <button className="button button-primary" type="submit">Continuar com Discord</button>
-                </form>
-              </div>
-            ) : open && identity && eligibility?.eligible === true ? (
+            ) : open && (!identity || eligibility?.eligible === true) ? (
               <form action={startRecruitmentApplication} className="candidate-start-form">
-                <div className="candidate-login wide-field">
-                  <ShieldCheck size={24} />
-                  <div>
-                    <h3>Conta Discord confirmada</h3>
-                    <p><strong>{identity.globalName ?? identity.username}</strong> • ID {identity.discordId}</p>
-                    <small>{identity.guildVerified ? "Presença no servidor confirmada" : "Conta externa ao servidor — candidatura permitida"}</small>
-                  </div>
-                </div>
+                <label>ID do Discord<input inputMode="numeric" name="discordId" placeholder="Ex.: 123456789012345678" required pattern="[0-9]{15,22}" /></label>
+                <label>Nome no Discord<input autoComplete="username" name="discordUsername" placeholder="Seu nome ou usuário no Discord" required minLength={2} maxLength={100} /></label>
                 <label>Nick no servidor BGR<input autoComplete="nickname" name="candidateNick" placeholder="Seu nick no jogo" required minLength={2} maxLength={80} /></label>
                 <label>ID no servidor BGR<input inputMode="numeric" name="bgrId" placeholder="Seu ID" required maxLength={40} /></label>
-                <label>Idade<input aria-describedby="minimum-age-help" inputMode="numeric" name="age" required min={minimumAge} max={100} type="number" /><small id="minimum-age-help">Mínimo desta campanha: {minimumAge} anos.</small></label>
+                <label>Idade<input inputMode="numeric" name="age" required min={13} max={100} type="number" /></label>
                 <label className="consent-field"><input name="consent" required type="checkbox" value="accepted" /><span>Confirmo que os dados são verdadeiros e autorizo seu uso somente para recrutamento, auditoria e ingresso na CHOQUE - BGR.</span></label>
                 <button className="enlistment-primary-action" type="submit">Avançar para a avaliação <ArrowRight size={17} /></button>
               </form>

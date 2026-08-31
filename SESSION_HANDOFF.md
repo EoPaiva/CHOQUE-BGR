@@ -8,7 +8,9 @@
 - Validação local atual: **642 testes Python**, **104 testes Web**, lint, typecheck e build aprovados.
 - Promoção para `main` concluída após os gates; não fazer novo merge sem mudança funcional validada.
 - Pendências externas separadas: smoke humano de nova candidatura REC2, cinco eventos históricos do
-  servidor principal com `Unknown Channel`, rotação de credenciais/MFA e decisões de Supabase/MTA.
+  servidor principal com `Unknown Channel` e decisão de Supabase/PostgreSQL.
+- Decisão do proprietário: não rotacionar credenciais nesta etapa; não solicitar novamente. A integração
+  MTA está fora do escopo e não deve ser reaberta.
 
 ## Trabalho preservado deste PC — Neural Core demonstrativo — 2026-08-31
 

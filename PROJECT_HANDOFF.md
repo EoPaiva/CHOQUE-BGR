@@ -2299,8 +2299,9 @@ Programa Web. Tudo continua na ordem de
   `READY` e alias `https://choquebgr.online` foi atualizado; `/status` e `/recruitment` responderam HTTP 200.
 - No banco do REC2, `recruitment_review_channel_id`, `recruitment_notification_channel_id` e
   `recruitment_queue_channel_id` estão configurados para o canal de recrutamento; o outbox confirmou 47
-  eventos `RECRUITMENT_APPLICATION_SUBMITTED` concluídos. Não foi alterada a regra de desligamento
-  automático nem a sincronização entre os servidores.
+  eventos `RECRUITMENT_APPLICATION_SUBMITTED` concluídos. O canal Mesa de Análise confirmado pelo
+  proprietário é `1541938757203402813`. Não foi alterada a regra de desligamento automático nem a
+  sincronização entre os servidores.
 - Permanecem cinco eventos históricos de `RECRUITMENT_APPLICATION_SUBMITTED`/`PUBLIC_STATUS` falhos no
   servidor principal com `Unknown Channel`; eles não pertencem ao REC2 e não foram reprocessados para
   evitar mensagens duplicadas. Os settings do principal apontam para IDs antigos ausentes do registro

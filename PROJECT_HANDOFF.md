@@ -2416,3 +2416,13 @@ Programa Web. Tudo continua na ordem de
   elimina a fonte de rajadas de 429 durante o boot.
 - Estados públicos antigos seguem a mesma proteção por `updated_at`; somente candidaturas realmente alteradas
   na janela recente podem provocar nova mensagem/edição após uma recuperação.
+
+### Publicação da proteção — 2026-08-31 21:57 UTC
+
+- Commits `5f0ed96`, `a2bf35f`, `98f4841`, `5de059e` e `17be244` foram promovidos para `main`.
+- O backend foi publicado via `deploy_discloud_staged.ps1` e reiniciado após preflight Python completo;
+  o build web do gate ficou bloqueado por `EPERM` do OneDrive em artefato `.next` temporário, sem relação
+  com o código. O frontend não foi alterado nesta publicação.
+- Pós-restart: Discloud `choque-bgr-api` Online, dois servidores Discord conectados, `CHECK_OK`, `/health`
+  HTTP 200 e memória estável em ~209 MB após mais de um minuto. Não foram observados novos encerramentos
+  de processo; avisos 429 remanescentes são retries de ações antigas fora do fluxo de recuperação protegido.

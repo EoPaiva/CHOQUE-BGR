@@ -2335,5 +2335,23 @@ Programa Web. Tudo continua na ordem de
 - Backup pré-deploy: ZIP SHA-256 `5E604F2E51C60C2FCF704A82E67021B6CC1E640C0F3880B33F8C8DB83E49CBBC`.
   O snapshot estava íntegro antes da alteração; nenhuma aprovação foi repetida automaticamente.
 - Commit `d69bc01` promovido a `main`, publicado na Discloud e reiniciado. Produção confirmou `CHECK_OK`,
-  migration 77, colunas presentes, app Online e `/health` HTTP 200. A candidatura 139 permanece
-  `UNDER_REVIEW` até nova aprovação manual.
+  migration 77, colunas presentes, app Online e `/health` HTTP 200. A candidatura 139 aguardava nova
+  aprovação manual naquele checkpoint; depois foi aprovada e registrada na seção seguinte.
+
+## Correção de entrega da aprovação 139 — 2026-08-31
+
+- A nova tentativa aprovou a candidatura 139 (`APPROVED`, `decided_by=395061579101503491`). O erro
+  posterior não era da decisão: os eventos herdados apontavam para a guilda principal
+  `1146622062895579186`, cujos canais antigos retornavam `404 Unknown Channel`.
+- Backup operacional feito antes da alteração de roteamento em
+  `C:\Users\mateu\AppData\Local\Temp\choque-prod-backup-routing-20260831T172236Z`;
+  ZIP SHA-256 `220CAE922B7B710FF1AA4A9EB19E88E142030CA54061395FE1A9A3AFC563568B`.
+- Destinos de recrutamento da guilda legada foram atualizados somente para os canais ativos da REC2:
+  Mesa `1541938757203402813`, Aprovados `1541938758151315566` e status público
+  `1541938756448428057`. Canais de servidor principal/setagem e regras de desligamento não foram alterados.
+- Reprocessados somente os quatro eventos que estavam `FAILED` (`201808`, `202575`, `202576`, `202577`);
+  eventos `COMPLETED`/coalescidos não foram repetidos. Outbox confirmou todos como `COMPLETED`, com
+  mensagens reais verificadas: Mesa `1544080651479683173` e `1544080654176624784`, Aprovados
+  `1544080656189890661`, status público `1544080660665208904`.
+- Nenhuma credencial foi rotacionada; não há integração MTA envolvida. A sincronização de membro Discord
+  permanece uma etapa separada caso o candidato não esteja disponível no servidor no momento da execução.

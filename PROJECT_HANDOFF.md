@@ -2284,6 +2284,11 @@ Programa Web. Tudo continua na ordem de
 - Commits publicados em `Desenvolvimento`: `1f4ad3f`, `e317942`, `bd9838c`, `8b1c4c5`.
 - Validação: 46 testes Command Center/cutover, 41 testes de recrutamento, 5 testes web do contrato,
   typecheck, lint dos arquivos alterados e `main.py --check` aprovados.
-- Pendente operacional: publicar frontend/API no ambiente de produção e confirmar no banco do REC2
-  os settings `recruitment_review_channel_id` (ou `recruitment_notification_channel_id` /
-  `recruitment_queue_channel_id`). Sem esse ID, o outbox mantém o evento pendente e não envia mensagem.
+- Backend publicado na Discloud `choque-bgr-api` em 2026-08-31; backup pré-publicação SHA-256
+  `4EEECD632ED4D4BC0C39E2F7AEF32302325927D1ABB044925AACC38700C54DD5`, restart concluído, status
+  Online estável e logs com `GET /health` HTTP 200. O bot confirmou conexão nas duas guildas.
+- Frontend Vercel ainda pendente: CLI retornou `Not authorized`. Não declarar produção completa até novo
+  login/autorização e deploy do diretório `web`.
+- Confirmar no banco do REC2 os settings `recruitment_review_channel_id` (ou
+  `recruitment_notification_channel_id` / `recruitment_queue_channel_id`). Sem esse ID, o outbox mantém
+  evento pendente e não envia mensagem.

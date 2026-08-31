@@ -16,9 +16,9 @@ Discord, com Centro de Comando Web sobre as mesmas regras de domínio.
 continuam humanas; toda mutação relevante é autorizada no backend, persistida com auditoria e
 sincronizada com o Discord de forma recuperável.
 
-**Status geral:** sistema amplo já operado em produção, com evolução local incremental. O código
-local possui migrations até a versão 53. O último estado de produção registrado na documentação do
-repositório é a migration 46; isso não foi revalidado ao vivo nesta inicialização.
+**Status geral:** sistema amplo já operado em produção, com evolução incremental. O código possui
+migrations até a versão 75; a migration 75 e a tabela de avaliações práticas foram confirmadas no
+runtime de produção em 2026-08-31 após reparo de um snapshot incompleto.
 
 ## 2. Stack
 
@@ -238,8 +238,8 @@ handoff.
 
 ### Em desenvolvimento / validação
 
-- Auditoria na máquina principal dos blocos locais, seguida de eventual rollout somente após gates e
-  autorização explícita.
+- Promoção dos commits de `Desenvolvimento` para `main`, após revisão dos gates verdes; a produção já
+  recebeu o corte equivalente, mas `origin/main` ainda está 16 commits atrás.
 - A fundação transversal da Fase 58 foi publicada, mas a auditoria integral dos Prompts Masters
   demonstrou que a fase permanece parcial: jornada pública, regressão visual autenticada e várias
   superfícies administrativas ainda precisam de redesign estrutural. A execução completa está em

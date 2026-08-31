@@ -1,5 +1,15 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — produção REC2 reparada e gates verdes — 2026-08-31
+
+- Branch de trabalho: `Desenvolvimento`, commit `5cc39f3`; `origin/main` está 16 commits atrás.
+- Correção de produção: migration 75 recriou `recruitment_practical_assessments`; Discloud Online,
+  Vercel `dpl_2m84PGuGXsxdN5Cv4EQ91aaaFYxX` READY e REC2 com outbox configurado.
+- Validação local atual: **642 testes Python**, **104 testes Web**, lint, typecheck e build aprovados.
+- Próxima ação segura: revisar e promover o conjunto validado para `main`.
+- Pendências externas separadas: smoke humano de nova candidatura REC2, cinco eventos históricos do
+  servidor principal com `Unknown Channel`, rotação de credenciais/MFA e decisões de Supabase/MTA.
+
 ## Trabalho preservado deste PC — Neural Core demonstrativo — 2026-08-31
 
 - O grafo 2D demonstrativo foi preservado durante a atualização para a `origin/main` mais recente.

@@ -1861,8 +1861,9 @@ async def test_recruitment_notification_embed_uses_central_branding(
 
 def test_recruitment_approval_dm_contains_required_links_and_guidance() -> None:
     assert "🪖 **CHOQUE — CANDIDATURA APROVADA**" in RECRUITMENT_APPROVAL_DM
-    assert "https://choquebgr.online/discord" in RECRUITMENT_APPROVAL_DM
-    assert "1541021232479084574" in RECRUITMENT_APPROVAL_DM
+    assert "<https://choquebgr.online/discord>" in RECRUITMENT_APPROVAL_DM
+    assert "<https://discord.com/channels/1146622062895579186/1541021232479084574>" in RECRUITMENT_APPROVAL_DM
+    assert "](https://" not in RECRUITMENT_APPROVAL_DM
     assert "regulamento e das regras da corporação" in RECRUITMENT_APPROVAL_DM
 
 

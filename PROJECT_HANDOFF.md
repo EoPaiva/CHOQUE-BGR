@@ -2287,8 +2287,9 @@ Programa Web. Tudo continua na ordem de
 - Backend publicado na Discloud `choque-bgr-api` em 2026-08-31; backup pré-publicação SHA-256
   `4EEECD632ED4D4BC0C39E2F7AEF32302325927D1ABB044925AACC38700C54DD5`, restart concluído, status
   Online estável e logs com `GET /health` HTTP 200. O bot confirmou conexão nas duas guildas.
-- Frontend Vercel ainda pendente: CLI retornou `Not authorized`. Não declarar produção completa até novo
-  login/autorização e deploy do diretório `web`.
+- Frontend publicado na Vercel após selecionar o escopo correto `eopaivas-projects` (a primeira tentativa
+  sem `--scope` retornou `Not authorized`). Deployment `dpl_2m84PGuGXsxdN5Cv4EQ91aaaFYxX` ficou
+  `READY` e alias `https://choquebgr.online` foi atualizado; `/status` e `/recruitment` responderam HTTP 200.
 - Confirmar no banco do REC2 os settings `recruitment_review_channel_id` (ou
   `recruitment_notification_channel_id` / `recruitment_queue_channel_id`). Sem esse ID, o outbox mantém
   evento pendente e não envia mensagem.

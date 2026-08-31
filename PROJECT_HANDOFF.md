@@ -2304,3 +2304,5 @@ Programa Web. Tudo continua na ordem de
 - Permanecem cinco eventos históricos de `RECRUITMENT_APPLICATION_SUBMITTED`/`PUBLIC_STATUS` falhos no
   servidor principal com `Unknown Channel`; eles não pertencem ao REC2 e não foram reprocessados para
   evitar mensagens duplicadas. A correção desse canal antigo fica pendente de decisão operacional.
+- Após os gates completos, `Desenvolvimento` foi promovida para `main` no SHA `f3e955f`; nenhuma alteração
+  funcional adicional foi feita depois da validação.

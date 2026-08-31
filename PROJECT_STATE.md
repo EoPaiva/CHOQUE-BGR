@@ -238,8 +238,8 @@ handoff.
 
 ### Em desenvolvimento / validação
 
-- Promoção dos commits de `Desenvolvimento` para `main`, após revisão dos gates verdes; a produção já
-  recebeu o corte equivalente, mas `origin/main` ainda está 16 commits atrás.
+- Promoção de `Desenvolvimento` para `main` concluída no SHA `f3e955f` após gates verdes; a produção já
+  recebeu o corte funcional equivalente.
 - A fundação transversal da Fase 58 foi publicada, mas a auditoria integral dos Prompts Masters
   demonstrou que a fase permanece parcial: jornada pública, regressão visual autenticada e várias
   superfícies administrativas ainda precisam de redesign estrutural. A execução completa está em

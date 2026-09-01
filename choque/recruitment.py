@@ -3235,9 +3235,10 @@ class RecruitmentService:
         """Project an approved REC identity into its canonical guild.
 
         The satellite keeps its own row and Discord roles.  The canonical guild
-        receives a separate member/Portaria row mapped by rank level.  Existing
-        higher ranks are preserved and a conflicting BGR identity is routed to
-        human review instead of being overwritten.
+        receives a separate member/Portaria row mapped by rank level.  Once the
+        canonical member exists, its current rank is authoritative (including a
+        demotion) and a conflicting BGR identity is routed to human review
+        instead of being overwritten.
         """
         satellite_guild_id = int(application["guild_id"])
         cursor = await connection.execute(
@@ -3373,12 +3374,12 @@ class RecruitmentService:
         selected_rank_level = int(source_rank["level"])
         if current_member and current_member["rank_id"] is not None:
             cursor = await connection.execute(
-                "SELECT level FROM ranks WHERE id=? AND guild_id=?",
+                "SELECT id, level FROM ranks WHERE id=? AND guild_id=? AND active=1",
                 (int(current_member["rank_id"]), source_guild_id),
             )
             current_rank = await cursor.fetchone()
-            if current_rank and int(current_rank["level"]) > selected_rank_level:
-                selected_rank_id = int(current_member["rank_id"])
+            if current_rank:
+                selected_rank_id = int(current_rank["id"])
                 selected_rank_level = int(current_rank["level"])
 
         cursor = await connection.execute(

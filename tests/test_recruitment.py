@@ -917,6 +917,113 @@ async def test_member_join_backfill_imports_previously_approved_rec_identity(
 
 
 @pytest.mark.asyncio
+async def test_member_rejoin_preserves_canonical_demoted_rank(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    settings = SettingsService(database)
+    service.audit.settings = settings
+    canonical_guild_id = GUILD_ID + 1
+    now = recruitment_bundle["clock"]()
+    satellite_captain_id = await database.execute(
+        """
+        INSERT INTO ranks(guild_id, name, prefix, level, rbac_profile, created_at)
+        VALUES (?, 'Capitao', 'CAP', 2, 'COMANDO', ?)
+        """,
+        (GUILD_ID, now),
+    )
+    canonical_recruit_id = await database.execute(
+        """
+        INSERT INTO ranks(guild_id, name, prefix, level, rbac_profile, created_at)
+        VALUES (?, 'Recruta', 'REC', 1, 'MEMBRO', ?)
+        """,
+        (canonical_guild_id, now),
+    )
+    canonical_captain_id = await database.execute(
+        """
+        INSERT INTO ranks(guild_id, name, prefix, level, rbac_profile, created_at)
+        VALUES (?, 'Capitao', 'CAP', 2, 'COMANDO', ?)
+        """,
+        (canonical_guild_id, now),
+    )
+    campaign = await service.current_campaign(GUILD_ID)
+    assert campaign
+    await service.update_campaign(
+        GUILD_ID,
+        int(campaign["id"]),
+        ADMIN_ID,
+        {
+            "name": campaign["name"],
+            "status": "OPEN",
+            "opens_at": None,
+            "closes_at": None,
+            "cooldown_days": 30,
+            "minimum_age": 16,
+            "maximum_applications": None,
+            "initial_rank_id": satellite_captain_id,
+            "candidate_role_id": None,
+            "interview_channel_id": None,
+        },
+    )
+    await settings.set(GUILD_ID, "identity_source_guild_id", canonical_guild_id, ADMIN_ID)
+
+    application = await _start(service)
+    await database.execute(
+        """
+        UPDATE recruitment_application_questions
+        SET status='SUBMITTED', final_answer_json='"Resposta de teste"', submitted_at=?
+        WHERE application_id=?
+        """,
+        (recruitment_bundle["clock"](), application["id"]),
+    )
+    await service.submit_application(GUILD_ID, CANDIDATE_ID, int(application["id"]), 1)
+    assigned = await service.assign(GUILD_ID, int(application["id"]), ADMIN_ID, 2)
+    await service.decide(
+        GUILD_ID,
+        int(application["id"]),
+        ADMIN_ID,
+        int(assigned["version"]),
+        approved=True,
+        internal_reason="Requisitos conferidos",
+        candidate_message="Aprovado.",
+    )
+    imported = await database.fetchone(
+        "SELECT rank_id FROM members WHERE guild_id=? AND discord_id=?",
+        (canonical_guild_id, CANDIDATE_ID),
+    )
+    assert int(imported["rank_id"]) == canonical_captain_id
+
+    await database.execute(
+        """
+        UPDATE members
+        SET rank_id=?, rank_sync_status='SYNCED', updated_at=?
+        WHERE guild_id=? AND discord_id=?
+        """,
+        (
+            canonical_recruit_id,
+            recruitment_bundle["clock"](),
+            canonical_guild_id,
+            CANDIDATE_ID,
+        ),
+    )
+
+    reimported = await service.import_approved_identity_to_source(
+        canonical_guild_id,
+        CANDIDATE_ID,
+        actor_id=ADMIN_ID,
+    )
+    registration = await database.fetchone(
+        "SELECT access_tier FROM registration_gate_records WHERE guild_id=? AND discord_id=?",
+        (canonical_guild_id, CANDIDATE_ID),
+    )
+
+    assert reimported is not None
+    assert int(reimported["rank_id"]) == canonical_recruit_id
+    assert registration["access_tier"] == "RECRUIT"
+
+
+@pytest.mark.asyncio
 async def test_rec_import_routes_existing_bgr_owner_to_review_without_overwrite(
     recruitment_bundle,
 ) -> None:

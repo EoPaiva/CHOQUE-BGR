@@ -1,5 +1,18 @@
 # PROJECT HANDOFF
 
+## Rebaixamento preservado após reentrada pelo REC2 — desenvolvimento local em 2026-09-01
+
+- A importação de uma candidatura aprovada do servidor de recrutamento para o servidor principal
+  não sobrescreve mais a patente de um membro canônico já existente. A patente equivalente do REC2
+  continua sendo usada somente na criação inicial do cadastro principal.
+- Isso impede que uma reentrada restaure uma patente antiga do REC2 e faça a Portaria adicionar o
+  cargo superior novamente após um rebaixamento válido no servidor principal.
+- O teste de regressão reproduz `Capitão -> Recruta -> reentrada`: a primeira importação recebe a
+  patente inicial correta e a reimportação preserva `Recruta`, incluindo o nível de acesso coerente.
+- Gates locais: 105 testes relacionados e 669 testes completos, Ruff, compileall,
+  `main.py --check` (`migration=80`) e diff-check aprovados.
+- Nenhum deploy, migration, alteração no Discord real ou reparo de dados foi executado neste corte.
+
 ## Convocações de cursos com prazo durável — desenvolvimento local em 2026-09-01
 
 - A migration 80 adiciona o agregado `course_staff_invitations`; o SQLite passa a ser a fonte do

@@ -1,5 +1,19 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — patente canônica protegida contra reimportação do REC2 — 2026-09-01
+
+- Corrigida a causa que restaurava cargos depois de rebaixamentos: para membro já existente no
+  servidor principal, a patente canônica atual passa a ser sempre preservada, independentemente de
+  ser maior ou menor que a patente ainda registrada no REC2.
+- A patente do REC2 continua mapeada por nível somente ao criar o cadastro canônico pela primeira
+  vez. Conflitos de Discord/ID BGR continuam indo para revisão humana.
+- Regressão coberta em `tests/test_recruitment.py` pelo cenário `Capitão -> Recruta -> reentrada`.
+- Validação: 105 testes relacionados e suíte completa com 669 testes; Ruff,
+  compileall, `main.py --check` em migration 80 e `git diff --check` passaram.
+- Produção não foi alterada. O membro diagnosticado ainda requer reparo operacional separado após
+  eventual publicação do código, sem inferir automaticamente qual patente final deve permanecer.
+- Arquivos locais alheios (`uv.lock` e diretórios temporários) permanecem fora do corte.
+
 ## Checkpoint atual — timeout durável das convocações de cursos — 2026-09-01
 
 - Branches `main` e `Desenvolvimento` alinhadas no remoto em `2cbe3f3`; implementação em `dd04b72`.

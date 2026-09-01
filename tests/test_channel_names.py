@@ -16,6 +16,7 @@ from choque.channel_names import (
     normalize_channel_label,
 )
 from scripts.remodel_discord_layout import CATEGORY_SPECS, CHANNEL_SPECS
+from scripts.standardize_command_roles import target_role_name
 from scripts.standardize_auxiliary_roles import (
     AUXILIARY_ROLE_EMOJIS,
 )
@@ -34,6 +35,11 @@ def test_role_name_uses_same_small_caps_font_without_channel_separator() -> None
     assert format_role_name("COMANDANTE GERAL", "👑") == "👑 ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ ɢᴇʀᴀʟ"
     assert format_role_name("SUB COMANDANTE", "⭐") == "⭐ ꜱᴜʙ ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ"
     assert format_role_name("TÁTICO", "🚓") == "🚓 ᴛᴀᴛɪᴄᴏ"
+
+
+def test_command_role_standardizer_accepts_legacy_compound_labels() -> None:
+    assert target_role_name("Subcomandante") == "⭐ ꜱᴜʙ ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ"
+    assert target_role_name("Comandante-Geral") == "👑 ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ ɢᴇʀᴀʟ"
 
 
 def test_rank_roles_have_stable_function_emojis_and_small_caps_names() -> None:

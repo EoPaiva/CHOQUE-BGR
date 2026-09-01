@@ -19,6 +19,10 @@ COMMAND_ROLE_LABELS = {
     "comandante": ("🌟", "COMANDANTE"),
     "sub comandante": ("⭐", "SUB COMANDANTE"),
 }
+COMMAND_ROLE_ALIASES = {
+    "comandantegeral": "comandante geral",
+    "subcomandante": "sub comandante",
+}
 
 
 def discord_request(path: str, token: str, *, method: str = "GET", body: dict | None = None):
@@ -43,6 +47,13 @@ def desired_role_names() -> dict[str, str]:
     }
 
 
+def target_role_name(name: str) -> str | None:
+    key = normalize_stylized_label(name)
+    key = COMMAND_ROLE_ALIASES.get(key, key)
+    target = desired_role_names().get(key)
+    return target
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Padroniza cargos de comando com emoji e Small Caps."
@@ -53,13 +64,11 @@ def main() -> int:
     if not config.token or not config.default_guild_id:
         raise RuntimeError("DISCORD_TOKEN e DEFAULT_GUILD_ID são obrigatórios.")
     roles = discord_request(f"/guilds/{config.default_guild_id}/roles", config.token)
-    desired = desired_role_names()
     changes = []
     for role in roles:
-        key = normalize_stylized_label(str(role["name"]))
-        if key not in desired:
+        target = target_role_name(str(role["name"]))
+        if target is None:
             continue
-        target = desired[key]
         if str(role["name"]) == target:
             continue
         if args.apply:

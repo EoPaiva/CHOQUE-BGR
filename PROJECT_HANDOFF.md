@@ -2486,3 +2486,16 @@ Programa Web. Tudo continua na ordem de
 - Validação: 648 testes Python, Ruff, compileall e diff-check aprovados. Commit `7effa33` promovido para
   `main` e publicado após backup íntegro em `C:\Users\mateu\AppData\Local\Temp\choque-recruitment-backup-20260901T044126Z`;
   Discloud `choque-bgr-api` ficou Online, migration 77, Gateway conectado e health interno HTTP 200.
+
+## Grade ativa de cursos materializada — 2026-09-01
+
+- A semana acordada `31/08/2026–06/09/2026` foi materializada no REC2 (`1541908574463070311`)
+  para os sete cursos ativos. Turmas `28–34` estão `SCHEDULED`, com instrutor principal, auxiliar,
+  data, horário local `America/Sao_Paulo`, duração e capacidade preenchidos.
+- O plano idempotente está em `scripts/schedule_active_course_week.py`; valida perfis/capacidades,
+  cria habilitações necessárias, recusa turma incompleta e marca os painéis para sincronização.
+  O conflito encontrado no sábado foi resolvido mantendo `Dirigibilidade e Direção / P1` às 19:00.
+- Auditoria pós-aplicação confirmou `INCOMPLETE=0`, painéis `SYNCED`, sete cursos distintos e 18
+  habilitações ativas. Backup pré-operação: `C:\Users\mateu\AppData\Local\Temp\choque-course-schedule-pre-20260901T045221Z`.
+- Suíte integral após o corte: `650 passed`; Ruff, compileall e diff-check verdes. Discloud foi
+  republicada com backup adicional e permaneceu Online com `CHECK_OK` e health HTTP 200.

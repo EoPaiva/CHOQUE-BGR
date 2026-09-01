@@ -34,6 +34,27 @@
   `uv run python main.py --check` passaram. Produção ainda não executada neste checkpoint; exige runtime com `DISCORD_TOKEN`, guild
   principal e banco canônico configurados, além de backup verificável antes da varredura.
 
+### Rollout concluído
+
+- `main` e `Desenvolvimento` receberam o corte final `a7c3bc6`; a suíte final passou com 659 testes
+  e o lote focado posterior passou com 81 testes.
+- Backup pré-corte preservado em
+  `/home/user_discloud/data/security_backups/choque_bgr-20260901T171418Z.db`, migration 78,
+  `quick_check=ok`, zero violações FK e SHA-256
+  `3ad50b211795c3ef205748f021e3387e3b4418ed43341c373e5a671bfbce0e5d`.
+- A primeira reconciliação identificou e processou 14 membros cadastrados ausentes. Os 14 registros
+  estão `ACTIVE` na blacklist e os 14 avisos estão `DELIVERED`.
+- Cargo `Blacklist`: `1544396738247262340`. Canal de avisos:
+  `1544396739870597221` no servidor principal.
+- Dois starts com a varredura integral ligada terminaram com exit 137. O código estável foi
+  restaurado entre as tentativas; depois, `blacklist_auto_scan_enabled=false` foi persistido e o
+  corte final foi republicado. O runtime permaneceu Online por mais de dois minutos, `/health`
+  interno e `/status` público responderam 200, banco está na migration 79, `quick_check=ok` e FK=0.
+- Proteção contínua permanece ativa por `on_member_remove`: cada nova saída do servidor principal
+  gera exoneração, blacklist, auditoria e outbox. Reentrada recebe o cargo Blacklist e Portaria/
+  Recrutamento recusam novo ingresso. A varredura integral de startup ficou desativada até análise
+  isolada do exit 137; não afeta os 14 casos já processados nem novas saídas observadas pelo Gateway.
+
 ## 0.-2. Superfícies de Cursos provisionadas — 2026-08-30
 
 Por solicitação do proprietário, foram criados na categoria `𝟶𝟹・𝙲𝚄𝚁𝚂𝙾𝚂` do REC CHOQUE os

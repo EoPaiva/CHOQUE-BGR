@@ -184,6 +184,29 @@ async def test_course_volunteer_assignment_is_habilitated_and_single_winner(serv
         raise AssertionError("dois voluntários não podem assumir a mesma vaga")
 
 
+async def test_unallocated_instructor_can_be_invited_and_accept_primary(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(123, 456, internal_code="fila", name="Fila")
+    assigned = await courses.upsert_instructor(123, 456, discord_id=789, display_name="Alocado")
+    await courses.set_instructor_habilitation(123, 456, assigned["id"], course["id"])
+    unallocated = await courses.upsert_instructor(123, 456, discord_id=790, display_name="Livre")
+    await courses.create_schedule_rule(
+        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
+        duration_minute=60, capacity=10, primary_instructor_id=None,
+    )
+    generated = await courses.generate_classes(
+        123, 456, starts_at=1699833600000, ends_at=1700438400000
+    )
+    candidates = await courses.available_volunteers(123, generated[0]["id"], role="PRIMARY")
+    assert int(unallocated["id"]) in {int(row["id"]) for row in candidates}
+    result = await courses.assign_substitute(
+        123, generated[0]["id"], unallocated["id"], 456, volunteer=True, reason="Escala aceita"
+    )
+    assert result["primary_instructor_id"] == unallocated["id"]
+
+
 async def test_course_allows_multiple_auxiliaries_and_excludes_forbidden_staff(service_bundle):
     courses = CourseManagementService(
         service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]

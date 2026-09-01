@@ -2474,3 +2474,14 @@ Programa Web. Tudo continua na ordem de
 - Alterações manuais de cargo continuam autoritativas. O ajuste foi publicado no commit `4daf26c`.
 - Pós-publicação, a Discloud aceitou o código com HTTP 200 e o app ficou Online; promoções confirmadas no
   servidor principal incluem LittleHair (2º Sargento), Tiago (3º Sargento) e Trem Bala (Soldado).
+
+## Convocação sequencial de cursos — 2026-09-01
+
+- Turmas sem instrutor/auxiliar agora convocam primeiro perfis ativos ainda não alocados; habilitações
+  específicas continuam priorizadas antes do modo reserva quando aplicável.
+- Cada convite é publicado em `📣・convocações-de-cursos` com separador visual, menção e controles Aceitar/
+  Recusar. A DM serve como aviso complementar; recusa registra o candidato e chama o próximo da fila.
+- O convite fica pendente até resposta, impedindo duplicação em ciclos do worker. Aceite grava a atribuição
+  pela transação normal. Nenhuma regra de desligamento automático foi alterada.
+- Validação local: 648 testes Python, Ruff, compileall e diff-check aprovados. Publicação ainda requer
+  backup íntegro do app antes do deploy.

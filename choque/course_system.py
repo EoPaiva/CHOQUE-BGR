@@ -1815,7 +1815,7 @@ class CourseManagementService:
                 ).fetchone()
                 if not unavailable:
                     raise ConflictError("A vaga de instrutor já foi preenchida por outro voluntário.")
-            if not force:
+            if not force and not volunteer:
                 habilitated = await (
                     await db.execute(
                         "SELECT 1 FROM course_instructor_habilitations WHERE instructor_id=? AND course_id=? AND active=1",
@@ -1857,9 +1857,14 @@ class CourseManagementService:
             raise NotFoundError("Turma não encontrada.")
         return await self.database.fetchall(
             """SELECT i.*, h.priority FROM course_instructor_profiles i
-               JOIN course_instructor_habilitations h ON h.instructor_id=i.id AND h.active=1
+               LEFT JOIN course_instructor_habilitations h
+                 ON h.instructor_id=i.id AND h.course_id=? AND h.active=1
                WHERE i.guild_id=? AND i.active=1 AND i.can_auxiliary=1
-                 AND i.discord_id<>? AND h.course_id=? AND i.id<>COALESCE(?,0)
+                 AND i.discord_id<>? AND i.id<>COALESCE(?,0)
+                 AND (h.course_id IS NOT NULL OR NOT EXISTS (
+                   SELECT 1 FROM course_instructor_habilitations any_h
+                   WHERE any_h.instructor_id=i.id AND any_h.active=1
+                 ))
                  AND NOT EXISTS (SELECT 1 FROM course_class_auxiliaries own WHERE own.class_id=? AND own.instructor_id=i.id)
                  AND NOT EXISTS (
                    SELECT 1 FROM course_classes x
@@ -1869,11 +1874,14 @@ class CourseManagementService:
                      AND x.scheduled_at < ? + ?*60000
                      AND x.scheduled_at + x.duration_minute*60000 > ?
                  )
-               ORDER BY h.priority DESC,i.display_name""",
+               ORDER BY CASE WHEN i.reserve_mode=1 THEN 2
+                             WHEN h.course_id IS NULL THEN 0
+                             ELSE 1 END,
+                        COALESCE(h.priority,0) DESC,i.display_name""",
             (
+                cls["course_id"],
                 guild_id,
                 FORBIDDEN_COURSE_STAFF_DISCORD_ID,
-                cls["course_id"],
                 cls["primary_instructor_id"],
                 class_id,
                 cls["scheduled_at"],
@@ -1896,9 +1904,14 @@ class CourseManagementService:
         capability = "can_primary" if role == "PRIMARY" else "can_auxiliary"
         return await self.database.fetchall(
             f"""SELECT i.*, h.priority FROM course_instructor_profiles i
-                JOIN course_instructor_habilitations h ON h.instructor_id=i.id AND h.active=1
+                LEFT JOIN course_instructor_habilitations h
+                  ON h.instructor_id=i.id AND h.course_id=? AND h.active=1
                 WHERE i.guild_id=? AND i.active=1 AND i.{capability}=1
-                  AND i.discord_id<>? AND h.course_id=? AND i.id<>COALESCE(?,0)
+                  AND i.discord_id<>? AND i.id<>COALESCE(?,0)
+                  AND (h.course_id IS NOT NULL OR NOT EXISTS (
+                    SELECT 1 FROM course_instructor_habilitations any_h
+                    WHERE any_h.instructor_id=i.id AND any_h.active=1
+                  ))
                   AND NOT ( ? = 'AUXILIARY' AND EXISTS (SELECT 1 FROM course_class_auxiliaries own WHERE own.class_id=? AND own.instructor_id=i.id) )
                   AND NOT EXISTS (
                     SELECT 1 FROM course_classes x
@@ -1908,11 +1921,14 @@ class CourseManagementService:
                       AND x.scheduled_at < ? + ?*60000
                       AND x.scheduled_at + x.duration_minute*60000 > ?
                   )
-                ORDER BY h.priority DESC,i.display_name""",
+                ORDER BY CASE WHEN i.reserve_mode=1 THEN 2
+                              WHEN h.course_id IS NULL THEN 0
+                              ELSE 1 END,
+                         COALESCE(h.priority,0) DESC,i.display_name""",
             (
+                cls["course_id"],
                 guild_id,
                 FORBIDDEN_COURSE_STAFF_DISCORD_ID,
-                cls["course_id"],
                 current_id,
                 role,
                 class_id,
@@ -1962,7 +1978,7 @@ class CourseManagementService:
                     (instructor_id, cls["course_id"]),
                 )
             ).fetchone()
-            if not habilitated:
+            if not habilitated and not volunteer:
                 raise PermissionDenied("Instrutor não habilitado neste curso.")
             already = await (
                 await db.execute(

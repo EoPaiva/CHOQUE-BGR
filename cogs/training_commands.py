@@ -1826,13 +1826,15 @@ class InstructorVolunteerView(ErrorView):
         primary_missing: bool,
         auxiliary_missing: bool,
         guild_id: int | None = None,
+        assignment_role: str | None = None,
     ):
         super().__init__(timeout=None)
         self.class_id = int(class_id)
         self.guild_id = int(guild_id) if guild_id else None
         self.primary_missing = primary_missing
         self.auxiliary_missing = auxiliary_missing
-        if primary_missing:
+        self.assignment_role = assignment_role.upper() if assignment_role else None
+        if primary_missing and self.assignment_role in {None, "PRIMARY"}:
             button = discord.ui.Button(
                 label="Aceitar como instrutor",
                 style=discord.ButtonStyle.success,
@@ -1840,7 +1842,7 @@ class InstructorVolunteerView(ErrorView):
             )
             button.callback = self.accept_primary
             self.add_item(button)
-        if auxiliary_missing:
+        if auxiliary_missing and self.assignment_role in {None, "AUXILIARY"}:
             button = discord.ui.Button(
                 label="Aceitar como auxiliar",
                 style=discord.ButtonStyle.primary,
@@ -1931,10 +1933,20 @@ class InstructorVolunteerView(ErrorView):
         await self._accept(interaction, role="AUXILIARY")
 
     async def refuse(self, interaction: discord.Interaction) -> None:
-        await self._guild_and_profile(interaction)
-        await interaction.response.send_message(
-            "📋 Recusa registrada. A convocação permanece aberta para o restante do efetivo."
+        bot, guild, profile = await self._guild_and_profile(interaction)
+        row = await bot.services.database.fetchone(
+            "SELECT * FROM course_classes WHERE guild_id=? AND id=?",
+            (guild.id, self.class_id),
         )
+        cog = bot.get_cog("TrainingCommands")
+        if row and cog:
+            role = self.assignment_role or ("PRIMARY" if self.primary_missing else "AUXILIARY")
+            await cog._record_volunteer_refusal(guild, row, role=role, discord_id=int(profile["discord_id"]))
+        await interaction.response.send_message(
+            "📋 Recusa registrada. O próximo instrutor da fila será convocado automaticamente."
+        )
+        if cog and row:
+            await cog.dispatch_class_volunteers(guild, self.class_id)
 
     async def on_error(
         self,
@@ -2679,9 +2691,11 @@ class TrainingCommands(commands.Cog):
         event_key = f"course_volunteer_notice:{class_id}:{role}"
         event = int(row["updated_at"] or row["scheduled_at"])
         state = await self.services.settings.get(guild.id, event_key, {})
-        if isinstance(state, dict) and int(state.get("event", 0)) == event and state.get("fallback_sent"):
+        same_event = isinstance(state, dict) and int(state.get("event", 0)) == event
+        if same_event and state.get("pending") and int(state["pending"]) not in set(state.get("refused", [])):
             return
-        delivered = set(state.get("delivered", [])) if isinstance(state, dict) and int(state.get("event", 0)) == event else set()
+        delivered = set(state.get("delivered", [])) if same_event else set()
+        refused = set(state.get("refused", [])) if same_event else set()
         failed: list[int] = []
         role_label = "INSTRUTOR PRINCIPAL" if role == "PRIMARY" else "AUXILIAR"
         embed = branded_embed(
@@ -2689,58 +2703,93 @@ class TrainingCommands(commands.Cog):
             title="⚠️  CONVOCAÇÃO OPERACIONAL  •  CURSO SEM EFETIVO",
             description=(
                 "ATENÇÃO, EFETIVO DE INSTRUÇÃO.\n\n"
-                f"A turma **{row['course_name']}** está sem **{role_label}**.\n"
+                f"Você foi escalado para atuar como **{role_label}** na turma **{row['course_name']}**.\n"
                 f"**Data:** <t:{int(row['scheduled_at']) // 1000}:f>\n\n"
-                "Apresente-se voluntariamente ou recuse a missão. A coordenação será notificada."
+                "Clique em **Aceitar** para confirmar. Se recusar, o próximo instrutor da fila será convocado automaticamente."
             ),
             color=0x8B1E1E,
         )
         embed.set_footer(text="CHOQUE BGR  •  Convocação sujeita à habilitação e conflito de escala")
+        pending: int | None = None
+        channel = await self._course_fallback_channel(guild)
         for candidate in candidates:
             discord_id = int(candidate["discord_id"])
-            if discord_id in delivered:
+            if discord_id in delivered or discord_id in refused:
                 continue
             member = guild.get_member(discord_id)
-            if member is None:
-                failed.append(discord_id)
-                continue
-            try:
-                await member.send(
-                    embed=embed,
-                    view=InstructorVolunteerView(
-                        class_id,
-                        primary_missing=role == "PRIMARY",
-                        auxiliary_missing=role == "AUXILIARY",
-                        guild_id=guild.id,
-                    ),
-                )
-                delivered.add(discord_id)
-            except (discord.Forbidden, discord.HTTPException):
-                failed.append(discord_id)
-        fallback_sent = bool(state.get("fallback_sent")) if isinstance(state, dict) and int(state.get("event", 0)) == event else False
-        if failed and not fallback_sent:
-            channel = await self._course_fallback_channel(guild)
-            if channel:
+            view = InstructorVolunteerView(
+                class_id,
+                primary_missing=role == "PRIMARY",
+                auxiliary_missing=role == "AUXILIARY",
+                guild_id=guild.id,
+                assignment_role=role,
+            )
+            channel_sent = False
+            if channel is not None:
                 try:
-                    mentions = " ".join(f"<@{discord_id}>" for discord_id in failed)
                     await channel.send(
-                        content=mentions,
-                        embed=embed,
-                        view=InstructorVolunteerView(
-                            class_id,
-                            primary_missing=role == "PRIMARY",
-                            auxiliary_missing=role == "AUXILIARY",
-                            guild_id=guild.id,
+                        content=(
+                            "━━━━━━━━━━━━━━  NOVA CONVOCAÇÃO  ━━━━━━━━━━━━━━\n"
+                            f"📣 <@{discord_id}>"
                         ),
+                        embed=embed,
+                        view=view,
                         allowed_mentions=discord.AllowedMentions(users=True),
                     )
-                    fallback_sent = True
+                    channel_sent = True
                 except discord.DiscordException:
-                    fallback_sent = False
+                    pass
+            dm_sent = False
+            if member is not None:
+                try:
+                    # Channel message owns the controls; DM is a duplicate-free alert.
+                    await member.send(
+                        content=(
+                            f"Sua convocação foi publicada em {channel.mention}. "
+                            "Responda pelos botões da mensagem no canal."
+                            if channel_sent and channel is not None
+                            else None
+                        ),
+                        embed=embed,
+                        view=None if channel_sent else view,
+                    )
+                    dm_sent = True
+                except (discord.Forbidden, discord.HTTPException):
+                    pass
+            if not channel_sent and not dm_sent:
+                failed.append(discord_id)
+                continue
+            delivered.add(discord_id)
+            pending = discord_id
+            break
         await self.services.settings.set(
             guild.id,
             event_key,
-            {"event": event, "delivered": sorted(delivered), "fallback_sent": fallback_sent},
+            {
+                "event": event,
+                "delivered": sorted(delivered),
+                "refused": sorted(refused),
+                "pending": pending,
+            },
+            self.bot.user.id if self.bot.user else None,
+        )
+
+    async def _record_volunteer_refusal(
+        self, guild: discord.Guild, row, *, role: str, discord_id: int
+    ) -> None:
+        """Release the current invite and immediately advance the queue."""
+        event_key = f"course_volunteer_notice:{int(row['id'])}:{role}"
+        event = int(row["updated_at"] or row["scheduled_at"])
+        state = await self.services.settings.get(guild.id, event_key, {})
+        if not isinstance(state, dict) or int(state.get("event", 0)) != event:
+            return
+        refused = set(state.get("refused", []))
+        refused.add(int(discord_id))
+        delivered = set(state.get("delivered", []))
+        await self.services.settings.set(
+            guild.id,
+            event_key,
+            {"event": event, "delivered": sorted(delivered), "refused": sorted(refused), "pending": None},
             self.bot.user.id if self.bot.user else None,
         )
 

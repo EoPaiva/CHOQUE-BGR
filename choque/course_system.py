@@ -35,6 +35,30 @@ class CourseManagementService:
         if int(discord_id) == FORBIDDEN_COURSE_STAFF_DISCORD_ID:
             raise PermissionDenied("Este membro está bloqueado para a equipe de cursos.")
 
+    @staticmethod
+    def _role_scope_allows(profile: aiosqlite.Row, role: str) -> bool:
+        scope = str(profile["role_scope"] or "NONE")
+        return scope == "BOTH" or (role == "PRIMARY" and scope == "INSTRUCTOR") or (
+            role == "AUXILIARY" and scope == "AUXILIARY"
+        )
+
+    async def _profile_course_allowed(
+        self,
+        db: aiosqlite.Connection,
+        profile: aiosqlite.Row,
+        course_id: int,
+        role: str,
+    ) -> bool:
+        if self._role_scope_allows(profile, role):
+            return True
+        row = await (
+            await db.execute(
+                "SELECT 1 FROM course_instructor_habilitations WHERE instructor_id=? AND course_id=? AND active=1",
+                (profile["id"], course_id),
+            )
+        ).fetchone()
+        return row is not None
+
     async def ensure_defaults(self, guild_id: int, actor_id: int | None = None) -> None:
         """Keep the active catalog on the current seven-course contract.
 
@@ -514,8 +538,8 @@ class CourseManagementService:
         now = self.clock()
         async with self.database.transaction() as db:
             await db.execute(
-                """INSERT INTO course_instructor_profiles(guild_id,discord_id,display_name,active,can_primary,can_auxiliary,can_assume,reserve_mode,max_courses,availability_json,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(guild_id,discord_id) DO UPDATE SET display_name=excluded.display_name,active=excluded.active,can_primary=excluded.can_primary,can_auxiliary=excluded.can_auxiliary,can_assume=excluded.can_assume,reserve_mode=excluded.reserve_mode,max_courses=excluded.max_courses,availability_json=excluded.availability_json,notes=excluded.notes,updated_at=excluded.updated_at""",
+                """INSERT INTO course_instructor_profiles(guild_id,discord_id,display_name,active,can_primary,can_auxiliary,can_assume,reserve_mode,max_courses,availability_json,notes,registration_source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(guild_id,discord_id) DO UPDATE SET display_name=excluded.display_name,active=excluded.active,can_primary=excluded.can_primary,can_auxiliary=excluded.can_auxiliary,can_assume=excluded.can_assume,reserve_mode=excluded.reserve_mode,max_courses=excluded.max_courses,availability_json=excluded.availability_json,notes=excluded.notes,registration_source='MANUAL',updated_at=excluded.updated_at""",
                 (
                     guild_id,
                     discord_id,
@@ -528,6 +552,7 @@ class CourseManagementService:
                     max_courses,
                     json.dumps(availability or {}, ensure_ascii=False),
                     notes,
+                    "MANUAL",
                     now,
                     now,
                 ),
@@ -546,6 +571,118 @@ class CourseManagementService:
                 (guild_id, discord_id),
             )
         )
+
+    @block_source_cutover_writes("Instrutores por cargo")
+    async def sync_role_based_instructors(
+        self,
+        guild_id: int,
+        actor_id: int,
+        staff: Iterable[dict[str, Any]],
+        *,
+        observed_discord_ids: Iterable[int] | None = None,
+    ) -> dict[str, int]:
+        """Mirror the two base Discord roles into course staff profiles.
+
+        Existing manual profiles keep their preferences. Profiles created only
+        by this synchronizer are deactivated if the member loses both roles.
+        """
+        normalized: dict[int, dict[str, Any]] = {}
+        for item in staff:
+            discord_id = int(item["discord_id"])
+            self._assert_allowed_staff_discord_id(discord_id)
+            scope = str(item["role_scope"]).upper()
+            if scope not in {"INSTRUCTOR", "AUXILIARY", "BOTH"}:
+                raise ValidationError("Escopo automático de cursos inválido.")
+            normalized[discord_id] = {
+                "discord_id": discord_id,
+                "display_name": str(item["display_name"]).strip() or str(discord_id),
+                "role_scope": scope,
+            }
+        observed = (
+            {int(item) for item in observed_discord_ids}
+            if observed_discord_ids is not None
+            else None
+        )
+        now = self.clock()
+        created = updated = deactivated = 0
+        async with self.database.transaction() as db:
+            existing_rows = await (
+                await db.execute(
+                    "SELECT * FROM course_instructor_profiles WHERE guild_id=?",
+                    (guild_id,),
+                )
+            ).fetchall()
+            existing = {int(row["discord_id"]): row for row in existing_rows}
+            for discord_id, item in normalized.items():
+                scope = str(item["role_scope"])
+                primary = scope in {"INSTRUCTOR", "BOTH"}
+                auxiliary = scope in {"AUXILIARY", "BOTH"}
+                row = existing.get(discord_id)
+                if row is None:
+                    await db.execute(
+                        """INSERT INTO course_instructor_profiles(
+                               guild_id,discord_id,display_name,active,can_primary,can_auxiliary,
+                               can_assume,reserve_mode,availability_json,role_scope,
+                               registration_source,created_at,updated_at
+                           ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        (
+                            guild_id,
+                            discord_id,
+                            item["display_name"],
+                            1,
+                            int(primary),
+                            int(auxiliary),
+                            int(primary),
+                            0,
+                            "{}",
+                            scope,
+                            "AUTO_ROLE",
+                            now,
+                            now,
+                        ),
+                    )
+                    created += 1
+                else:
+                    await db.execute(
+                        """UPDATE course_instructor_profiles
+                           SET display_name=?,active=1,role_scope=?,
+                               can_primary=CASE WHEN ?=1 THEN 1 ELSE can_primary END,
+                               can_auxiliary=CASE WHEN ?=1 THEN 1 ELSE can_auxiliary END,
+                               can_assume=CASE WHEN ?=1 THEN 1 ELSE can_assume END,
+                               updated_at=?
+                           WHERE guild_id=? AND discord_id=?""",
+                        (
+                            item["display_name"],
+                            scope,
+                            int(primary),
+                            int(auxiliary),
+                            int(primary),
+                            now,
+                            guild_id,
+                            discord_id,
+                        ),
+                    )
+                    updated += 1
+            for discord_id, row in existing.items():
+                if str(row["role_scope"] or "NONE") == "NONE" or discord_id in normalized:
+                    continue
+                if observed is not None and discord_id not in observed:
+                    continue
+                active = 0 if str(row["registration_source"]) == "AUTO_ROLE" else int(row["active"])
+                await db.execute(
+                    "UPDATE course_instructor_profiles SET role_scope='NONE',active=?,updated_at=? WHERE guild_id=? AND discord_id=?",
+                    (active, now, guild_id, discord_id),
+                )
+                deactivated += int(active == 0)
+            if created or updated or deactivated:
+                await self.audit.record(
+                    guild_id,
+                    "COURSE_ROLE_STAFF_SYNCED",
+                    actor_id=actor_id,
+                    after={"created": created, "updated": updated, "deactivated": deactivated},
+                    connection=db,
+                )
+        return {"created": created, "updated": updated, "deactivated": deactivated}
 
     @block_source_cutover_writes("Instrutores")
     async def deactivate_instructor(
@@ -731,8 +868,13 @@ class CourseManagementService:
 
     async def habilitated_instructors(self, guild_id: int, course_id: int):
         return await self.database.fetchall(
-            "SELECT i.*, h.priority FROM course_instructor_profiles i JOIN course_instructor_habilitations h ON h.instructor_id=i.id WHERE i.guild_id=? AND h.course_id=? AND i.active=1 AND h.active=1 ORDER BY h.priority DESC, i.display_name",
-            (guild_id, course_id),
+            """SELECT i.*, h.priority FROM course_instructor_profiles i
+               LEFT JOIN course_instructor_habilitations h
+                 ON h.instructor_id=i.id AND h.course_id=? AND h.active=1
+               WHERE i.guild_id=? AND i.active=1
+                 AND (h.course_id IS NOT NULL OR i.role_scope<>'NONE')
+               ORDER BY COALESCE(h.priority,0) DESC, i.display_name""",
+            (course_id, guild_id),
         )
 
     @block_source_cutover_writes("Agenda de cursos")
@@ -786,7 +928,7 @@ class CourseManagementService:
                     continue
                 profile = await (
                     await db.execute(
-                        f"SELECT id,discord_id,{capability} FROM course_instructor_profiles WHERE guild_id=? AND id=? AND active=1",
+                        "SELECT * FROM course_instructor_profiles WHERE guild_id=? AND id=? AND active=1",
                         (guild_id, instructor_id),
                     )
                 ).fetchone()
@@ -795,13 +937,8 @@ class CourseManagementService:
                         "Instrutor selecionado não possui habilitação operacional."
                     )
                 self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
-                habilitated = await (
-                    await db.execute(
-                        "SELECT 1 FROM course_instructor_habilitations WHERE instructor_id=? AND course_id=? AND active=1",
-                        (instructor_id, course_id),
-                    )
-                ).fetchone()
-                if not habilitated:
+                role = "PRIMARY" if capability == "can_primary" else "AUXILIARY"
+                if not await self._profile_course_allowed(db, profile, course_id, role):
                     raise ValidationError("Instrutor não está habilitado neste curso.")
             staff_ids = [int(primary_instructor_id)] if primary_instructor_id else []
             staff_ids.extend(auxiliary_ids)
@@ -1062,13 +1199,8 @@ class CourseManagementService:
                     raise ValidationError(
                         "Instrutor não está ativo ou não possui a função escolhida."
                     )
-                habilitated = await (
-                    await db.execute(
-                        "SELECT 1 FROM course_instructor_habilitations WHERE course_id=? AND instructor_id=? AND active=1",
-                        (course_id, instructor_id),
-                    )
-                ).fetchone()
-                if not habilitated:
+                role = "PRIMARY" if capability == "can_primary" else "AUXILIARY"
+                if not await self._profile_course_allowed(db, profile, course_id, role):
                     raise ValidationError("Instrutor não habilitado neste curso.")
                 if not self._availability_allows(profile, scheduled_at, duration):
                     raise ValidationError("Instrutor está fora da disponibilidade cadastrada.")
@@ -1753,11 +1885,25 @@ class CourseManagementService:
                 "INSERT INTO course_class_confirmations(class_id,instructor_id,role,status,responded_at,reason) VALUES(?,?,?,?,?,?) ON CONFLICT(class_id,instructor_id,role) DO UPDATE SET status=excluded.status,responded_at=excluded.responded_at,reason=excluded.reason",
                 (class_id, profile["id"], role, status, self.clock(), reason or None),
             )
-            if not available and role == "PRIMARY":
-                await db.execute(
-                    "UPDATE course_classes SET status='WAITING_INSTRUCTOR',next_action='Buscar substituto',updated_at=? WHERE id=?",
-                    (self.clock(), class_id),
-                )
+            if not available:
+                if role == "PRIMARY":
+                    await db.execute(
+                        "UPDATE course_classes SET primary_instructor_id=NULL,status='WAITING_INSTRUCTOR',next_action='Buscar substituto',version=version+1,updated_at=? WHERE id=? AND primary_instructor_id=?",
+                        (self.clock(), class_id, profile["id"]),
+                    )
+                else:
+                    await db.execute(
+                        "DELETE FROM course_class_auxiliaries WHERE class_id=? AND instructor_id=?",
+                        (class_id, profile["id"]),
+                    )
+                    await db.execute(
+                        """UPDATE course_classes SET auxiliary_instructor_id=NULL,
+                               status=CASE WHEN primary_instructor_id IS NULL
+                                           THEN 'WAITING_INSTRUCTOR' ELSE status END,
+                               next_action='Buscar auxiliar',version=version+1,updated_at=?
+                           WHERE id=? AND auxiliary_instructor_id=?""",
+                        (self.clock(), class_id, profile["id"]),
+                    )
         return {"class_id": class_id, "discord_id": discord_id, "role": role, "status": status}
 
     async def available_substitutes(self, guild_id: int, class_id: int):
@@ -1767,12 +1913,23 @@ class CourseManagementService:
         if not cls:
             raise NotFoundError("Turma não encontrada.")
         return await self.database.fetchall(
-            """SELECT i.*, h.priority FROM course_instructor_profiles i JOIN course_instructor_habilitations h ON h.instructor_id=i.id AND h.active=1 WHERE i.guild_id=? AND i.active=1 AND i.can_assume=1 AND i.discord_id<>? AND h.course_id=? AND i.id<>COALESCE(?,0) AND NOT EXISTS (SELECT 1 FROM course_classes x WHERE x.guild_id=i.guild_id AND x.id<>? AND (x.primary_instructor_id=i.id OR x.auxiliary_instructor_id=i.id OR EXISTS (SELECT 1 FROM course_class_auxiliaries xa WHERE xa.class_id=x.id AND xa.instructor_id=i.id)) AND x.status IN ('SCHEDULED','CHANGED','POSTPONED','IN_PROGRESS') AND x.scheduled_at < ? + ?*60000 AND x.scheduled_at + x.duration_minute*60000 > ?) ORDER BY h.priority DESC,i.display_name""",
+            """SELECT i.*, h.priority FROM course_instructor_profiles i
+               LEFT JOIN course_instructor_habilitations h
+                 ON h.instructor_id=i.id AND h.active=1 AND h.course_id=?
+               WHERE i.guild_id=? AND i.active=1 AND i.can_assume=1 AND i.discord_id<>?
+                 AND (h.course_id IS NOT NULL OR i.role_scope IN ('INSTRUCTOR','BOTH'))
+                 AND i.id<>COALESCE(?,0)
+                 AND NOT EXISTS (SELECT 1 FROM course_class_confirmations refused
+                                 WHERE refused.class_id=? AND refused.instructor_id=i.id
+                                   AND refused.role='PRIMARY' AND refused.status='UNAVAILABLE')
+                 AND NOT EXISTS (SELECT 1 FROM course_classes x WHERE x.guild_id=i.guild_id AND x.id<>? AND (x.primary_instructor_id=i.id OR x.auxiliary_instructor_id=i.id OR EXISTS (SELECT 1 FROM course_class_auxiliaries xa WHERE xa.class_id=x.id AND xa.instructor_id=i.id)) AND x.status IN ('SCHEDULED','CHANGED','POSTPONED','IN_PROGRESS') AND x.scheduled_at < ? + ?*60000 AND x.scheduled_at + x.duration_minute*60000 > ?)
+               ORDER BY COALESCE(h.priority,0) DESC,i.display_name""",
             (
+                cls["course_id"],
                 guild_id,
                 FORBIDDEN_COURSE_STAFF_DISCORD_ID,
-                cls["course_id"],
                 cls["primary_instructor_id"],
+                class_id,
                 class_id,
                 cls["scheduled_at"],
                 cls["duration_minute"],
@@ -1816,13 +1973,9 @@ class CourseManagementService:
                 if not unavailable:
                     raise ConflictError("A vaga de instrutor já foi preenchida por outro voluntário.")
             if not force and not volunteer:
-                habilitated = await (
-                    await db.execute(
-                        "SELECT 1 FROM course_instructor_habilitations WHERE instructor_id=? AND course_id=? AND active=1",
-                        (instructor_id, cls["course_id"]),
-                    )
-                ).fetchone()
-                if not habilitated:
+                if not await self._profile_course_allowed(
+                    db, profile, int(cls["course_id"]), "PRIMARY"
+                ):
                     raise PermissionDenied("Instrutor não habilitado neste curso.")
             await db.execute(
                 "UPDATE course_classes SET primary_instructor_id=?,status='CHANGED',next_action='Instrutor substituto deve confirmar',version=version+1,updated_at=? WHERE id=?",
@@ -1861,10 +2014,13 @@ class CourseManagementService:
                  ON h.instructor_id=i.id AND h.course_id=? AND h.active=1
                WHERE i.guild_id=? AND i.active=1 AND i.can_auxiliary=1
                  AND i.discord_id<>? AND i.id<>COALESCE(?,0)
-                 AND (h.course_id IS NOT NULL OR NOT EXISTS (
+                 AND (i.role_scope IN ('AUXILIARY','BOTH') OR h.course_id IS NOT NULL OR NOT EXISTS (
                    SELECT 1 FROM course_instructor_habilitations any_h
                    WHERE any_h.instructor_id=i.id AND any_h.active=1
                  ))
+                 AND NOT EXISTS (SELECT 1 FROM course_class_confirmations refused
+                                 WHERE refused.class_id=? AND refused.instructor_id=i.id
+                                   AND refused.role='AUXILIARY' AND refused.status='UNAVAILABLE')
                  AND NOT EXISTS (SELECT 1 FROM course_class_auxiliaries own WHERE own.class_id=? AND own.instructor_id=i.id)
                  AND NOT EXISTS (
                    SELECT 1 FROM course_classes x
@@ -1883,6 +2039,8 @@ class CourseManagementService:
                 guild_id,
                 FORBIDDEN_COURSE_STAFF_DISCORD_ID,
                 cls["primary_instructor_id"],
+                class_id,
+                class_id,
                 class_id,
                 cls["scheduled_at"],
                 cls["duration_minute"],
@@ -1908,10 +2066,13 @@ class CourseManagementService:
                   ON h.instructor_id=i.id AND h.course_id=? AND h.active=1
                 WHERE i.guild_id=? AND i.active=1 AND i.{capability}=1
                   AND i.discord_id<>? AND i.id<>COALESCE(?,0)
-                  AND (h.course_id IS NOT NULL OR NOT EXISTS (
+                  AND (i.role_scope IN ({"'INSTRUCTOR','BOTH'" if role == "PRIMARY" else "'AUXILIARY','BOTH'"}) OR h.course_id IS NOT NULL OR NOT EXISTS (
                     SELECT 1 FROM course_instructor_habilitations any_h
                     WHERE any_h.instructor_id=i.id AND any_h.active=1
                   ))
+                  AND NOT EXISTS (SELECT 1 FROM course_class_confirmations refused
+                                  WHERE refused.class_id=? AND refused.instructor_id=i.id
+                                    AND refused.role=? AND refused.status='UNAVAILABLE')
                   AND NOT ( ? = 'AUXILIARY' AND EXISTS (SELECT 1 FROM course_class_auxiliaries own WHERE own.class_id=? AND own.instructor_id=i.id) )
                   AND NOT EXISTS (
                     SELECT 1 FROM course_classes x
@@ -1930,6 +2091,8 @@ class CourseManagementService:
                 guild_id,
                 FORBIDDEN_COURSE_STAFF_DISCORD_ID,
                 current_id,
+                class_id,
+                role,
                 role,
                 class_id,
                 class_id,
@@ -1972,13 +2135,9 @@ class CourseManagementService:
             if not profile or not profile["can_auxiliary"]:
                 raise PermissionDenied("Instrutor não habilitado como auxiliar.")
             self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
-            habilitated = await (
-                await db.execute(
-                    "SELECT 1 FROM course_instructor_habilitations WHERE instructor_id=? AND course_id=? AND active=1",
-                    (instructor_id, cls["course_id"]),
-                )
-            ).fetchone()
-            if not habilitated and not volunteer:
+            if not volunteer and not await self._profile_course_allowed(
+                db, profile, int(cls["course_id"]), "AUXILIARY"
+            ):
                 raise PermissionDenied("Instrutor não habilitado neste curso.")
             already = await (
                 await db.execute(

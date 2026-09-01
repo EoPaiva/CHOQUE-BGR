@@ -5177,6 +5177,17 @@ MIGRATION_077 = """
 -- The columns are added conditionally by Database._migrate below.
 """
 
+MIGRATION_078 = """
+-- Base Discord roles can manage course staff registration without destroying
+-- manual profiles or course-specific preferences.
+ALTER TABLE course_instructor_profiles ADD COLUMN role_scope TEXT NOT NULL DEFAULT 'NONE'
+    CHECK(role_scope IN ('NONE','INSTRUCTOR','AUXILIARY','BOTH'));
+ALTER TABLE course_instructor_profiles ADD COLUMN registration_source TEXT NOT NULL DEFAULT 'MANUAL'
+    CHECK(registration_source IN ('MANUAL','AUTO_ROLE'));
+CREATE INDEX IF NOT EXISTS ix_course_instructor_role_scope
+ON course_instructor_profiles(guild_id, role_scope, active);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5255,6 +5266,7 @@ MIGRATIONS = (
     (75, MIGRATION_075),
     (76, MIGRATION_076),
     (77, MIGRATION_077),
+    (78, MIGRATION_078),
 )
 
 

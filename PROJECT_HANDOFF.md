@@ -2499,3 +2499,18 @@ Programa Web. Tudo continua na ordem de
   habilitações ativas. Backup pré-operação: `C:\Users\mateu\AppData\Local\Temp\choque-course-schedule-pre-20260901T045221Z`.
 - Suíte integral após o corte: `650 passed`; Ruff, compileall e diff-check verdes. Discloud foi
   republicada com backup adicional e permaneceu Online com `CHECK_OK` e health HTTP 200.
+
+## Cadastro automático por cargo e confirmação da primeira agenda — 2026-09-01
+
+- Membros com o cargo base `Instrutor de Cursos` ou `Auxiliar de Cursos` agora são cadastrados
+  automaticamente no roster ativo. O escopo do cargo libera qualquer curso sem apagar seleções,
+  disponibilidade ou habilitações manuais existentes; remoção do cargo desativa somente perfis
+  criados automaticamente.
+- A sincronização ocorre no carregamento do bot, no worker e em alterações/saídas de membros,
+  sempre ignorando o servidor de origem em modo somente leitura. O evento é auditado e a migração
+  `78` adiciona `role_scope`/`registration_source`.
+- A primeira grade materializada da semana recebe uma confirmação única por DM (com fallback em
+  `📣・convocações-de-cursos`). Ao recusar, a alocação é liberada e o próximo voluntário é chamado;
+  semanas seguintes usam o fluxo normal de convocação sequencial.
+- Validação local: `652 passed`, Ruff, compileall e `git diff --check` aprovados. Publicação ainda
+  depende do backup/gate de produção desta alteração.

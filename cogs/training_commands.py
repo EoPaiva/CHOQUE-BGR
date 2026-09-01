@@ -2400,12 +2400,51 @@ class TrainingCommands(commands.Cog):
         self.bot.add_view(CourseInstructorCentralView())
         self.bot.add_view(InstructorAgendaView())
 
+    async def sync_role_based_staff(
+        self, guild: discord.Guild, *, member: discord.Member | None = None
+    ) -> None:
+        """Register base-role holders without requiring the central form."""
+        instructor_role = find_course_base_role(guild, "Instrutor de Cursos")
+        auxiliary_role = find_course_base_role(guild, "Auxiliar de Cursos")
+        if instructor_role is None and auxiliary_role is None:
+            return
+        members = [member] if member is not None else list(guild.members)
+        payload = []
+        observed: list[int] = []
+        for item in members:
+            if item.bot:
+                continue
+            observed.append(item.id)
+            is_instructor = instructor_role is not None and instructor_role in item.roles
+            is_auxiliary = auxiliary_role is not None and auxiliary_role in item.roles
+            if not is_instructor and not is_auxiliary:
+                continue
+            payload.append(
+                {
+                    "discord_id": item.id,
+                    "display_name": item.display_name,
+                    "role_scope": "BOTH"
+                    if is_instructor and is_auxiliary
+                    else "INSTRUCTOR"
+                    if is_instructor
+                    else "AUXILIARY",
+                }
+            )
+        await self.services.course_system.sync_role_based_instructors(
+            guild.id,
+            self.bot.user.id if self.bot.user else 0,
+            payload,
+            observed_discord_ids=observed,
+        )
+
     async def cog_load(self) -> None:
         if not self.bot.check_mode and not self._refresh_course_schedule_loop.is_running():
             self._refresh_course_schedule_loop.start()
         for row in await self.services.training.persistent_events():
             self.bot.add_view(TrainingEventView(int(row["id"])), message_id=int(row["message_id"]))
         for guild in self.bot.guilds:
+            if not await source_cutover_is_read_only(self.services.database, guild.id):
+                await self.sync_role_based_staff(guild)
             waiting = await self.services.course_system.classes(
                 guild.id, starts_at=self.services.course_system.clock()
             )
@@ -2448,6 +2487,7 @@ class TrainingCommands(commands.Cog):
         for guild in self.bot.guilds:
             if await source_cutover_is_read_only(self.services.database, guild.id):
                 continue
+            await self.sync_role_based_staff(guild)
             now = self.services.course_system.clock()
             start, _ = self._week_window(now)
             await self.services.course_system.generate_classes(
@@ -2482,7 +2522,15 @@ class TrainingCommands(commands.Cog):
     async def dispatch_weekly_instructor_agenda(
         self, guild: discord.Guild, *, start: int, end: int
     ) -> None:
-        """DM each active instructor once per week with their assigned classes."""
+        """Confirm the first materialized agenda; later weeks use normal calls."""
+        rollout_key = "course_initial_agenda_confirmation_week_v1"
+        rollout_week = await self.services.settings.get(guild.id, rollout_key)
+        if rollout_week is None:
+            await self.services.settings.set(
+                guild.id, rollout_key, start, self.bot.user.id if self.bot.user else None
+            )
+        elif int(rollout_week) != int(start):
+            return
         rows = await self.services.course_system.classes(
             guild.id, starts_at=start, ends_at=end
         )
@@ -2504,7 +2552,7 @@ class TrainingCommands(commands.Cog):
             # at least one allocated class; do not send empty DMs as noise.
             if not assigned:
                 continue
-            sent_key = f"course_agenda_dm_sent:{int(profile['discord_id'])}"
+            sent_key = f"course_initial_agenda_confirmation_sent_v1:{int(profile['discord_id'])}"
             if await self.services.settings.get(guild.id, sent_key) == start:
                 continue
             member = guild.get_member(int(profile["discord_id"]))
@@ -2516,7 +2564,8 @@ class TrainingCommands(commands.Cog):
                 description=(
                     f"**<t:{start // 1000}:d> → <t:{(end - 1) // 1000}:d>**\n\n"
                     f"Olá, {member.mention}. Você está alocado(a) nas turmas abaixo.\n"
-                    "Confirme a agenda ou solicite uma reserva para a coordenação."
+                    "Esta é a confirmação da primeira agenda materializada. "
+                    "Confirme a agenda ou recuse para que a coordenação convoque o próximo membro."
                 ),
                 color=0x1F3A5F,
             )
@@ -2545,7 +2594,18 @@ class TrainingCommands(commands.Cog):
                     allowed_mentions=discord.AllowedMentions(users=True, roles=True),
                 )
             except (discord.Forbidden, discord.HTTPException):
-                continue
+                channel = await self._course_fallback_channel(guild)
+                if channel is None:
+                    continue
+                try:
+                    await channel.send(
+                        content=member.mention,
+                        embed=embed,
+                        view=InstructorAgendaView(guild.id),
+                        allowed_mentions=discord.AllowedMentions(users=True, roles=True),
+                    )
+                except discord.DiscordException:
+                    continue
             await self.services.settings.set(guild.id, sent_key, start, self.bot.user.id if self.bot.user else None)
 
     async def _course_fallback_channel(self, guild: discord.Guild) -> discord.TextChannel | None:
@@ -3585,7 +3645,16 @@ class TrainingCommands(commands.Cog):
 
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member) -> None:
-        if self.bot.check_mode or before.premium_since == after.premium_since:
+        if self.bot.check_mode:
+            return
+        if {role.id for role in before.roles} != {role.id for role in after.roles}:
+            try:
+                if not await source_cutover_is_read_only(self.services.database, after.guild.id):
+                    await self.sync_role_based_staff(after.guild, member=after)
+                    await self.sync_course_staff_roles(after.guild, after)
+            except discord.DiscordException:
+                pass
+        if before.premium_since == after.premium_since:
             return
         decision = await self.services.course_system.booster_decision(
             after.guild.id, after.id, 1 if after.premium_since else 0
@@ -3603,6 +3672,22 @@ class TrainingCommands(commands.Cog):
             return
 
     @commands.Cog.listener()
+    async def on_member_remove(self, member: discord.Member) -> None:
+        if self.bot.check_mode:
+            return
+        try:
+            if await source_cutover_is_read_only(self.services.database, member.guild.id):
+                return
+            await self.services.course_system.sync_role_based_instructors(
+                member.guild.id,
+                self.bot.user.id if self.bot.user else 0,
+                [],
+                observed_discord_ids=[member.id],
+            )
+        except discord.DiscordException:
+            return
+
+    @commands.Cog.listener()
     async def on_ready(self) -> None:
         if self.bot.check_mode:
             return
@@ -3612,6 +3697,7 @@ class TrainingCommands(commands.Cog):
                 # origem. Evite apenas restaurar/republicar os painéis legados.
                 continue
             try:
+                await self.sync_role_based_staff(guild)
                 # The bot can be connected to more than the configured source
                 # guild (the active course server is the DC2 target). Reconcile
                 # the canonical catalog for each writable guild before role

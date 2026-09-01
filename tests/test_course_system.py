@@ -207,6 +207,73 @@ async def test_unallocated_instructor_can_be_invited_and_accept_primary(service_
     assert result["primary_instructor_id"] == unallocated["id"]
 
 
+async def test_base_roles_register_staff_for_every_course_without_habilitation(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(123, 456, internal_code="cargo", name="Cargo")
+    synced = await courses.sync_role_based_instructors(
+        123,
+        456,
+        [
+            {"discord_id": 811, "display_name": "Instrutor por cargo", "role_scope": "INSTRUCTOR"},
+            {"discord_id": 812, "display_name": "Auxiliar por cargo", "role_scope": "AUXILIARY"},
+        ],
+    )
+    assert synced["created"] == 2
+    instructor = await service_bundle["database"].fetchone(
+        "SELECT * FROM course_instructor_profiles WHERE discord_id=811"
+    )
+    auxiliary = await service_bundle["database"].fetchone(
+        "SELECT * FROM course_instructor_profiles WHERE discord_id=812"
+    )
+    assert instructor["role_scope"] == "INSTRUCTOR"
+    assert auxiliary["role_scope"] == "AUXILIARY"
+    await courses.create_schedule_rule(
+        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
+        duration_minute=60, capacity=10, primary_instructor_id=instructor["id"],
+        auxiliary_instructor_id=auxiliary["id"],
+    )
+
+    await courses.sync_role_based_instructors(123, 456, [], observed_discord_ids=[811, 812])
+    inactive = await service_bundle["database"].fetchall(
+        "SELECT active FROM course_instructor_profiles WHERE discord_id IN (811,812) ORDER BY discord_id"
+    )
+    assert [row["active"] for row in inactive] == [0, 0]
+
+
+async def test_declining_allocated_staff_releases_slot_for_next_volunteer(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(123, 456, internal_code="recusa", name="Recusa")
+    await courses.sync_role_based_instructors(
+        123,
+        456,
+        [
+            {"discord_id": 821, "display_name": "Primeiro", "role_scope": "INSTRUCTOR"},
+            {"discord_id": 822, "display_name": "Segundo", "role_scope": "INSTRUCTOR"},
+        ],
+    )
+    first_profile = await service_bundle["database"].fetchone(
+        "SELECT id FROM course_instructor_profiles WHERE discord_id=821"
+    )
+    await courses.create_schedule_rule(
+        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
+        duration_minute=60, capacity=10, primary_instructor_id=first_profile["id"],
+    )
+    generated = await courses.generate_classes(123, 456, starts_at=1699833600000, ends_at=1700438400000)
+    class_id = generated[0]["id"]
+    await courses.confirm_instructor(123, class_id, 821, role="PRIMARY", available=False, reason="Sem disponibilidade")
+    row = await service_bundle["database"].fetchone(
+        "SELECT primary_instructor_id,status FROM course_classes WHERE id=?", (class_id,)
+    )
+    assert row["primary_instructor_id"] is None
+    assert row["status"] == "WAITING_INSTRUCTOR"
+    candidates = await courses.available_volunteers(123, class_id, role="PRIMARY")
+    assert {int(item["discord_id"]) for item in candidates} == {822}
+
+
 async def test_course_allows_multiple_auxiliaries_and_excludes_forbidden_staff(service_bundle):
     courses = CourseManagementService(
         service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]

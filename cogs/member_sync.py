@@ -5,8 +5,6 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from choque.time_utils import utc_now_ms
-
 _MANAGED_NICKNAME = re.compile(
     r"^\s*\[[^\]\r\n]{1,16}\]\s+(?P<name>.+?)\s+\[[^\]\r\n]{1,24}\]\s*$"
 )
@@ -119,81 +117,38 @@ async def sync_member_status_roles(
         warnings.append("O status foi salvo, mas o Discord bloqueou a sincronização de cargos.")
 
     if status == "DISMISSED":
-        member = await bot.services.database.fetchone(
-            """
-            SELECT original_discord_nickname, original_nickname_captured, discord_nick
-            FROM members WHERE guild_id=? AND discord_id=?
-            """,
-            (guild.id, target.id),
-        )
-        if member:
-            previous_nickname = target.nick
-            restored_nickname, restoration_source = _restoration_nickname(
-                captured=bool(member["original_nickname_captured"]),
-                original_nickname=member["original_discord_nickname"],
-                current_nickname=previous_nickname,
-                stored_discord_name=member["discord_nick"],
-                username=getattr(target, "name", None),
-                global_name=getattr(target, "global_name", None),
-            )
-            try:
-                if target.nick != restored_nickname:
-                    await target.edit(
-                        nick=restored_nickname,
-                        reason="Restauração do apelido anterior ao cadastro",
-                    )
+        previous_nickname = target.nick
+        try:
+            if previous_nickname is not None:
+                await target.edit(
+                    nick=None,
+                    reason="Limpeza do apelido após desligamento/exoneração",
+                )
+            refreshed = await guild.fetch_member(target.id)
+            if refreshed.nick is not None:
+                await refreshed.edit(
+                    nick=None,
+                    reason="Segunda tentativa de limpeza após desligamento/exoneração",
+                )
                 refreshed = await guild.fetch_member(target.id)
-                if refreshed.nick != restored_nickname:
-                    await refreshed.edit(
-                        nick=restored_nickname,
-                        reason="Segunda tentativa de restauração após exoneração",
-                    )
-                    refreshed = await guild.fetch_member(target.id)
-                if refreshed.nick != restored_nickname:
-                    raise RuntimeError("Discord não persistiu o apelido restaurado")
-                if previous_nickname != restored_nickname:
-                    async with bot.services.database.transaction() as connection:
-                        if restoration_source == "LEGACY_MANAGED_NICKNAME_FALLBACK":
-                            await connection.execute(
-                                """
-                                UPDATE members
-                                SET original_discord_nickname=?, original_nickname_captured=1,
-                                    updated_at=?
-                                WHERE guild_id=? AND discord_id=?
-                                """,
-                                (restored_nickname, utc_now_ms(), guild.id, target.id),
-                            )
-                        await bot.services.audit.record(
-                            guild.id,
-                            "MEMBER_NICKNAME_RESTORED",
-                            target_id=target.id,
-                            before={"had_managed_nickname": previous_nickname is not None},
-                            after={
-                                "restored": True,
-                                "had_original_guild_nickname": restored_nickname is not None,
-                                "source": restoration_source,
-                                "verified_by_api": True,
-                            },
-                            connection=connection,
-                        )
-            except (discord.Forbidden, discord.HTTPException, RuntimeError):
+            if refreshed.nick is not None:
+                raise RuntimeError("Discord não persistiu a limpeza do apelido")
+            if previous_nickname is not None:
                 await bot.services.audit.record(
                     guild.id,
-                    "MEMBER_NICKNAME_RESTORE_FAILED",
+                    "MEMBER_NICKNAME_RESET",
                     target_id=target.id,
-                    reason="Hierarquia ou permissão insuficiente para restaurar o apelido",
+                    before={"nickname": previous_nickname},
+                    after={"nickname": None, "verified_by_api": True},
                 )
-                warnings.append(
-                    "O Discord bloqueou a restauração do apelido anterior ao cadastro."
-                )
-        else:
+        except (discord.Forbidden, discord.HTTPException, RuntimeError):
             await bot.services.audit.record(
                 guild.id,
-                "MEMBER_NICKNAME_RESTORE_SKIPPED",
+                "MEMBER_NICKNAME_RESET_FAILED",
                 target_id=target.id,
-                reason="Apelido anterior ao cadastro não estava disponível",
+                reason="Hierarquia ou permissão insuficiente para limpar o apelido",
             )
-            warnings.append("O apelido original não estava disponível para restauração automática.")
+            warnings.append("O Discord bloqueou a limpeza do apelido após o desligamento.")
     return " ".join(warnings) or None
 
 

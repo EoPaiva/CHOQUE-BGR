@@ -2452,3 +2452,11 @@ Programa Web. Tudo continua na ordem de
   no primeiro evento de voz; a call de espera mantém fila sem abertura automática, mas conta quando ponto é
   iniciado explicitamente.
 - Testes direcionados: 44 passaram. Publicação depende do backup da Discloud, que segue retornando `524`.
+
+## Limpeza de apelido em desligamento/exoneração — 2026-09-01
+
+- Os fluxos de desligamento e exoneração removem o apelido gerenciado no Discord (`nick=None`),
+  verificam a persistência pela API e registram sucesso/falha na auditoria. O apelido original
+  permanece preservado no cadastro para eventual reativação; a regra de desligamento automático
+  não foi alterada.
+- Suíte Python completa: `647 passed`; Ruff, compileall e `git diff --check` aprovados.

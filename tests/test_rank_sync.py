@@ -150,7 +150,7 @@ async def rank_level(service_bundle) -> int | None:
 
 
 @pytest.mark.asyncio
-async def test_dismissal_restores_nickname_captured_before_first_managed_sync(service_bundle):
+async def test_dismissal_resets_nickname_captured_before_first_managed_sync(service_bundle):
     ranks, _ = await seed_ranks(service_bundle)
     dismissed_role = FakeRole(9_100, "Exonerado")
     guild = FakeGuild([*ranks.values(), dismissed_role])
@@ -191,13 +191,13 @@ async def test_dismissal_restores_nickname_captured_before_first_managed_sync(se
     bot = SimpleNamespace(services=SimpleNamespace(**service_bundle))
     warning = await sync_member_status_roles(bot, guild, member, "DISMISSED")
     assert warning is None
-    assert member.nick == "Apelido anterior"
+    assert member.nick is None
     assert member.get_role(dismissed_role.id) is dismissed_role
     assert member.get_role(ranks[1].id) is None
     audit = await service_bundle["database"].fetchone(
         """
-        SELECT id FROM audit_logs
-        WHERE guild_id=? AND target_id=? AND action='MEMBER_NICKNAME_RESTORED'
+            SELECT id FROM audit_logs
+            WHERE guild_id=? AND target_id=? AND action='MEMBER_NICKNAME_RESET'
         """,
         (GUILD_ID, DISCORD_ID),
     )
@@ -205,7 +205,7 @@ async def test_dismissal_restores_nickname_captured_before_first_managed_sync(se
 
 
 @pytest.mark.asyncio
-async def test_dismissal_strips_rank_and_id_when_legacy_original_is_managed(service_bundle):
+async def test_dismissal_resets_legacy_managed_nickname(service_bundle):
     ranks, _ = await seed_ranks(service_bundle)
     dismissed_role = FakeRole(9_100, "Exonerado")
     guild = FakeGuild([*ranks.values(), dismissed_role])
@@ -234,14 +234,14 @@ async def test_dismissal_strips_rank_and_id_when_legacy_original_is_managed(serv
     warning = await sync_member_status_roles(bot, guild, member, "DISMISSED")
 
     assert warning is None
-    assert member.nick == "Choque_User"
-    edits_after_restoration = member.nickname_edits
+    assert member.nick is None
+    edits_after_reset = member.nickname_edits
     await service_bundle["rank_sync"].sync_from_member(
         member,
         source="DISCORD_ROLE_CHANGE",
     )
-    assert member.nick == "Choque_User"
-    assert member.nickname_edits == edits_after_restoration
+    assert member.nick is None
+    assert member.nickname_edits == edits_after_reset
     stored = await service_bundle["database"].fetchone(
         """
         SELECT original_discord_nickname FROM members
@@ -249,16 +249,16 @@ async def test_dismissal_strips_rank_and_id_when_legacy_original_is_managed(serv
         """,
         (GUILD_ID, DISCORD_ID),
     )
-    assert stored["original_discord_nickname"] == "Choque_User"
+    assert stored["original_discord_nickname"] == "[REC] Choque_User [77]"
     audit = await service_bundle["database"].fetchone(
         """
         SELECT after_json FROM audit_logs
-        WHERE guild_id=? AND target_id=? AND action='MEMBER_NICKNAME_RESTORED'
+        WHERE guild_id=? AND target_id=? AND action='MEMBER_NICKNAME_RESET'
         ORDER BY id DESC LIMIT 1
         """,
         (GUILD_ID, DISCORD_ID),
     )
-    assert "LEGACY_MANAGED_NICKNAME_FALLBACK" in audit["after_json"]
+    assert '"nickname": null' in audit["after_json"]
 
 
 @pytest.mark.asyncio
@@ -292,7 +292,7 @@ async def test_dismissal_retries_when_discord_does_not_persist_first_nickname_ed
     warning = await sync_member_status_roles(bot, guild, member, "DISMISSED")
 
     assert warning is None
-    assert member.nick == "Choque_User"
+    assert member.nick is None
     assert member.nickname_edits == 2
 
 

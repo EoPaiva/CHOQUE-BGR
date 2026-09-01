@@ -86,16 +86,26 @@ class BlacklistSystem(commands.Cog):
         return channel
 
     async def _snapshot_member_ids(self, guild: discord.Guild) -> set[int]:
+        if guild.member_count is None:
+            raise RuntimeError("Discord não informou a contagem total da guild.")
         ids: set[int] = set()
         async for member in guild.fetch_members(limit=None):
             ids.add(int(member.id))
-        if not ids and guild.member_count:
+        if not ids:
             raise RuntimeError("Discord retornou snapshot vazio para guild não vazia.")
-        if guild.member_count is not None and len(ids) < int(guild.member_count):
+        if len(ids) < int(guild.member_count):
             raise RuntimeError(
                 f"Snapshot Discord incompleto: {len(ids)} de {guild.member_count} membros."
             )
         return ids
+
+    @staticmethod
+    async def _confirm_absent(guild: discord.Guild, discord_id: int) -> bool:
+        try:
+            await guild.fetch_member(discord_id)
+        except discord.NotFound:
+            return True
+        return False
 
     async def _apply_blacklist_role(self, member: discord.Member) -> None:
         if not await self.services.blacklist.is_blacklisted(member.guild.id, member.id):
@@ -130,11 +140,18 @@ class BlacklistSystem(commands.Cog):
                 await self._ensure_channel(guild)
                 observed = await self._snapshot_member_ids(guild)
                 actor_id = self.bot.user.id if self.bot.user else guild.owner_id
+
+                async def confirm_absent(
+                    discord_id: int, target_guild: discord.Guild = guild
+                ) -> bool:
+                    return await self._confirm_absent(target_guild, discord_id)
+
                 summary = await self.services.blacklist.scan_departed(
                     guild.id,
                     observed,
                     actor_id=int(actor_id),
                     expected_member_count=guild.member_count,
+                    confirm_absent=confirm_absent,
                 )
                 LOGGER.info(
                     "Reconciliação de saídas guild=%s verificados=%s exonerados=%s já_blacklist=%s falhas=%s",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from .audit import AuditService
@@ -262,6 +263,7 @@ class BlacklistService:
         *,
         actor_id: int,
         expected_member_count: int | None = None,
+        confirm_absent: Callable[[int], Awaitable[bool]] | None = None,
     ) -> DepartedScanSummary:
         if expected_member_count is not None and len(observed_discord_ids) < expected_member_count:
             raise ConflictError("Snapshot Discord incompleto; nenhuma exoneração aplicada.")
@@ -270,14 +272,17 @@ class BlacklistService:
         already = 0
         failures: list[str] = []
         for row in candidates:
+            discord_id = int(row["discord_id"])
             try:
+                if confirm_absent is not None and not await confirm_absent(discord_id):
+                    continue
                 result = await self.apply_departure(
                     guild_id,
-                    int(row["discord_id"]),
+                    discord_id,
                     actor_id=actor_id,
                 )
             except Exception as exc:
-                failures.append(f"{int(row['discord_id'])}: {exc}")
+                failures.append(f"{discord_id}: {exc}")
                 continue
             if result["already_blacklisted"]:
                 already += 1

@@ -90,6 +90,41 @@ async def test_incomplete_snapshot_never_mutates(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_member_reappearing_after_snapshot_is_not_exonerated(tmp_path):
+    database = Database(tmp_path / "blacklist-race.db")
+    await database.open()
+    settings = SettingsService(database)
+    audit = AuditService(database, settings, Branding())
+    members = MemberService(database, audit)
+    service = BlacklistService(database, audit)
+    await members.create_or_update(
+        123,
+        456,
+        discord_nick="Pessoa",
+        mta_nick="Pessoa",
+        character_id="77",
+        unit="BGR",
+        rank_id=None,
+        actor_id=999,
+    )
+
+    async def present_now(_: int) -> bool:
+        return False
+
+    summary = await service.scan_departed(
+        123,
+        set(),
+        actor_id=999,
+        expected_member_count=0,
+        confirm_absent=present_now,
+    )
+    assert summary.exonerated == 0
+    assert not await service.is_blacklisted(123, 456)
+    assert (await members.get(123, 456))["status"] == "ACTIVE"
+    await database.close()
+
+
+@pytest.mark.asyncio
 async def test_blacklist_blocks_registration_and_recruitment(tmp_path):
     database = Database(tmp_path / "blacklist-gate.db")
     await database.open()

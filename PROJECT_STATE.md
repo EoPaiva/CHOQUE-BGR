@@ -17,8 +17,8 @@ continuam humanas; toda mutação relevante é autorizada no backend, persistida
 sincronizada com o Discord de forma recuperável.
 
 **Status geral:** sistema amplo já operado em produção, com evolução incremental. O código possui
-migrations até a versão 75; a migration 75 e a tabela de avaliações práticas foram confirmadas no
-runtime de produção em 2026-08-31 após reparo de um snapshot incompleto.
+migrations até a versão 80; produção foi confirmada na versão 79 em 2026-09-01. A migration 80,
+referente ao prazo durável das convocações de cursos, permanece somente em desenvolvimento local.
 
 ## 2. Stack
 

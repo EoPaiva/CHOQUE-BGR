@@ -1,6 +1,12 @@
 # Registro consolidado de pedidos — CHOQUE BGR
 
-Atualizado em 2026-08-27.
+Atualizado em 2026-09-01.
+
+## Convocações automáticas de cursos — desenvolvimento local
+
+| Pedido | Estado | Fonte e garantia de escopo |
+|---|---|---|
+| Expirar convocação sem resposta em duas horas e chamar o próximo | IMPLEMENTADO E VALIDADO LOCALMENTE; SEM ROLLOUT | Migration 80, prazo durável no SQLite, timestamps Discord, filas independentes de principal/auxiliar, CAS da decisão e worker por minuto. 667 testes completos e gates Python aprovados; promoção e produção ainda não autorizadas. |
 
 ## Prompts Master recebidos em 2026-08-26
 

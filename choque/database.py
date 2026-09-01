@@ -5255,6 +5255,41 @@ CREATE INDEX ix_career_notifications_delivery
 ON career_notifications(status, available_at, id);
 """
 
+MIGRATION_080 = """
+-- Convocações de instrutor/auxiliar são estado de domínio durável. A mensagem
+-- Discord é apenas uma projeção recuperável e nunca define o vencimento.
+CREATE TABLE IF NOT EXISTS course_staff_invitations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE RESTRICT,
+    instructor_id INTEGER NOT NULL REFERENCES course_instructor_profiles(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('PRIMARY','AUXILIARY')),
+    vacancy_version INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(
+        status IN ('PENDING','ACCEPTED','DECLINED','EXPIRED','DELIVERY_FAILED')
+    ),
+    reason TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    channel_id INTEGER,
+    message_id INTEGER,
+    dm_channel_id INTEGER,
+    dm_message_id INTEGER,
+    last_error TEXT,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(class_id, role, vacancy_version, instructor_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_course_staff_invitation_pending
+ON course_staff_invitations(guild_id, class_id, role)
+WHERE status='PENDING';
+CREATE INDEX IF NOT EXISTS ix_course_staff_invitation_due
+ON course_staff_invitations(guild_id, status, expires_at, id);
+CREATE INDEX IF NOT EXISTS ix_course_staff_invitation_round
+ON course_staff_invitations(class_id, role, vacancy_version, status, id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5335,6 +5370,7 @@ MIGRATIONS = (
     (77, MIGRATION_077),
     (78, MIGRATION_078),
     (79, MIGRATION_079),
+    (80, MIGRATION_080),
 )
 
 
@@ -5435,23 +5471,27 @@ class Database:
                             }
                         columns_to_repair = (
                             (
-                                "scores_json",
-                                "TEXT NOT NULL DEFAULT '{}'",
-                            ),
-                            (
-                                "review_required",
-                                "INTEGER NOT NULL DEFAULT 0 CHECK (review_required IN (0,1))",
-                            ),
-                        ) if migration_version == 77 else (
-                            (
-                                "weight",
-                                "INTEGER NOT NULL DEFAULT 1 CHECK (weight BETWEEN 1 AND 100)",
-                            ),
-                            (
-                                "eliminatory",
-                                "INTEGER NOT NULL DEFAULT 0 CHECK (eliminatory IN (0,1))",
-                            ),
-                            ("evaluation_criteria", "TEXT"),
+                                (
+                                    "scores_json",
+                                    "TEXT NOT NULL DEFAULT '{}'",
+                                ),
+                                (
+                                    "review_required",
+                                    "INTEGER NOT NULL DEFAULT 0 CHECK (review_required IN (0,1))",
+                                ),
+                            )
+                            if migration_version == 77
+                            else (
+                                (
+                                    "weight",
+                                    "INTEGER NOT NULL DEFAULT 1 CHECK (weight BETWEEN 1 AND 100)",
+                                ),
+                                (
+                                    "eliminatory",
+                                    "INTEGER NOT NULL DEFAULT 0 CHECK (eliminatory IN (0,1))",
+                                ),
+                                ("evaluation_criteria", "TEXT"),
+                            )
                         )
                         for column, definition in columns_to_repair:
                             if column not in question_columns:

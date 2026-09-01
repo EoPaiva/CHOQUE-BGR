@@ -87,6 +87,7 @@ class SettingsService:
         "course_schedule_channel_id": None,
         "course_instructor_channel_id": None,
         "course_instructor_fallback_channel_id": None,
+        "course_staff_invitation_timeout_minutes": 120,
         "course_reconfirmation_required": True,
         "course_change_notice_hours": 24,
         "activity_panel_channel_id": None,

@@ -1,5 +1,20 @@
 # PROJECT HANDOFF
 
+## Convocações de cursos com prazo durável — desenvolvimento local em 2026-09-01
+
+- A migration 80 adiciona o agregado `course_staff_invitations`; o SQLite passa a ser a fonte do
+  prazo, da decisão e dos IDs da mensagem, em vez de `guild_settings` e estado em memória.
+- Convocações de instrutor principal e auxiliar têm filas independentes, prazo padrão de duas horas
+  e timestamps nativos do Discord. Expiração, aceite e recusa usam transições condicionais para
+  impedir dois vencedores.
+- O worker existente de cursos processa vencimentos a cada minuto, tenta desativar a projeção antiga
+  e convoca o próximo elegível mesmo quando a mensagem antiga não pode ser buscada/editada.
+- O fluxo foi validado com restart, expiração no limite, aceite idempotente, corrida clique/worker,
+  falha de entrega, independência de funções e persistência dos IDs Discord.
+- Gates: 20 testes focados, 70 relacionados, 667 testes completos, Ruff, format-check, compileall,
+  `main.py --check` (`migration=80`) e diff-check aprovados.
+- Limite: ainda não houve push, promoção para `main`, migration em produção, restart ou smoke real.
+
 ## Analytics Global restaurado após merge — 2026-09-01
 
 - A rota administrativa `/analytics`, o item **Analytics** em **INTELIGÊNCIA** e a autorização

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from choque.course_system import CourseManagementService
-from choque.errors import ConflictError, PermissionDenied
+from choque.errors import PermissionDenied
 
 
 async def test_course_system_generates_recurring_class_and_waitlist(service_bundle):
@@ -43,14 +45,20 @@ async def test_inactive_course_never_materializes_new_schedule(service_bundle):
     )
     course = await courses.create_course(123, 456, internal_code="encerrado", name="Encerrado")
     await courses.create_schedule_rule(
-        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
-        duration_minute=60, capacity=10,
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=10,
     )
     await courses.update_course(123, course["id"], 456, active=False)
     assert await courses.schedule_rules(123) == []
-    assert await courses.generate_classes(
-        123, 456, starts_at=1699833600000, ends_at=1700438400000
-    ) == []
+    assert (
+        await courses.generate_classes(123, 456, starts_at=1699833600000, ends_at=1700438400000)
+        == []
+    )
 
 
 async def test_open_classes_uses_future_weekly_schedule_projection(service_bundle):
@@ -172,9 +180,7 @@ async def test_deactivate_instructor_keeps_profile_history_but_removes_habilitat
     profile = await courses.upsert_instructor(123, 456, discord_id=789, display_name="Equipe")
     await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
 
-    result = await courses.deactivate_instructor(
-        123, profile["id"], 456, reason="Desligamento"
-    )
+    result = await courses.deactivate_instructor(123, profile["id"], 456, reason="Desligamento")
 
     assert result["active"] is False
     stored = await service_bundle["database"].fetchone(
@@ -184,7 +190,7 @@ async def test_deactivate_instructor_keeps_profile_history_but_removes_habilitat
     assert not await courses.habilitated_instructors(123, course["id"])
 
 
-async def test_course_volunteer_assignment_is_habilitated_and_single_winner(service_bundle):
+async def test_course_invitation_assignment_is_habilitated_and_single_winner(service_bundle):
     courses = CourseManagementService(
         service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
     )
@@ -207,17 +213,18 @@ async def test_course_volunteer_assignment_is_habilitated_and_single_winner(serv
     )
     class_id = generated[0]["id"]
     assert len(await courses.available_volunteers(123, class_id, role="PRIMARY")) == 2
-    await courses.assign_substitute(
-        123, class_id, first["id"], 789, volunteer=True, reason="Aceite"
+    invitation = await courses.create_next_staff_invitation(123, class_id, role="PRIMARY")
+    assert invitation is not None
+    accepted = await courses.accept_staff_invitation(
+        invitation["id"], invitation["discord_id"], invitation["discord_id"]
     )
-    try:
-        await courses.assign_substitute(
-            123, class_id, second["id"], 790, volunteer=True, reason="Corrida concorrente"
-        )
-    except ConflictError as exc:
-        assert "preenchida" in str(exc)
-    else:
-        raise AssertionError("dois voluntários não podem assumir a mesma vaga")
+    assert accepted["status"] == "ACCEPTED"
+    assert accepted["primary_instructor_id"] == first["id"]
+    repeated = await courses.accept_staff_invitation(
+        invitation["id"], invitation["discord_id"], invitation["discord_id"]
+    )
+    assert repeated["status"] == "ACCEPTED"
+    assert await courses.create_next_staff_invitation(123, class_id, role="PRIMARY") is None
 
 
 async def test_unallocated_instructor_can_be_invited_and_accept_primary(service_bundle):
@@ -229,18 +236,222 @@ async def test_unallocated_instructor_can_be_invited_and_accept_primary(service_
     await courses.set_instructor_habilitation(123, 456, assigned["id"], course["id"])
     unallocated = await courses.upsert_instructor(123, 456, discord_id=790, display_name="Livre")
     await courses.create_schedule_rule(
-        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
-        duration_minute=60, capacity=10, primary_instructor_id=None,
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=10,
+        primary_instructor_id=None,
     )
     generated = await courses.generate_classes(
         123, 456, starts_at=1699833600000, ends_at=1700438400000
     )
     candidates = await courses.available_volunteers(123, generated[0]["id"], role="PRIMARY")
     assert int(unallocated["id"]) in {int(row["id"]) for row in candidates}
-    result = await courses.assign_substitute(
-        123, generated[0]["id"], unallocated["id"], 456, volunteer=True, reason="Escala aceita"
-    )
+    invitation = await courses.create_next_staff_invitation(123, generated[0]["id"], role="PRIMARY")
+    assert invitation is not None
+    assert invitation["instructor_id"] == unallocated["id"]
+    result = await courses.accept_staff_invitation(invitation["id"], invitation["discord_id"], 456)
     assert result["primary_instructor_id"] == unallocated["id"]
+
+
+async def test_staff_invitation_deadline_survives_restart_and_advances_queue(service_bundle):
+    clock = service_bundle["clock"]
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=clock
+    )
+    course = await courses.create_course(123, 456, internal_code="prazo", name="Prazo")
+    first = await courses.upsert_instructor(123, 456, discord_id=901, display_name="Alpha")
+    second = await courses.upsert_instructor(123, 456, discord_id=902, display_name="Bravo")
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=clock() + 86_400_000,
+        capacity=10,
+    )
+
+    invitation = await courses.create_next_staff_invitation(
+        123, cls["id"], role="PRIMARY", timeout_minutes=120
+    )
+    assert invitation is not None
+    assert invitation["instructor_id"] == first["id"]
+    assert invitation["expires_at"] == clock() + 120 * 60_000
+
+    clock.advance(120 * 60_000 - 1)
+    restarted = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=clock
+    )
+    assert await restarted.expire_due_staff_invitations(123) == []
+
+    clock.advance(1)
+    expired = await restarted.expire_due_staff_invitations(123)
+    assert [row["id"] for row in expired] == [invitation["id"]]
+    assert expired[0]["status"] == "EXPIRED"
+    next_invitation = await restarted.create_next_staff_invitation(
+        123, cls["id"], role="PRIMARY", timeout_minutes=120
+    )
+    assert next_invitation is not None
+    assert next_invitation["instructor_id"] == second["id"]
+
+
+async def test_primary_and_auxiliary_invitation_queues_are_independent(service_bundle):
+    clock = service_bundle["clock"]
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=clock
+    )
+    course = await courses.create_course(123, 456, internal_code="dupla", name="Dupla")
+    for discord_id, name in ((911, "Alpha"), (912, "Bravo"), (913, "Charlie")):
+        await courses.upsert_instructor(123, 456, discord_id=discord_id, display_name=name)
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=clock() + 86_400_000,
+        capacity=10,
+    )
+
+    primary = await courses.create_next_staff_invitation(123, cls["id"], role="PRIMARY")
+    auxiliary = await courses.create_next_staff_invitation(123, cls["id"], role="AUXILIARY")
+    assert primary is not None and auxiliary is not None
+    assert primary["instructor_id"] != auxiliary["instructor_id"]
+
+    primary_result = await courses.accept_staff_invitation(
+        primary["id"], primary["discord_id"], primary["discord_id"]
+    )
+    auxiliary_result = await courses.accept_staff_invitation(
+        auxiliary["id"], auxiliary["discord_id"], auxiliary["discord_id"]
+    )
+    assert primary_result["status"] == "ACCEPTED"
+    assert auxiliary_result["status"] == "ACCEPTED"
+    stored = await service_bundle["database"].fetchone(
+        "SELECT primary_instructor_id,auxiliary_instructor_id FROM course_classes WHERE id=?",
+        (cls["id"],),
+    )
+    assert stored["primary_instructor_id"] == primary["instructor_id"]
+    assert stored["auxiliary_instructor_id"] == auxiliary["instructor_id"]
+
+
+async def test_accepted_staff_invitation_cannot_expire_later(service_bundle):
+    clock = service_bundle["clock"]
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=clock
+    )
+    course = await courses.create_course(123, 456, internal_code="aceite", name="Aceite")
+    await courses.upsert_instructor(123, 456, discord_id=921, display_name="Disponível")
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=clock() + 86_400_000,
+        capacity=10,
+    )
+    invitation = await courses.create_next_staff_invitation(
+        123, cls["id"], role="PRIMARY", timeout_minutes=1
+    )
+    assert invitation is not None
+    accepted = await courses.accept_staff_invitation(
+        invitation["id"], invitation["discord_id"], invitation["discord_id"]
+    )
+    assert accepted["status"] == "ACCEPTED"
+    clock.advance(60_000)
+    assert await courses.expire_due_staff_invitations(123) == []
+
+
+async def test_staff_invitation_timeout_and_click_race_has_one_terminal_result(service_bundle):
+    clock = service_bundle["clock"]
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=clock
+    )
+    course = await courses.create_course(123, 456, internal_code="corrida", name="Corrida")
+    await courses.upsert_instructor(123, 456, discord_id=925, display_name="Concorrente")
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=clock() + 86_400_000,
+        capacity=10,
+    )
+    invitation = await courses.create_next_staff_invitation(
+        123, cls["id"], role="PRIMARY", timeout_minutes=1
+    )
+    assert invitation is not None
+    clock.advance(60_000)
+
+    accepted, expired = await asyncio.gather(
+        courses.accept_staff_invitation(
+            invitation["id"], invitation["discord_id"], invitation["discord_id"]
+        ),
+        courses.expire_due_staff_invitations(123),
+    )
+
+    stored = await service_bundle["database"].fetchone(
+        "SELECT status FROM course_staff_invitations WHERE id=?", (invitation["id"],)
+    )
+    cls_stored = await service_bundle["database"].fetchone(
+        "SELECT primary_instructor_id FROM course_classes WHERE id=?", (cls["id"],)
+    )
+    assert accepted["status"] == "EXPIRED"
+    assert stored["status"] == "EXPIRED"
+    assert cls_stored["primary_instructor_id"] is None
+    assert len(expired) <= 1
+
+
+async def test_cancelled_class_rejects_late_staff_invitation_acceptance(service_bundle):
+    clock = service_bundle["clock"]
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=clock
+    )
+    course = await courses.create_course(123, 456, internal_code="cancelada", name="Cancelada")
+    await courses.upsert_instructor(123, 456, discord_id=927, display_name="Instrutor")
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=clock() + 86_400_000,
+        capacity=10,
+    )
+    invitation = await courses.create_next_staff_invitation(123, cls["id"], role="PRIMARY")
+    assert invitation is not None
+    await courses.cancel_class(123, cls["id"], 456, "Operação cancelada")
+
+    result = await courses.accept_staff_invitation(
+        invitation["id"], invitation["discord_id"], invitation["discord_id"]
+    )
+
+    assert result["status"] == "EXPIRED"
+    assert "turma não está mais disponível" in result["reason"]
+    stored = await service_bundle["database"].fetchone(
+        "SELECT primary_instructor_id FROM course_classes WHERE id=?", (cls["id"],)
+    )
+    assert stored["primary_instructor_id"] is None
+
+
+async def test_failed_staff_invitation_delivery_advances_to_next_candidate(service_bundle):
+    clock = service_bundle["clock"]
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=clock
+    )
+    course = await courses.create_course(123, 456, internal_code="entrega", name="Entrega")
+    first = await courses.upsert_instructor(123, 456, discord_id=931, display_name="Alpha")
+    second = await courses.upsert_instructor(123, 456, discord_id=932, display_name="Bravo")
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=clock() + 86_400_000,
+        capacity=10,
+    )
+    invitation = await courses.create_next_staff_invitation(123, cls["id"], role="PRIMARY")
+    assert invitation is not None and invitation["instructor_id"] == first["id"]
+    assert await courses.fail_staff_invitation_delivery(
+        invitation["id"], reason="Discord indisponível"
+    )
+    next_invitation = await courses.create_next_staff_invitation(123, cls["id"], role="PRIMARY")
+    assert next_invitation is not None
+    assert next_invitation["instructor_id"] == second["id"]
 
 
 async def test_base_roles_register_staff_for_every_course_without_habilitation(service_bundle):
@@ -266,8 +477,14 @@ async def test_base_roles_register_staff_for_every_course_without_habilitation(s
     assert instructor["role_scope"] == "INSTRUCTOR"
     assert auxiliary["role_scope"] == "AUXILIARY"
     await courses.create_schedule_rule(
-        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
-        duration_minute=60, capacity=10, primary_instructor_id=instructor["id"],
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=10,
+        primary_instructor_id=instructor["id"],
         auxiliary_instructor_id=auxiliary["id"],
     )
 
@@ -295,12 +512,22 @@ async def test_declining_allocated_staff_releases_slot_for_next_volunteer(servic
         "SELECT id FROM course_instructor_profiles WHERE discord_id=821"
     )
     await courses.create_schedule_rule(
-        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
-        duration_minute=60, capacity=10, primary_instructor_id=first_profile["id"],
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=10,
+        primary_instructor_id=first_profile["id"],
     )
-    generated = await courses.generate_classes(123, 456, starts_at=1699833600000, ends_at=1700438400000)
+    generated = await courses.generate_classes(
+        123, 456, starts_at=1699833600000, ends_at=1700438400000
+    )
     class_id = generated[0]["id"]
-    await courses.confirm_instructor(123, class_id, 821, role="PRIMARY", available=False, reason="Sem disponibilidade")
+    await courses.confirm_instructor(
+        123, class_id, 821, role="PRIMARY", available=False, reason="Sem disponibilidade"
+    )
     row = await service_bundle["database"].fetchone(
         "SELECT primary_instructor_id,status FROM course_classes WHERE id=?", (class_id,)
     )
@@ -321,11 +548,19 @@ async def test_course_allows_multiple_auxiliaries_and_excludes_forbidden_staff(s
     for profile in (primary, aux_one, aux_two):
         await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
     await courses.create_schedule_rule(
-        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
-        duration_minute=60, capacity=10, primary_instructor_id=primary["id"],
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=10,
+        primary_instructor_id=primary["id"],
         auxiliary_instructor_ids=[aux_one["id"], aux_two["id"]],
     )
-    generated = await courses.generate_classes(123, 456, starts_at=1699833600000, ends_at=1700438400000)
+    generated = await courses.generate_classes(
+        123, 456, starts_at=1699833600000, ends_at=1700438400000
+    )
     auxiliaries = await courses.class_auxiliaries(123, generated[0]["id"])
     assert {int(row["discord_id"]) for row in auxiliaries} == {802, 803}
     listed = await courses.classes(123, starts_at=1699833600000, ends_at=1700438400000)

@@ -1,9 +1,16 @@
 # Fila de Fases — CHOQUE BGR
 
-Atualizada em 2026-08-23.
+Atualizada em 2026-09-01.
 
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
+
+## Corte local aguardando promoção
+
+- ✅ **Timeout de duas horas das convocações de cursos — validado localmente em 2026-09-01**:
+  migration 80, fila durável e independente para instrutor/auxiliar, timestamps Discord, decisão
+  concorrente segura e avanço automático após expiração. Suíte completa com 667 testes e gates
+  Python verdes. Ainda não houve push, promoção para `main`, migration ou restart de produção.
 
 ## Hotfixes publicados nesta continuidade
 

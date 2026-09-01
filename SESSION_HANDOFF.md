@@ -1,5 +1,23 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — timeout durável das convocações de cursos — 2026-09-01
+
+- Branch: `Desenvolvimento`, baseada em `32395be`; a mudança ainda não foi promovida nem publicada.
+- A migration 80 cria `course_staff_invitations`, com uma convocação pendente por turma/função,
+  prazo, decisão, motivo e IDs da projeção Discord.
+- Instrutor principal e auxiliar possuem filas independentes. Cada convocado tem 120 minutos por
+  padrão; o prazo é configurável por `course_staff_invitation_timeout_minutes`.
+- A mensagem mostra timestamps Discord relativo e completo. Sem resposta, o worker de um minuto
+  confirma `EXPIRED` no banco, desativa os controles possíveis e chama o próximo elegível.
+- Aceite, recusa e expiração usam transições condicionais. Aceite e preenchimento da vaga ocorrem
+  na mesma transação; restart não perde prazo nem decisão.
+- Validação: 20 testes focados, 70 relacionados e suíte completa com **667 testes**; Ruff,
+  formatação, compileall, `main.py --check` em migration 80 e `git diff --check` passaram.
+- Arquivos locais alheios (`uv.lock` e diretórios temporários) permanecem fora do corte.
+- Próxima ação: revisar/stagear somente os arquivos desta entrega, commitar e fazer push em
+  `Desenvolvimento`. Promoção para `main`, migration de produção, restart e smoke exigem ordem
+  explícita separada.
+
 ## Checkpoint atual — produção REC2 reparada e gates verdes — 2026-08-31
 
 - Branch de trabalho: `Desenvolvimento`, commit `f3e955f`; `origin/main` foi promovida para o mesmo SHA.

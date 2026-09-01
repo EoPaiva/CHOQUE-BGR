@@ -38,8 +38,10 @@ class CourseManagementService:
     @staticmethod
     def _role_scope_allows(profile: aiosqlite.Row, role: str) -> bool:
         scope = str(profile["role_scope"] or "NONE")
-        return scope == "BOTH" or (role == "PRIMARY" and scope == "INSTRUCTOR") or (
-            role == "AUXILIARY" and scope == "AUXILIARY"
+        return (
+            scope == "BOTH"
+            or (role == "PRIMARY" and scope == "INSTRUCTOR")
+            or (role == "AUXILIARY" and scope == "AUXILIARY")
         )
 
     async def _profile_course_allowed(
@@ -90,7 +92,14 @@ class CourseManagementService:
             if existing:
                 await self.database.execute(
                     "UPDATE course_catalog SET name=?,description=?,course_role_name=?,active=1,enrollment_status='OPEN',updated_at=? WHERE guild_id=? AND internal_code=?",
-                    (name, spec.description, spec.completion_role_name, self.clock(), guild_id, code),
+                    (
+                        name,
+                        spec.description,
+                        spec.completion_role_name,
+                        self.clock(),
+                        guild_id,
+                        code,
+                    ),
                 )
                 continue
             if await self.database.fetchone(
@@ -744,7 +753,11 @@ class CourseManagementService:
                 reason=reason,
                 connection=db,
             )
-        return {"instructor_id": instructor_id, "discord_id": int(profile["discord_id"]), "active": False}
+        return {
+            "instructor_id": instructor_id,
+            "discord_id": int(profile["discord_id"]),
+            "active": False,
+        }
 
     @block_source_cutover_writes("Habilitações")
     async def set_instructor_habilitation(
@@ -907,10 +920,15 @@ class CourseManagementService:
         ):
             raise ValidationError("Regra de agenda inválida.")
         now = self.clock()
-        auxiliary_ids = list(dict.fromkeys(
-            int(item) for item in (auxiliary_instructor_ids or []) if item is not None
-        ))
-        if auxiliary_instructor_id is not None and int(auxiliary_instructor_id) not in auxiliary_ids:
+        auxiliary_ids = list(
+            dict.fromkeys(
+                int(item) for item in (auxiliary_instructor_ids or []) if item is not None
+            )
+        )
+        if (
+            auxiliary_instructor_id is not None
+            and int(auxiliary_instructor_id) not in auxiliary_ids
+        ):
             auxiliary_ids.insert(0, int(auxiliary_instructor_id))
         if primary_instructor_id is not None and int(primary_instructor_id) in auxiliary_ids:
             raise ValidationError("O instrutor principal não pode ser auxiliar da mesma turma.")
@@ -923,7 +941,7 @@ class CourseManagementService:
             ).fetchone()
             if not course:
                 raise NotFoundError("Curso ativo não encontrado.")
-            checks = ([(primary_instructor_id, "can_primary")] if primary_instructor_id else [])
+            checks = [(primary_instructor_id, "can_primary")] if primary_instructor_id else []
             checks.extend((item, "can_auxiliary") for item in auxiliary_ids)
             for instructor_id, capability in checks:
                 if instructor_id is None:
@@ -957,8 +975,16 @@ class CourseManagementService:
                                               WHERE ra.rule_id=r.id AND ra.instructor_id IN ({placeholders})))
                               AND r.start_minute < ? + ?
                               AND r.start_minute + r.duration_minute > ? LIMIT 1""",
-                        (guild_id, weekday, *staff_ids, *staff_ids, *staff_ids,
-                         start_minute, duration_minute, start_minute),
+                        (
+                            guild_id,
+                            weekday,
+                            *staff_ids,
+                            *staff_ids,
+                            *staff_ids,
+                            start_minute,
+                            duration_minute,
+                            start_minute,
+                        ),
                     )
                 ).fetchone()
             if conflict:
@@ -1837,7 +1863,14 @@ class CourseManagementService:
             for auxiliary in auxiliaries:
                 await db.execute(
                     "INSERT OR REPLACE INTO course_class_call_access(class_id,guild_id,discord_id,access_type,granted_at,reason) VALUES(?,?,?,?,?,?)",
-                    (class_id, guild_id, auxiliary["discord_id"], "AUXILIARY", now, "Equipe da turma"),
+                    (
+                        class_id,
+                        guild_id,
+                        auxiliary["discord_id"],
+                        "AUXILIARY",
+                        now,
+                        "Equipe da turma",
+                    ),
                 )
             await db.execute(
                 "UPDATE course_classes SET status='IN_PROGRESS',started_at=?,next_action='Registrar resultados',version=version+1,updated_at=? WHERE id=? AND status IN ('SCHEDULED','CHANGED','POSTPONED','WAITING_INSTRUCTOR')",
@@ -1966,7 +1999,10 @@ class CourseManagementService:
         force: bool = False,
         volunteer: bool = False,
         reason: str = "",
+        _invitation_claimed: bool = False,
     ):
+        if volunteer and not _invitation_claimed:
+            raise ValidationError("O aceite voluntário exige uma convocação pendente válida.")
         now = self.clock()
         async with self.database.transaction() as db:
             cls = await self._class_with_course(db, guild_id, class_id)
@@ -1981,6 +2017,10 @@ class CourseManagementService:
             if not profile:
                 raise NotFoundError("Instrutor substituto não encontrado.")
             self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
+            if int(cls["auxiliary_instructor_id"] or 0) == int(instructor_id):
+                raise ConflictError(
+                    "O auxiliar da turma não pode assumir também como instrutor principal."
+                )
             if volunteer and cls["primary_instructor_id"]:
                 unavailable = await (
                     await db.execute(
@@ -1989,7 +2029,9 @@ class CourseManagementService:
                     )
                 ).fetchone()
                 if not unavailable:
-                    raise ConflictError("A vaga de instrutor já foi preenchida por outro voluntário.")
+                    raise ConflictError(
+                        "A vaga de instrutor já foi preenchida por outro voluntário."
+                    )
             if not force and not volunteer:
                 if not await self._profile_course_allowed(
                     db, profile, int(cls["course_id"]), "PRIMARY"
@@ -2076,14 +2118,19 @@ class CourseManagementService:
         )
         if not cls:
             raise NotFoundError("Turma não encontrada.")
-        current_id = cls["primary_instructor_id"] if role == "PRIMARY" else cls["auxiliary_instructor_id"]
+        current_id = (
+            cls["primary_instructor_id"] if role == "PRIMARY" else cls["auxiliary_instructor_id"]
+        )
+        other_id = (
+            cls["auxiliary_instructor_id"] if role == "PRIMARY" else cls["primary_instructor_id"]
+        )
         capability = "can_primary" if role == "PRIMARY" else "can_auxiliary"
         return await self.database.fetchall(
             f"""SELECT i.*, h.priority FROM course_instructor_profiles i
                 LEFT JOIN course_instructor_habilitations h
                   ON h.instructor_id=i.id AND h.course_id=? AND h.active=1
                 WHERE i.guild_id=? AND i.active=1 AND i.{capability}=1
-                  AND i.discord_id<>? AND i.id<>COALESCE(?,0)
+                  AND i.discord_id<>? AND i.id<>COALESCE(?,0) AND i.id<>COALESCE(?,0)
                   AND (i.role_scope IN ({"'INSTRUCTOR','BOTH'" if role == "PRIMARY" else "'AUXILIARY','BOTH'"}) OR h.course_id IS NOT NULL OR NOT EXISTS (
                     SELECT 1 FROM course_instructor_habilitations any_h
                     WHERE any_h.instructor_id=i.id AND any_h.active=1
@@ -2109,6 +2156,7 @@ class CourseManagementService:
                 guild_id,
                 FORBIDDEN_COURSE_STAFF_DISCORD_ID,
                 current_id,
+                other_id,
                 class_id,
                 role,
                 role,
@@ -2119,6 +2167,356 @@ class CourseManagementService:
                 cls["scheduled_at"],
             ),
         )
+
+    async def create_next_staff_invitation(
+        self,
+        guild_id: int,
+        class_id: int,
+        *,
+        role: str,
+        timeout_minutes: int = 120,
+    ) -> dict[str, Any] | None:
+        """Create, or return, the only pending invitation for a vacant role.
+
+        The class version identifies one vacancy round. Candidates already
+        attempted in that round are never invited twice, even after restart.
+        """
+        role = role.upper()
+        if role not in {"PRIMARY", "AUXILIARY"}:
+            raise ValidationError("Papel de convocação inválido.")
+        if not 1 <= int(timeout_minutes) <= 7 * 24 * 60:
+            raise ValidationError("Prazo da convocação deve ficar entre 1 minuto e 7 dias.")
+        now = self.clock()
+        async with self.database.transaction() as db:
+            existing = await (
+                await db.execute(
+                    """SELECT * FROM course_staff_invitations
+                       WHERE guild_id=? AND class_id=? AND role=? AND status='PENDING'
+                       ORDER BY id DESC LIMIT 1""",
+                    (guild_id, class_id, role),
+                )
+            ).fetchone()
+            if existing:
+                result = dict(existing)
+                result["created"] = False
+                return result
+
+            cls = await self._class_with_course(db, guild_id, class_id)
+            if not cls or cls["status"] not in {
+                "WAITING_INSTRUCTOR",
+                "SCHEDULED",
+                "CHANGED",
+                "POSTPONED",
+            }:
+                return None
+            occupied = (
+                cls["primary_instructor_id"]
+                if role == "PRIMARY"
+                else cls["auxiliary_instructor_id"]
+            )
+            if occupied:
+                return None
+
+            candidates = await self.available_volunteers(guild_id, class_id, role=role)
+            attempted_rows = await (
+                await db.execute(
+                    """SELECT instructor_id FROM course_staff_invitations
+                       WHERE class_id=? AND role=?""",
+                    (class_id, role),
+                )
+            ).fetchall()
+            attempted = {int(item["instructor_id"]) for item in attempted_rows}
+            reserved_rows = await (
+                await db.execute(
+                    """SELECT instructor_id FROM course_staff_invitations
+                       WHERE class_id=? AND status='PENDING'""",
+                    (class_id,),
+                )
+            ).fetchall()
+            reserved = {int(item["instructor_id"]) for item in reserved_rows}
+            candidate = next(
+                (
+                    item
+                    for item in candidates
+                    if int(item["id"]) not in attempted and int(item["id"]) not in reserved
+                ),
+                None,
+            )
+            if candidate is None:
+                return None
+
+            expires_at = now + int(timeout_minutes) * 60_000
+            cursor = await db.execute(
+                """INSERT INTO course_staff_invitations(
+                       guild_id,class_id,instructor_id,discord_id,role,vacancy_version,
+                       status,created_at,expires_at,updated_at
+                   ) VALUES(?,?,?,?,?,?,'PENDING',?,?,?)""",
+                (
+                    guild_id,
+                    class_id,
+                    int(candidate["id"]),
+                    int(candidate["discord_id"]),
+                    role,
+                    int(cls["version"]),
+                    now,
+                    expires_at,
+                    now,
+                ),
+            )
+            invitation = await (
+                await db.execute(
+                    "SELECT * FROM course_staff_invitations WHERE id=?",
+                    (int(cursor.lastrowid),),
+                )
+            ).fetchone()
+            assert invitation is not None
+            result = dict(invitation)
+            result["created"] = True
+            return result
+
+    async def record_staff_invitation_delivery(
+        self,
+        invitation_id: int,
+        *,
+        channel_id: int | None = None,
+        message_id: int | None = None,
+        dm_channel_id: int | None = None,
+        dm_message_id: int | None = None,
+    ) -> bool:
+        async with self.database.transaction() as db:
+            cursor = await db.execute(
+                """UPDATE course_staff_invitations
+                   SET channel_id=COALESCE(?,channel_id),
+                       message_id=COALESCE(?,message_id),
+                       dm_channel_id=COALESCE(?,dm_channel_id),
+                       dm_message_id=COALESCE(?,dm_message_id),
+                       last_error=NULL,updated_at=?
+                   WHERE id=? AND status='PENDING'""",
+                (
+                    channel_id,
+                    message_id,
+                    dm_channel_id,
+                    dm_message_id,
+                    self.clock(),
+                    invitation_id,
+                ),
+            )
+            return cursor.rowcount == 1
+
+    async def fail_staff_invitation_delivery(self, invitation_id: int, *, reason: str) -> bool:
+        now = self.clock()
+        async with self.database.transaction() as db:
+            cursor = await db.execute(
+                """UPDATE course_staff_invitations
+                   SET status='DELIVERY_FAILED',reason=?,last_error=?,resolved_at=?,updated_at=?
+                   WHERE id=? AND status='PENDING'""",
+                (reason, reason, now, now, invitation_id),
+            )
+            return cursor.rowcount == 1
+
+    async def pending_staff_invitations(self, guild_id: int | None = None) -> list[aiosqlite.Row]:
+        where = "WHERE i.status='PENDING'"
+        params: tuple[Any, ...] = ()
+        if guild_id is not None:
+            where += " AND i.guild_id=?"
+            params = (guild_id,)
+        return await self.database.fetchall(
+            f"""SELECT i.*, c.version AS current_vacancy_version,
+                       cc.name AS course_name, c.scheduled_at
+                FROM course_staff_invitations i
+                JOIN course_classes c ON c.id=i.class_id AND c.guild_id=i.guild_id
+                JOIN course_catalog cc ON cc.id=c.course_id
+                {where}
+                ORDER BY i.expires_at,i.id""",
+            params,
+        )
+
+    async def decline_staff_invitation(
+        self,
+        invitation_id: int,
+        discord_id: int,
+        *,
+        reason: str = "Indisponibilidade informada pelo convocado",
+    ) -> dict[str, Any]:
+        now = self.clock()
+        async with self.database.transaction() as db:
+            invitation = await (
+                await db.execute(
+                    "SELECT * FROM course_staff_invitations WHERE id=? AND discord_id=?",
+                    (invitation_id, discord_id),
+                )
+            ).fetchone()
+            if not invitation:
+                raise PermissionDenied("Esta convocação não pertence ao usuário.")
+            if invitation["status"] != "PENDING":
+                return dict(invitation)
+            status = "EXPIRED" if int(invitation["expires_at"]) <= now else "DECLINED"
+            resolution_reason = (
+                "Tempo de resposta da convocação esgotado" if status == "EXPIRED" else reason
+            )
+            cursor = await db.execute(
+                """UPDATE course_staff_invitations
+                   SET status=?,reason=?,resolved_at=?,updated_at=?
+                   WHERE id=? AND status='PENDING'""",
+                (status, resolution_reason, now, now, invitation_id),
+            )
+            if cursor.rowcount != 1:
+                current = await (
+                    await db.execute(
+                        "SELECT * FROM course_staff_invitations WHERE id=?", (invitation_id,)
+                    )
+                ).fetchone()
+                assert current is not None
+                return dict(current)
+            result = dict(invitation)
+            result.update(
+                status=status,
+                reason=resolution_reason,
+                resolved_at=now,
+                updated_at=now,
+            )
+            return result
+
+    async def accept_staff_invitation(
+        self, invitation_id: int, discord_id: int, actor_id: int
+    ) -> dict[str, Any]:
+        """Atomically accept a live invitation and fill its class vacancy."""
+        now = self.clock()
+        expired: dict[str, Any] | None = None
+        assigned: dict[str, Any] | None = None
+        async with self.database.transaction() as db:
+            invitation = await (
+                await db.execute(
+                    "SELECT * FROM course_staff_invitations WHERE id=? AND discord_id=?",
+                    (invitation_id, discord_id),
+                )
+            ).fetchone()
+            if not invitation:
+                raise PermissionDenied("Esta convocação não pertence ao usuário.")
+            if invitation["status"] != "PENDING":
+                return dict(invitation)
+            cls = await self._class_with_course(
+                db, int(invitation["guild_id"]), int(invitation["class_id"])
+            )
+            occupied = bool(
+                cls
+                and (
+                    cls["primary_instructor_id"]
+                    if invitation["role"] == "PRIMARY"
+                    else cls["auxiliary_instructor_id"]
+                )
+            )
+            active_vacancy = bool(
+                cls
+                and cls["status"] in {"WAITING_INSTRUCTOR", "SCHEDULED", "CHANGED", "POSTPONED"}
+                and not occupied
+            )
+            if int(invitation["expires_at"]) <= now or not active_vacancy:
+                if int(invitation["expires_at"]) <= now:
+                    reason = "Tempo de resposta da convocação esgotado"
+                elif occupied:
+                    reason = "Convocação encerrada porque a vaga já foi preenchida"
+                else:
+                    reason = "Convocação encerrada porque a turma não está mais disponível"
+                cursor = await db.execute(
+                    """UPDATE course_staff_invitations
+                       SET status='EXPIRED',reason=?,resolved_at=?,updated_at=?
+                       WHERE id=? AND status='PENDING'""",
+                    (reason, now, now, invitation_id),
+                )
+                if cursor.rowcount == 1:
+                    expired = dict(invitation)
+                    expired.update(status="EXPIRED", reason=reason, resolved_at=now, updated_at=now)
+            else:
+                cursor = await db.execute(
+                    """UPDATE course_staff_invitations
+                       SET status='ACCEPTED',reason='Convocação aceita',resolved_at=?,updated_at=?
+                       WHERE id=? AND status='PENDING' AND expires_at>?""",
+                    (now, now, invitation_id, now),
+                )
+                if cursor.rowcount != 1:
+                    current = await (
+                        await db.execute(
+                            "SELECT * FROM course_staff_invitations WHERE id=?",
+                            (invitation_id,),
+                        )
+                    ).fetchone()
+                    assert current is not None
+                    return dict(current)
+                if invitation["role"] == "PRIMARY":
+                    assigned = await self.assign_substitute(
+                        int(invitation["guild_id"]),
+                        int(invitation["class_id"]),
+                        int(invitation["instructor_id"]),
+                        actor_id,
+                        volunteer=True,
+                        reason="Convocação aceita pelo instrutor",
+                        _invitation_claimed=True,
+                    )
+                else:
+                    assigned = await self.assign_auxiliary(
+                        int(invitation["guild_id"]),
+                        int(invitation["class_id"]),
+                        int(invitation["instructor_id"]),
+                        actor_id,
+                        volunteer=True,
+                        reason="Convocação aceita pelo auxiliar",
+                        _invitation_claimed=True,
+                    )
+        if expired is not None:
+            return expired
+        assert assigned is not None
+        return {
+            **dict(invitation),
+            **assigned,
+            "invitation_id": invitation_id,
+            "role": str(invitation["role"]),
+            "status": "ACCEPTED",
+        }
+
+    async def expire_due_staff_invitations(
+        self, guild_id: int | None = None, *, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        """Resolve due invitations with CAS and return only rows won by this worker."""
+        now = self.clock()
+        where = "i.status='PENDING' AND i.expires_at<=?"
+        params: list[Any] = [now]
+        if guild_id is not None:
+            where += " AND i.guild_id=?"
+            params.append(guild_id)
+        params.append(max(1, min(int(limit), 500)))
+        expired: list[dict[str, Any]] = []
+        async with self.database.transaction() as db:
+            rows = await (
+                await db.execute(
+                    f"""SELECT i.*, cc.name AS course_name, c.scheduled_at
+                        FROM course_staff_invitations i
+                        JOIN course_classes c ON c.id=i.class_id
+                        JOIN course_catalog cc ON cc.id=c.course_id
+                        WHERE {where}
+                        ORDER BY i.expires_at,i.id LIMIT ?""",
+                    tuple(params),
+                )
+            ).fetchall()
+            for row in rows:
+                cursor = await db.execute(
+                    """UPDATE course_staff_invitations
+                       SET status='EXPIRED',reason='Tempo de resposta da convocação esgotado',
+                           resolved_at=?,updated_at=?
+                       WHERE id=? AND status='PENDING' AND expires_at<=?""",
+                    (now, now, int(row["id"]), now),
+                )
+                if cursor.rowcount == 1:
+                    item = dict(row)
+                    item.update(
+                        status="EXPIRED",
+                        reason="Tempo de resposta da convocação esgotado",
+                        resolved_at=now,
+                        updated_at=now,
+                    )
+                    expired.append(item)
+        return expired
+
     @block_source_cutover_writes("Alteração de auxiliar")
     async def assign_auxiliary(
         self,
@@ -2129,7 +2527,10 @@ class CourseManagementService:
         *,
         volunteer: bool = False,
         reason: str = "",
+        _invitation_claimed: bool = False,
     ):
+        if volunteer and not _invitation_claimed:
+            raise ValidationError("O aceite voluntário exige uma convocação pendente válida.")
         now = self.clock()
         async with self.database.transaction() as db:
             cls = await self._class_with_course(db, guild_id, class_id)
@@ -2143,7 +2544,9 @@ class CourseManagementService:
                     )
                 ).fetchone()
                 if not unavailable:
-                    raise ConflictError("A vaga de auxiliar já foi preenchida por outro voluntário.")
+                    raise ConflictError(
+                        "A vaga de auxiliar já foi preenchida por outro voluntário."
+                    )
             profile = await (
                 await db.execute(
                     "SELECT * FROM course_instructor_profiles WHERE guild_id=? AND id=? AND active=1",
@@ -2153,6 +2556,8 @@ class CourseManagementService:
             if not profile or not profile["can_auxiliary"]:
                 raise PermissionDenied("Instrutor não habilitado como auxiliar.")
             self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
+            if int(cls["primary_instructor_id"] or 0) == int(instructor_id):
+                raise ConflictError("O instrutor principal não pode assumir também como auxiliar.")
             if not volunteer and not await self._profile_course_allowed(
                 db, profile, int(cls["course_id"]), "AUXILIARY"
             ):
@@ -2164,7 +2569,11 @@ class CourseManagementService:
                 )
             ).fetchone()
             if already:
-                return {"class_id": class_id, "auxiliary_instructor_id": instructor_id, "status": "ALREADY_ASSIGNED"}
+                return {
+                    "class_id": class_id,
+                    "auxiliary_instructor_id": instructor_id,
+                    "status": "ALREADY_ASSIGNED",
+                }
             await db.execute(
                 "UPDATE course_classes SET auxiliary_instructor_id=COALESCE(auxiliary_instructor_id,?),status=CASE WHEN status='WAITING_INSTRUCTOR' THEN 'CHANGED' ELSE status END,next_action='Auxiliar(es) deve(m) confirmar',version=version+1,updated_at=? WHERE guild_id=? AND id=?",
                 (instructor_id, now, guild_id, class_id),
@@ -2350,7 +2759,9 @@ class CourseManagementService:
                             f"Turma #{class_id}",
                         ),
                     )
-                    correlation_id = f"course:{guild_id}:{class_id}:{row['member_id']}:{cls['course_id']}"
+                    correlation_id = (
+                        f"course:{guild_id}:{class_id}:{row['member_id']}:{cls['course_id']}"
+                    )
                     change = await db.execute(
                         "INSERT OR IGNORE INTO qualification_changes(guild_id,member_id,discord_id,course_id,action,source,actor_id,reason,correlation_id,recorded_at) VALUES(?,?,?,?,'GRANT','COURSE_SYSTEM',?,?,?,?)",
                         (
@@ -2371,7 +2782,11 @@ class CourseManagementService:
                                 guild_id,
                                 row["discord_id"],
                                 json.dumps(
-                                    {"course_id": int(cls["course_id"]), "granted": True, "source": "COURSE_SYSTEM"},
+                                    {
+                                        "course_id": int(cls["course_id"]),
+                                        "granted": True,
+                                        "source": "COURSE_SYSTEM",
+                                    },
                                     ensure_ascii=False,
                                     sort_keys=True,
                                 ),

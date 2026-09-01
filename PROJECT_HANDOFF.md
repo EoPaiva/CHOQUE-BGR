@@ -2598,3 +2598,10 @@ Programa Web. Tudo continua na ordem de
   invisível nem necessidade de desfazer estado.
 - Validação local: 21 testes focados/relacionados e suíte completa `668 passed`; Ruff, format-check,
   compileall, `main.py --check` (migration 80), secret scan e diff-check aprovados.
+- Commit `3d2e7f9` está em `main` e `Desenvolvimento` e foi publicado na Discloud. Backup pré-corte:
+  `/home/user_discloud/data/security_backups/choque_bgr-20260901T214305Z.db`; backup pós-corte:
+  `/home/user_discloud/data/security_backups/choque_bgr-20260901T214859Z.db`; ambos migration 80,
+  integridade `ok` e FK=0.
+- A primeira inicialização ficou Offline sem traceback durante a carga de sincronização; após
+  reativação, o app permaneceu Online por mais de três minutos, com Gateway nas duas guilds, health
+  HTTP 200 e `LIVE_HOTFIX_OK` verificado no contêiner.

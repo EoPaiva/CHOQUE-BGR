@@ -94,3 +94,14 @@ histórico.
 - Regressão automatizada comprova a ordem `defer -> domínio -> followup -> refresh`. Suíte completa:
   668 testes aprovados; Ruff, format-check, compileall, `main.py --check`, secret scan e diff-check
   aprovados.
+- Hotfix `3d2e7f9` promovido para `main` e `Desenvolvimento` e publicado na Discloud. O pacote foi
+  gerado por `git archive` do commit, sem incluir o `uv.lock` ou diretórios temporários locais.
+- Backup pré-publicação: `/home/user_discloud/data/security_backups/choque_bgr-20260901T214305Z.db`,
+  migration 80, integridade `ok`, FK=0, SHA-256
+  `2f47013c14bb72e601a2c537fc0cb8de116c96f42a0a7b4133a6913bfac490af`.
+- A primeira inicialização ficou Offline durante a rajada de sincronizações, sem traceback; o app
+  foi reativado e permaneceu Online por mais de três minutos, Gateway em duas guilds e health HTTP
+  200. A inspeção no contêiner retornou `LIVE_HOTFIX_OK`.
+- Backup pós-publicação: `/home/user_discloud/data/security_backups/choque_bgr-20260901T214859Z.db`,
+  migration 80, integridade `ok`, FK=0, SHA-256
+  `543225df2ec9e8a1f11f54e3309bf2cd8da9a6549fcd0e22927978184da7ccf8`.

@@ -620,4 +620,9 @@ Ao assumir:
   atualizam as superfícies somente depois.
 - A convocação de Dantas permanece `PENDING` em produção; o clique com erro não foi persistido.
 - Gates locais: `668 passed`, Ruff, format-check, compileall, `CHECK_OK` migration 80, secret scan e
-  diff-check. Publicação do hotfix ainda deve registrar SHA, backup e smoke final.
+  diff-check.
+- Hotfix `3d2e7f9` publicado em `main`/`Desenvolvimento` e na Discloud. Backups íntegros pré/pós:
+  `choque_bgr-20260901T214305Z.db` e `choque_bgr-20260901T214859Z.db` (migration 80, FK=0).
+- O primeiro start caiu sem traceback durante a rajada de sincronizações; a reativação permaneceu
+  Online por mais de três minutos, Gateway em duas guilds, health HTTP 200 e código carregado
+  confirmado por `LIVE_HOTFIX_OK`. Pendente somente Dantas repetir o clique real.

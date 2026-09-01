@@ -2530,3 +2530,13 @@ Programa Web. Tudo continua na ordem de
 - O serviço registra `discord_account_verified_at` ao criar ficha autenticada; candidaturas anônimas
   legadas mantêm o campo nulo até a confirmação explícita. Commits `3da71a5` e `65eec7b` estão em
   `Desenvolvimento` e `origin/Desenvolvimento`; `main` permanece no SHA anterior.
+## Padronização automática dos cargos de comando — 2026-09-01
+
+- O bot passou a corrigir no `on_ready` os nomes/emoji de `Comandante Geral` (`👑`), `Comandante`
+  (`🌟`) e `Sub Comandante` (`⭐`), aceitando variantes legadas sem espaço/hífen. A rotina só edita
+  cargo não gerenciado abaixo do cargo do bot, ignora duplicidade e não altera permissões.
+- Commit `0e3bc8f` (mais ajuste de import `a821a28`) promovido para `main` e `Desenvolvimento`.
+- Deploy Discloud aceito; backup em
+  `C:\Users\mateu\AppData\Local\Temp\choque-recruitment-backup-20260901T120735Z`.
+  O primeiro monitor de estabilidade acusou exit 137; o app foi iniciado novamente e ficou Online
+  na verificação seguinte. Confirmação visual dos nomes no Discord ainda requer smoke humano.

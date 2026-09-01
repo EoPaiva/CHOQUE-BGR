@@ -3024,7 +3024,23 @@ class TrainingCommands(commands.Cog):
                 )
             )
         if not fields:
-            fields.append({"name": "📭 Nenhuma turma", "value": "A grade desta semana ainda não foi gerada.", "inline": False})
+            # Keep the weekly post useful even when no class instance was
+            # generated for the current window: list every active course
+            # instead of publishing an apparently empty schedule.
+            courses = await self.services.course_system.courses(guild.id, active_only=True)
+            if courses:
+                for course in courses[:25]:
+                    course_name = self._row_value(course, "name", "Curso")
+                    role_id = self._row_value(course, "course_role_id")
+                    role_name = self._row_value(course, "course_role_name") or "Cargo do curso não configurado"
+                    role = f"<@&{int(role_id)}>" if role_id and int(role_id) > 0 else f"`{role_name}`"
+                    fields.append({
+                        "name": f"🎓 {course_name}",
+                        "value": f"**Cargo:** {role}\n🟡 Nenhuma turma agendada nesta semana.",
+                        "inline": False,
+                    })
+            else:
+                fields.append({"name": "📭 Nenhuma turma", "value": "A grade desta semana ainda não foi gerada.", "inline": False})
         stored = await self.services.database.fetchone(
             "SELECT schedule_channel_id,schedule_message_id FROM course_panel_sync WHERE guild_id=?",
             (guild.id,),

@@ -589,6 +589,8 @@ class CourseManagementService:
         normalized: dict[int, dict[str, Any]] = {}
         for item in staff:
             discord_id = int(item["discord_id"])
+            if discord_id == FORBIDDEN_COURSE_STAFF_DISCORD_ID:
+                continue
             self._assert_allowed_staff_discord_id(discord_id)
             scope = str(item["role_scope"]).upper()
             if scope not in {"INSTRUCTOR", "AUXILIARY", "BOTH"}:

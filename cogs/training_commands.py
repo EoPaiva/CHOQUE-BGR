@@ -2412,7 +2412,7 @@ class TrainingCommands(commands.Cog):
         payload = []
         observed: list[int] = []
         for item in members:
-            if item.bot:
+            if item.bot or item.id == 395061579101503491:
                 continue
             observed.append(item.id)
             is_instructor = instructor_role is not None and instructor_role in item.roles

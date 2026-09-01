@@ -80,3 +80,17 @@ histórico.
 - Vercel `/status`: HTTP 200; nenhum deploy Web foi necessário.
 - Rollback preservado pelo backup v79 e pelo commit anterior `32395be`.
 - Pendente somente o smoke humano no próximo convite real.
+
+## Hotfix de reconhecimento da interação — 2026-09-01
+
+- O primeiro smoke real revelou que o callback aguardava consultas e a atualização de todos os
+  painéis antes de responder ao Discord. Sob respostas HTTP 429 da API do Discord, isso excedia a
+  janela da interação e mostrava `CHOQUE não respondeu a tempo`.
+- Aceite e recusa agora fazem `defer` efêmero como primeira operação, confirmam o resultado por
+  `followup` e somente depois atualizam mensagem e painéis. A transação e as regras de fila não
+  mudaram.
+- A consulta operacional confirmou que a convocação de Dantas continuava `PENDING`; o clique com
+  timeout não atribuiu a vaga nem gerou duplicidade.
+- Regressão automatizada comprova a ordem `defer -> domínio -> followup -> refresh`. Suíte completa:
+  668 testes aprovados; Ruff, format-check, compileall, `main.py --check`, secret scan e diff-check
+  aprovados.

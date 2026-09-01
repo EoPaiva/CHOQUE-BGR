@@ -2043,6 +2043,7 @@ class InstructorVolunteerView(ErrorView):
         return bot, guild, profile
 
     async def accept(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         bot, guild, profile = await self._guild_and_profile(interaction)
         cog = bot.get_cog("TrainingCommands")
         result = await bot.services.course_system.accept_staff_invitation(
@@ -2055,16 +2056,16 @@ class InstructorVolunteerView(ErrorView):
                 )
             else:
                 message = "📋 Esta convocação já foi encerrada e não pode mais ser aceita."
-            await interaction.response.send_message(message)
+            await interaction.followup.send(message, ephemeral=True)
             if cog:
                 await cog._close_staff_invitation_message(guild, result)
                 await cog.dispatch_class_volunteers(guild, self.class_id)
             return
         label = "instrutor principal" if self.role == "PRIMARY" else "auxiliar"
-        if cog:
-            await cog.refresh_course_surfaces(guild)
-        await interaction.response.send_message(
-            f"✅ Missão aceita como **{label}** na turma `#{result['class_id']}`. A coordenação foi atualizada."
+        await interaction.followup.send(
+            f"✅ Missão aceita como **{label}** na turma `#{result['class_id']}`. "
+            "A coordenação foi atualizada.",
+            ephemeral=True,
         )
         try:
             await interaction.message.edit(
@@ -2078,8 +2079,11 @@ class InstructorVolunteerView(ErrorView):
             )
         except discord.DiscordException:
             pass
+        if cog:
+            await cog.refresh_course_surfaces(guild)
 
     async def refuse(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         bot, guild, profile = await self._guild_and_profile(interaction)
         result = await bot.services.course_system.decline_staff_invitation(
             self.invitation_id,
@@ -2097,7 +2101,7 @@ class InstructorVolunteerView(ErrorView):
             message = "✅ Esta convocação já havia sido aceita e não pode mais ser recusada."
         else:
             message = "📋 Esta convocação já foi encerrada."
-        await interaction.response.send_message(message)
+        await interaction.followup.send(message, ephemeral=True)
         if cog:
             await cog._close_staff_invitation_message(guild, result)
             if result["status"] in {"DECLINED", "EXPIRED", "DELIVERY_FAILED"}:

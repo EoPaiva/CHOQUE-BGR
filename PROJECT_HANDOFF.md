@@ -2585,3 +2585,16 @@ Programa Web. Tudo continua na ordem de
   permanece apenas como fallback para instalações antigas.
 - Validação: suíte completa `655 passed`; Ruff, compileall e `git diff --check` verdes. Promoção para
   produção ainda não foi executada nesta alteração.
+
+## Hotfix do botão Aceitar/Recusar convocação — 2026-09-01
+
+- O callback de convocação respondia ao Discord somente depois de consultas e da atualização dos
+  painéis. Os logs de produção registraram HTTP 429 durante essas edições; a espera ultrapassava a
+  janela da interação e o Discord mostrava `CHOQUE não respondeu a tempo`.
+- Aceite e recusa agora reconhecem imediatamente a interação com resposta efêmera diferida. A
+  confirmação é enviada antes da atualização dos painéis, preservando transação, timeout, fila e
+  atribuição existentes.
+- A convocação de Dantas foi consultada em produção e permanece `PENDING`; não houve atribuição
+  invisível nem necessidade de desfazer estado.
+- Validação local: 21 testes focados/relacionados e suíte completa `668 passed`; Ruff, format-check,
+  compileall, `main.py --check` (migration 80), secret scan e diff-check aprovados.

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 
 from choque.config import Branding
 from choque.course_system import CourseManagementService
-from cogs.training_commands import TrainingCommands
+from cogs.training_commands import InstructorVolunteerView, TrainingCommands
 
 
 class FakeChannel:
@@ -110,3 +110,45 @@ async def test_cog_load_restores_pending_invitation_view_before_guild_cache_is_r
     assert view.guild_id == 63
     assert view.role == "AUXILIARY"
     assert add_view.call_args.kwargs["message_id"] == 74
+
+
+async def test_accept_invitation_acknowledges_discord_before_domain_and_panel_work():
+    events: list[str] = []
+
+    async def record(name: str, *args, **kwargs):
+        events.append(name)
+
+    def recorder(name: str):
+        async def callback(*args, **kwargs):
+            await record(name, *args, **kwargs)
+
+        return callback
+
+    async def accept_result(*args, **kwargs):
+        await record("domain", *args, **kwargs)
+        return {"status": "ACCEPTED", "class_id": 52}
+
+    course_system = SimpleNamespace(accept_staff_invitation=AsyncMock(side_effect=accept_result))
+    cog = SimpleNamespace(refresh_course_surfaces=AsyncMock(side_effect=recorder("refresh")))
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=course_system),
+        get_cog=lambda _name: cog,
+    )
+    guild = SimpleNamespace(id=63)
+    profile = {"discord_id": 991}
+    view = InstructorVolunteerView(41, 52, role="PRIMARY", guild_id=63)
+    view._guild_and_profile = AsyncMock(return_value=(bot, guild, profile))
+    interaction = SimpleNamespace(
+        user=SimpleNamespace(id=991),
+        response=SimpleNamespace(defer=AsyncMock(side_effect=recorder("defer"))),
+        followup=SimpleNamespace(send=AsyncMock(side_effect=recorder("followup"))),
+        message=SimpleNamespace(edit=AsyncMock(side_effect=recorder("edit"))),
+    )
+
+    await view.accept(interaction)
+
+    assert events[0] == "defer"
+    assert events.index("defer") < events.index("domain")
+    assert events.index("followup") < events.index("refresh")
+    interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+    interaction.followup.send.assert_awaited_once()

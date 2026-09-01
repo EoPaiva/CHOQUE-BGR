@@ -611,3 +611,13 @@ Ao assumir:
   corte. Não houve deploy externo nesta etapa.
 - Últimos commits do corte: `3da71a5` e `65eec7b` em `Desenvolvimento`; `origin/main` não foi
   alterada. O backend grava `discord_account_verified_at` para novas fichas OAuth.
+
+## Checkpoint — hotfix da interação de convocação — 2026-09-01
+
+- Causa confirmada nos logs: atualizações de mensagens/painéis sofreram HTTP 429 e bloqueavam a
+  resposta do botão até ultrapassar a janela do Discord.
+- Aceite e recusa passam a executar `defer` efêmero imediatamente, enviam o resultado via followup e
+  atualizam as superfícies somente depois.
+- A convocação de Dantas permanece `PENDING` em produção; o clique com erro não foi persistido.
+- Gates locais: `668 passed`, Ruff, format-check, compileall, `CHECK_OK` migration 80, secret scan e
+  diff-check. Publicação do hotfix ainda deve registrar SHA, backup e smoke final.

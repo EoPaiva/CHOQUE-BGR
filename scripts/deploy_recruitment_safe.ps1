@@ -42,9 +42,13 @@ Invoke-Checked -Program $pythonProgram -Arguments @(
 Invoke-Checked -Program $pythonProgram -Arguments @(
     $pythonPrefix + @('ruff', 'check', 'choque/recruitment.py', 'tests/test_recruitment.py')
 ) -WorkingDirectory $projectRoot
-Invoke-Checked -Program 'npm' -Arguments @('test', '--', '--run') -WorkingDirectory $webRoot
-Invoke-Checked -Program 'npm' -Arguments @('run', 'lint') -WorkingDirectory $webRoot
-Invoke-Checked -Program 'npm' -Arguments @('run', 'build') -WorkingDirectory $webRoot
+if ($DeployWeb) {
+    Invoke-Checked -Program 'npm' -Arguments @('test', '--', '--run') -WorkingDirectory $webRoot
+    Invoke-Checked -Program 'npm' -Arguments @('run', 'lint') -WorkingDirectory $webRoot
+    Invoke-Checked -Program 'npm' -Arguments @('run', 'build') -WorkingDirectory $webRoot
+} else {
+    Write-Output 'RECRUITMENT_ROLLOUT web_preflight=skipped backend_only=true'
+}
 Write-Output 'RECRUITMENT_ROLLOUT preflight=passed'
 
 if (-not $PSCmdlet.ShouldProcess($App, 'backup and deploy backend before web')) {

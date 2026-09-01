@@ -550,3 +550,5 @@ Ao assumir:
   compileall e diff-check aprovados.
 - Ainda pendente: revisão de segurança independente, smoke humano OAuth e publicação Vercel deste
   corte. Não houve deploy externo nesta etapa.
+- Últimos commits do corte: `3da71a5` e `65eec7b` em `Desenvolvimento`; `origin/main` não foi
+  alterada. O backend grava `discord_account_verified_at` para novas fichas OAuth.

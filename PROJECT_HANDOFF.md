@@ -2527,3 +2527,6 @@ Programa Web. Tudo continua na ordem de
   consultável. Teste de regressão cobre curso encerrado sem nova materialização.
 - Validação: Web typecheck, lint e testes focados (10); Python `tests/test_course_system.py` (11),
   Ruff, compileall e `git diff --check` verdes. Smoke humano OAuth ainda pendente.
+- O serviço registra `discord_account_verified_at` ao criar ficha autenticada; candidaturas anônimas
+  legadas mantêm o campo nulo até a confirmação explícita. Commits `3da71a5` e `65eec7b` estão em
+  `Desenvolvimento` e `origin/Desenvolvimento`; `main` permanece no SHA anterior.

@@ -13,8 +13,17 @@
   falha de entrega, independência de funções e persistência dos IDs Discord.
 - Gates: 20 testes focados, 70 relacionados, 667 testes completos, Ruff, format-check, compileall,
   `main.py --check` (`migration=80`) e diff-check aprovados.
-- Código registrado em `dd04b72` na branch `Desenvolvimento`.
-- Limite: ainda não houve push, promoção para `main`, migration em produção, restart ou smoke real.
+- Código em `dd04b72`, registro em `2cbe3f3`; `main` e `Desenvolvimento` foram promovidas para o
+  mesmo SHA.
+- Rollout: backup remoto v79 íntegro, pacote sanitizado criado do commit, Discloud Online,
+  `CHECK_OK`, migration 80, Gateway conectado e `/health` 200. O status público da Vercel respondeu
+  200 sem novo deploy Web.
+- Backup pós-corte v80: `integrity=ok`, FK=0, SHA-256
+  `691d5e67c5036aed4ddf035b4934cc90a09aa135634ca62d07ba33e5756f2b94`.
+- O backup integral do app pela API Discloud retornou 524 duas vezes; o fallback oficial criou e
+  verificou o backup transacional do SQLite diretamente no volume. O console recusou o restore
+  drill adicional com HTTP 500, sem alterar o backup ou o banco.
+- Pendente: smoke humano de uma convocação real; não criar turma ou atribuição fictícia em produção.
 
 ## Analytics Global restaurado após merge — 2026-09-01
 

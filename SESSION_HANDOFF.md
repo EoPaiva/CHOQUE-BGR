@@ -2,8 +2,7 @@
 
 ## Checkpoint atual — timeout durável das convocações de cursos — 2026-09-01
 
-- Branch: `Desenvolvimento`; implementação registrada no commit `dd04b72`. A mudança ainda não foi
-  enviada ao remoto, promovida nem publicada.
+- Branches `main` e `Desenvolvimento` alinhadas no remoto em `2cbe3f3`; implementação em `dd04b72`.
 - A migration 80 cria `course_staff_invitations`, com uma convocação pendente por turma/função,
   prazo, decisão, motivo e IDs da projeção Discord.
 - Instrutor principal e auxiliar possuem filas independentes. Cada convocado tem 120 minutos por
@@ -15,8 +14,17 @@
 - Validação: 20 testes focados, 70 relacionados e suíte completa com **667 testes**; Ruff,
   formatação, compileall, `main.py --check` em migration 80 e `git diff --check` passaram.
 - Arquivos locais alheios (`uv.lock` e diretórios temporários) permanecem fora do corte.
-- Próxima ação: com autorização, fazer push de `Desenvolvimento`. Promoção para `main`, migration de
-  produção, restart e smoke exigem ordem explícita separada.
+- Produção: pacote sanitizado construído do commit `2cbe3f3`, Discloud `choque-bgr-api` Online,
+  `CHECK_OK`, migration 80, Gateway conectado e `/health` HTTP 200. O status público da Vercel
+  respondeu 200; o frontend não mudou e não recebeu novo deploy.
+- Backup pré-corte: `/home/user_discloud/data/security_backups/choque_bgr-20260901T194643Z.db`,
+  migration 79, `integrity=ok`, FK=0, SHA-256
+  `5c73d99d765c47cef1d80c3a10d496ddf701e19b5263ce9ae19054fa74ddb351`.
+- Backup pós-corte: `/home/user_discloud/data/security_backups/choque_bgr-20260901T194903Z.db`,
+  migration 80, `integrity=ok`, FK=0, SHA-256
+  `691d5e67c5036aed4ddf035b4934cc90a09aa135634ca62d07ba33e5756f2b94`.
+- A aplicação permaneceu Online por mais de dois minutos, com healthchecks contínuos. Falta somente
+  smoke humano de uma convocação real com espera/aceite ou recusa; não fabricar turma para o teste.
 
 ## Checkpoint atual — produção REC2 reparada e gates verdes — 2026-08-31
 

@@ -16,9 +16,9 @@ Discord, com Centro de Comando Web sobre as mesmas regras de domínio.
 continuam humanas; toda mutação relevante é autorizada no backend, persistida com auditoria e
 sincronizada com o Discord de forma recuperável.
 
-**Status geral:** sistema amplo já operado em produção, com evolução incremental. O código possui
-migrations até a versão 80; produção foi confirmada na versão 79 em 2026-09-01. A migration 80,
-referente ao prazo durável das convocações de cursos, permanece somente em desenvolvimento local.
+**Status geral:** sistema amplo já operado em produção, com evolução incremental. Código e produção
+foram confirmados na migration 80 em 2026-09-01 após o rollout do prazo durável das convocações de
+cursos.
 
 ## 2. Stack
 

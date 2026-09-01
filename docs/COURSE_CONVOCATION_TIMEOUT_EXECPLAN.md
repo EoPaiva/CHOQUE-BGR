@@ -67,6 +67,16 @@ são apenas projeções recuperáveis desse estado.
 ## Rollback e operação
 
 O código pode ser revertido pelo commit da tarefa; a tabela aditiva deve permanecer para preservar
-histórico. Em produção, a futura aplicação da migração exige backup íntegro, ensaio em cópia,
-escritor único, `foreign_key_check`, `quick_check`, healthcheck e smoke humano. Esta execução local
-não realiza esse rollout.
+histórico.
+
+## Rollout de produção — 2026-09-01
+
+- `main` e `Desenvolvimento`: `2cbe3f3`.
+- Backup pré-corte: migration 79, `integrity=ok`, FK=0, SHA-256
+  `5c73d99d765c47cef1d80c3a10d496ddf701e19b5263ce9ae19054fa74ddb351`.
+- Discloud `choque-bgr-api`: Online, `CHECK_OK`, migration 80, Gateway conectado e health HTTP 200.
+- Backup pós-corte: migration 80, `integrity=ok`, FK=0, SHA-256
+  `691d5e67c5036aed4ddf035b4934cc90a09aa135634ca62d07ba33e5756f2b94`.
+- Vercel `/status`: HTTP 200; nenhum deploy Web foi necessário.
+- Rollback preservado pelo backup v79 e pelo commit anterior `32395be`.
+- Pendente somente o smoke humano no próximo convite real.

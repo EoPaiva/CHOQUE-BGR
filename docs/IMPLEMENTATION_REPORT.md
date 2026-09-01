@@ -1,5 +1,20 @@
 # Relatório vivo — Primeira entrega CHOQUE - BGR
 
+## 2026-09-01 — Prazo durável das convocações de cursos
+
+- A migration 80 persiste convocações de instrutor principal e auxiliar com prazo padrão de duas
+  horas, decisão concorrente segura, IDs de mensagem e recuperação após restart. A expiração usa a
+  mesma fila da recusa e chama o próximo elegível.
+- Mensagens exibem timestamps Discord relativo/completo. Filas são independentes, mas a mesma pessoa
+  não é convocada simultaneamente para as duas funções da turma.
+- QA: 20 testes focados, 70 relacionados, 667 completos, Ruff, format-check, compileall,
+  `main.py --check`, diff-check e scanner de segredos aprovados.
+- Rollout: `main`/`Desenvolvimento` em `2cbe3f3`; backup v79 íntegro; Discloud Online com
+  `CHECK_OK`, migration 80, Gateway e health 200; backup pós-corte v80 com `integrity=ok`, FK=0 e
+  SHA-256 `691d5e67c5036aed4ddf035b4934cc90a09aa135634ca62d07ba33e5756f2b94`.
+- O site não mudou; `/status` respondeu 200 sem novo deploy Vercel. Falta smoke humano no próximo
+  convite real.
+
 ## 2026-08-23 — Mesa de Análise: decisão direta e demonstração segura
 
 - A ficha privada passou a renderizar uma única visão operacional: aguardando análise, em análise,

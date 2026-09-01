@@ -6,7 +6,7 @@ Atualizado em 2026-09-01.
 
 | Pedido | Estado | Fonte e garantia de escopo |
 |---|---|---|
-| Expirar convocação sem resposta em duas horas e chamar o próximo | IMPLEMENTADO E VALIDADO LOCALMENTE; SEM ROLLOUT | Migration 80, prazo durável no SQLite, timestamps Discord, filas independentes de principal/auxiliar, CAS da decisão e worker por minuto. 667 testes completos e gates Python aprovados; promoção e produção ainda não autorizadas. |
+| Expirar convocação sem resposta em duas horas e chamar o próximo | PUBLICADO EM PRODUÇÃO; SMOKE HUMANO PENDENTE | Migration 80, prazo durável no SQLite, timestamps Discord, filas independentes de principal/auxiliar, CAS da decisão e worker por minuto. 667 testes completos; Discloud Online, Gateway conectado, health 200 e banco pós-corte íntegro. |
 
 ## Prompts Master recebidos em 2026-08-26
 

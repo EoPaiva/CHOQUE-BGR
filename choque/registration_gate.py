@@ -547,6 +547,12 @@ class RegistrationGateService:
         )
 
     async def registration_intent(self, guild_id: int, discord_id: int) -> dict[str, Any]:
+        blacklisted = await self.database.fetchone(
+            "SELECT id FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+            (guild_id, discord_id),
+        )
+        if blacklisted:
+            return {"mode": "BLOCKED", "kind": "BLACKLIST", "current": None}
         async with self.database.transaction() as connection:
             member = await self._member_by_discord(connection, guild_id, discord_id)
             recruitment = await self._recruitment_by_discord(connection, guild_id, discord_id)
@@ -1654,6 +1660,14 @@ class RegistrationGateService:
             raise ValidationError("A Portaria Digital ainda não foi ativada pela Administração.")
         now = utc_now_ms()
         async with self.database.transaction() as connection:
+            blacklisted = await connection.execute(
+                "SELECT id FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+                (guild_id, discord_id),
+            )
+            if await blacklisted.fetchone():
+                raise ConflictError(
+                    "Este usuário está em blacklist e não pode iniciar novo cadastro."
+                )
             current_cursor = await connection.execute(
                 "SELECT * FROM registration_gate_records WHERE guild_id=? AND discord_id=?",
                 (guild_id, discord_id),
@@ -2003,6 +2017,21 @@ class RegistrationGateService:
         if source not in {"SYSTEM_RECONCILIATION", "REJOIN"}:
             raise ValueError("Origem de reconciliação inválida.")
         async with self.database.transaction() as connection:
+            blacklisted = await connection.execute(
+                "SELECT id FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+                (guild_id, discord_id),
+            )
+            if await blacklisted.fetchone():
+                return await self._upsert(
+                    connection,
+                    guild_id=guild_id,
+                    discord_id=discord_id,
+                    status="BLOCKED",
+                    access_tier="CANDIDATE",
+                    source=source,
+                    conflict_code="BLACKLIST_ACTIVE",
+                    sync_status="PENDING",
+                )
             member = await self._member_by_discord(connection, guild_id, discord_id)
             recruitment = await self._recruitment_by_discord(connection, guild_id, discord_id)
             if member and member["status"] == "ACTIVE":

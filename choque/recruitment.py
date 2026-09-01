@@ -704,6 +704,15 @@ class RecruitmentService:
         )
         if blocked:
             reasons.append("ADMINISTRATIVE_BLOCK")
+        blacklist = await self.database.fetchone(
+            """
+            SELECT id FROM member_blacklists
+            WHERE guild_id=? AND discord_id=? AND status='ACTIVE' LIMIT 1
+            """,
+            (guild_id, discord_id),
+        )
+        if blacklist:
+            reasons.append("BLACKLIST_ACTIVE")
         active = await self.database.fetchone(
             f"SELECT id, protocol, status FROM recruitment_applications WHERE guild_id=? AND discord_id=? AND status IN ({','.join('?' for _ in ACTIVE_APPLICATION_STATUSES)})",
             (guild_id, discord_id, *sorted(ACTIVE_APPLICATION_STATUSES)),

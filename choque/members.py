@@ -165,6 +165,14 @@ class MemberService:
             raise ValidationError("O nick MTA é obrigatório.")
 
         async def apply(conn: aiosqlite.Connection) -> int:
+            blacklisted = await conn.execute(
+                "SELECT id FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+                (guild_id, discord_id),
+            )
+            if await blacklisted.fetchone():
+                raise ConflictError(
+                    "Este usuário está em blacklist e não pode iniciar novo cadastro."
+                )
             cursor = await conn.execute(
                 """
                 SELECT id FROM member_applications

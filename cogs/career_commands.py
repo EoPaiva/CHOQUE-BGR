@@ -703,6 +703,22 @@ class CareerCommands(commands.Cog):
             )
             return embed
 
+        if notification_type == "BLACKLIST":
+            embed = branded_embed(
+                self.bot.config.branding,
+                title="⛔ MEMBRO AUSENTE • BLACKLIST REGISTRADA",
+                description=(
+                    f"Membro: <@{int(payload['discord_id'])}>\n"
+                    f"ID in-game: {payload.get('character_id') or 'Não informado'}\n"
+                    "Cadastro exonerado após saída do servidor principal. "
+                    "Novo ingresso operacional permanece bloqueado."
+                ),
+            )
+            embed.add_field(name="Patente registrada", value=str(payload.get("rank_name") or "Não informado"), inline=False)
+            embed.add_field(name="Data", value=discord_timestamp(int(payload["occurred_at"]), "F"), inline=False)
+            embed.set_footer(text="Registro automático, auditado e idempotente.")
+            return embed
+
         titles = {
             "PROMOTION": "⬆️ Promoção registrada",
             "DEMOTION": "⬇️ Rebaixamento registrado",

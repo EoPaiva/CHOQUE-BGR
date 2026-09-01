@@ -11,6 +11,7 @@ from discord.ext import commands
 
 from .activity import ActivityService
 from .audit import AuditService
+from .blacklist import BlacklistService
 from .career import CareerService
 from .config import AppConfig
 from .course_system import CourseManagementService
@@ -63,6 +64,7 @@ COGS = (
     "cogs.operations_commands",
     "cogs.hierarchy_system",
     "cogs.rank_sync_system",
+    "cogs.blacklist_system",
     "cogs.utility_commands",
     "cogs.security_system",
 )
@@ -94,6 +96,7 @@ class ChoqueBot(commands.Bot):
         imported_guild = await settings.import_legacy(Path("config.json"))
         self.guild_id = self.guild_id or imported_guild
         audit = AuditService(database, settings, self.config.branding, self)
+        blacklist = BlacklistService(database, audit)
         permissions = PermissionService(settings)
         members = MemberService(database, audit)
         modules = ModuleFlagService(database, settings, audit)
@@ -129,6 +132,7 @@ class ChoqueBot(commands.Bot):
             database=database,
             settings=settings,
             audit=audit,
+            blacklist=blacklist,
             permissions=permissions,
             members=members,
             modules=modules,

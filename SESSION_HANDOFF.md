@@ -22,6 +22,18 @@
 > Checkpoint operacional atual. O código e o estado real do repositório prevalecem.
 > Estado estrutural permanente: `PROJECT_STATE.md`.
 
+## Checkpoint — saída do servidor principal e blacklist — 2026-09-01
+
+- Implementada na branch `Desenvolvimento` a migration 79, tabela `member_blacklists`,
+  outbox `BLACKLIST`, cargo/canal idempotentes e reconciliação somente no servidor principal.
+- Snapshot Discord precisa estar completo; se incompleto, nenhuma exoneração é aplicada.
+- Saída de membro cadastrado grava exoneração `DISMISSED`, punição, blacklist, auditoria e avisos
+  duráveis. Entrada posterior recebe cargo `Blacklist` e Portaria/Recrutamento recusam novo ingresso.
+- Desligamento automático por inatividade não foi alterado.
+- Validação: 3 testes novos, 28 testes focados, Ruff, compileall e `uv run python main.py --check`
+  passaram. Produção ainda não executada neste checkpoint; exige runtime com `DISCORD_TOKEN`, guild
+  principal e banco canônico configurados, além de backup verificável antes da varredura.
+
 ## 0.-2. Superfícies de Cursos provisionadas — 2026-08-30
 
 Por solicitação do proprietário, foram criados na categoria `𝟶𝟹・𝙲𝚄𝚁𝚂𝙾𝚂` do REC CHOQUE os

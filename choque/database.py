@@ -5188,6 +5188,73 @@ CREATE INDEX IF NOT EXISTS ix_course_instructor_role_scope
 ON course_instructor_profiles(guild_id, role_scope, active);
 """
 
+MIGRATION_079 = """
+-- Membros que saem do servidor principal ficam impedidos de novo ingresso
+-- operacional. O registro é separado de punishments para permanecer ativo
+-- mesmo quando a punição de desligamento for revogada manualmente.
+CREATE TABLE IF NOT EXISTS member_blacklists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    discord_id INTEGER NOT NULL,
+    member_id INTEGER REFERENCES members(id) ON DELETE RESTRICT,
+    reason TEXT NOT NULL,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','REVOKED')),
+    created_by INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    revoked_by INTEGER,
+    revoked_at INTEGER,
+    revoke_reason TEXT,
+    UNIQUE(guild_id, discord_id)
+);
+CREATE INDEX IF NOT EXISTS ix_member_blacklists_active
+ON member_blacklists(guild_id, discord_id, status);
+
+-- A blacklist notice uses the existing durable career outbox so channel
+-- delivery remains commit-before-effect and retryable after reconnect.
+CREATE TABLE career_notifications_v79 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    notification_type TEXT NOT NULL CHECK (
+        notification_type IN (
+            'PROMOTION','DEMOTION','MERIT','OFFICER_SUBMITTED','OFFICER_DECISION',
+            'DISMISSAL','BLACKLIST'
+        )
+    ),
+    subject_id INTEGER NOT NULL,
+    target_discord_id INTEGER,
+    channel_setting_key TEXT,
+    payload_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
+        status IN ('PENDING','PROCESSING','DELIVERED','FAILED')
+    ),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    available_at INTEGER NOT NULL,
+    delivered_at INTEGER,
+    channel_message_id INTEGER,
+    dm_message_id INTEGER,
+    last_error TEXT,
+    correlation_id TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+INSERT INTO career_notifications_v79(
+    id, guild_id, notification_type, subject_id, target_discord_id,
+    channel_setting_key, payload_json, status, attempts, available_at,
+    delivered_at, channel_message_id, dm_message_id, last_error,
+    correlation_id, created_at, updated_at
+)
+SELECT id, guild_id, notification_type, subject_id, target_discord_id,
+       channel_setting_key, payload_json, status, attempts, available_at,
+       delivered_at, channel_message_id, dm_message_id, last_error,
+       correlation_id, created_at, updated_at
+FROM career_notifications;
+DROP TABLE career_notifications;
+ALTER TABLE career_notifications_v79 RENAME TO career_notifications;
+CREATE INDEX ix_career_notifications_delivery
+ON career_notifications(status, available_at, id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5267,6 +5334,7 @@ MIGRATIONS = (
     (76, MIGRATION_076),
     (77, MIGRATION_077),
     (78, MIGRATION_078),
+    (79, MIGRATION_079),
 )
 
 

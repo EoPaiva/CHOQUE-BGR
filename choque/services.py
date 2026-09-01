@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from .activity import ActivityService
 from .audit import AuditService
+from .blacklist import BlacklistService
 from .career import CareerService
 from .course_system import CourseManagementService
 from .database import Database
@@ -35,6 +36,7 @@ class Services:
     database: Database
     settings: SettingsService
     audit: AuditService
+    blacklist: BlacklistService
     permissions: PermissionService
     members: MemberService
     modules: ModuleFlagService

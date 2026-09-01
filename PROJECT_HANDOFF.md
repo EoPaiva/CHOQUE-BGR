@@ -1,5 +1,14 @@
 # PROJECT HANDOFF
 
+## Analytics Global restaurado após merge — 2026-09-01
+
+- A rota administrativa `/analytics`, o item **Analytics** em **INTELIGÊNCIA** e a autorização
+  `reports.view` foram restaurados após um merge que havia removido a superfície do dashboard.
+- O endpoint protegido `/v1/analytics/activity` voltou a expor a projeção somente leitura dos
+  segmentos canônicos, com filtros de período/granularidade e limites de consulta preservados.
+- Validação local: 43 testes Python focados, 106 testes Web (12 focados na navegação), Ruff, typecheck, ESLint e build
+  Next.js aprovados. Ainda não houve promoção para `main` nem deploy desta correção.
+
 ## Retomada integral dos Prompts Masters — 2026-08-27
 
 - A auditoria posterior à publicação da fundação visual comprovou que a reformulação não está

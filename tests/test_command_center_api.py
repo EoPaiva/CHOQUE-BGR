@@ -691,6 +691,9 @@ def test_command_center_access_matrix_is_server_authoritative(api_client) -> Non
     # An active command member is admitted by the backend, not by the client navigation.
     assert client.get("/v1/me", headers=_headers(ADMIN_DISCORD_ID)).status_code == 200
     assert client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID)).status_code == 200
+    analytics = client.get("/v1/analytics/activity", headers=_headers(ADMIN_DISCORD_ID))
+    assert analytics.status_code == 200
+    assert analytics.json()["origin"] == "canonical.shift_segments"
 
     # Loss of guild presence invalidates access immediately on the next server request,
     # including for the configured technical administrator in a development fixture.

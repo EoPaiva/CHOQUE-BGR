@@ -3466,6 +3466,26 @@ async def reports(request: Request, actor: Actor) -> Any:
     return plain({"daily": daily, "weekly": weekly, "monthly": monthly, "points": points})
 
 
+@app.get("/v1/analytics/activity")
+async def activity_analytics_endpoint(
+    request: Request,
+    actor: Actor,
+    period: str = Query("30d", pattern="^(24h|7d|30d|90d|180d|365d|all|custom)$"),
+    granularity: str = Query("day", pattern="^(hour|day|week|month)$"),
+    start: str | None = Query(None, max_length=10),
+    end: str | None = Query(None, max_length=10),
+) -> Any:
+    require_permission(actor, "reports.view")
+    result = await request.app.state.services.activity.analytics(
+        actor.guild_id,
+        period=period,
+        granularity=granularity,
+        start=start,
+        end=end,
+    )
+    return plain(result)
+
+
 @app.get("/v1/audit")
 async def audit(
     request: Request,

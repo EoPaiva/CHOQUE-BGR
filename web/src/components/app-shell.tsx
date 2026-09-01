@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import {
   Activity,
+  BarChart3,
   CalendarDays,
   BookOpenCheck,
   BriefcaseBusiness,
@@ -95,6 +96,7 @@ const groups: { label: string; items: NavigationItem[] }[] = [
     items: [
       { href: "/changes", label: "O que mudou", icon: History, permission: "changes.view" },
       { href: "/reports", label: "Relatórios", icon: ClipboardCheck, permission: "reports.view" },
+      { href: "/analytics", label: "Analytics", icon: BarChart3, permission: "reports.view" },
       { href: "/neural-core", label: "Neural Core", icon: Network, permission: "reports.view" },
       { href: "/audit", label: "Auditoria", icon: ScrollText, permission: "decisions.view" },
       { href: "/identity", label: "Integridade", icon: Fingerprint, permission: "integrity.view" },

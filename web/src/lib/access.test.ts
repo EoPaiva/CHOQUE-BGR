@@ -118,7 +118,7 @@ describe("functional access context", () => {
     const commandRoutes = [
       "/audit", "/career", "/changes", "/dashboard", "/discipline",
       "/identity", "/identity/discord", "/inbox", "/maintenance", "/members", "/patrols", "/profile",
-      "/qualifications", "/readiness", "/recruitment", "/recruitment/ai",
+      "/qualifications", "/readiness", "/recruitment", "/recruitment/ai", "/analytics",
       "/recruitment/blocks", "/recruitment/campaign", "/recruitment/form",
       "/recruitment/form/preview", "/recruits", "/registration", "/reports",
       "/requests", "/security", "/settings", "/settings/channels", "/shifts",

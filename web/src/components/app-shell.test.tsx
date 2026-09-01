@@ -104,6 +104,17 @@ describe("AppShell live authorization", () => {
     expect(screen.getAllByText("Comando").length).toBeGreaterThan(0);
   });
 
+  it("shows Analytics for members with the reports permission", () => {
+    const context = normalizeAccessContext({
+      member: { discord_id: 20, mta_nick: "Sentinela", status: "ACTIVE" },
+      access: { profile: "COMANDO", permissions: ["reports.view"], authorization_version: 2 },
+    });
+
+    render(<AppShell context={context}><div>Centro</div></AppShell>);
+
+    expect(screen.getByRole("link", { name: "Analytics" })).toHaveAttribute("href", "/analytics");
+  });
+
   it("announces only a degraded access check instead of every polling transition", async () => {
     const context = normalizeAccessContext({
       member: { discord_id: 20, mta_nick: "Sentinela", status: "ACTIVE" },

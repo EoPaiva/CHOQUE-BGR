@@ -53,6 +53,26 @@ async def test_inactive_course_never_materializes_new_schedule(service_bundle):
     ) == []
 
 
+async def test_open_classes_uses_future_weekly_schedule_projection(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    now = service_bundle["clock"]()
+    course = await courses.create_course(123, 456, internal_code="agenda", name="Agenda")
+    scheduled = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=now + 3_600_000,
+        capacity=10,
+    )
+    rows = await courses.open_classes(123)
+    assert [int(row["id"]) for row in rows] == [int(scheduled["id"])]
+
+    await courses.cancel_class(123, int(scheduled["id"]), 456, "Teste")
+    assert await courses.open_classes(123) == []
+
+
 async def test_course_system_reschedule_requires_reconfirmation_and_booster_is_idempotent(
     service_bundle,
 ):

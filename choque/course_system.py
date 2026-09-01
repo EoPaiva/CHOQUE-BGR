@@ -1381,6 +1381,21 @@ class CourseManagementService:
             [FORBIDDEN_COURSE_STAFF_DISCORD_ID, FORBIDDEN_COURSE_STAFF_DISCORD_ID, *params],
         )
 
+    async def open_classes(self, guild_id: int, *, limit: int = 25):
+        """Return future scheduled classes that accept member enrollment.
+
+        The Discord training panel is backed by ``course_classes`` (the same
+        projection used by the weekly schedule), not the legacy
+        ``training_events`` table.  Keeping this filter here makes both
+        surfaces use the same statuses and prevents a stale/empty legacy
+        projection from hiding the current agenda.
+        """
+        if limit < 1:
+            return []
+        rows = await self.classes(guild_id, starts_at=self.clock())
+        open_statuses = {"SCHEDULED", "CHANGED", "POSTPONED", "WAITING_INSTRUCTOR"}
+        return [row for row in rows if str(row["status"]) in open_statuses][:limit]
+
     async def class_auxiliaries(self, guild_id: int, class_id: int):
         return await self.database.fetchall(
             """SELECT p.*, ca.assigned_at, ca.assigned_by

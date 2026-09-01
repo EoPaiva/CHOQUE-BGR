@@ -294,6 +294,120 @@ class CoursePanelView(MemberView):
         )
 
 
+def course_class_status_label(status: str) -> str:
+    return {
+        "SCHEDULED": "🟢 Agendado",
+        "CHANGED": "🟡 Horário alterado",
+        "POSTPONED": "🟡 Adiado",
+        "WAITING_INSTRUCTOR": "🟠 Aguardando instrutor",
+    }.get(status, status)
+
+
+async def build_course_class_embed(
+    bot: ChoqueBot, guild_id: int, class_id: int
+) -> discord.Embed:
+    rows = await bot.services.course_system.classes(guild_id)
+    row = next((item for item in rows if int(item["id"]) == class_id), None)
+    if row is None:
+        raise NotFoundError("Turma não encontrada no cronograma.")
+    roster = await bot.services.course_system.class_roster(guild_id, class_id)
+    enrolled_count = sum(
+        str(item["enrollment_status"]) in {"ENROLLED", "CONFIRMED"} for item in roster
+    )
+    primary = (
+        f"<@{int(row['primary_instructor_discord_id'])}>"
+        if row["primary_instructor_discord_id"]
+        else "`Não definido`"
+    )
+    auxiliary_ids = [
+        item.strip()
+        for item in str(row["auxiliary_instructor_discord_ids"] or "").split(",")
+        if item.strip().isdigit()
+    ]
+    auxiliary = ", ".join(f"<@{int(item)}>" for item in auxiliary_ids) or "`Não definido`"
+    embed = branded_embed(
+        bot.config.branding,
+        title=f"🎓 {row['course_name']}",
+        description=(
+            "Inscrição vinculada ao cronograma semanal de cursos. "
+            "Confira data, horário e equipe antes de confirmar."
+        ),
+    )
+    embed.add_field(name="Responsável", value=primary)
+    embed.add_field(name="Auxiliar(es)", value=auxiliary)
+    embed.add_field(
+        name="Data e horário", value=discord_timestamp(int(row["scheduled_at"]), "F"), inline=False
+    )
+    embed.add_field(name="Vagas", value=f"**{enrolled_count} / {int(row['capacity'])}**")
+    embed.add_field(name="Situação", value=course_class_status_label(str(row["status"])))
+    embed.set_footer(text=f"CHOQUE BGR  •  Turma #{class_id}")
+    return embed
+
+
+class CourseClassEnrollmentView(MemberView):
+    def __init__(self, class_id: int) -> None:
+        super().__init__(timeout=300)
+        self.class_id = int(class_id)
+
+    @discord.ui.button(label="Inscrever-me", emoji="✅", style=discord.ButtonStyle.success)
+    async def enroll(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        member = await require_member(interaction)
+        bot = get_bot(interaction)
+        result = await bot.services.course_system.enroll_in_class(
+            member.guild.id,
+            self.class_id,
+            member.id,
+            role_ids=(role.id for role in member.roles),
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.refresh_course_surfaces(member.guild)
+        status = (
+            "inscrição confirmada"
+            if result["status"] == "ENROLLED"
+            else "você entrou na lista de espera"
+        )
+        await interaction.response.send_message(
+            f"✅ **{status.capitalize()}** na turma `#{self.class_id}`.", ephemeral=True
+        )
+
+
+class OpenCourseClassSelect(discord.ui.Select):
+    def __init__(self, rows: list) -> None:
+        super().__init__(
+            placeholder="Escolha uma turma do cronograma",
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(
+                    label=str(row["course_name"])[:100],
+                    value=str(row["id"]),
+                    description=(
+                        f"{discord_timestamp(int(row['scheduled_at']), 'f')} • "
+                        f"{course_class_status_label(str(row['status']))}"
+                    )[:100],
+                )
+                for row in rows[:25]
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await require_member(interaction)
+        class_id = int(self.values[0])
+        bot = get_bot(interaction)
+        await interaction.response.edit_message(
+            content=None,
+            embed=await build_course_class_embed(bot, interaction.guild.id, class_id),
+            view=CourseClassEnrollmentView(class_id),
+        )
+
+
+class OpenCourseClassSelectView(MemberView):
+    def __init__(self, rows: list) -> None:
+        super().__init__(timeout=300)
+        self.add_item(OpenCourseClassSelect(rows))
+
+
 async def build_event_embed(bot: ChoqueBot, guild_id: int, training_id: int) -> discord.Embed:
     event = await bot.services.training.get_training(guild_id, training_id)
     if not event:
@@ -344,7 +458,19 @@ class TrainingPanelView(MemberView):
     )
     async def open_trainings(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         member = await require_member(interaction)
-        rows = await get_bot(interaction).services.training.open_trainings(member.guild.id)
+        bot = get_bot(interaction)
+        # The weekly schedule is materialized in course_classes. Prefer that
+        # canonical projection so the DC2 panel cannot show an empty legacy
+        # training_events list while the schedule has open classes.
+        course_rows = await bot.services.course_system.open_classes(member.guild.id)
+        if course_rows:
+            await interaction.response.send_message(
+                "Selecione uma turma do cronograma para consultar ou participar:",
+                view=OpenCourseClassSelectView(course_rows),
+                ephemeral=True,
+            )
+            return
+        rows = await bot.services.training.open_trainings(member.guild.id)
         if not rows:
             await interaction.response.send_message(
                 "Nenhum treinamento possui inscrições abertas no momento.", ephemeral=True

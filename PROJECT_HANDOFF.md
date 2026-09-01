@@ -2540,3 +2540,14 @@ Programa Web. Tudo continua na ordem de
   `C:\Users\mateu\AppData\Local\Temp\choque-recruitment-backup-20260901T120735Z`.
   O primeiro monitor de estabilidade acusou exit 137; o app foi iniciado novamente e ficou Online
   na verificação seguinte. Confirmação visual dos nomes no Discord ainda requer smoke humano.
+
+## Treinamentos abertos vinculados ao cronograma — 2026-09-01
+
+- O botão `Treinamentos abertos` agora consulta `course_classes`, a mesma projeção canônica usada
+  pelo cronograma semanal no servidor 2. Turmas futuras `SCHEDULED`, `CHANGED`, `POSTPONED` e
+  `WAITING_INSTRUCTOR` aparecem no seletor e exibem curso, equipe, data, horário, vagas e situação.
+- A inscrição usa `CourseManagementService.enroll_in_class`, com as mesmas validações de cargo,
+  pré-requisito, conflito e capacidade do restante do sistema. A tabela legada `training_events`
+  permanece apenas como fallback para instalações antigas.
+- Validação: suíte completa `655 passed`; Ruff, compileall e `git diff --check` verdes. Promoção para
+  produção ainda não foi executada nesta alteração.

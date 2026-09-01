@@ -2512,5 +2512,9 @@ Programa Web. Tudo continua na ordem de
 - A primeira grade materializada da semana recebe uma confirmação única por DM (com fallback em
   `📣・convocações-de-cursos`). Ao recusar, a alocação é liberada e o próximo voluntário é chamado;
   semanas seguintes usam o fluxo normal de convocação sequencial.
-- Validação local: `652 passed`, Ruff, compileall e `git diff --check` aprovados. Publicação ainda
-  depende do backup/gate de produção desta alteração.
+- Validação local: `652 passed`, Ruff, compileall e `git diff --check` aprovados. Commit `d71ca05`
+  foi promovido para `main`; o hotfix de membro bloqueado ficou em `549cefb`.
+- Publicação: backup íntegro em `C:\Users\mateu\AppData\Local\Temp\choque-course-role-backup-20260901T055611Z`,
+  Discloud `choque-bgr-api` Online, migration `78`, `CHECK_OK`, Gateway em 2 guilds e health interno
+  HTTP 200. O primeiro gate rejeitou o requirements remoto; o segundo envio com o arquivo versionado
+  foi aceito sem alterar credenciais.

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { recruitmentCandidateFetch } from "@/lib/api";
-import { getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "@/lib/identity";
+import { getRecruitmentCandidateIdentity } from "@/lib/identity";
 
 import { withdrawRecruitmentApplication } from "../recrutamento/actions";
 
@@ -45,7 +45,7 @@ function journeyIndex(status: string): number {
 }
 
 export default async function MyRecruitmentApplicationPage() {
-  const identity = await getRecruitmentGuestIdentity() ?? await getRecruitmentCandidateIdentity();
+  const identity = await getRecruitmentCandidateIdentity();
   const data = identity
     ? await recruitmentCandidateFetch<ApplicationState | null>("/v1/me/recruitment/application", {}, { preferGuest: true })
     : null;

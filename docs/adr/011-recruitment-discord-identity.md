@@ -2,17 +2,25 @@
 
 ## Decisão
 
-O formulário público coleta o ID numérico e o nome do Discord, mas não exige OAuth para abrir ou concluir a candidatura. A ficha é criada com uma identidade técnica anônima e guarda os dados declarados separadamente.
+Novas candidaturas públicas exigem Discord OAuth pelo Auth.js. O ID e o nome retornados pela
+conta autenticada são a única identidade usada para iniciar, retomar e enviar a candidatura;
+campos editáveis não podem substituir essa prova. Membership na guild permanece fato separado:
+OAuth prova posse da conta, enquanto o backend só marca presença quando há evidência Discord.
 
-Depois do envio das respostas, o candidato deve entrar no servidor oficial (`https://discord.gg/KxjZ5agWak`) e usar o botão **Confirmar Discord** do painel de recrutamento. O bot confere protocolo, código de uso único e se o ID da conta que clicou corresponde ao ID declarado. Só então a identidade real é vinculada, a presença no servidor é registrada e a candidatura fica elegível para aprovação.
+Candidaturas legadas anônimas continuam consultáveis e podem concluir o vínculo pelo fluxo
+existente de protocolo, código de uso único e conferência do ID declarado. Esse caminho é
+compatibilidade, não autoridade para novas fichas.
 
 ## Motivos
 
-- Remove a barreira de login OAuth no início do alistamento.
-- Evita confiar em um ID digitado ou em cookie web como prova de posse da conta.
-- Mantém a prova de pertencimento ao servidor dentro do próprio bot, que vê o membro real.
-- Preserva auditoria e permite correção administrativa explícita para casos excepcionais.
+- Impede impersonação por ID/username digitados ou cookie guest.
+- Reutiliza OAuth já configurado para candidatos e administradores, com sessão curta.
+- Mantém posse da conta separada de membership na guild.
+- Preserva auditoria e permite concluir candidaturas antigas sem apagar histórico.
 
 ## Compatibilidade e reversão
 
-Os campos declarados e o nonce de confirmação são aditivos. Candidaturas legadas continuam consultáveis; as novas não podem ser aprovadas enquanto `anonymous_entry=1`. Se o painel de confirmação estiver indisponível, o Comando pode vincular manualmente pelo dossiê, com trilha de auditoria.
+Os campos declarados e o nonce de confirmação são aditivos. Candidaturas legadas continuam
+consultáveis; novas ações usam sessão OAuth. Cookie guest incompatível não é autoridade e não
+apaga candidatura ou histórico. Se o OAuth estiver indisponível, o portal bloqueia o início e
+orienta o login; não cria identidade técnica nova.

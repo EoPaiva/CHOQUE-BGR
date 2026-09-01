@@ -227,10 +227,10 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Auditoria profunda dos dois prompts e do código atual.
 - [x] Identificação das lacunas públicas, administrativas, visuais e de segurança.
 - [x] Ordem de retomada e critérios completos persistidos neste ExecPlan.
-- [ ] P0 identidade em implementação.
+- [x] P0 identidade OAuth no início de novas candidaturas; compatibilidade guest preservada.
 
 ## Próxima ação exata
 
-Criar o contrato RED para impedir que `/recrutamento` estabeleça identidade a partir de um Discord
-ID digitado. Em seguida, reutilizar o OAuth Auth.js existente para provar a conta, preservando a
-separação entre autenticação do candidato e autorização administrativa.
+Próximo: concluir revisão de segurança independente do corte OAuth e iniciar a etapa de requisitos
+e revisão da jornada pública. Smoke humano OAuth continua obrigatório antes de marcar o rollout
+como encerrado.

@@ -240,7 +240,7 @@ export async function recruitmentCandidateFetch<T>(
   options: { preferGuest?: boolean } = {},
 ): Promise<T> {
   const identity = options.preferGuest
-    ? (await getRecruitmentGuestIdentity()) ?? await getDiscordSessionIdentity()
+    ? (await getDiscordSessionIdentity()) ?? await getRecruitmentGuestIdentity()
     : await getRecruitmentCandidateIdentity();
   if (!identity) {
     throw new CommandCenterApiError("Identificação da candidatura necessária.", 401, "auth");

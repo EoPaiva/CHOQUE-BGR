@@ -2518,3 +2518,12 @@ Programa Web. Tudo continua na ordem de
   Discloud `choque-bgr-api` Online, migration `78`, `CHECK_OK`, Gateway em 2 guilds e health interno
   HTTP 200. O primeiro gate rejeitou o requirements remoto; o segundo envio com o arquivo versionado
   foi aceito sem alterar credenciais.
+## Identidade OAuth no recrutamento e agenda sem cursos inativos — 2026-09-01
+
+- Novas candidaturas agora exigem sessão Discord OAuth/Auth.js; formulário não aceita ID ou nome
+  digitados como identidade. Cookie guest permanece apenas para compatibilidade com candidaturas
+  anônimas legadas, e a resolução prioriza sessão para impedir troca de conta.
+- Regras de agenda recorrente e geração de turmas ignoram cursos inativos; histórico permanece
+  consultável. Teste de regressão cobre curso encerrado sem nova materialização.
+- Validação: Web typecheck, lint e testes focados (10); Python `tests/test_course_system.py` (11),
+  Ruff, compileall e `git diff --check` verdes. Smoke humano OAuth ainda pendente.

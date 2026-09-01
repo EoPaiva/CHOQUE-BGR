@@ -1007,7 +1007,7 @@ class CourseManagementService:
     async def schedule_rules(self, guild_id: int, *, active_only: bool = True):
         return await self.database.fetchall(
             "SELECT r.*, c.name AS course_name FROM course_schedule_rules r JOIN course_catalog c ON c.id=r.course_id WHERE r.guild_id=?"
-            + (" AND r.active=1" if active_only else "")
+            + (" AND r.active=1 AND c.active=1" if active_only else "")
             + " ORDER BY r.weekday,r.start_minute,r.id",
             (guild_id,),
         )
@@ -1031,7 +1031,8 @@ class CourseManagementService:
         async with self.database.transaction() as db:
             rules = await (
                 await db.execute(
-                    "SELECT * FROM course_schedule_rules WHERE guild_id=? AND active=1", (guild_id,)
+                    "SELECT r.* FROM course_schedule_rules r JOIN course_catalog c ON c.id=r.course_id AND c.active=1 WHERE r.guild_id=? AND r.active=1",
+                    (guild_id,),
                 )
             ).fetchall()
             cursor_day = datetime.fromtimestamp(starts_at / 1000, tz=UTC).date()

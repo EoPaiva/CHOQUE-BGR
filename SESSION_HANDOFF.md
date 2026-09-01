@@ -541,3 +541,12 @@ Ao assumir:
 - [ ] comparar os 13 commits funcionais;
 - [ ] manter a tarefa AGORA;
 - [ ] executar a próxima ação exata.
+## Checkpoint atual — OAuth de recrutamento e agenda protegida — 2026-09-01
+
+- Novas candidaturas usam Discord OAuth/Auth.js; ID e username editáveis foram removidos da criação.
+  Sessão autenticada tem prioridade sobre cookie guest; guest continua somente para legado.
+- Agenda não materializa novas turmas para cursos inativos; classes históricas seguem preservadas.
+- Validação local: Web typecheck/lint e 10 testes focados; Python 11 testes de cursos, Ruff,
+  compileall e diff-check aprovados.
+- Ainda pendente: revisão de segurança independente, smoke humano OAuth e publicação Vercel deste
+  corte. Não houve deploy externo nesta etapa.

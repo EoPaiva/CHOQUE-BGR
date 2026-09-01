@@ -48,9 +48,9 @@ Arquivos do primeiro corte:
 | Item | Estado | Evidência atual | Trabalho restante |
 | --- | --- | --- | --- |
 | Identidade visual pública | CONCLUÍDO | Landing militar escura, brasão, tipografia e CTA existem | Preservar por baseline visual |
-| Posse da conta Discord | PENDENTE/P0 | ID e username digitados criam cookie assinado | OAuth obrigatório, conta read-only, testes de impersonação |
-| Posse x membership | PENDENTE/P0 | Backend recebe flag, mas registra membership verificada sem usá-la corretamente | Campos/contrato distintos e migration aditiva se necessária |
-| Compatibilidade de candidaturas ativas | PENDENTE/P0 | Cookie guest é a única retomada pública | Vincular somente quando OAuth coincide; não apagar histórico |
+| Posse da conta Discord | IMPLEMENTADO/P0 | Novas fichas exigem sessão Auth.js; ID/username removidos do formulário | Revisão independente e smoke OAuth |
+| Posse x membership | PARCIAL/P0 | Sessão carrega `guildVerified` separado da posse; backend mantém campos distintos | Validar conta fora da guild e contrato final |
+| Compatibilidade de candidaturas ativas | PARCIAL/P0 | Sessão OAuth retoma pela mesma conta; cookie guest só atende legado | Testar conta trocada sem apagar histórico |
 | Requisitos como etapa própria | PENDENTE | Requisitos aparecem comprimidos no hero | Checklist e mínimo de idade vindo da campanha |
 | Dados reais da campanha | PARCIAL | Status é real; contagem/duração têm valores fixos | DTO factual ou remoção dos números não comprovados |
 | Stepper completo | PENDENTE | Avaliação só mostra posição da questão | Identificação, Requisitos, Avaliação, Revisão, Envio |
@@ -63,7 +63,7 @@ Arquivos do primeiro corte:
 | Revisão de respostas | PENDENTE/P0 | Conclusão vai direto ao botão definitivo | Rota read-only, checklist e correção apenas quando permitida |
 | Confirmação final | PENDENTE/P0 | Não há etapa separada | Resumo, voltar e confirmar envio irreversível |
 | Tela de sucesso | PENDENTE | Redireciona direto ao status | Confirmar `SUBMITTED`, protocolo, data, próxima etapa e CTAs |
-| Retomada em outro dispositivo | PENDENTE | Depende do cookie guest de 30 dias | OAuth e retorno seguro a `/minha-candidatura` |
+| Retomada em outro dispositivo | PARCIAL | Sessão OAuth permite retomada pela mesma conta; legados usam guest compatível | Testar conta trocada e candidatura ativa |
 | Status/timeline | PARCIAL | Estados reais e stepper básico existem | Linguagem pública, próxima etapa e semântica `aria-current` |
 | Mobile público | PARCIAL | 390 px e overflow básico testados | 320/tablet/ultrawide/zoom/safe-area |
 

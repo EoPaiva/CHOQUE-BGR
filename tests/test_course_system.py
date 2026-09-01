@@ -37,6 +37,22 @@ async def test_course_system_generates_recurring_class_and_waitlist(service_bund
     assert (await courses.enroll_in_class(123, classes[0]["id"], 456))["status"] == "ENROLLED"
 
 
+async def test_inactive_course_never_materializes_new_schedule(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(123, 456, internal_code="encerrado", name="Encerrado")
+    await courses.create_schedule_rule(
+        123, 456, course_id=course["id"], weekday=0, start_minute=1200,
+        duration_minute=60, capacity=10,
+    )
+    await courses.update_course(123, course["id"], 456, active=False)
+    assert await courses.schedule_rules(123) == []
+    assert await courses.generate_classes(
+        123, 456, starts_at=1699833600000, ends_at=1700438400000
+    ) == []
+
+
 async def test_course_system_reschedule_requires_reconfirmation_and_booster_is_idempotent(
     service_bundle,
 ):

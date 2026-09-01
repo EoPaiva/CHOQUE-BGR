@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { CandidateQuestion, type ReadyQuestion } from "@/components/candidate-question";
 import { recruitmentCandidateFetch } from "@/lib/api";
-import { getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "@/lib/identity";
+import { getRecruitmentCandidateIdentity } from "@/lib/identity";
 
 export const metadata: Metadata = {
   title: "Avaliação de alistamento",
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 type Application = { id: number; protocol: string; status: string };
 
 export default async function RecruitmentAssessmentPage() {
-  const identity = await getRecruitmentGuestIdentity() ?? await getRecruitmentCandidateIdentity();
+  const identity = await getRecruitmentCandidateIdentity();
   if (!identity) redirect("/recrutamento");
   const current = await recruitmentCandidateFetch<{ application: Application } | null>(
     "/v1/me/recruitment/application",

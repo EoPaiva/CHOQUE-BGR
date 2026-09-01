@@ -13,8 +13,9 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { recruitmentCandidateFetch, recruitmentPublicFetch } from "@/lib/api";
-import { getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "@/lib/identity";
+import { getDiscordSessionIdentity, getRecruitmentCandidateIdentity } from "@/lib/identity";
 
+import { loginForRecruitment } from "../login/actions";
 import { startRecruitmentApplication } from "./actions";
 
 export const metadata: Metadata = {
@@ -73,7 +74,8 @@ const steps = [
 ];
 
 export default async function RecruitmentLandingPage() {
-  const identity = await getRecruitmentGuestIdentity() ?? await getRecruitmentCandidateIdentity();
+  const sessionIdentity = await getDiscordSessionIdentity();
+  const identity = sessionIdentity ?? await getRecruitmentCandidateIdentity();
   let campaign: Campaign | null = null;
   let eligibility: Eligibility | null = null;
   let unavailable = "";
@@ -187,16 +189,17 @@ export default async function RecruitmentLandingPage() {
                 <div><h3>Candidatura em andamento</h3><p>Protocolo <strong>{activeApplication.protocol}</strong> • {activeApplication.status}</p></div>
                 <Link className="button button-primary" href={primaryHref}>Continuar <ArrowRight size={16} /></Link>
               </div>
-            ) : open && (!identity || eligibility?.eligible === true) ? (
+            ) : open && sessionIdentity && eligibility?.eligible === true ? (
               <form action={startRecruitmentApplication} className="candidate-start-form">
-                <label>ID do Discord<input inputMode="numeric" name="discordId" placeholder="Ex.: 123456789012345678" required pattern="[0-9]{15,22}" /></label>
-                <label>Nome no Discord<input autoComplete="username" name="discordUsername" placeholder="Seu nome ou usuário no Discord" required minLength={2} maxLength={100} /></label>
+                <div className="candidate-oauth-identity" role="status"><div><span>IDENTIDADE COMPROVADA</span><strong>{sessionIdentity.username}</strong></div><code>OAuth Discord</code></div>
                 <label>Nick no servidor BGR<input autoComplete="nickname" name="candidateNick" placeholder="Seu nick no jogo" required minLength={2} maxLength={80} /></label>
                 <label>ID no servidor BGR<input inputMode="numeric" name="bgrId" placeholder="Seu ID" required maxLength={40} /></label>
                 <label>Idade<input inputMode="numeric" name="age" required min={13} max={100} type="number" /></label>
                 <label className="consent-field"><input name="consent" required type="checkbox" value="accepted" /><span>Confirmo que os dados são verdadeiros e autorizo seu uso somente para recrutamento, auditoria e ingresso na CHOQUE - BGR.</span></label>
                 <button className="enlistment-primary-action" type="submit">Avançar para a avaliação <ArrowRight size={17} /></button>
               </form>
+            ) : open && !sessionIdentity ? (
+              <div className="candidate-login"><ClipboardCheck size={28} /><div><h3>Conecte seu Discord</h3><p>A candidatura usa sua conta Discord comprovada. O ID e o nome não são digitados nem usados como identidade.</p></div><form action={loginForRecruitment}><button className="button button-primary" type="submit">Entrar com Discord <ArrowRight size={16} /></button></form></div>
             ) : (
               <div className="candidate-blocked"><strong>{open ? "Candidatura não pode ser iniciada" : "Candidatura indisponível"}</strong>{eligibility?.reasons.map((reason) => <p key={reason}>{reasonLabels[reason] ?? reason}</p>)}{eligibility?.cooldown_until && <p>Nova tentativa a partir de <time>{new Date(eligibility.cooldown_until).toLocaleString("pt-BR")}</time>.</p>}</div>
             )}

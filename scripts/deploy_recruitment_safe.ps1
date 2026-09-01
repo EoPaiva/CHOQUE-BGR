@@ -2,6 +2,7 @@
 param(
     [string]$App = 'choque-bgr-api',
     [switch]$DeployWeb,
+    [switch]$SkipRequirements,
     [int]$OnlineTimeoutSeconds = 180,
     [int]$StabilitySeconds = 45
 )
@@ -64,7 +65,11 @@ Invoke-Checked -Program 'discloud' -Arguments @(
     'app', 'backup', $App, $backupRoot, '-s'
 ) -WorkingDirectory $projectRoot
 
-& $backendDeploy -App $App
+$backendArguments = @('-App', $App)
+if ($SkipRequirements) {
+    $backendArguments += '-SkipRequirements'
+}
+& $backendDeploy @backendArguments
 if ($LASTEXITCODE -ne 0) {
     throw "Deploy do backend falhou (exit $LASTEXITCODE). Backup: $backupRoot"
 }

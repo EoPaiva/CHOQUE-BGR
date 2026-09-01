@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$App = 'choque-bgr-api',
-    [string]$StageRoot = (Join-Path $env:TEMP 'choque-discloud-staging')
+    [string]$StageRoot = (Join-Path $env:TEMP 'choque-discloud-staging'),
+    [switch]$SkipRequirements
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,10 @@ $rootFiles = @(
     'config.example.json', 'main.py', 'pyproject.toml', 'requirements.txt',
     'README.md', 'SECURITY.md', 'uv.lock'
 )
+if ($SkipRequirements) {
+    $rootFiles = $rootFiles | Where-Object { $_ -ne 'requirements.txt' }
+    Write-Output 'DISCLOUD_STAGE requirements=preserved_remote'
+}
 
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 foreach ($directory in $sourceDirectories) {

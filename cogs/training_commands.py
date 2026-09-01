@@ -1691,7 +1691,11 @@ class InstructorCourseSelect(discord.ui.Select):
         cog = bot.get_cog("TrainingCommands")
         role_status = ""
         if cog:
-            role_status = await cog.sync_course_staff_roles(interaction.guild, self.member)
+            try:
+                await cog.ensure_course_roles(interaction.guild)
+                role_status = await cog.sync_course_staff_roles(interaction.guild, self.member)
+            except discord.DiscordException:
+                role_status = "Seleções salvas; não consegui sincronizar os cargos no Discord."
         base_role_label = "Auxiliar de Cursos" if self.auxiliary_only else "Instrutor de Cursos"
         role = find_course_base_role(interaction.guild, base_role_label)
         base_role_status = f"Cargo {base_role_label} não encontrado; perfil cadastrado."
@@ -1710,7 +1714,7 @@ class InstructorCourseSelect(discord.ui.Select):
                 title=f"✅ {kind} cadastrado",
                 description=(
                     f"**Membro:** {self.member.mention}\n"
-                    f"**Habilitações:** {len(selected_courses)} cursos selecionados\n"
+                    f"**Habilitações:** {', '.join(str(course['name']) for course in selected_courses) or 'nenhum curso'}\n"
                     f"**Atuação:** {'Auxiliar' if self.auxiliary_only else 'Instrutor e auxiliar'}\n\n"
                     f"{base_role_status}\n{role_status}"
                 ),
@@ -1745,7 +1749,13 @@ class InstructorCourseRegistrationView(ErrorView):
             interaction.guild.id, actor.id, int(profile["id"]), []
         )
         cog = bot.get_cog("TrainingCommands")
-        role_status = await cog.sync_course_staff_roles(interaction.guild, self.children[0].member) if cog else ""
+        role_status = ""
+        if cog:
+            try:
+                await cog.ensure_course_roles(interaction.guild)
+                role_status = await cog.sync_course_staff_roles(interaction.guild, self.children[0].member)
+            except discord.DiscordException:
+                role_status = "Seleções removidas; não consegui sincronizar os cargos no Discord."
         if cog:
             await cog.refresh_course_surfaces(interaction.guild)
         await interaction.response.send_message(f"Seleções removidas. {role_status}", ephemeral=True)
@@ -2249,6 +2259,79 @@ class CourseInstructorCentralView(discord.ui.View):
             interaction,
             "Histórico de cursos",
             f"Aulas: {stats.get('classes', 0)}\nPrincipais: {stats.get('primary_classes', 0)}\nAuxiliares: {stats.get('auxiliary_classes', 0)}\nCancelamentos: {stats.get('cancellations', 0)}\nHoras ministradas: {hours:.1f}",
+        )
+
+    @discord.ui.button(
+        label="Enviar grade semanal",
+        style=discord.ButtonStyle.primary,
+        custom_id="course.central.weekly_schedule",
+        row=2,
+    )
+    async def weekly_schedule(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await require_training_admin(interaction)
+        cog = get_bot(interaction).get_cog("TrainingCommands")
+        if cog is None:
+            await self._reply(interaction, "Grade semanal", "Módulo de cursos indisponível no momento.")
+            return
+        channel = await cog._configured_surface(
+            interaction.guild, "course_schedule_channel_id", ("📅・", "cronograma-cursos")
+        )
+        if channel is None:
+            await self._reply(
+                interaction,
+                "Grade semanal",
+                "Nenhum canal de cronograma configurado. Crie ou configure o canal antes de enviar.",
+            )
+            return
+        try:
+            message = await cog.publish_weekly_course_schedule(interaction.guild, channel)
+        except discord.DiscordException:
+            await self._reply(
+                interaction,
+                "Grade semanal",
+                "Não consegui publicar agora. Confira permissão de enviar mensagens e embeds no canal.",
+            )
+            return
+        await self._reply(
+            interaction,
+            "Grade semanal enviada",
+            f"Grade atualizada em {channel.mention}. [Abrir mensagem]({message.jump_url})",
+        )
+
+    @discord.ui.button(
+        label="Sincronizar cargos",
+        style=discord.ButtonStyle.secondary,
+        custom_id="course.central.sync_roles",
+        row=2,
+    )
+    async def sync_roles(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await require_training_admin(interaction)
+        cog = get_bot(interaction).get_cog("TrainingCommands")
+        if cog is None:
+            await self._reply(interaction, "Cargos de cursos", "Módulo de cursos indisponível no momento.")
+            return
+        try:
+            await get_bot(interaction).services.course_system.ensure_defaults(
+                interaction.guild.id,
+                interaction.user.id,
+            )
+            summary = await cog.ensure_course_roles(interaction.guild)
+        except discord.DiscordException:
+            await self._reply(
+                interaction,
+                "Cargos de cursos",
+                "Não consegui sincronizar os cargos. Confira a permissão Gerenciar Cargos e a hierarquia do bot.",
+            )
+            return
+        await self._reply(
+            interaction,
+            "Cargos de cursos sincronizados",
+            (
+                f"Cursos ativos: {summary['courses']}\n"
+                f"Cargos de conclusão criados: {summary['completion_created']}\n"
+                f"Cargos de equipe criados: {summary['staff_created']}\n"
+                f"Cargos padronizados: {summary['staff_renamed']}"
+            ),
         )
 
     @discord.ui.button(
@@ -3252,9 +3335,15 @@ class TrainingCommands(commands.Cog):
                     delivered = False
             await self.services.course_system.mark_notification(int(row["id"]), sent=delivered)
 
-    async def ensure_course_roles(self, guild: discord.Guild) -> None:
+    async def ensure_course_roles(self, guild: discord.Guild) -> dict[str, int]:
         """Create/reconcile completion and staff roles for active courses."""
         courses = await self.services.course_system.instruction_courses(guild.id)
+        summary = {
+            "courses": len(courses),
+            "completion_created": 0,
+            "staff_created": 0,
+            "staff_renamed": 0,
+        }
         for course in courses:
             completion_name = str(course["course_role_name"] or f"🎓 Curso • {course['name']}")
             completion = discord.utils.get(guild.roles, name=completion_name)
@@ -3265,6 +3354,7 @@ class TrainingCommands(commands.Cog):
                     mentionable=True,
                     reason="Provisionamento dos cargos de conclusão de cursos",
                 )
+                summary["completion_created"] += 1
             if int(course["course_role_id"] or 0) != completion.id:
                 await self.services.database.execute(
                     "UPDATE course_catalog SET course_role_id=?,course_role_name=?,updated_at=? WHERE guild_id=? AND id=?",
@@ -3286,11 +3376,14 @@ class TrainingCommands(commands.Cog):
                         mentionable=True,
                         reason="Provisionamento dos cargos de equipe por curso",
                     )
+                    summary["staff_created"] += 1
                 elif role.name != role_name:
                     await role.edit(name=role_name, reason="Padronização dos cargos de equipe por curso")
+                    summary["staff_renamed"] += 1
                 await self.services.course_system.upsert_course_staff_role(
                     guild.id, int(course["id"]), staff_type, role.id, role.name
                 )
+        return summary
 
     async def sync_course_staff_roles(self, guild: discord.Guild, member: discord.Member) -> str:
         """Apply exactly the selected per-course roles and remove stale ones."""

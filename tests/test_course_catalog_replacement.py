@@ -31,8 +31,14 @@ async def test_staff_course_selection_is_replaced_and_can_be_cleared(service_bun
     profile = await courses.upsert_instructor(123, 456, discord_id=789, display_name="Equipe")
     selected = [int(active[0]["id"]), int(active[1]["id"])]
     assert await courses.set_instructor_course_selections(123, 456, profile["id"], selected) == selected
-    rows = await courses.habilitated_instructors(123, selected[0])
-    assert [int(row["discord_id"]) for row in rows] == [789]
+    for course_id in selected:
+        rows = await courses.habilitated_instructors(123, course_id)
+        assert [int(row["discord_id"]) for row in rows] == [789]
+    saved = await db.fetchall(
+        "SELECT course_id FROM course_instructor_habilitations WHERE instructor_id=? AND active=1 ORDER BY course_id",
+        (profile["id"],),
+    )
+    assert [int(row["course_id"]) for row in saved] == sorted(selected)
     await courses.set_instructor_course_selections(123, 456, profile["id"], [])
     assert not await courses.habilitated_instructors(123, selected[0])
 

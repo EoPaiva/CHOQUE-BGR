@@ -2466,3 +2466,11 @@ Programa Web. Tudo continua na ordem de
 - A progressão automática por horas válidas não consulta mais requisitos de curso; cursos continuam
   disponíveis como regra para ações manuais. Nenhuma regra de desligamento foi alterada.
 - A alteração foi solicitada explicitamente para processar os membros já acima do limite de horas.
+
+## Proteção contra rebaixamento após promoção automática — 2026-09-01
+
+- A reconciliação de cargos não pode sobrescrever uma promoção automática recém-gravada enquanto o
+  `RANK_SYNC` ainda está pendente no outbox; uma janela de 15 minutos preserva o estado canônico.
+- Alterações manuais de cargo continuam autoritativas. O ajuste foi publicado no commit `4daf26c`.
+- Pós-publicação, a Discloud aceitou o código com HTTP 200 e o app ficou Online; promoções confirmadas no
+  servidor principal incluem LittleHair (2º Sargento), Tiago (3º Sargento) e Trem Bala (Soldado).

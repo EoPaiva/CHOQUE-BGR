@@ -11,12 +11,12 @@ quais experiências devem ser visualizadas.
 |---|---:|---|
 | Público | 6 | recrutamento, login, candidatura, avaliação e acesso visitante |
 | Operação | 5 | dashboard, prontidão, patrulhas, ponto e efetivo |
-| Efetivo | 8 | membros, perfil, carreira, qualificações, cursos, honrarias, hierarquia e atividade |
-| Administração | 9 | solicitações, tickets, disciplina, recrutas, oficialato, registro, tags, unidades e finanças |
-| Inteligência | 3 | analytics, auditoria/mudanças e status/system map |
-| Sistema | 5 | configurações, segurança, manutenção, backups e sync Discord |
+| Efetivo | 9 | membros, perfil, carreira, qualificações, cursos, honrarias, hierarquia e atividade |
+| Administração | 14 | solicitações, tickets, disciplina, recrutas, oficialato, campanha, formulário, IA, bloqueios, registro, identidade, unidades e finanças |
+| Inteligência | 5 | analytics, relatórios, auditoria, mudanças e status/system map |
+| Sistema | 7 | configurações, segurança, integridade, manutenção, backups, permissões e sync Discord |
 
-## Capacidades representadas (37 superfícies)
+## Capacidades representadas (46 superfícies)
 
 - Recrutamento: candidatura, requisitos, questionário, autosave, análise, entrevista,
   bloqueios, decisão e acompanhamento.
@@ -32,11 +32,22 @@ quais experiências devem ser visualizadas.
 - Sistema: canais, calls, cargos, RBAC, patentes, regras, flags de módulos,
   manutenção, backups, lockdown, retenção, sessões e reconciliação Discord.
 
-Além das rotas de tela do portal, o mapa inclui as superfícies de apoio encontradas
-no checkout real: portão de registro, acesso de visitante, candidaturas a oficial,
-perfil operacional, honrarias, sistema avançado de cursos e hierarquia. Todas são
-representadas por fixtures e estados locais; nenhuma dependência do backend é
-carregada pelo UI Lab.
+Além das rotas principais do portal, o mapa inclui portão de registro, acesso de
+visitante, candidaturas a oficial, perfil operacional, honrarias, sistema avançado
+de cursos, hierarquia, relatórios, auditoria, integridade, operação de tickets,
+identidade Discord e as quatro superfícies administrativas do recrutamento:
+campanha, formulário, análise assistida e bloqueios. Todas usam fixtures e estados
+locais; nenhuma dependência do backend é carregada pelo UI Lab.
+
+## Assinaturas de interface
+
+O laboratório não aplica um template único às 46 capacidades. As superfícies usam
+o componente adequado ao trabalho: dashboard, roster operacional, timeline de
+ponto, diretório com drawer, ladder hierárquico, matriz de qualificações, calendário
+de cursos, gráficos de atividade, kanban administrativo, histórico disciplinar,
+ledger financeiro, log cronológico, formulários de configuração, jobs de sync,
+gate de acesso e builders de recrutamento. Modal central fica reservado para
+confirmações; leitura contextual usa drawer lateral.
 
 ## Rotas do laboratório
 

@@ -15,12 +15,17 @@ npm run test:e2e
 
 ## Rotas principais
 
-- `/` — mapa navegável das 37 capacidades descobertas no checkout real;
+- `/` — mapa navegável das 46 capacidades descobertas no checkout real;
 - `/landing` — landing visual e navegação pública;
 - `/recrutamento`, `/avaliacao`, `/recrutamento/enviado` — jornada completa de candidatura;
 - `/admin`, `/admin/analytics` — analytics com período, comparação, gráfico, donut e drill-down;
 - `/admin/system-map` — grafo de serviços, telemetria, filtros e auto-rotate;
-- `/lab/:slug` — superfície de teste reutilizável para cada capacidade mapeada.
+- `/lab/:slug` — superfície especializada para cada capacidade mapeada.
+
+Cada módulo possui assinatura própria. Operação usa roster, mapa, timeline e
+calendário; efetivo usa diretório, perfil, matriz, ladder e catálogo; administração
+usa kanban, drawers, disciplina e ledger; inteligência usa gráficos e timelines;
+sistema usa formulários, postura de segurança, jobs, integridade e recuperação.
 
 ## Fronteira mock → real
 

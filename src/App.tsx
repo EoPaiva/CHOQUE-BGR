@@ -7,8 +7,9 @@ import {
   Settings, Shield, ShieldCheck, SquareDashed, Tags, Ticket, UserRound, Users, X,
 } from 'lucide-react'
 import { areas, functionMap, getFunction, type FunctionArea, type FunctionEntry } from './data/functionMap'
-import { MockWorkspace } from './components/MockWorkspace'
 import { AdminOverview, SystemMap } from './components/AdminSurfaces'
+import { DomainSurface } from './components/DomainSurfaces'
+import { PublicSectionSurface, type PublicSection } from './components/PublicSections'
 
 const iconBySlug: Record<string, typeof Activity> = {
   landing: Home, recruitment: UserRound, evaluation: FileText, application: Check, access: LockKeyhole,
@@ -20,6 +21,9 @@ const iconBySlug: Record<string, typeof Activity> = {
   maintenance: Bot, 'discord-sync': GitBranch, profile: UserRound, medals: ShieldCheck,
   'course-system': BookOpen, 'officer-candidacies': UserRound, registration: FileText,
   backups: Network, 'visitor-access': Users, hierarchy: Shield,
+  reports: FileText, 'audit-log': FileClock, integrity: ShieldCheck, 'tickets-operations': Ticket,
+  'identity-discord': GitBranch, 'recruitment-campaign': FileClock,
+  'recruitment-form': FileText, 'recruitment-ai': Bot, 'recruitment-blocks': LockKeyhole,
 }
 
 function routeForSlug(slug: string) {
@@ -94,7 +98,7 @@ function RoutesOutlet({ notify }: { notify: (message: string) => void }) {
     <Route path="/requisitos" element={<LandingSubpage section="requisitos" notify={notify} />} />
     <Route path="/processo" element={<LandingSubpage section="processo" notify={notify} />} />
     <Route path="/contato" element={<LandingSubpage section="contato" notify={notify} />} />
-    <Route path="/login" element={<LandingSubpage section="login" notify={notify} />} />
+    <Route path="/login" element={<MappedModule notify={notify} fixedSlug="access" />} />
     <Route path="/recrutamento" element={<RecruitmentReference notify={notify} />} />
     <Route path="/recrutamento/avaliacao" element={<EvaluationReference notify={notify} />} />
     <Route path="/avaliacao" element={<EvaluationReference notify={notify} />} />
@@ -131,12 +135,13 @@ function ModuleCard({ item }: { item: FunctionEntry }) {
   return <Link to={referenceRoute} className="module-card"><div className="module-card-top"><span className="module-icon"><Icon size={17} /></span><span className="chip">{item.status === 'Somente sistema' ? 'INTERNO' : 'MOCK READY'}</span></div><h3>{item.title}</h3><p>{item.description}</p><div className="module-card-bottom"><span>{item.sourceModules.length} fontes mapeadas</span><ChevronRight size={15} /></div></Link>
 }
 
-function MappedModule({ notify }: { notify?: (message: string) => void }) {
-  const { slug = '' } = useParams()
+function MappedModule({ notify, fixedSlug }: { notify?: (message: string) => void; fixedSlug?: string }) {
+  const params = useParams()
+  const slug = fixedSlug ?? params.slug ?? ''
   const item = getFunction(slug)
   if (!item) return <NotFound />
   const Icon = iconBySlug[item.slug] ?? CircleDot
-  return <div className="page-stack"><div className="breadcrumb"><Link to="/">UI LAB</Link><ChevronRight size={13} />{item.area}<ChevronRight size={13} />{item.title}</div><section className="module-header"><div className="module-title"><span className="module-icon module-icon--large"><Icon size={24} /></span><div><span className="eyebrow">{item.area.toUpperCase()} · CAPACIDADE MAPEADA</span><h1>{item.title}</h1><p>{item.description}</p></div></div><span className="mock-pill"><span className="status-dot" /> {item.status}</span></section><MockWorkspace item={item} notify={notify} /></div>
+  return <div className="page-stack"><div className="breadcrumb"><Link to="/">UI LAB</Link><ChevronRight size={13} />{item.area}<ChevronRight size={13} />{item.title}</div><section className="module-header"><div className="module-title"><span className="module-icon module-icon--large"><Icon size={24} /></span><div><span className="eyebrow">{item.area.toUpperCase()} · CAPACIDADE MAPEADA</span><h1>{item.title}</h1><p>{item.description}</p></div></div><span className="mock-pill"><span className="status-dot" /> {item.status}</span></section><DomainSurface item={item} notify={notify} /></div>
 }
 
 function ReferenceFrame({ children, title, note, notify }: { children: ReactNode; title: string; note: string; notify?: (message: string) => void }) {
@@ -202,24 +207,9 @@ function Brand() { return <div className="reference-brand"><div className="crest
 
 function LandingReference({ notify }: { notify?: (message: string) => void }) { return <ReferenceFrame title="Landing Page" note="Imagem 5 · composição pública" notify={notify}><div className="landing-reference"><img src="/references/hero-operators.png" alt="Operadores da CHOQUE em cenário tático" /><div className="landing-overlay" /><div className="landing-nav"><Brand /><nav><Link to="/landing">INÍCIO</Link><Link to="/sobre">SOBRE</Link><Link to="/requisitos">REQUISITOS</Link><Link to="/processo">PROCESSO</Link><Link to="/contato">CONTATO</Link></nav><Link className="outline-button" to="/login">ENTRAR</Link></div><div className="landing-copy"><span className="eyebrow green-text">DISCIPLINA · HONRA · LEALDADE</span><h1>CHOQUE</h1><p>Uma estrutura forte é construída<br />por pessoas determinadas.</p><Link className="button button--primary" to="/recrutamento">INICIAR CANDIDATURA <ArrowRight size={16} /></Link><Link className="scroll-hint" to="/processo">Saiba mais sobre o processo ↓</Link></div><div className="landing-stats">{[['12.482','HORAS TOTAIS'],['312','NOVOS MEMBROS'],['84','POR SIMULAÇÃO'],['1.284','CURSOS CONCLUÍDOS']].map(([value, label]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div></div></ReferenceFrame> }
 
-function LandingSubpage({ section, notify }: { section: 'sobre' | 'requisitos' | 'processo' | 'contato' | 'login'; notify?: (message: string) => void }) {
-  const navigate = useNavigate()
-  const content: [string, string, string[]] = ({
-    sobre: ['SOBRE A CHOQUE', 'Uma estrutura de formação, disciplina e serviço construída para pessoas determinadas.', ['Central operacional', 'Histórico e carreira', 'Treinamentos contínuos']],
-    requisitos: ['REQUISITOS DE INGRESSO', 'Conheça as condições simuladas para iniciar sua candidatura.', ['Idade mínima e identificação', 'Disponibilidade para treinamento', 'Conduta compatível com a corporação']],
-    processo: ['COMO FUNCIONA O PROCESSO', 'Acompanhe cada etapa da jornada de recrutamento.', ['Identificação', 'Requisitos e avaliação', 'Revisão e decisão humana']],
-    contato: ['CANAIS DE CONTATO', 'Escolha um canal para simular o atendimento da CHOQUE.', ['Central de atendimento', 'Dúvidas sobre recrutamento', 'Suporte ao candidato']],
-    login: ['ENTRAR NA CENTRAL', 'Escolha um perfil demonstrativo para explorar as áreas protegidas.', ['Membro', 'Comando', 'Administrador']],
-  } as Record<'sobre' | 'requisitos' | 'processo' | 'contato' | 'login', [string, string, string[]]>)[section]
-  const optionRoutes: Record<typeof section, string[]> = {
-    sobre: ['/admin', '/lab/career', '/lab/training'],
-    requisitos: ['/recrutamento', '/lab/qualifications', '/lab/discipline'],
-    processo: ['/recrutamento', '/avaliacao', '/recrutamento/enviado'],
-    contato: ['/lab/inbox-tickets', '/recrutamento', '/lab/access'],
-    login: ['/lab/members', '/admin', '/admin/system-map'],
-  }
-  const destination = section === 'login' ? '/admin' : '/recrutamento'
-  return <ReferenceFrame title={content[0]} note="Superfície pública simulada" notify={notify}><div className="landing-subpage"><div className="subpage-nav"><Brand /><nav><Link to="/landing">INÍCIO</Link><Link to="/sobre">SOBRE</Link><Link to="/requisitos">REQUISITOS</Link><Link to="/processo">PROCESSO</Link><Link to="/contato">CONTATO</Link></nav></div><div className="subpage-body"><span className="eyebrow green-text">CHOQUE · MOCK PÚBLICO</span><h1>{content[0]}</h1><p>{content[1]}</p><div className="subpage-options">{content[2].map((label, index) => <button type="button" className="subpage-option" key={label} onClick={() => { notify?.(`${label}: fluxo simulado aberto`); navigate(optionRoutes[section][index]) }}><span>0{index + 1}</span><strong>{label}</strong><ArrowRight size={16} /></button>)}</div><Link className="button button--primary" to={destination}>{section === 'login' ? 'ABRIR CENTRAL DEMO' : 'INICIAR CANDIDATURA'} <ArrowRight size={15} /></Link></div></div></ReferenceFrame>
+function LandingSubpage({ section, notify }: { section: PublicSection; notify?: (message: string) => void }) {
+  const labels: Record<PublicSection, string> = { sobre: 'Sobre a CHOQUE', requisitos: 'Requisitos de ingresso', processo: 'Processo de recrutamento', contato: 'Canais de contato' }
+  return <ReferenceFrame title={labels[section]} note="Superfície pública funcional" notify={notify}><PublicSectionSurface section={section} notify={notify} /></ReferenceFrame>
 }
 
 type RecruitmentForm = { name: string; birth: string; discord: string; email: string; age: boolean; availability: boolean; conduct: boolean; review: boolean }

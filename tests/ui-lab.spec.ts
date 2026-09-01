@@ -64,20 +64,106 @@ test('avaliação altera questão, progresso e encerra a sessão', async ({ page
   await expect(page.locator('.reference-overlay')).toHaveCount(0)
 })
 
-test('workspace genérico exerce busca, estados e confirmação mock', async ({ page }) => {
+test('disciplina usa timeline, drawer e confirmação sensível', async ({ page }) => {
   await page.goto('/lab/discipline')
-  await page.getByRole('button', { name: 'Registrar ocorrência' }).first().click()
+  await expect(page.locator('[data-surface="timeline"]')).toBeVisible()
+  await page.locator('.case-event').first().click()
+  const drawer = page.getByRole('dialog')
+  await expect(drawer).toContainText('Histórico imutável')
+  await drawer.getByRole('button', { name: 'Revogar medida' }).click()
+  await expect(drawer).toContainText('Confirmar ação sensível')
+  await drawer.getByRole('button', { name: 'Confirmar revogação' }).click()
+  await expect(page.getByRole('status')).toContainText('Medida revogada')
+})
+
+test('módulos mapeados usam superfícies próprias em vez do workspace genérico', async ({ page }) => {
+  const consoleErrors: string[] = []
+  const pageErrors: string[] = []
+  const failedRequests: string[] = []
+  page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  page.on('requestfailed', (request) => {
+    const url = request.url()
+    if (!url.includes('fonts.googleapis.com') && !url.includes('fonts.gstatic.com')) failedRequests.push(`${request.method()} ${url}: ${request.failure()?.errorText ?? 'falha'}`)
+  })
+  const slugs = [
+    'readiness', 'patrols', 'shifts', 'live-personnel', 'members', 'career', 'qualifications',
+    'training', 'activity', 'profile', 'medals', 'course-system', 'hierarchy', 'requests',
+    'inbox-tickets', 'discipline', 'recruits-admin', 'tags-identity', 'special-units', 'financial',
+    'officer-candidacies', 'registration', 'changes-audit', 'settings', 'security', 'maintenance',
+    'discord-sync', 'backups', 'visitor-access', 'reports', 'audit-log', 'integrity',
+    'tickets-operations', 'identity-discord', 'recruitment-campaign', 'recruitment-form',
+    'recruitment-ai', 'recruitment-blocks',
+  ]
+  for (const slug of slugs) {
+    await page.goto(`/lab/${slug}`)
+    await expect(page.locator('.domain-surface'), `superfície ausente para ${slug}`).toBeVisible()
+    await expect(page.locator('.mock-workspace')).toHaveCount(0)
+    await expect(page.locator('.domain-source-line')).toContainText('ADAPTER MOCK LOCAL')
+  }
+  expect(consoleErrors, 'erros de console nas superfícies mapeadas').toEqual([])
+  expect(pageErrors, 'exceções não tratadas nas superfícies mapeadas').toEqual([])
+  expect(failedRequests, 'requisições inesperadamente falhas nas superfícies mapeadas').toEqual([])
+})
+
+test('diretório, fila e segurança executam fluxos completos', async ({ page }) => {
+  await page.goto('/lab/members')
+  await page.getByLabel(/Buscar por nome/i).fill('Ana')
+  await expect(page.locator('.member-row')).toHaveCount(1)
+  await page.locator('.member-row').click()
+  await expect(page.getByRole('dialog')).toContainText('Ana Costa')
+  await page.getByRole('button', { name: 'Fechar painel de detalhes' }).click()
+
+  await page.goto('/lab/requests')
+  await page.locator('.kanban-card').first().click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  await page.getByRole('dialog').getByRole('button', { name: /Confirmar simulação/i }).click()
-  await expect(page.getByRole('status')).toContainText(/Registrar ocorrência/i)
-  await page.getByRole('button', { name: 'Testar erro' }).click()
-  await expect(page.getByText('Não foi possível atualizar')).toBeVisible()
-  await page.getByRole('button', { name: 'Tentar novamente' }).click()
-  await expect(page.getByText('Atualizando superfície')).toBeVisible()
-  await page.getByLabel('Buscar nesta superfície').fill('sem correspondência')
-  await expect(page.getByText(/Nenhum resultado para/i)).toBeVisible()
-  await page.getByRole('button', { name: 'Limpar busca' }).click()
-  await expect(page.getByRole('button', { name: 'DSP-077', exact: true })).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Aprovar' }).click()
+  await expect(page.getByRole('status')).toContainText('Decisão aprovada')
+
+  await page.goto('/lab/security')
+  await page.getByRole('button', { name: 'Ativar lockdown' }).click()
+  const securityDrawer = page.getByRole('dialog')
+  await expect(securityDrawer.getByRole('button', { name: 'Confirmar' })).toBeDisabled()
+  await securityDrawer.getByPlaceholder('LOCKDOWN').fill('LOCKDOWN')
+  await securityDrawer.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(page.getByText('LOCKDOWN ATIVO').first()).toBeVisible()
+})
+
+test('abas mudam o recorte funcional e explicam o conteúdo ativo', async ({ page }) => {
+  for (const [route, tab, expected] of [
+    ['/lab/patrols', 'Relatórios', 'Entregas, evidências e prazos'],
+    ['/lab/training', 'Catálogo', 'Cursos publicados e turmas abertas'],
+    ['/lab/security', 'Sessões', 'Acessos recentes, origem'],
+    ['/lab/discord-sync', 'Divergências', 'Diferenças entre estado observado'],
+    ['/lab/recruitment-form', 'Entrevista', 'Roteiro, banca e disponibilidade'],
+  ] as const) {
+    await page.goto(route)
+    await page.getByRole('tab', { name: tab }).click()
+    await expect(page.locator('.domain-tab-context')).toContainText(tab)
+    await expect(page.locator('.domain-tab-context')).toContainText(expected)
+  }
+})
+
+test('seções públicas possuem composição e interação próprias', async ({ page }) => {
+  await page.goto('/sobre')
+  await expect(page.locator('.about-surface')).toBeVisible()
+  await page.getByRole('button', { name: /Honra/ }).click()
+  await expect(page.locator('.about-values-copy').getByRole('heading', { name: 'Honra' })).toBeVisible()
+
+  await page.goto('/requisitos')
+  await expect(page.locator('.requirements-surface')).toBeVisible()
+  for (const row of await page.locator('.requirements-checklist button').all()) await row.click()
+  await expect(page.getByRole('heading', { name: 'Checklist concluído' })).toBeVisible()
+
+  await page.goto('/processo')
+  await expect(page.locator('.process-surface')).toBeVisible()
+  await page.getByRole('button', { name: /Avaliação/ }).click()
+  await expect(page.locator('.process-detail').getByRole('heading', { name: 'Avaliação' })).toBeVisible()
+
+  await page.goto('/contato')
+  await expect(page.locator('.contact-surface')).toBeVisible()
+  await page.getByRole('button', { name: /ENVIAR MENSAGEM/ }).click()
+  await expect(page.getByText('Informe seu nome.')).toBeVisible()
 })
 
 test('analytics e system map têm drill-down interativo', async ({ page }) => {
@@ -105,4 +191,32 @@ test('sidebar mobile abre sem ocupar o fluxo nem criar overflow', async ({ page 
   await expect(page.locator('.sidebar-backdrop')).toHaveCount(0)
   const widths = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }))
   expect(widths.document).toBe(widths.viewport)
+})
+
+test('superfícies principais ocupam o viewport e preservam rolagem interna no mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  for (const route of [
+    '/sobre', '/requisitos', '/processo', '/contato', '/login',
+    '/lab/patrols', '/lab/members', '/lab/training', '/lab/discipline', '/lab/security',
+  ]) {
+    await page.goto(route)
+    const geometry = await page.evaluate(() => {
+      const app = document.querySelector<HTMLElement>('.lab-app')
+      const content = document.querySelector<HTMLElement>('.content')
+      return {
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        appHeight: Math.round(app?.getBoundingClientRect().height ?? 0),
+        contentClientHeight: content?.clientHeight ?? 0,
+        contentScrollHeight: content?.scrollHeight ?? 0,
+      }
+    })
+    expect(geometry.documentWidth, `${route} ultrapassou o viewport`).toBe(geometry.viewportWidth)
+    expect(geometry.bodyWidth, `${route} criou overflow no body`).toBe(geometry.viewportWidth)
+    expect(geometry.appHeight, `${route} não ocupou a altura disponível`).toBe(geometry.viewportHeight)
+    expect(geometry.contentClientHeight).toBeLessThanOrEqual(geometry.viewportHeight)
+    expect(geometry.contentScrollHeight).toBeGreaterThanOrEqual(geometry.contentClientHeight)
+  }
 })

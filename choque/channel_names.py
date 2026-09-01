@@ -11,6 +11,16 @@ CHANNEL_SEPARATOR = DISCORD_INVISIBLE_SPACE
 CHANNEL_SEPARATOR_FALLBACK = DISCORD_INVISIBLE_SPACE_FALLBACK
 SMALL_CAPS_WORD_SEPARATOR = "-"
 
+COMMAND_ROLE_EMOJIS = {
+    "comandante geral": ("👑", "COMANDANTE GERAL"),
+    "comandante": ("🌟", "COMANDANTE"),
+    "sub comandante": ("⭐", "SUB COMANDANTE"),
+}
+COMMAND_ROLE_ALIASES = {
+    "comandantegeral": "comandante geral",
+    "subcomandante": "sub comandante",
+}
+
 _ITALIC_UPPER = {chr(ord("A") + index): chr(0x1D434 + index) for index in range(26)}
 _ITALIC_LOWER = {chr(ord("a") + index): chr(0x1D44E + index) for index in range(26)}
 _ITALIC_LOWER["h"] = "ℎ"
@@ -130,6 +140,14 @@ def format_role_name(value: str, emoji: str | None = None) -> str:
     """Return a role label using the same Small Caps visual language."""
     styled = format_small_caps_text(value)
     return f"{emoji} {styled}" if emoji else styled
+
+
+def command_role_target_name(value: str) -> str | None:
+    """Return canonical emoji + Small Caps name for a command role alias."""
+    key = normalize_stylized_label(value)
+    key = COMMAND_ROLE_ALIASES.get(key, key)
+    presentation = COMMAND_ROLE_EMOJIS.get(key)
+    return format_role_name(presentation[1], presentation[0]) if presentation else None
 
 
 def format_channel_name(value: str, emoji: str | None = None) -> str:

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 import discord
 from discord.ext import commands
 
+from choque.channel_names import command_role_target_name
 from choque.models import MemberStatus
 from choque.rank_sync import ReconciliationSummary
 
@@ -65,6 +66,38 @@ class RankSyncSystem(commands.Cog):
                 await refresh(guild)
             except (discord.Forbidden, discord.HTTPException):
                 LOGGER.exception("Falha ao atualizar painel de hierarquia da guild %s", guild.id)
+
+    async def _standardize_command_roles(self, guild: discord.Guild) -> None:
+        """Repair command-role emoji/name presentation once, without changing access."""
+        if self.bot.guild_id and guild.id != self.bot.guild_id:
+            return
+        bot_member = guild.me
+        if bot_member is None:
+            return
+        targets: dict[str, list[discord.Role]] = {}
+        for role in guild.roles:
+            target = command_role_target_name(role.name)
+            if target is not None:
+                targets.setdefault(target, []).append(role)
+        for target, roles in targets.items():
+            if len(roles) != 1:
+                LOGGER.warning(
+                    "Padronização de cargo ignorada por duplicidade na guild %s: %s",
+                    guild.id,
+                    target,
+                )
+                continue
+            role = roles[0]
+            if role.managed or role >= bot_member.top_role or role.name == target:
+                continue
+            try:
+                await role.edit(name=target, reason="CHOQUE - BGR • padronização visual de cargos")
+            except (discord.Forbidden, discord.HTTPException):
+                LOGGER.exception(
+                    "Falha ao padronizar cargo de comando %s na guild %s",
+                    role.id,
+                    guild.id,
+                )
 
     async def _run_debounced(
         self, member: discord.Member, delay: float, source: str
@@ -486,6 +519,7 @@ class RankSyncSystem(commands.Cog):
                 if guild.id in self._reconciled_guilds:
                     continue
                 try:
+                    await self._standardize_command_roles(guild)
                     for member in guild.members:
                         if not member.bot:
                             await self._import_satellite_approval(member)

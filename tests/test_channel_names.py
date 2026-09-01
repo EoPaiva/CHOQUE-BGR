@@ -8,6 +8,7 @@ from choque.channel_names import (
     CHANNEL_SEPARATOR_FALLBACK,
     DISCORD_INVISIBLE_SPACE,
     DISCORD_INVISIBLE_SPACE_FALLBACK,
+    command_role_target_name,
     format_category_name,
     format_channel_name,
     format_legacy_italic_channel_name,
@@ -40,6 +41,7 @@ def test_role_name_uses_same_small_caps_font_without_channel_separator() -> None
 def test_command_role_standardizer_accepts_legacy_compound_labels() -> None:
     assert target_role_name("Subcomandante") == "⭐ ꜱᴜʙ ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ"
     assert target_role_name("Comandante-Geral") == "👑 ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ ɢᴇʀᴀʟ"
+    assert command_role_target_name("🌟 ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ") == "🌟 ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ"
 
 
 def test_rank_roles_have_stable_function_emojis_and_small_caps_names() -> None:

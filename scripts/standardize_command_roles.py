@@ -10,7 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from choque.channel_names import format_role_name, normalize_stylized_label  # noqa: E402
+from choque.channel_names import command_role_target_name, format_role_name  # noqa: E402
 from choque.config import AppConfig  # noqa: E402
 
 API_BASE = "https://discord.com/api/v10"
@@ -18,10 +18,6 @@ COMMAND_ROLE_LABELS = {
     "comandante geral": ("👑", "COMANDANTE GERAL"),
     "comandante": ("🌟", "COMANDANTE"),
     "sub comandante": ("⭐", "SUB COMANDANTE"),
-}
-COMMAND_ROLE_ALIASES = {
-    "comandantegeral": "comandante geral",
-    "subcomandante": "sub comandante",
 }
 
 
@@ -48,10 +44,7 @@ def desired_role_names() -> dict[str, str]:
 
 
 def target_role_name(name: str) -> str | None:
-    key = normalize_stylized_label(name)
-    key = COMMAND_ROLE_ALIASES.get(key, key)
-    target = desired_role_names().get(key)
-    return target
+    return command_role_target_name(name)
 
 
 def main() -> int:

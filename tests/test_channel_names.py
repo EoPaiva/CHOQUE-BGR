@@ -16,13 +16,13 @@ from choque.channel_names import (
     normalize_channel_label,
 )
 from scripts.remodel_discord_layout import CATEGORY_SPECS, CHANNEL_SPECS
-from scripts.standardize_command_roles import target_role_name
 from scripts.standardize_auxiliary_roles import (
     AUXILIARY_ROLE_EMOJIS,
 )
 from scripts.standardize_auxiliary_roles import (
     desired_role_names as desired_auxiliary_role_names,
 )
+from scripts.standardize_command_roles import target_role_name
 from scripts.standardize_rank_roles import RANK_ROLE_EMOJIS, desired_role_names
 
 

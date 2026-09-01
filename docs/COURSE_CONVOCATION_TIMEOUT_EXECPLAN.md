@@ -43,7 +43,7 @@ são apenas projeções recuperáveis desse estado.
 - [x] Adicionar testes obrigatórios de domínio, concorrência, restart e falha Discord.
 - [x] Executar gates focados, relacionados e completos; corrigir apenas regressões da tarefa.
 - [x] Atualizar estado, handoff, fila e operação com resultados e limites de publicação.
-- [ ] Revisar diff, criar commit local em `Desenvolvimento` e registrar o SHA.
+- [x] Revisar diff, criar commit local em `Desenvolvimento` e registrar o SHA (`dd04b72`).
 
 ## Evidências locais
 

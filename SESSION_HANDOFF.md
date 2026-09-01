@@ -2,7 +2,8 @@
 
 ## Checkpoint atual — timeout durável das convocações de cursos — 2026-09-01
 
-- Branch: `Desenvolvimento`, baseada em `32395be`; a mudança ainda não foi promovida nem publicada.
+- Branch: `Desenvolvimento`; implementação registrada no commit `dd04b72`. A mudança ainda não foi
+  enviada ao remoto, promovida nem publicada.
 - A migration 80 cria `course_staff_invitations`, com uma convocação pendente por turma/função,
   prazo, decisão, motivo e IDs da projeção Discord.
 - Instrutor principal e auxiliar possuem filas independentes. Cada convocado tem 120 minutos por
@@ -14,9 +15,8 @@
 - Validação: 20 testes focados, 70 relacionados e suíte completa com **667 testes**; Ruff,
   formatação, compileall, `main.py --check` em migration 80 e `git diff --check` passaram.
 - Arquivos locais alheios (`uv.lock` e diretórios temporários) permanecem fora do corte.
-- Próxima ação: revisar/stagear somente os arquivos desta entrega, commitar e fazer push em
-  `Desenvolvimento`. Promoção para `main`, migration de produção, restart e smoke exigem ordem
-  explícita separada.
+- Próxima ação: com autorização, fazer push de `Desenvolvimento`. Promoção para `main`, migration de
+  produção, restart e smoke exigem ordem explícita separada.
 
 ## Checkpoint atual — produção REC2 reparada e gates verdes — 2026-08-31
 

@@ -13,6 +13,7 @@
   falha de entrega, independência de funções e persistência dos IDs Discord.
 - Gates: 20 testes focados, 70 relacionados, 667 testes completos, Ruff, format-check, compileall,
   `main.py --check` (`migration=80`) e diff-check aprovados.
+- Código registrado em `dd04b72` na branch `Desenvolvimento`.
 - Limite: ainda não houve push, promoção para `main`, migration em produção, restart ou smoke real.
 
 ## Analytics Global restaurado após merge — 2026-09-01

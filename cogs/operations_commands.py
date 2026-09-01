@@ -23,6 +23,18 @@ from cogs.config_ui import respond_error
 
 LOGGER = logging.getLogger(__name__)
 
+# Calls created under this category are operational calls and must count toward
+# the official time clock, even when they are not present in the layout registry.
+PATROL_POINT_CATEGORY_ID = 1146622065647046776
+
+
+def is_bate_ponto_category_channel(channel: object) -> bool:
+    """Return whether a Discord voice channel belongs to the patrol category."""
+    try:
+        return int(getattr(channel, "category_id", 0) or 0) == PATROL_POINT_CATEGORY_ID
+    except (TypeError, ValueError):
+        return False
+
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
     return cast("ChoqueBot", interaction.client)
@@ -2920,6 +2932,79 @@ class OperationsCommands(commands.Cog):
                 )
             await self.services.settings.set_voice_patrol_classification(guild.id, channel_id, True)
 
+        # Keep every current and newly added call in the patrol category
+        # eligible for automatic time-clock tracking. Registry entries remain
+        # authoritative for their labels/order; category discovery fills gaps.
+        category_channels = [
+            channel
+            for channel in guild.voice_channels
+            if is_bate_ponto_category_channel(channel)
+            and channel.id != waiting_id
+            and channel.id not in {item[1] for item in active}
+        ]
+        for index, channel in enumerate(sorted(category_channels, key=lambda item: item.id), start=len(active) + 1):
+            row = existing.get(channel.id)
+            policy = preserved_patrol_channel_policy(row)
+            await self.services.operations.configure_patrol_channel(
+                guild.id,
+                channel.id,
+                "ACTIVE",
+                channel.name,
+                index,
+                actor_id,
+                logical_key=f"patrol.category.{channel.id}",
+                capacity=int(policy["capacity"]),
+                allowed_role_ids=policy["allowed_role_ids"],
+                automatic_clock=True,
+            )
+            policy_row = await self.services.settings.voice_channel_policy(guild.id, channel.id)
+            if not policy_row or policy_row["label"] != channel.name:
+                await self.services.settings.add_voice_channel(
+                    guild.id, channel.id, channel.name, actor_id or 0
+                )
+            await self.services.settings.set_voice_patrol_classification(guild.id, channel.id, True)
+
+        if isinstance(waiting_channel, discord.VoiceChannel):
+            # Waiting call keeps queue behavior (automatic_clock=False), but
+            # its time is still valid when a member explicitly starts point.
+            await self.services.settings.set_voice_patrol_classification(
+                guild.id, waiting_id, True
+            )
+
+    async def ensure_category_point_channel(
+        self, guild: discord.Guild, channel: discord.abc.GuildChannel | None
+    ) -> None:
+        """Register a newly created category call before its first voice event."""
+        if not isinstance(channel, discord.VoiceChannel) or not is_bate_ponto_category_channel(channel):
+            return
+        waiting_id = await self.services.operations.waiting_channel_id(guild.id)
+        if channel.id == waiting_id:
+            policy = await self.services.settings.voice_channel_policy(guild.id, channel.id)
+            if not policy:
+                await self.services.settings.add_voice_channel(
+                    guild.id, channel.id, channel.name, self.bot.user.id if self.bot.user else 0
+                )
+            await self.services.settings.set_voice_patrol_classification(guild.id, channel.id, True)
+            return
+        configured = await self.services.operations.patrol_channels(guild.id)
+        if not any(int(row["channel_id"]) == channel.id for row in configured):
+            await self.services.operations.configure_patrol_channel(
+                guild.id,
+                channel.id,
+                "ACTIVE",
+                channel.name,
+                len(configured) + 1,
+                self.bot.user.id if self.bot.user else None,
+                logical_key=f"patrol.category.{channel.id}",
+                automatic_clock=True,
+            )
+        policy = await self.services.settings.voice_channel_policy(guild.id, channel.id)
+        if not policy or policy["label"] != channel.name:
+            await self.services.settings.add_voice_channel(
+                guild.id, channel.id, channel.name, self.bot.user.id if self.bot.user else 0
+            )
+        await self.services.settings.set_voice_patrol_classification(guild.id, channel.id, True)
+
     async def _upsert_panel(
         self,
         guild: discord.Guild,
@@ -3164,6 +3249,8 @@ class OperationsCommands(commands.Cog):
             return
         waiting_id = await self.services.operations.waiting_channel_id(member.guild.id)
         try:
+            await self.ensure_category_point_channel(member.guild, before.channel)
+            await self.ensure_category_point_channel(member.guild, after.channel)
             has_role = await self.services.permissions.has_authorized_service_role(member)
             await self.services.duty_patrols.handle_voice_transition(
                 member.guild.id,

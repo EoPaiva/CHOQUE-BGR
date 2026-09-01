@@ -2444,3 +2444,11 @@ Programa Web. Tudo continua na ordem de
   de backup voltar.
 - O gate também encontrou `EBUSY` no artefato `.next` local; ele agora executa testes/lint/build web somente
   quando `-DeployWeb` é usado. Publicações backend-only continuam com preflight Python e backup obrigatório.
+
+## Bate-ponto por categoria — 2026-08-31
+
+- Todas as calls de voz da categoria `1146622065647046776` passam a ser descobertas automaticamente,
+  registradas como calls operacionais e classificadas para contar no bate-ponto. Calls novas são registradas
+  no primeiro evento de voz; a call de espera mantém fila sem abertura automática, mas conta quando ponto é
+  iniciado explicitamente.
+- Testes direcionados: 44 passaram. Publicação depende do backup da Discloud, que segue retornando `524`.

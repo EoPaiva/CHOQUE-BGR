@@ -5,6 +5,7 @@ import asyncio
 import pytest
 
 from choque.errors import ConflictError, ValidationError
+from cogs.operations_commands import PATROL_POINT_CATEGORY_ID, is_bate_ponto_category_channel
 
 from .conftest import DISCORD_ID, GUILD_ID
 
@@ -12,6 +13,11 @@ ACTIVE_A = 7_001
 ACTIVE_B = 7_002
 RANK_SOLDIER = 77_001
 RANK_SERGEANT = 77_002
+
+
+def test_patrol_category_is_marked_as_bate_ponto() -> None:
+    assert is_bate_ponto_category_channel(type("Channel", (), {"category_id": PATROL_POINT_CATEGORY_ID})())
+    assert not is_bate_ponto_category_channel(type("Channel", (), {"category_id": 999})())
 
 
 async def ranked_member(

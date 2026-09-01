@@ -126,6 +126,30 @@ class BlacklistSystem(commands.Cog):
         await self._apply_blacklist_role(member)
 
     @commands.Cog.listener()
+    async def on_member_remove(self, member: discord.Member) -> None:
+        if self.bot.check_mode or member.bot or not await self._is_principal(member.guild):
+            return
+        registered = await self.services.database.fetchone(
+            "SELECT status FROM members WHERE guild_id=? AND discord_id=?",
+            (member.guild.id, member.id),
+        )
+        if registered is None or str(registered["status"]) == "DISMISSED":
+            return
+        actor_id = self.bot.user.id if self.bot.user else member.guild.owner_id
+        try:
+            await self.services.blacklist.apply_departure(
+                member.guild.id,
+                member.id,
+                actor_id=int(actor_id),
+                source="DISCORD_MEMBER_REMOVE",
+            )
+        except Exception:
+            LOGGER.exception(
+                "Falha ao exonerar e incluir em blacklist o membro removido %s",
+                member.id,
+            )
+
+    @commands.Cog.listener()
     async def on_ready(self) -> None:
         if self.bot.check_mode:
             return

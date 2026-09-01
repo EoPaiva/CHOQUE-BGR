@@ -2435,3 +2435,9 @@ Programa Web. Tudo continua na ordem de
 - O painel de instrutores ganhou `Enviar grade semanal`, que atualiza a mensagem única no canal configurado,
   e `Sincronizar cargos`, que cria/reconcilia cargos de conclusão, instrutor e auxiliar dos cursos ativos.
 - Testes: suíte Python completa (`646 passed`), Ruff e compileall aprovados. Commit `295b1d8`.
+
+### Publicação pendente
+
+- Os commits `295b1d8` e `0b0ed9f` já estão em `Desenvolvimento` e `main` no GitHub.
+- Duas tentativas de backup pré-publicação na Discloud falharam com `Discloud API 524`; por segurança,
+  nenhum commit foi enviado ao app nem houve reinício. Reexecutar o gate quando o serviço de backup voltar.

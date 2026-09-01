@@ -34,6 +34,12 @@ COMMAND_UNIT_FIXED_ROLE_IDS = {
     "GOA": 1543417837362749510,
 }
 
+# A career promotion writes the canonical rank before the Discord role update
+# is delivered through the outbox.  Startup/periodic reconciliation may see
+# the old role during that short window; never let that stale snapshot undo a
+# freshly committed automatic promotion.
+AUTOMATIC_PROMOTION_SYNC_GRACE_MS = 15 * 60 * 1000
+
 
 @dataclass(frozen=True, slots=True)
 class IdentityPosition:
@@ -1619,6 +1625,61 @@ class RankSyncService:
             desired = await self._resolve_desired_identity(
                 connection, member, role_ids, missing_policy=missing_policy
             )
+
+            # Career progression is committed in the database first and the
+            # corresponding Discord role is applied asynchronously by the
+            # outbox.  During startup reconciliation the member can therefore
+            # still expose the previous (lower) role.  Preserve the canonical
+            # promotion until the queued role-sync action catches up.  Manual
+            # role changes remain authoritative and are intentionally excluded.
+            reconciliation_sources = {
+                "STARTUP_RECONCILIATION",
+                "PERIODIC_RECONCILIATION",
+                "DISCORD_MEMBER_UPDATE",
+                "DISCORD_MEMBER_JOIN",
+                "DISCORD_NICKNAME_CHANGE",
+            }
+            if source in reconciliation_sources:
+                current_level = member["current_rank_level"]
+                desired_level = desired.rank_level
+                if (
+                    current_level is not None
+                    and desired_level is not None
+                    and int(desired_level) < int(current_level)
+                ):
+                    recent_promotion = await connection.execute(
+                        """
+                        SELECT 1
+                        FROM career_progression_events
+                        WHERE guild_id=? AND member_id=? AND to_rank_id=?
+                          AND source IN ('AUTOMATIC_HOURS', 'RECOVERY')
+                          AND created_at>=?
+                        ORDER BY created_at DESC
+                        LIMIT 1
+                        """,
+                        (
+                            guild_id,
+                            member["id"],
+                            member["rank_id"],
+                            now - AUTOMATIC_PROMOTION_SYNC_GRACE_MS,
+                        ),
+                    )
+                    if await recent_promotion.fetchone():
+                        return RankSyncResult(
+                            True,
+                            discord_id,
+                            source,
+                            rank_id=int(member["rank_id"]),
+                            rank_name=str(member["current_rank_name"]),
+                            rank_role_id=(
+                                int(member["current_rank_role_id"])
+                                if member["current_rank_role_id"] is not None
+                                else None
+                            ),
+                            sync_status=str(member["rank_sync_status"]),
+                            correlation_id=correlation_id,
+                            warning="STALE_ROLE_AFTER_AUTOMATIC_PROMOTION",
+                        )
             before = self._snapshot(
                 member,
                 current_positions,

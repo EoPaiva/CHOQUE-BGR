@@ -405,29 +405,9 @@ class CareerService:
                 )
                 return {"status": status, "rank_name": member["rank_name"]}
 
-            required_rule = await (
-                await connection.execute(
-                    """SELECT r.*, c.name AS course_name FROM course_promotion_rules r
-                    JOIN course_catalog c ON c.id=r.required_course_id
-                    WHERE r.guild_id=? AND r.active=1 AND r.effective_from<=?
-                      AND (r.effective_to IS NULL OR r.effective_to>?)
-                      AND r.block_automatic=1 AND r.applies_to='ALL'
-                    ORDER BY r.id LIMIT 1""",
-                    (guild_id, now, now),
-                )
-            ).fetchone()
-            if required_rule:
-                completed = await (
-                    await connection.execute(
-                        "SELECT 1 FROM course_qualifications WHERE guild_id=? AND member_id=? AND course_id=? AND result='APPROVED' LIMIT 1",
-                        (guild_id, member["id"], required_rule["required_course_id"]),
-                    )
-                ).fetchone()
-                if not completed:
-                    return {
-                        "status": "BLOCKED_COURSE_REQUIREMENT",
-                        "reason": f"PROMOÇÃO BLOQUEADA: curso obrigatório {required_rule['course_name']} não concluído.",
-                    }
+            # Automatic progression is determined solely by valid hours and
+            # tenure. Course requirements remain available for manual career
+            # actions, but never block this idempotent hours-based path.
 
             cursor = await connection.execute(
                 """

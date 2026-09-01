@@ -2460,3 +2460,9 @@ Programa Web. Tudo continua na ordem de
   permanece preservado no cadastro para eventual reativação; a regra de desligamento automático
   não foi alterada.
 - Suíte Python completa: `647 passed`; Ruff, compileall e `git diff --check` aprovados.
+
+## Progressão automática sem bloqueio de curso — 2026-09-01
+
+- A progressão automática por horas válidas não consulta mais requisitos de curso; cursos continuam
+  disponíveis como regra para ações manuais. Nenhuma regra de desligamento foi alterada.
+- A alteração foi solicitada explicitamente para processar os membros já acima do limite de horas.

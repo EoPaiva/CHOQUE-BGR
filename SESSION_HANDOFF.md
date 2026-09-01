@@ -30,8 +30,8 @@
 - Saída de membro cadastrado grava exoneração `DISMISSED`, punição, blacklist, auditoria e avisos
   duráveis. Entrada posterior recebe cargo `Blacklist` e Portaria/Recrutamento recusam novo ingresso.
 - Desligamento automático por inatividade não foi alterado.
-- Validação: 3 testes novos, 28 testes focados, Ruff, compileall e `uv run python main.py --check`
-  passaram. Produção ainda não executada neste checkpoint; exige runtime com `DISCORD_TOKEN`, guild
+- Validação: 3 testes novos, 28 testes focados, suíte completa com 658 testes, Ruff, compileall e
+  `uv run python main.py --check` passaram. Produção ainda não executada neste checkpoint; exige runtime com `DISCORD_TOKEN`, guild
   principal e banco canônico configurados, além de backup verificável antes da varredura.
 
 ## 0.-2. Superfícies de Cursos provisionadas — 2026-08-30

@@ -2426,3 +2426,12 @@ Programa Web. Tudo continua na ordem de
 - Pós-restart: Discloud `choque-bgr-api` Online, dois servidores Discord conectados, `CHECK_OK`, `/health`
   HTTP 200 e memória estável em ~209 MB após mais de um minuto. Não foram observados novos encerramentos
   de processo; avisos 429 remanescentes são retries de ações antigas fora do fluxo de recuperação protegido.
+
+## Cursos: seleção múltipla, grade e cargos — 2026-08-31
+
+- A seleção de instrutor/auxiliar mantém todas as opções marcadas, mostra os cursos gravados e garante
+  o provisionamento dos cargos antes da sincronização do membro; falha de permissão no Discord não perde
+  a seleção persistida.
+- O painel de instrutores ganhou `Enviar grade semanal`, que atualiza a mensagem única no canal configurado,
+  e `Sincronizar cargos`, que cria/reconcilia cargos de conclusão, instrutor e auxiliar dos cursos ativos.
+- Testes: suíte Python completa (`646 passed`), Ruff e compileall aprovados. Commit `295b1d8`.

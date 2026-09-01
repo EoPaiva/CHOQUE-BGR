@@ -2483,5 +2483,6 @@ Programa Web. Tudo continua na ordem de
   Recusar. A DM serve como aviso complementar; recusa registra o candidato e chama o próximo da fila.
 - O convite fica pendente até resposta, impedindo duplicação em ciclos do worker. Aceite grava a atribuição
   pela transação normal. Nenhuma regra de desligamento automático foi alterada.
-- Validação local: 648 testes Python, Ruff, compileall e diff-check aprovados. Publicação ainda requer
-  backup íntegro do app antes do deploy.
+- Validação: 648 testes Python, Ruff, compileall e diff-check aprovados. Commit `7effa33` promovido para
+  `main` e publicado após backup íntegro em `C:\Users\mateu\AppData\Local\Temp\choque-recruitment-backup-20260901T044126Z`;
+  Discloud `choque-bgr-api` ficou Online, migration 77, Gateway conectado e health interno HTTP 200.

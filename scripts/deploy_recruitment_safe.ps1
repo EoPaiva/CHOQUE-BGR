@@ -65,9 +65,9 @@ Invoke-Checked -Program 'discloud' -Arguments @(
     'app', 'backup', $App, $backupRoot, '-s'
 ) -WorkingDirectory $projectRoot
 
-$backendArguments = @('-App', $App)
+$backendArguments = @{ App = $App }
 if ($SkipRequirements) {
-    $backendArguments += '-SkipRequirements'
+    $backendArguments.SkipRequirements = $true
 }
 & $backendDeploy @backendArguments
 if ($LASTEXITCODE -ne 0) {

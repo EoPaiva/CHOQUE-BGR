@@ -3034,9 +3034,31 @@ class TrainingCommands(commands.Cog):
                     role_id = self._row_value(course, "course_role_id")
                     role_name = self._row_value(course, "course_role_name") or "Cargo do curso não configurado"
                     role = f"<@&{int(role_id)}>" if role_id and int(role_id) > 0 else f"`{role_name}`"
+                    instructors = await self.services.course_system.habilitated_instructors(
+                        guild.id, int(self._row_value(course, "id", 0) or 0)
+                    )
+                    responsible = instructors[0] if instructors else None
+                    auxiliary = instructors[1] if len(instructors) > 1 else None
+                    responsible_value = (
+                        f"<@{int(responsible['discord_id'])}>"
+                        if responsible and responsible["discord_id"]
+                        else "`Não definido`"
+                    )
+                    auxiliary_value = (
+                        f"<@{int(auxiliary['discord_id'])}>"
+                        if auxiliary and auxiliary["discord_id"]
+                        else "`Não definido`"
+                    )
                     fields.append({
                         "name": f"🎓 {course_name}",
-                        "value": f"**Cargo:** {role}\n🟡 Nenhuma turma agendada nesta semana.",
+                        "value": (
+                            f"**Cargo:** {role}\n"
+                            f"**Responsável:** {responsible_value}\n"
+                            f"**Auxiliar:** {auxiliary_value}\n"
+                            "**Data:** `Não agendada`\n"
+                            "**Hora:** `Não definida`\n"
+                            "🟡 Nenhuma turma agendada nesta semana."
+                        ),
                         "inline": False,
                     })
             else:

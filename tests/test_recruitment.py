@@ -247,6 +247,7 @@ async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
         for question in DEFAULT_QUESTIONS
     )
     assert application["protocol"].startswith("AL-")
+    assert application["discord_account_verified_at"]
     assert application["guild_membership_verified_at"]
     assert application["consent_accepted_at"]
 

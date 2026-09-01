@@ -831,9 +831,9 @@ class RecruitmentService:
                         discord_username, discord_global_name, discord_avatar, bgr_id,
                         anonymous_entry, declared_discord_id, declared_discord_username,
                         discord_verification_nonce, discord_verification_expires_at,
-                        guild_membership_verified_at, consent_accepted_at,
+                        discord_account_verified_at, guild_membership_verified_at, consent_accepted_at,
                         candidate_nick, age, idempotency_key, started_at, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         guild_id, public_id, campaign["id"], campaign["form_version_id"],
@@ -841,6 +841,7 @@ class RecruitmentService:
                         (discord_avatar or "")[:500] or None, bgr[:40], int(bool(anonymous_entry)),
                         declared_discord_id, declared_username, verification_nonce,
                         now + 86_400_000 if verification_nonce else None,
+                        now if not anonymous_entry else None,
                         now if guild_membership_verified else None, now,
                         nick[:80], age, key[:100],
                         now, now, now,

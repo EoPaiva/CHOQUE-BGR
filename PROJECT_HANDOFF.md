@@ -2439,7 +2439,8 @@ Programa Web. Tudo continua na ordem de
 ### Publicação pendente
 
 - Os commits `295b1d8` e `0b0ed9f` já estão em `Desenvolvimento` e `main` no GitHub.
-- Duas tentativas de backup pré-publicação na Discloud falharam com `Discloud API 524`; por segurança,
-  nenhum commit foi enviado ao app nem houve reinício. Reexecutar o gate quando o serviço de backup voltar.
+- Tentativas adicionais de backup pré-publicação na Discloud continuam falhando com `Discloud API 524`;
+  por segurança, nenhum commit foi enviado ao app nem houve reinício. Reexecutar o gate quando o serviço
+  de backup voltar.
 - O gate também encontrou `EBUSY` no artefato `.next` local; ele agora executa testes/lint/build web somente
   quando `-DeployWeb` é usado. Publicações backend-only continuam com preflight Python e backup obrigatório.

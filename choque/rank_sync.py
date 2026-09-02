@@ -39,6 +39,8 @@ COMMAND_UNIT_FIXED_ROLE_IDS = {
 # the old role during that short window; never let that stale snapshot undo a
 # freshly committed automatic promotion.
 AUTOMATIC_PROMOTION_SYNC_GRACE_MS = 15 * 60 * 1000
+RANK_OUTBOX_REPLAY_WINDOW_MS = 24 * 60 * 60 * 1000
+_NO_RANK_SNAPSHOT = object()
 
 
 @dataclass(frozen=True, slots=True)
@@ -630,6 +632,7 @@ class RankSyncService:
         role_ids: set[int],
         *,
         missing_policy: str,
+        preserve_rank: bool = False,
     ) -> _DesiredIdentity:
         guild_id = int(member["guild_id"])
         cursor = await connection.execute(
@@ -649,14 +652,36 @@ class RankSyncService:
             seen_rank_ids.add(rank_id)
             matched_ranks.append(row)
         selected_rank = matched_ranks[0] if matched_ranks else None
-        if selected_rank:
+        if preserve_rank and member["rank_id"] is not None:
+            selected_rank = next(
+                (rank for rank in configured_ranks if rank["id"] == member["rank_id"]),
+                {
+                    "id": member["rank_id"],
+                    "name": member["current_rank_name"],
+                    "prefix": member["current_rank_prefix"],
+                    "level": member["current_rank_level"],
+                    "discord_role_id": None,
+                    "rbac_profile": member["current_rank_profile"],
+                },
+            )
+        if preserve_rank and member["rank_id"] is None:
+            rank_id = rank_name = rank_level = rank_role_id = None
+            rank_prefix = ""
+            rank_profile_code = "MEMBRO"
+            rank_sync_status = str(member["rank_sync_status"])
+        elif selected_rank:
             rank_id = int(selected_rank["id"])
             rank_name = str(selected_rank["name"])
             rank_prefix = str(selected_rank["prefix"] or "")
             rank_level = int(selected_rank["level"])
-            rank_role_id = int(selected_rank["discord_role_id"])
+            rank_role_id = (
+                int(selected_rank["discord_role_id"])
+                if selected_rank["discord_role_id"] is not None else None
+            )
             rank_profile_code = str(selected_rank["rbac_profile"] or "MEMBRO")
             rank_sync_status = "MULTIPLE_RANKS" if len(matched_ranks) > 1 else "SYNCED"
+            if preserve_rank:
+                rank_sync_status = str(member["rank_sync_status"])
         elif missing_policy == "MARK_UNSYNCED":
             rank_id = None
             rank_name = None
@@ -1602,6 +1627,7 @@ class RankSyncService:
         source: str,
         actor_id: int | None,
         correlation_id: str,
+        expected_rank_id: Any = _NO_RANK_SNAPSHOT,
     ) -> RankSyncResult:
         missing_policy = str(
             await self.settings.get(guild_id, "missing_rank_role_policy", "KEEP_LAST")
@@ -1622,8 +1648,37 @@ class RankSyncService:
             current_access_profiles = await self._current_access_profiles(
                 connection, int(member["id"])
             )
+            reconciliation_sources = {
+                "STARTUP_RECONCILIATION",
+                "PERIODIC_RECONCILIATION",
+                "DISCORD_MEMBER_UPDATE",
+                "DISCORD_MEMBER_JOIN",
+                "DISCORD_NICKNAME_CHANGE",
+                "DISCORD_BOT_ROLE_CHANGE",
+            }
+            pending_rank_sync = False
+            if source in reconciliation_sources:
+                cursor = await connection.execute(
+                    """
+                    SELECT 1 FROM web_action_outbox
+                    WHERE guild_id=? AND target_discord_id=? AND action_type='RANK_SYNC'
+                      AND status IN ('PENDING','PROCESSING','FAILED') AND attempts < 10
+                      AND created_at>=?
+                      AND CASE WHEN json_valid(payload_json)
+                          THEN json_extract(payload_json, '$.to_rank_id') END = ?
+                    LIMIT 1
+                    """,
+                    (guild_id, discord_id, now - RANK_OUTBOX_REPLAY_WINDOW_MS, member["rank_id"]),
+                )
+                pending_rank_sync = await cursor.fetchone() is not None
+            # API writes use another connection/process while Discord I/O is
+            # in flight. Never project an older outbound snapshot over a newer
+            # canonical decision committed during that await.
+            if expected_rank_id is not _NO_RANK_SNAPSHOT and member["rank_id"] != expected_rank_id:
+                pending_rank_sync = True
             desired = await self._resolve_desired_identity(
-                connection, member, role_ids, missing_policy=missing_policy
+                connection, member, role_ids, missing_policy=missing_policy,
+                preserve_rank=pending_rank_sync,
             )
 
             # Career progression is committed in the database first and the
@@ -1632,13 +1687,6 @@ class RankSyncService:
             # still expose the previous (lower) role.  Preserve the canonical
             # promotion until the queued role-sync action catches up.  Manual
             # role changes remain authoritative and are intentionally excluded.
-            reconciliation_sources = {
-                "STARTUP_RECONCILIATION",
-                "PERIODIC_RECONCILIATION",
-                "DISCORD_MEMBER_UPDATE",
-                "DISCORD_MEMBER_JOIN",
-                "DISCORD_NICKNAME_CHANGE",
-            }
             if source in reconciliation_sources:
                 current_level = member["current_rank_level"]
                 desired_level = desired.rank_level
@@ -2108,6 +2156,7 @@ class RankSyncService:
             discord_present=True,
             relevant_role_ids=desired.relevant_role_ids,
             correlation_id=correlation_id,
+            warning="PENDING_RANK_SYNC" if pending_rank_sync else None,
         )
 
     async def mark_discord_absent(
@@ -2358,7 +2407,7 @@ class RankSyncService:
                 actor_id=actor_id,
                 correlation_id=operation_correlation_id,
             )
-            if not result.registered:
+            if not result.registered or result.warning == "PENDING_RANK_SYNC":
                 return result
             auto_remove = bool(
                 await self.settings.get(guild_id, "auto_remove_old_rank_roles", False)
@@ -2544,8 +2593,11 @@ class RankSyncService:
                     source=source,
                     actor_id=actor_id,
                     correlation_id=operation_correlation_id,
+                    expected_rank_id=member["rank_id"],
                 )
-            result.warning = " ".join(outcome.warnings) or None
+            result.warning = " ".join(
+                (*outcome.warnings, *([result.warning] if result.warning else []))
+            ) or None
             return result
 
     async def _apply_discord_state(

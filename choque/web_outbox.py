@@ -694,14 +694,20 @@ class WebActionWorker:
                 correlation_id=str(row["correlation_id"]),
             )
         else:
+            remove_role_ids = await self._registration_remove_roles(
+                int(row["guild_id"]), action_type
+            )
+            if action_type == "RANK_SYNC" and payload.get("action") in {"PROMOTION", "DEMOTION"}:
+                # Explicit movements replace the rank even when passive cleanup
+                # is disabled. sync_to_member keeps the latest canonical role,
+                # not the possibly stale target stored in this queued payload.
+                remove_role_ids.update(await self.rank_sync.rank_role_ids(int(row["guild_id"])))
             result = await self.rank_sync.sync_to_member(
                 member,
                 source=str(payload.get("source") or "COMMAND_CENTER_WEB"),
                 actor_id=_optional_actor_id(row["requested_by"]),
                 ensure_member_role=action_type == "MEMBER_SYNC",
-                explicit_remove_role_ids=await self._registration_remove_roles(
-                    int(row["guild_id"]), action_type
-                ),
+                explicit_remove_role_ids=remove_role_ids,
                 correlation_id=str(row["correlation_id"]),
             )
         if result.warning:

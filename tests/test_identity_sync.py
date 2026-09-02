@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from choque.models import PersonnelActionType
 from choque.rank_sync import (
     COMMAND_UNIT_FIXED_ROLE_IDS,
     COMMAND_UNIT_NICKNAME_ABBREVIATIONS,
@@ -203,6 +204,38 @@ async def test_member_role_projects_member_profile(service_bundle):
     assert result.access_profile == "MEMBRO"
     assert result.identity_sync_status == "SYNCED"
     assert result.authorization_version == 2
+
+
+@pytest.mark.asyncio
+async def test_pending_demotion_does_not_prevent_access_revocation(service_bundle):
+    catalog = await _seed_identity_catalog(service_bundle)
+    service = service_bundle["rank_sync"]
+    elevated = await service.sync_from_discord(
+        GUILD_ID, DISCORD_ID,
+        {catalog["rank_command"].id, catalog["member"].id, catalog["commander"].id},
+        None, source="DISCORD_ROLE_CHANGE",
+    )
+    rank = await service_bundle["database"].fetchone(
+        "SELECT id FROM ranks WHERE guild_id=? AND discord_role_id=?",
+        (GUILD_ID, catalog["rank_member"].id),
+    )
+    await service_bundle["personnel"].change_rank_to(
+        GUILD_ID, DISCORD_ID, rank["id"], PersonnelActionType.DEMOTION, 999,
+        "Rebaixamento autorizado", enqueue_discord_sync=True,
+    )
+    result = await service.sync_from_discord(
+        GUILD_ID, DISCORD_ID, {catalog["rank_command"].id, catalog["member"].id},
+        None, source="PERIODIC_RECONCILIATION",
+    )
+    assert result.warning == "PENDING_RANK_SYNC"
+    assert result.rank_name == "Soldado"
+    assert result.access_profile == "MEMBRO"
+    assert result.primary_position_code == "MEMBER"
+    assert result.authorization_version > elevated.authorization_version
+    assert await service_bundle["database"].fetchone(
+        "SELECT 1 FROM member_positions WHERE position_id=?",
+        (catalog["position_ids"]["COMMANDER_GENERAL"],),
+    ) is None
 
 
 @pytest.mark.asyncio

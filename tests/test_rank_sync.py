@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 import discord
 import pytest
 
+from choque.models import PersonnelActionType
 from choque.rank_sync import format_member_nickname
 from cogs.member_sync import sync_member_status_roles
 from cogs.rank_sync_system import RankSyncSystem
@@ -493,6 +494,124 @@ async def test_08_startup_reconciliation_uses_discord_as_truth(service_bundle):
     checked, changed = await cog.reconcile_guild(guild)
     assert (checked, changed) == (1, 1)
     assert await rank_level(service_bundle) == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["PENDING", "PROCESSING", "FAILED"])
+@pytest.mark.parametrize("source", [
+    "STARTUP_RECONCILIATION", "PERIODIC_RECONCILIATION", "DISCORD_BOT_ROLE_CHANGE",
+])
+@pytest.mark.parametrize("current_level,target_level", [(3, 1), (1, 3)])
+async def test_reconciliation_waits_for_queued_rank_movement(
+    service_bundle, status, source, current_level, target_level
+):
+    ranks, rank_ids = await seed_ranks(service_bundle, current_level=current_level)
+    action = (
+        PersonnelActionType.DEMOTION if target_level < current_level
+        else PersonnelActionType.PROMOTION
+    )
+    movement = await service_bundle["personnel"].change_rank_to(
+        GUILD_ID, DISCORD_ID, rank_ids[target_level], action, 999,
+        "Decisão do comando", enqueue_discord_sync=True,
+    )
+    await service_bundle["database"].execute(
+        "UPDATE web_action_outbox SET status=? WHERE correlation_id=?",
+        (status, movement["sync_correlation_id"]),
+    )
+    guild = FakeGuild(list(ranks.values()))
+    member = FakeMember(guild, DISCORD_ID, [ranks[current_level]], nick="antes")
+
+    result = await service_bundle["rank_sync"].sync_from_member(member, source=source)
+
+    assert await rank_level(service_bundle) == target_level
+    assert result.warning == "PENDING_RANK_SYNC"
+    assert member.nickname_edits == 0
+    assert await service_bundle["database"].fetchone("SELECT 1 FROM rank_sync_events") is None
+
+    await service_bundle["rank_sync"].sync_to_member(
+        member, source="COMMAND_CENTER_WEB",
+        explicit_remove_role_ids={role.id for role in ranks.values()},
+    )
+    await service_bundle["database"].execute(
+        "UPDATE web_action_outbox SET status='COMPLETED' WHERE correlation_id=?",
+        (movement["sync_correlation_id"],),
+    )
+    await service_bundle["rank_sync"].sync_from_member(member, source=source)
+    assert await rank_level(service_bundle) == target_level
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source,status,attempts,age_ms", [
+    ("DISCORD_ROLE_CHANGE", "PENDING", 0, 0),
+    ("STARTUP_RECONCILIATION", "COMPLETED", 1, 0),
+    ("STARTUP_RECONCILIATION", "FAILED", 10, 0),
+    ("STARTUP_RECONCILIATION", "PENDING", 0, 25 * 60 * 60 * 1000),
+])
+async def test_rank_sync_guard_does_not_block_human_or_terminal_operations(
+    service_bundle, source, status, attempts, age_ms
+):
+    ranks, rank_ids = await seed_ranks(service_bundle, current_level=3)
+    movement = await service_bundle["personnel"].change_rank_to(
+        GUILD_ID, DISCORD_ID, rank_ids[1], PersonnelActionType.DEMOTION, 999,
+        "Decisão do comando", enqueue_discord_sync=True,
+    )
+    await service_bundle["database"].execute(
+        "UPDATE web_action_outbox SET status=?,attempts=?,created_at=? WHERE correlation_id=?",
+        (status, attempts, service_bundle["clock"]() - age_ms, movement["sync_correlation_id"]),
+    )
+    await service_bundle["rank_sync"].sync_from_discord(
+        GUILD_ID, DISCORD_ID, {ranks[2].id}, None, source=source, actor_id=999,
+    )
+    assert await rank_level(service_bundle) == 2
+
+
+@pytest.mark.asyncio
+async def test_pending_demotion_preserved_when_target_mapping_is_missing(service_bundle):
+    ranks, rank_ids = await seed_ranks(service_bundle, current_level=3)
+    await service_bundle["database"].execute(
+        "UPDATE ranks SET discord_role_id=NULL WHERE id=?", (rank_ids[1],),
+    )
+    await service_bundle["personnel"].change_rank_to(
+        GUILD_ID, DISCORD_ID, rank_ids[1], PersonnelActionType.DEMOTION, 999,
+        "Rebaixamento autorizado", enqueue_discord_sync=True,
+    )
+    result = await service_bundle["rank_sync"].sync_from_discord(
+        GUILD_ID, DISCORD_ID, {ranks[3].id}, None, source="STARTUP_RECONCILIATION",
+    )
+    assert await rank_level(service_bundle) == 1
+    assert result.rank_role_id is None
+    assert result.warning == "PENDING_RANK_SYNC"
+
+
+@pytest.mark.asyncio
+async def test_old_queued_target_does_not_block_new_human_rank(service_bundle):
+    ranks, rank_ids = await seed_ranks(service_bundle, current_level=3)
+    await service_bundle["personnel"].change_rank_to(
+        GUILD_ID, DISCORD_ID, rank_ids[1], PersonnelActionType.DEMOTION, 999,
+        "Rebaixamento autorizado", enqueue_discord_sync=True,
+    )
+    await service_bundle["rank_sync"].sync_from_discord(
+        GUILD_ID, DISCORD_ID, {ranks[2].id}, None, source="DISCORD_ROLE_CHANGE", actor_id=999,
+    )
+    result = await service_bundle["rank_sync"].sync_from_discord(
+        GUILD_ID, DISCORD_ID, {ranks[2].id}, None, source="STARTUP_RECONCILIATION",
+    )
+    assert await rank_level(service_bundle) == 2
+    assert result.warning is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("actor_id,expected", [
+    (999_999, "DISCORD_BOT_ROLE_CHANGE"), (999, "DISCORD_ROLE_CHANGE"),
+])
+async def test_gateway_attributes_bot_echo_separately_from_human(service_bundle, actor_id, expected):
+    ranks, _ = await seed_ranks(service_bundle)
+    member = FakeMember(FakeGuild(list(ranks.values())), DISCORD_ID, [ranks[1]])
+    rank_sync = SimpleNamespace(sync_from_member=AsyncMock(return_value=SimpleNamespace(db_changed=False)))
+    cog = RankSyncSystem(FakeBot(SimpleNamespace(**{**service_bundle, "rank_sync": rank_sync})))
+    cog._role_change_actor = AsyncMock(return_value=actor_id)
+    await cog._run_debounced(member, 0, "DISCORD_ROLE_CHANGE")
+    assert rank_sync.sync_from_member.await_args.kwargs["source"] == expected
 
 
 @pytest.mark.asyncio

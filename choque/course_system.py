@@ -16,6 +16,7 @@ from .source_cutover import block_source_cutover_writes
 from .time_utils import utc_now_ms
 
 DAY_MS = 86_400_000
+STAFF_INVITATION_MAX_MINUTES = 30
 # Hard safety boundary supplied by command: this account must never receive
 # instructor or auxiliary responsibilities, even if a stale UI/request sends
 # its Discord id.
@@ -2174,7 +2175,7 @@ class CourseManagementService:
         class_id: int,
         *,
         role: str,
-        timeout_minutes: int = 120,
+        timeout_minutes: int = STAFF_INVITATION_MAX_MINUTES,
     ) -> dict[str, Any] | None:
         """Create, or return, the only pending invitation for a vacant role.
 
@@ -2186,8 +2187,16 @@ class CourseManagementService:
             raise ValidationError("Papel de convocação inválido.")
         if not 1 <= int(timeout_minutes) <= 7 * 24 * 60:
             raise ValidationError("Prazo da convocação deve ficar entre 1 minuto e 7 dias.")
-        now = self.clock()
         async with self.database.transaction() as db:
+            cls = await self._class_with_course(db, guild_id, class_id)
+            now = self.clock()
+            if (
+                not cls
+                or cls["status"] not in {"WAITING_INSTRUCTOR", "SCHEDULED", "CHANGED", "POSTPONED"}
+                or not cls["scheduled_at"]
+                or int(cls["scheduled_at"]) <= now
+            ):
+                return None
             existing = await (
                 await db.execute(
                     """SELECT * FROM course_staff_invitations
@@ -2197,18 +2206,14 @@ class CourseManagementService:
                 )
             ).fetchone()
             if existing:
+                if self._staff_invitation_deadline(existing, cls) <= self.clock():
+                    # The expiry worker closes the old projection before advancing.
+                    return None
                 result = dict(existing)
+                result["expires_at"] = self._staff_invitation_deadline(existing, cls)
                 result["created"] = False
                 return result
 
-            cls = await self._class_with_course(db, guild_id, class_id)
-            if not cls or cls["status"] not in {
-                "WAITING_INSTRUCTOR",
-                "SCHEDULED",
-                "CHANGED",
-                "POSTPONED",
-            }:
-                return None
             occupied = (
                 cls["primary_instructor_id"]
                 if role == "PRIMARY"
@@ -2245,7 +2250,13 @@ class CourseManagementService:
             if candidate is None:
                 return None
 
-            expires_at = now + int(timeout_minutes) * 60_000
+            now = self.clock()
+            if int(cls["scheduled_at"]) <= now:
+                return None
+            expires_at = min(
+                now + min(int(timeout_minutes), STAFF_INVITATION_MAX_MINUTES) * 60_000,
+                int(cls["scheduled_at"]),
+            )
             cursor = await db.execute(
                 """INSERT INTO course_staff_invitations(
                        guild_id,class_id,instructor_id,discord_id,role,vacancy_version,
@@ -2273,6 +2284,32 @@ class CourseManagementService:
             result = dict(invitation)
             result["created"] = True
             return result
+
+    @staticmethod
+    def _staff_invitation_deadline(invitation, cls) -> int:
+        return min(
+            int(invitation["expires_at"]),
+            int(invitation["created_at"]) + STAFF_INVITATION_MAX_MINUTES * 60_000,
+            int(cls["scheduled_at"] or 0) if cls else 0,
+        )
+
+    async def staff_invitation_is_live(self, invitation_id: int) -> bool:
+        row = await self.database.fetchone(
+            """SELECT i.*, c.scheduled_at, c.status AS class_status,
+                      c.primary_instructor_id,c.auxiliary_instructor_id
+               FROM course_staff_invitations i JOIN course_classes c ON c.id=i.class_id
+               WHERE i.id=?""",
+            (invitation_id,),
+        )
+        return bool(
+            row
+            and row["status"] == "PENDING"
+            and row["class_status"] in {"WAITING_INSTRUCTOR", "SCHEDULED", "CHANGED", "POSTPONED"}
+            and not row[
+                "primary_instructor_id" if row["role"] == "PRIMARY" else "auxiliary_instructor_id"
+            ]
+            and self._staff_invitation_deadline(row, row) > self.clock()
+        )
 
     async def record_staff_invitation_delivery(
         self,
@@ -2338,7 +2375,6 @@ class CourseManagementService:
         *,
         reason: str = "Indisponibilidade informada pelo convocado",
     ) -> dict[str, Any]:
-        now = self.clock()
         async with self.database.transaction() as db:
             invitation = await (
                 await db.execute(
@@ -2350,7 +2386,18 @@ class CourseManagementService:
                 raise PermissionDenied("Esta convocação não pertence ao usuário.")
             if invitation["status"] != "PENDING":
                 return dict(invitation)
-            status = "EXPIRED" if int(invitation["expires_at"]) <= now else "DECLINED"
+            cls = await self._class_with_course(
+                db, int(invitation["guild_id"]), int(invitation["class_id"])
+            )
+            now = self.clock()
+            active = bool(
+                cls and cls["status"] in {"WAITING_INSTRUCTOR", "SCHEDULED", "CHANGED", "POSTPONED"}
+            )
+            status = (
+                "EXPIRED"
+                if not active or self._staff_invitation_deadline(invitation, cls) <= now
+                else "DECLINED"
+            )
             resolution_reason = (
                 "Tempo de resposta da convocação esgotado" if status == "EXPIRED" else reason
             )
@@ -2381,7 +2428,6 @@ class CourseManagementService:
         self, invitation_id: int, discord_id: int, actor_id: int
     ) -> dict[str, Any]:
         """Atomically accept a live invitation and fill its class vacancy."""
-        now = self.clock()
         expired: dict[str, Any] | None = None
         assigned: dict[str, Any] | None = None
         async with self.database.transaction() as db:
@@ -2411,8 +2457,10 @@ class CourseManagementService:
                 and cls["status"] in {"WAITING_INSTRUCTOR", "SCHEDULED", "CHANGED", "POSTPONED"}
                 and not occupied
             )
-            if int(invitation["expires_at"]) <= now or not active_vacancy:
-                if int(invitation["expires_at"]) <= now:
+            deadline = self._staff_invitation_deadline(invitation, cls)
+            now = self.clock()
+            if deadline <= now or not active_vacancy:
+                if deadline <= now:
                     reason = "Tempo de resposta da convocação esgotado"
                 elif occupied:
                     reason = "Convocação encerrada porque a vaga já foi preenchida"
@@ -2479,7 +2527,9 @@ class CourseManagementService:
     ) -> list[dict[str, Any]]:
         """Resolve due invitations with CAS and return only rows won by this worker."""
         now = self.clock()
-        where = "i.status='PENDING' AND i.expires_at<=?"
+        where = """i.status='PENDING' AND (
+            MIN(i.expires_at, i.created_at+1800000, COALESCE(c.scheduled_at,0))<=?
+            OR c.status NOT IN ('WAITING_INSTRUCTOR','SCHEDULED','CHANGED','POSTPONED'))"""
         params: list[Any] = [now]
         if guild_id is not None:
             where += " AND i.guild_id=?"
@@ -2503,8 +2553,8 @@ class CourseManagementService:
                     """UPDATE course_staff_invitations
                        SET status='EXPIRED',reason='Tempo de resposta da convocação esgotado',
                            resolved_at=?,updated_at=?
-                       WHERE id=? AND status='PENDING' AND expires_at<=?""",
-                    (now, now, int(row["id"]), now),
+                       WHERE id=? AND status='PENDING'""",
+                    (now, now, int(row["id"])),
                 )
                 if cursor.rowcount == 1:
                     item = dict(row)

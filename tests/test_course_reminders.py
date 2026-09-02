@@ -1,0 +1,354 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import discord
+import pytest
+import pytest_asyncio
+
+from choque.config import Branding
+from choque.course_reminders import CHANNEL_SETTING, MINUTE, CourseStartReminders
+from choque.course_system import CourseManagementService
+
+
+@pytest_asyncio.fixture
+async def reminder_setup(service_bundle):
+    database = service_bundle["database"]
+    clock = service_bundle["clock"]
+    settings = service_bundle["settings"]
+    courses = CourseManagementService(database, service_bundle["audit"], clock=clock)
+    course = await courses.create_course(222, 456, internal_code="reminder", name="Curso de teste")
+    cls = await courses.create_extra_class(
+        222, 456, course_id=course["id"], scheduled_at=clock() + 60 * MINUTE, capacity=10
+    )
+    await settings.set(222, "identity_source_guild_id", 111, 456)
+    await settings.set(222, "course_start_reminders_enabled", True, 456)
+    await settings.set(111, "member_role_id", 777, 456)
+    role = Mock(id=777)
+    role.is_default.return_value = False
+    main = SimpleNamespace(
+        id=111,
+        text_channels=[],
+        get_role=lambda role_id: role if role_id == 777 else None,
+        default_role=Mock(id=111),
+        me=Mock(),
+    )
+    main.me.guild_permissions.manage_channels = True
+    channel = Mock(spec=discord.TextChannel)
+    channel.id = 888
+    channel.name = "avisos-de-cursos"
+    channel.guild = main
+    sent = []
+    bot_user = SimpleNamespace(id=999)
+
+    async def send(**kwargs):
+        message = SimpleNamespace(id=1000 + len(sent), author=bot_user, embeds=[kwargs["embed"]])
+        sent.append((kwargs, message))
+        return message
+
+    async def history(**kwargs):
+        for _, message in reversed(sent):
+            yield message
+
+    channel.send = AsyncMock(side_effect=send)
+    channel.history = history
+    main.text_channels = [channel]
+    main.get_channel = lambda channel_id: channel if channel_id == 888 else None
+    main.create_text_channel = AsyncMock(return_value=channel)
+    source = SimpleNamespace(id=222, get_channel=lambda channel_id: None)
+    bot = SimpleNamespace(
+        user=bot_user, get_guild=lambda guild_id: main if guild_id == 111 else None
+    )
+    reminders = CourseStartReminders(database, settings, Branding(), clock=clock)
+    return SimpleNamespace(
+        db=database,
+        settings=settings,
+        clock=clock,
+        courses=courses,
+        course=course,
+        cls=cls,
+        role=role,
+        channel=channel,
+        main=main,
+        source=source,
+        bot=bot,
+        reminders=reminders,
+        sent=sent,
+    )
+
+
+async def test_reminders_route_to_main_and_mention_only_configured_member_role(reminder_setup):
+    s = reminder_setup
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    payload = s.sent[0][0]
+    assert payload["content"] == "<@&777>"
+    mentions = payload["allowed_mentions"].to_dict()
+    assert mentions["roles"] == [777]
+    assert mentions["parse"] == []
+    assert payload["allowed_mentions"].replied_user is False
+    assert "Curso de teste" in payload["embed"].description
+    assert f"<t:{int(s.cls['scheduled_at']) // 1000}:F>" in payload["embed"].description
+    assert payload["embed"].fields[0].value == "Aguardando confirmação"
+    assert await s.settings.get(111, CHANNEL_SETTING) == 888
+    assert await s.settings.get(222, CHANNEL_SETTING) is None
+    row = await s.db.fetchone("SELECT * FROM course_start_reminders")
+    assert (row["guild_id"], row["destination_guild_id"], row["status"]) == (222, 111, "SENT")
+
+
+async def test_three_windows_once_each_across_restart_and_class_version_change(reminder_setup):
+    s = reminder_setup
+    await s.reminders.dispatch(s.bot, s.source)
+    await s.db.execute("UPDATE course_classes SET version=version+1 WHERE id=?", (s.cls["id"],))
+    restarted = CourseStartReminders(s.db, s.settings, Branding(), clock=s.clock)
+    await restarted.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    s.clock.advance(30 * MINUTE)
+    await restarted.dispatch(s.bot, s.source)
+    await restarted.dispatch(s.bot, s.source)
+    assert len(s.sent) == 2
+    s.clock.advance(25 * MINUTE)
+    await restarted.dispatch(s.bot, s.source)
+    assert len(s.sent) == 3
+    s.clock.advance(5 * MINUTE)
+    await restarted.dispatch(s.bot, s.source)
+    assert len(s.sent) == 3
+    rows = await s.db.fetchall(
+        "SELECT offset_minutes,status FROM course_start_reminders ORDER BY id"
+    )
+    assert [(r["offset_minutes"], r["status"]) for r in rows] == [
+        (60, "SENT"),
+        (30, "SENT"),
+        (5, "SENT"),
+    ]
+
+
+async def test_restart_with_five_minutes_left_never_sends_three_catchup_pings(reminder_setup):
+    s = reminder_setup
+    s.clock.advance(55 * MINUTE)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    row = await s.db.fetchone("SELECT offset_minutes FROM course_start_reminders")
+    assert row["offset_minutes"] == 5
+
+
+@pytest.mark.parametrize("status", ["CANCELLED", "COMPLETED", "IN_PROGRESS"])
+async def test_cancelled_completed_or_started_class_never_announced(reminder_setup, status):
+    s = reminder_setup
+    await s.db.execute("UPDATE course_classes SET status=? WHERE id=?", (status, s.cls["id"]))
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent == []
+
+
+async def test_past_class_and_inactive_course_never_announced(reminder_setup):
+    s = reminder_setup
+    s.clock.advance(60 * MINUTE)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent == []
+    s.clock.advance(-60 * MINUTE)
+    await s.db.execute("UPDATE course_catalog SET active=0 WHERE id=?", (s.course["id"],))
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent == []
+
+
+async def test_reschedule_drops_old_queued_notice_and_creates_new_date_identity(reminder_setup):
+    s = reminder_setup
+    row = await s.reminders._claim(222, 111, s.cls, 60)
+    new_start = int(s.cls["scheduled_at"]) + 60 * MINUTE
+    await s.db.execute(
+        "UPDATE course_classes SET scheduled_at=? WHERE id=?", (new_start, s.cls["id"])
+    )
+    await s.reminders.dispatch(s.bot, s.source)
+    old = await s.db.fetchone("SELECT status FROM course_start_reminders WHERE id=?", (row["id"],))
+    assert old["status"] == "SKIPPED"
+    assert s.sent == []
+    s.clock.advance(60 * MINUTE)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    assert f"<t:{new_start // 1000}:F>" in s.sent[0][0]["embed"].description
+
+
+async def test_failure_retries_with_delay_and_no_duplicate(reminder_setup):
+    s = reminder_setup
+    normal_send = s.channel.send.side_effect
+    s.channel.send.side_effect = OSError("offline")
+    await s.reminders.dispatch(s.bot, s.source)
+    row = await s.db.fetchone("SELECT status,attempts FROM course_start_reminders")
+    assert (row["status"], row["attempts"]) == ("PENDING", 1)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.channel.send.await_count == 1
+    s.channel.send.side_effect = normal_send
+    s.clock.advance(MINUTE)
+    await s.reminders.dispatch(s.bot, s.source)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    row = await s.db.fetchone("SELECT status,attempts FROM course_start_reminders")
+    assert (row["status"], row["attempts"]) == ("SENT", 2)
+
+
+async def test_failed_obsolete_window_is_skipped_instead_of_late_send(reminder_setup):
+    s = reminder_setup
+    normal_send = s.channel.send.side_effect
+    s.channel.send.side_effect = OSError("offline")
+    await s.reminders.dispatch(s.bot, s.source)
+    s.clock.advance(55 * MINUTE)
+    s.channel.send.side_effect = normal_send
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    rows = await s.db.fetchall(
+        "SELECT offset_minutes,status FROM course_start_reminders ORDER BY id"
+    )
+    assert [(r["offset_minutes"], r["status"]) for r in rows] == [(60, "SKIPPED"), (5, "SENT")]
+
+
+async def test_concurrent_instances_claim_once(reminder_setup):
+    s = reminder_setup
+    other = CourseStartReminders(s.db, s.settings, Branding(), clock=s.clock)
+    await asyncio.gather(s.reminders.dispatch(s.bot, s.source), other.dispatch(s.bot, s.source))
+    assert len(s.sent) == 1
+
+
+async def test_lease_expiry_recovers_message_after_send_before_commit(reminder_setup):
+    s = reminder_setup
+    await s.reminders.dispatch(s.bot, s.source)
+    await s.db.execute(
+        "UPDATE course_start_reminders SET status='PROCESSING',message_id=NULL,lease_until=?,lease_token='old'",
+        (s.clock() + 2 * MINUTE,),
+    )
+    other = CourseStartReminders(s.db, s.settings, Branding(), clock=s.clock)
+    await other.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    s.clock.advance(2 * MINUTE)
+    await other.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    row = await s.db.fetchone("SELECT status,message_id FROM course_start_reminders")
+    assert row["status"] == "SENT"
+    assert row["message_id"] == s.sent[0][1].id
+
+
+async def test_cancellation_between_claim_and_send_is_rechecked(reminder_setup):
+    s = reminder_setup
+    original = s.reminders._claim
+
+    async def cancel_after_claim(*args):
+        row = await original(*args)
+        await s.db.execute(
+            "UPDATE course_classes SET status='CANCELLED' WHERE id=?", (s.cls["id"],)
+        )
+        return row
+
+    s.reminders._claim = cancel_after_claim
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent == []
+    row = await s.db.fetchone("SELECT status FROM course_start_reminders")
+    assert row["status"] == "SKIPPED"
+
+
+async def test_channel_creation_is_reused_and_private_to_member_role(reminder_setup):
+    s = reminder_setup
+    s.main.text_channels = []
+    s.main.get_channel = lambda channel_id: None
+    await s.reminders.dispatch(s.bot, s.source)
+    await s.reminders.dispatch(s.bot, s.source)
+    s.main.create_text_channel.assert_awaited_once()
+    args = s.main.create_text_channel.call_args
+    assert args.args == ("avisos-de-cursos",)
+    permissions = args.kwargs["overwrites"]
+    assert permissions[s.main.default_role].view_channel is False
+    assert permissions[s.role].view_channel is True
+    assert permissions[s.role].send_messages is False
+    assert permissions[s.main.me].send_messages is True
+    assert await s.settings.get(111, CHANNEL_SETTING) == 888
+
+
+async def test_channel_failure_and_missing_role_do_not_consume_reminder(reminder_setup):
+    s = reminder_setup
+    s.main.text_channels = []
+    s.main.get_channel = lambda channel_id: None
+    s.main.create_text_channel.side_effect = OSError("offline")
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent == []
+    assert await s.db.fetchone("SELECT * FROM course_start_reminders") is None
+    s.main.get_role = lambda role_id: None
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.main.create_text_channel.await_count == 1
+
+
+async def test_disabled_feature_has_no_channel_or_delivery_side_effect(reminder_setup):
+    s = reminder_setup
+    await s.settings.set(222, "course_start_reminders_enabled", False, 456)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent == []
+    assert await s.settings.get(111, CHANNEL_SETTING) is None
+
+
+async def test_schedule_link_uses_configured_source_channel_only(reminder_setup):
+    s = reminder_setup
+    s.source.get_channel = lambda channel_id: SimpleNamespace(id=444) if channel_id == 444 else None
+    await s.settings.set(222, "course_schedule_channel_id", 444, 456)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent[0][0]["embed"].fields[-1].value == "https://discord.com/channels/222/444"
+
+
+async def test_delivery_retry_stops_after_five_attempts(reminder_setup):
+    s = reminder_setup
+    s.channel.send.side_effect = OSError("offline")
+    for _ in range(7):
+        await s.reminders.dispatch(s.bot, s.source)
+        s.clock.advance(MINUTE)
+    assert s.channel.send.await_count == 5
+    row = await s.db.fetchone("SELECT status,attempts FROM course_start_reminders")
+    assert (row["status"], row["attempts"]) == ("FAILED", 5)
+
+
+async def test_deleted_channel_can_be_replaced_without_losing_current_notice(reminder_setup):
+    s = reminder_setup
+    normal_send = s.channel.send.side_effect
+    s.channel.send.side_effect = discord.NotFound(
+        SimpleNamespace(status=404, reason="Not Found"), "Unknown Channel"
+    )
+    await s.reminders.dispatch(s.bot, s.source)
+    replacement = Mock(spec=discord.TextChannel)
+    replacement.id = 889
+    replacement.guild = s.main
+    replacement.send = AsyncMock(side_effect=normal_send)
+    s.main.create_text_channel.return_value = replacement
+    s.clock.advance(MINUTE)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    s.main.create_text_channel.assert_awaited_once()
+    assert await s.settings.get(111, CHANNEL_SETTING) == 889
+    row = await s.db.fetchone("SELECT status,channel_id FROM course_start_reminders")
+    assert (row["status"], row["channel_id"]) == ("SENT", 889)
+
+
+async def test_ambiguous_interrupted_delivery_does_not_duplicate_pings(reminder_setup):
+    s = reminder_setup
+    row = await s.reminders._claim(222, 111, s.cls, 60)
+    await s.db.execute("UPDATE course_start_reminders SET channel_id=888 WHERE id=?", (row["id"],))
+
+    async def long_history(**kwargs):
+        for message_id in range(100):
+            yield SimpleNamespace(
+                id=message_id,
+                author=s.bot.user,
+                embeds=[],
+                created_at=datetime.fromtimestamp(s.clock() / 1000, UTC),
+            )
+
+    s.channel.history = long_history
+    s.clock.advance(2 * MINUTE)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent == []
+    row = await s.db.fetchone("SELECT status,last_error FROM course_start_reminders")
+    assert (row["status"], row["last_error"]) == ("FAILED", "delivery_recovery_history_bound")
+
+
+async def test_missing_schedule_is_not_eligible(reminder_setup):
+    s = reminder_setup
+    assert not s.reminders._eligible(
+        {"scheduled_at": None, "course_active": 1, "status": "SCHEDULED"}, s.clock(), 60
+    )

@@ -11,6 +11,7 @@ from .channel_names import normalize_stylized_label
 from .database import Database
 from .errors import ConflictError, NotFoundError, ValidationError
 from .models import PersonnelActionType
+from .officer_requirements import officer_formation, promotion_requires_formation
 from .settings import SettingsService
 from .shifts import ShiftService
 from .time_utils import utc_now_ms
@@ -3325,6 +3326,14 @@ class OperationsService:
             """,
             (guild_id, member["rank_id"]),
         )
+        formation = None
+        if next_rank and await promotion_requires_formation(
+            self.database, guild_id, int(member["rank_level"] or 0), int(next_rank["level"])
+        ):
+            formation = await officer_formation(self.database, guild_id, discord_id)
+            checks["active_unit"] = formation["unit"] is not None
+            checks["officer_courses"] = not formation["missing_courses"]
+            missing_courses = list(dict.fromkeys(missing_courses + formation["missing_courses"]))
         return {
             "member": dict(member),
             "next_rank": dict(next_rank) if next_rank else None,
@@ -3332,8 +3341,9 @@ class OperationsService:
             "valid_hours_ms": hours_ms,
             "missing_courses": missing_courses,
             "checks": checks,
+            "officer_formation": formation,
             "eligible_for_human_review": all(checks.values()),
-            "automatic_promotion": automatic_rule is not None,
+            "automatic_promotion": automatic_rule is not None and formation is None,
             "automatic_rule": dict(automatic_rule) if automatic_rule else None,
         }
 

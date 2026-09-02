@@ -15,17 +15,11 @@ from choque.embeds import branded_embed
 from choque.errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from choque.models import PunishmentType
 from choque.time_utils import discord_timestamp
+from cogs.adv_publication import AdvPublisher, build_adv_message
 from cogs.config_ui import respond_error
 from cogs.member_sync import sync_member_status_roles
 
 HISTORY_PAGE_SIZE = 10
-ADV_PAGE_SIZE = 5
-ADV_SEVERITY_LABELS = {
-    "LEVE": ("🟢", "Leve"),
-    "MODERADA": ("🟡", "Moderada"),
-    "GRAVE": ("🟠", "Grave"),
-    "GRAVISSIMA": ("🔴", "Gravíssima"),
-}
 LOGGER = logging.getLogger(__name__)
 
 
@@ -101,49 +95,7 @@ def build_discipline_landing_embed(bot: ChoqueBot) -> discord.Embed:
 
 async def build_adv_dashboard_embeds(bot: ChoqueBot, guild_id: int) -> list[discord.Embed]:
     rows = await bot.services.discipline.active_warning_dashboard(guild_id)
-    page_count = max(1, math.ceil(len(rows) / ADV_PAGE_SIZE))
-    embeds: list[discord.Embed] = []
-    for page in range(page_count):
-        page_rows = rows[page * ADV_PAGE_SIZE : (page + 1) * ADV_PAGE_SIZE]
-        embed = branded_embed(
-            bot.config.branding,
-            title="📋 ADVs ativas • CHOQUE - BGR",
-            description=(
-                "Projeção atual das advertências disciplinares vigentes. "
-                "O histórico permanece preservado depois do encerramento."
-                if page_rows
-                else "Nenhuma ADV está ativa neste momento."
-            ),
-        )
-        for row in page_rows:
-            severity = str(row.get("severity") or row.get("warning_type") or "MODERADA")
-            icon, label = ADV_SEVERITY_LABELS.get(severity, ("⚪", severity.title()))
-            duration = row.get("duration_days")
-            ends_at = row.get("ends_at")
-            period = (
-                f"{duration} dia(s) • expira {discord_timestamp(int(ends_at), 'R')}"
-                if duration is not None and ends_at is not None
-                else "Sem prazo definido (registro legado)"
-            )
-            embed.add_field(
-                name=f"{icon} ADV #{row['id']} • <@{row['discord_id']}>",
-                value=(
-                    f"**Gravidade:** {label}\n"
-                    f"**Patente:** {row.get('rank_name') or 'Não definida'}\n"
-                    f"**Motivo:** {str(row['reason'])[:600]}\n"
-                    f"**Aplicada:** {discord_timestamp(int(row['created_at']), 'd')}\n"
-                    f"**Duração:** {period}"
-                ),
-                inline=False,
-            )
-        embed.set_footer(
-            text=(
-                f"{bot.config.branding.footer} • Página {page + 1}/{page_count} • "
-                f"{len(rows)} ADV(s) ativa(s)"
-            )
-        )
-        embeds.append(embed)
-    return embeds
+    return [build_adv_message(bot, row)[1] for row in rows]
 
 
 async def build_summary_embed(
@@ -1078,88 +1030,8 @@ class DisciplineCommands(commands.Cog):
     async def publish_adv_dashboard(
         self, guild: discord.Guild, channel: discord.TextChannel
     ) -> discord.Message:
-        embeds = await build_adv_dashboard_embeds(self.bot, guild.id)
         async with self._adv_panel_lock:
-            stored = await self.services.database.fetchall(
-                """
-                SELECT page_number, channel_id, message_id
-                FROM discipline_adv_panel_pages WHERE guild_id=? ORDER BY page_number
-                """,
-                (guild.id,),
-            )
-            by_page = {int(row["page_number"]): row for row in stored}
-            messages: list[discord.Message] = []
-            for page_number, embed in enumerate(embeds, start=1):
-                row = by_page.get(page_number)
-                message = None
-                if row and int(row["channel_id"]) == channel.id:
-                    try:
-                        message = await channel.fetch_message(int(row["message_id"]))
-                        await message.edit(embed=embed, view=None)
-                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                        message = None
-                elif row:
-                    old_channel = guild.get_channel(int(row["channel_id"]))
-                    if isinstance(old_channel, discord.TextChannel):
-                        try:
-                            old_message = await old_channel.fetch_message(int(row["message_id"]))
-                            await old_message.edit(
-                                embed=branded_embed(
-                                    self.bot.config.branding,
-                                    title="📋 Painel de ADVs transferido",
-                                    description=f"Consulte o painel atual em {channel.mention}.",
-                                ),
-                                view=None,
-                            )
-                        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                            pass
-                if message is None:
-                    message = await channel.send(embed=embed)
-                messages.append(message)
-                await self.services.database.execute(
-                    """
-                    INSERT INTO discipline_adv_panel_pages(
-                        guild_id, page_number, channel_id, message_id, updated_at
-                    ) VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT(guild_id, page_number) DO UPDATE SET
-                        channel_id=excluded.channel_id,
-                        message_id=excluded.message_id,
-                        updated_at=excluded.updated_at
-                    """,
-                    (
-                        guild.id,
-                        page_number,
-                        channel.id,
-                        message.id,
-                        self.services.discipline.clock(),
-                    ),
-                )
-            for row in stored[len(embeds) :]:
-                old_channel = guild.get_channel(int(row["channel_id"]))
-                if isinstance(old_channel, discord.TextChannel):
-                    try:
-                        old_message = await old_channel.fetch_message(int(row["message_id"]))
-                        await old_message.edit(
-                            embed=branded_embed(
-                                self.bot.config.branding,
-                                title="📋 Página de ADV encerrada",
-                                description="Esta página não é mais necessária. Consulte o painel ativo.",
-                            ),
-                            view=None,
-                        )
-                    except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                        pass
-                await self.services.database.execute(
-                    "DELETE FROM discipline_adv_panel_pages WHERE guild_id=? AND page_number=?",
-                    (guild.id, int(row["page_number"])),
-                )
-            await self.services.settings.upsert_panel(guild.id, "ADV", channel.id, messages[0].id)
-            if not messages[0].pinned:
-                try:
-                    await messages[0].pin(reason="Painel global de ADVs ativas")
-                except (discord.Forbidden, discord.HTTPException):
-                    pass
-            return messages[0]
+            return await AdvPublisher(self.bot).publish(guild, channel)
 
     async def refresh_adv_dashboard(self, guild: discord.Guild) -> discord.Message | None:
         channel_id = await self.services.settings.get(guild.id, "discipline_adv_channel_id")
@@ -1172,9 +1044,9 @@ class DisciplineCommands(commands.Cog):
     async def expire_adv_warnings(self) -> None:
         for guild in self.bot.guilds:
             try:
-                expired = await self.services.discipline.expire_due_warnings(guild.id)
-                if expired:
-                    await self.refresh_adv_dashboard(guild)
+                await self.services.discipline.expire_due_warnings(guild.id)
+                # Also catches site/outbox decisions and retries failed publications.
+                await self.refresh_adv_dashboard(guild)
             except Exception:
                 LOGGER.exception("Falha ao expirar ADVs da guild %s", guild.id)
 

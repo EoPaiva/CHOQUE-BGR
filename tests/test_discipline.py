@@ -288,7 +288,7 @@ async def test_adv_expiration_is_idempotent_and_keeps_history(service_bundle):
 
 
 @pytest.mark.asyncio
-async def test_adv_dashboard_is_paginated_and_does_not_expose_evidence(service_bundle):
+async def test_adv_dashboard_has_one_embed_per_warning_and_no_private_evidence(service_bundle):
     discipline = service_bundle["discipline"]
     members = service_bundle["members"]
     for offset in range(6):
@@ -320,11 +320,11 @@ async def test_adv_dashboard_is_paginated_and_does_not_expose_evidence(service_b
     )
     embeds = await build_adv_dashboard_embeds(bot, GUILD_ID)
 
-    assert len(embeds) == 2
-    assert len(embeds[0].fields) == 5
-    assert len(embeds[1].fields) == 1
+    assert len(embeds) == 6
+    assert all("ADVERTÊNCIA DISCIPLINAR" in embed.title for embed in embeds)
+    assert all("<@" not in field.name for embed in embeds for field in embed.fields)
     rendered = "\n".join(
         str(field.value) for embed in embeds for field in embed.fields
     )
-    assert "Gravidade:** Grave" in rendered
+    assert "🟠 Grave" in rendered
     assert "example.com/private" not in rendered

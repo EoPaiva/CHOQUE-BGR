@@ -51,6 +51,7 @@ export function InboxWorkspace({ items }: { items: InboxItem[] }) {
         <dl className="decision-fields">{visibleFields(selected.data).map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd>{fieldValue(key, value)}</dd></div>)}</dl>
         {selected.type === "RECRUITMENT_APPLICATION" ? <div className="decision-form"><p>A candidatura exige leitura do dossiê, integridade, entrevista e confirmação humana separada.</p><Link className="button button-primary" href={`/recruitment/${selected.id}`}>Abrir dossiê de recrutamento</Link></div> : <form action={decideInboxItem} className="decision-form">
           <input type="hidden" name="itemId" value={selected.id} /><input type="hidden" name="itemType" value={selected.type} />
+          {selected.type === "REGISTRATION_GATE" && <input type="hidden" name="expectedVersion" value={String(selected.data.version)} />}
           <label>Fundamentação da decisão<textarea name="reason" minLength={3} maxLength={500} required placeholder="Registre uma justificativa objetiva e auditável." /></label>
           <div className="decision-actions">
             <button className="button button-primary" name="decision" value="approve" type="submit">{selected.type === "SHIFT_REVIEW" ? "Confirmar encerramento" : "Aprovar"}</button>

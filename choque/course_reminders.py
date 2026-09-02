@@ -28,6 +28,36 @@ DAILY_ANNOUNCEMENT_MINUTE = 1
 DAILY_COURSES_PER_EMBED = 5
 
 
+def _staff_ids(cls, role: str) -> list[int]:
+    value = cls[f"{role}_discord_id"]
+    return list(dict.fromkeys(
+        int(item) for item in str(value or "").split(",")
+        if item.strip().isdigit() and int(item) > 0
+    ))
+
+
+def _staff_label(cls, role: str) -> str:
+    ids = _staff_ids(cls, role)
+    name = discord.utils.escape_markdown(
+        discord.utils.escape_mentions(str(cls[f"{role}_name"] or ""))
+    )
+    mentions = " ".join(f"<@{item}>" for item in ids)
+    if mentions:
+        return mentions + (f" · {name[:100]}" if name else "")
+    return name[:220] or "Aguardando confirmação"
+
+
+def _class_staff_ids(classes) -> list[int]:
+    return list(dict.fromkeys(
+        item for cls in classes for role in ("instructor", "auxiliary")
+        for item in _staff_ids(cls, role)
+    ))
+
+
+def _staff_content(ids: list[int]) -> str:
+    return "\n🎖️ **Equipe de instrução:** " + " ".join(f"<@{item}>" for item in ids) if ids else ""
+
+
 def _window(scheduled_at: int, now: int) -> int | None:
     remaining = scheduled_at - now
     if 30 * MINUTE < remaining <= 60 * MINUTE:
@@ -112,14 +142,18 @@ class CourseStartReminders:
     async def _class(self, source_id: int, class_id: int):
         return await self.database.fetchone(
             """SELECT c.*, cc.name AS course_name, cc.active AS course_active,
-                      p.display_name AS instructor_name,
+                      p.display_name AS instructor_name, p.discord_id AS instructor_discord_id,
+                      COALESCE((SELECT GROUP_CONCAT(a.discord_id, ',')
+                          FROM course_class_auxiliaries ca
+                          JOIN course_instructor_profiles a ON a.id=ca.instructor_id AND a.guild_id=c.guild_id
+                          WHERE ca.class_id=c.id), a.discord_id) AS auxiliary_discord_id,
                       COALESCE((SELECT GROUP_CONCAT(a.display_name, ', ')
                           FROM course_class_auxiliaries ca
-                          JOIN course_instructor_profiles a ON a.id=ca.instructor_id
+                          JOIN course_instructor_profiles a ON a.id=ca.instructor_id AND a.guild_id=c.guild_id
                           WHERE ca.class_id=c.id), a.display_name) AS auxiliary_name
                FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id
-               LEFT JOIN course_instructor_profiles p ON p.id=c.primary_instructor_id
-               LEFT JOIN course_instructor_profiles a ON a.id=c.auxiliary_instructor_id
+               LEFT JOIN course_instructor_profiles p ON p.id=c.primary_instructor_id AND p.guild_id=c.guild_id
+               LEFT JOIN course_instructor_profiles a ON a.id=c.auxiliary_instructor_id AND a.guild_id=c.guild_id
                WHERE c.guild_id=? AND c.id=?""",
             (source_id, class_id),
         )
@@ -150,14 +184,18 @@ class CourseStartReminders:
     async def _classes_for_day(self, source_id: int, start: int, end: int):
         return await self.database.fetchall(
             """SELECT c.*, cc.name AS course_name,
-                      p.display_name AS instructor_name,
+                      p.display_name AS instructor_name, p.discord_id AS instructor_discord_id,
+                      COALESCE((SELECT GROUP_CONCAT(a.discord_id, ',')
+                          FROM course_class_auxiliaries ca
+                          JOIN course_instructor_profiles a ON a.id=ca.instructor_id AND a.guild_id=c.guild_id
+                          WHERE ca.class_id=c.id), a.discord_id) AS auxiliary_discord_id,
                       COALESCE((SELECT GROUP_CONCAT(a.display_name, ', ')
                           FROM course_class_auxiliaries ca
-                          JOIN course_instructor_profiles a ON a.id=ca.instructor_id
+                          JOIN course_instructor_profiles a ON a.id=ca.instructor_id AND a.guild_id=c.guild_id
                           WHERE ca.class_id=c.id), a.display_name) AS auxiliary_name
                FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id
-               LEFT JOIN course_instructor_profiles p ON p.id=c.primary_instructor_id
-               LEFT JOIN course_instructor_profiles a ON a.id=c.auxiliary_instructor_id
+               LEFT JOIN course_instructor_profiles p ON p.id=c.primary_instructor_id AND p.guild_id=c.guild_id
+               LEFT JOIN course_instructor_profiles a ON a.id=c.auxiliary_instructor_id AND a.guild_id=c.guild_id
                WHERE c.guild_id=? AND cc.active=1 AND c.scheduled_at>=? AND c.scheduled_at<?
                  AND c.status IN ('SCHEDULED','CHANGED','POSTPONED','WAITING_INSTRUCTOR')
                ORDER BY c.scheduled_at,c.id""",
@@ -269,9 +307,9 @@ class CourseStartReminders:
                 details = [
                     f"🕒 **Horário:** <t:{at}:F> • <t:{at}:R>",
                     "🎖️ **Aplicador:** "
-                    + str(cls["instructor_name"] or "Aguardando confirmação")[:220],
+                    + _staff_label(cls, "instructor"),
                     "🛡️ **Auxiliar:** "
-                    + str(cls["auxiliary_name"] or "Aguardando confirmação")[:220],
+                    + _staff_label(cls, "auxiliary"),
                 ]
                 voice_id = cls["voice_channel_id"]
                 if voice_id and source.get_channel(int(voice_id)) is not None:
@@ -314,14 +352,20 @@ class CourseStartReminders:
                 snapshot = json.loads(str(row["payload_json"]))
                 embeds = [discord.Embed.from_dict(item) for item in snapshot["embeds"]]
                 has_courses = bool(snapshot["has_courses"])
+                staff_pages = snapshot.get("staff_pages", [[] for _ in embeds])
             else:
                 classes = await self._classes_for_day(source.id, start, end)
                 embeds = self._daily_embeds(source, classes, str(row["local_date"]), marker)
                 has_courses = bool(classes)
+                staff_pages = [
+                    _class_staff_ids(classes[index:index + DAILY_COURSES_PER_EMBED])
+                    for index in range(0, len(classes), DAILY_COURSES_PER_EMBED)
+                ] or [[]]
                 snapshot_json = json.dumps(
                     {
                         "has_courses": has_courses,
                         "embeds": [embed.to_dict() for embed in embeds],
+                        "staff_pages": staff_pages,
                     },
                     ensure_ascii=False,
                     separators=(",", ":"),
@@ -366,14 +410,16 @@ class CourseStartReminders:
                 if not await self._renew_daily_lease(row, channel.id):
                     return
                 mention_role = has_courses and page == 1
+                staff_ids = staff_pages[page - 1]
                 message = await asyncio.wait_for(
                     channel.send(
                         content=f"━━━━━━━━━━━━  **ORDEM DO DIA • {page}/{len(embeds)}**  ━━━━━━━━━━━━"
+                        + _staff_content(staff_ids)
                         + (f"\n<@&{role.id}>" if mention_role else ""),
                         embed=embed,
                         allowed_mentions=discord.AllowedMentions(
                             everyone=False,
-                            users=False,
+                            users=[discord.Object(id=item) for item in staff_ids],
                             roles=[role] if mention_role else [],
                             replied_user=False,
                         ),
@@ -521,10 +567,10 @@ class CourseStartReminders:
             )
             embed.add_field(
                 name="Instrutor",
-                value=str(cls["instructor_name"] or "Aguardando confirmação")[:1024],
+                value=_staff_label(cls, "instructor"),
             )
             embed.add_field(
-                name="Auxiliar", value=str(cls["auxiliary_name"] or "Aguardando confirmação")[:1024]
+                name="Auxiliar", value=_staff_label(cls, "auxiliary")
             )
             embed.add_field(name="Discord de cursos", value=COURSE_DISCORD_INVITE_URL, inline=False)
             schedule_id = await self.settings.get(source.id, "course_schedule_channel_id")
@@ -540,16 +586,21 @@ class CourseStartReminders:
                 (channel.id, row["id"], row["lease_token"]),
             )
             # Check again after any async resolution, immediately before send.
-            cls = await self._class(source.id, int(row["class_id"]))
-            if not self._eligible(cls, int(row["scheduled_at"]), int(row["offset_minutes"])):
+            latest = await self._class(source.id, int(row["class_id"]))
+            if not self._eligible(latest, int(row["scheduled_at"]), int(row["offset_minutes"])):
                 await self._finish(row, "SKIPPED", error="class_or_window_changed")
                 return
+            if _class_staff_ids([latest]) != _class_staff_ids([cls]):
+                await self._finish(row, "PENDING", error="staff_changed")
+                return
+            staff_ids = _class_staff_ids([cls])
             message = await asyncio.wait_for(
                 channel.send(
-                    content=f"<@&{role.id}>",
+                    content=f"<@&{role.id}>" + _staff_content(staff_ids),
                     embed=embed,
                     allowed_mentions=discord.AllowedMentions(
-                        everyone=False, users=False, roles=[role], replied_user=False
+                        everyone=False, users=[discord.Object(id=item) for item in staff_ids],
+                        roles=[role], replied_user=False
                     ),
                 ),
                 timeout=20,

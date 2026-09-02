@@ -9,6 +9,7 @@ from choque.career import HOUR_MS
 from choque.errors import ConflictError, PermissionDenied, ValidationError
 
 from .conftest import DISCORD_ID, GUILD_ID
+from .officer_requirements_support import seed_formation
 
 REVIEWER_ID = 900_001
 
@@ -25,6 +26,7 @@ async def _rank(bundle, name: str, level: int) -> int:
 
 
 async def _prepare_eligible_member(bundle) -> None:
+    await seed_formation(bundle)
     await _rank(bundle, "RECRUTA", 10)
     soldier_id = await _rank(bundle, "SOLDADO", 20)
     await _rank(bundle, "CADETE", 80)

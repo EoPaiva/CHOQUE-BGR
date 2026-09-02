@@ -917,6 +917,56 @@ async def test_member_join_backfill_imports_previously_approved_rec_identity(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", ["open", "completed", "future_approval"])
+async def test_source_import_respects_registration_reset(recruitment_bundle, monkeypatch, scenario):
+    service = recruitment_bundle["service"]
+    db = recruitment_bundle["database"]
+    clock = recruitment_bundle["clock"]
+    settings = SettingsService(db)
+    service.audit.settings = settings
+    source = GUILD_ID + 1
+    await settings.set(GUILD_ID, "identity_source_guild_id", source, ADMIN_ID)
+    await settings.set(source, "registration_gate_enabled", True, ADMIN_ID)
+    await db.execute("""INSERT INTO ranks(guild_id,name,prefix,level,rbac_profile,created_at)
+                        VALUES(?,'Recruta','REC',1,'MEMBRO',1)""", (source,))
+    application = await _start(service)
+    await db.execute("""UPDATE recruitment_application_questions
+                        SET status='SUBMITTED', final_answer_json='"Resposta de teste"', submitted_at=?
+                        WHERE application_id=?""", (clock(), application["id"]))
+    await service.submit_application(GUILD_ID, CANDIDATE_ID, application["id"], 1)
+    assigned = await service.assign(GUILD_ID, application["id"], ADMIN_ID, 2)
+    await service.decide(GUILD_ID, application["id"], ADMIN_ID, assigned["version"], approved=True,
+                         internal_reason="Conferido", candidate_message="Aprovado")
+    gate = RegistrationGateService(db, settings, service.audit)
+    monkeypatch.setattr("choque.registration_gate.utc_now_ms", clock)
+    clock.advance(100)
+    original = await gate.status(source, CANDIDATE_ID)
+    cleared = await gate.reset_for_new_registration(source, original["id"], actor_id=ADMIN_ID,
+                                                   expected_version=original["version"], reason="Novo formulário")
+    expected = cleared
+    if scenario != "open":
+        pending = await gate.submit(source, CANDIDATE_ID, mta_nick="Identidade revisada", bgr_id="1842")
+        expected = await gate.link_existing_member(pending["id"], member_id=pending["member_id"],
+                                                  reviewer_id=ADMIN_ID, reason="Conferido",
+                                                  expected_version=pending["version"])
+    if scenario == "future_approval":
+        clock.advance(100)
+        await db.execute("UPDATE members SET status='DISMISSED' WHERE id=?", (expected["member_id"],))
+        await db.execute("UPDATE recruitment_applications SET decided_at=?,candidate_nick='Nova aprovação' WHERE id=?",
+                         (clock(), application["id"]))
+    imported = await service.import_approved_identity_to_source(source, CANDIDATE_ID, actor_id=ADMIN_ID)
+    assert imported["id"] == original["member_id"]
+    after = await gate.get(original["id"])
+    if scenario == "future_approval":
+        assert imported["status"] == "ACTIVE"
+        assert imported["mta_nick"] == "Nova aprovação"
+        assert after["status"] == "REGISTERED"
+    else:
+        assert dict(after) == dict(expected)
+        assert imported["mta_nick"] == ("Identidade revisada" if scenario == "completed" else original["mta_nick"])
+
+
+@pytest.mark.asyncio
 async def test_member_rejoin_preserves_canonical_demoted_rank(
     recruitment_bundle,
 ) -> None:

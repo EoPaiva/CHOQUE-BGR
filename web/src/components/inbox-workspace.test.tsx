@@ -6,6 +6,16 @@ vi.mock("@/app/(command)/actions", () => ({ decideInboxItem: vi.fn() }));
 import { InboxWorkspace } from "./inbox-workspace";
 
 describe("administrative inbox workspace", () => {
+  it("submits the registration version that was reviewed, without changing other processes", () => {
+    const view = render(<InboxWorkspace items={[
+      { type: "REGISTRATION_GATE", id: 1, data: { version: 9, status: "REQUIRES_REVIEW" } },
+      { type: "TRANSFER", id: 2, data: { status: "PENDING" } },
+    ]} />);
+    expect(view.container.querySelector('input[name="expectedVersion"]')).toHaveValue("9");
+    fireEvent.click(within(screen.getByRole("list", { name: "Pendências administrativas" })).getAllByRole("button")[1]);
+    expect(view.container.querySelector('input[name="expectedVersion"]')).toBeNull();
+  });
+
   it("exposes pending processes as a semantic list of selection buttons", () => {
     render(<InboxWorkspace items={[
       { type: "TRANSFER", id: 3, data: { mta_nick: "Sentinela", status: "PENDING" } },

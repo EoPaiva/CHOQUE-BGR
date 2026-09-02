@@ -11,6 +11,7 @@ from .database import Database
 from .dismissals import enqueue_dismissal_notification
 from .errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from .models import AbsenceStatus, MemberStatus, PersonnelActionType, PunishmentType
+from .officer_requirements import promotion_requires_formation, require_officer_formation
 from .shift_validation import closed_validation_values, countable_shift_clause
 from .time_utils import utc_now_ms
 
@@ -162,6 +163,10 @@ class PersonnelService:
                     raise ValidationError("A nova patente precisa estar abaixo da patente atual.")
 
             if action is PersonnelActionType.PROMOTION:
+                if await promotion_requires_formation(
+                    self.database, guild_id, current_level, target_level
+                ):
+                    await require_officer_formation(self.database, guild_id, discord_id)
                 await self._promotion_course_gate(
                     connection, guild_id, int(member["id"]), automatic=False
                 )

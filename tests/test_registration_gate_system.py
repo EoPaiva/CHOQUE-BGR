@@ -54,6 +54,7 @@ async def test_registration_gate_persists_sync_failure_without_manage_roles() ->
         status=AsyncMock(),
         mark_sync=AsyncMock(),
         record_finding=AsyncMock(),
+        reset_preserves_member_access=AsyncMock(return_value=False),
     )
     system = object.__new__(RegistrationGateSystem)
     system.services = SimpleNamespace(

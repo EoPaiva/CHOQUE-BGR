@@ -335,6 +335,8 @@ class RegistrationGateSystem(commands.Cog):
     async def _expected_role_state(
         self, member: discord.Member, record
     ) -> tuple[set[int], set[int]]:
+        if await self.services.registration_gate.reset_preserves_member_access(member.guild.id, member.id):
+            return set(), set()
         unregistered = await self._role(member.guild, "unregistered_role_id")
         candidate = await self._role(member.guild, "candidate_role_id")
         add_ids: set[int] = set()
@@ -377,6 +379,8 @@ class RegistrationGateSystem(commands.Cog):
         success = False
         async with lock:
             try:
+                if await self.services.registration_gate.reset_preserves_member_access(member.guild.id, member.id):
+                    return True
                 bot_member = member.guild.me
                 if not bot_member or not bot_member.guild_permissions.manage_roles:
                     raise PermissionError("O bot não possui Manage Roles.")

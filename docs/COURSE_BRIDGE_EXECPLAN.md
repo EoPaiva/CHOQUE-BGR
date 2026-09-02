@@ -90,6 +90,10 @@ históricos sem inventar equivalência entre cursos antigos e novos.
   operação sem qualquer flag do cutover e cargos com mapping QUALIFICATION legítimo.
   Ruff/secret scan/diff-check aprovados. Inspeção real:zero mudanças do ledger ligadas
   aos sete cursos ativos; nenhum histórico novo deve ser inventado no bootstrap.
+- Fechado também o caminho de avaliações individuais: elas gravam member_qualifications
+  sem outbox. O worker agora ingere resultados aprovados novos continuamente, em lote
+  de até500, somente se posteriores ao estado compartilhado. Regressão de tick real
+  após bootstrap + revogação posterior passou; suíte específica agora45 testes.
 
 Rollback: desabilitar course_qualification_bridge_enabled no principal; código
 anterior tolera tabelas aditivas. Cargos e histórico existentes não são removidos.

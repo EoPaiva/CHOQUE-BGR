@@ -275,7 +275,8 @@ class CourseQualificationBridge:
             if not pair:
                 return
             rows = await self.database.fetchall(
-                """SELECT q.discord_id,c.internal_code,q.completed_at AS event_at
+                """WITH candidates AS (
+                SELECT q.discord_id,c.internal_code,q.completed_at AS event_at
                 FROM course_qualifications q JOIN course_catalog c
                   ON c.id=q.course_id AND c.guild_id=q.guild_id
                 WHERE q.guild_id IN (?,?) AND q.result='APPROVED'
@@ -284,7 +285,11 @@ class CourseQualificationBridge:
                 FROM member_qualifications q JOIN course_catalog c
                   ON c.guild_id=q.guild_id AND lower(c.name)=lower(q.course_name)
                 WHERE q.guild_id IN (?,?) AND q.result='APPROVED'
-                ORDER BY event_at""", (*pair, *pair),
+                ) SELECT c.* FROM candidates c LEFT JOIN course_shared_qualifications s
+                  ON s.source_guild_id=? AND s.discord_id=c.discord_id AND s.internal_code=c.internal_code
+                WHERE c.internal_code IN ({codes}) AND (s.event_at IS NULL OR c.event_at>s.event_at)
+                ORDER BY c.event_at LIMIT 500""".format(codes=','.join('?' for _ in CURRENT_COURSE_CODES)),
+                (*pair, *pair, self.source, *CURRENT_COURSE_CODES),
             )
             async with self.database.transaction() as db:
                 for row in rows:

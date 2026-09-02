@@ -62,6 +62,9 @@ class CourseBridgeSystem(commands.Cog):
                     )
                 self.prepared = True
             await self.bridge.ingest()
+            # Individual legacy evaluations persist member_qualifications but
+            # have no role outbox; consume their newly approved results too.
+            await self.bridge.import_history()
             await self.bridge.repair_projections()
             if await self.bridge.ingest_audit():
                 # Bounded batch; new revocations outrank historical grants.

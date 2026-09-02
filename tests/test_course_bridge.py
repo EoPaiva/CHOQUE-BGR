@@ -889,3 +889,33 @@ async def test_explicit_qualification_role_mapping_remains_importable_and_delive
         row["status"]
         for row in await s.db.fetchall("SELECT status FROM course_qualification_deliveries")
     ] == ["SENT", "SENT"]
+
+
+async def test_new_individual_evaluation_after_bootstrap_syncs_on_live_worker_tick(bridge_setup):
+    from cogs.course_bridge_system import CourseBridgeSystem
+
+    s = bridge_setup
+    await s.settings.set(MAIN, "course_bridge_backfill_done", True, MEMBER)
+    cog = object.__new__(CourseBridgeSystem)
+    cog.bot, cog.bridge, cog.prepared = s.bot, s.bridge, True
+    cog.next_catalog_refresh = s.clock() + 1_800_000
+    course = (await s.bridge.courses(REC))["codigos_q"]
+    member = await s.db.fetchone(
+        "SELECT id FROM members WHERE guild_id=? AND discord_id=?", (REC, MEMBER)
+    )
+    s.clock.advance(100)
+    await s.db.execute(
+        "INSERT INTO member_qualifications(guild_id,member_id,discord_id,course_name,result,responsible_id,recorded_at) VALUES(?,?,?,?,'APPROVED',?,?)",
+        (REC, member["id"], MEMBER, course["name"], MEMBER, s.clock()),
+    )
+    await CourseBridgeSystem.reconcile.coro(cog)
+    assert (await shared(s))["granted"] == 1
+    for guild_id in (MAIN, REC):
+        assert await role_for(s, guild_id) in s.guilds[guild_id].members[MEMBER].roles
+    await change(s, MAIN, granted=False)
+    await CourseBridgeSystem.reconcile.coro(cog)
+    await CourseBridgeSystem.reconcile.coro(cog)
+    assert (await shared(s))["granted"] == 0
+    assert (await shared(s))["revision"] == 2
+    for guild_id in (MAIN, REC):
+        assert await role_for(s, guild_id) not in s.guilds[guild_id].members[MEMBER].roles

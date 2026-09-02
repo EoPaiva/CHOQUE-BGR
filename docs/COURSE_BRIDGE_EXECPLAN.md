@@ -97,3 +97,12 @@ históricos sem inventar equivalência entre cursos antigos e novos.
 
 Rollback: desabilitar course_qualification_bridge_enabled no principal; código
 anterior tolera tabelas aditivas. Cargos e histórico existentes não são removidos.
+
+### Gate da correção
+
+- CI da PR34:792 testes Python passaram;106 testes web passaram, mas o processo
+  falhou duas vezes por callbacks React após jsdom encerrar window, em changes/page.
+- Setup global não registrava cleanup (globals do Vitest desligados). Correção
+  limitada à infraestrutura de testes: desmontar cada render e drenar a fila
+  immediate antes do teardown. Nenhuma alteração visual ou supressão de erros.
+- Ponte permanece desativada em produção até novo CI completo aprovado.

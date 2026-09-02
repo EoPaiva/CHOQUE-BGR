@@ -24,10 +24,10 @@ operacional de segurança continua FAIL, sem alteração de credenciais.
 - [x] Inventário Git/docs/produção e escopo confirmado.
 - [x] Evidências locais anteriores preservadas: 887 Python em dois lotes (683+204),
   121 Web, lint/typecheck/build, Ruff/compile/check isolado schema85, revisões funcionais.
-- [ ] Novo commit revisado, scan e CI no SHA exato; E2E com ambiente sintético.
-- [ ] PR para main com checks aprovados; exportação limpa do commit promovido.
-- [ ] Backup Discloud opaco verificável antes da publicação.
-- [ ] API/bot primeiro, preservar requirements remotos (nenhuma dependência nova).
+- [x] Novo commit revisado, scan e CI no SHA exato; E2E com ambiente sintético.
+- [x] PR para main com checks aprovados; exportação limpa do commit promovido.
+- [x] Backup consistente local ao provedor verificado antes da publicação; off-site não confirmado.
+- [x] API/bot primeiro, preservar requirements remotos (nenhuma dependência nova).
 - [ ] Verificar Online estável e health; somente então publicar frontend Vercel web.
 - [ ] Verificar READY/SHA/alias e HTTP; registrar limites de observação e handoff.
 
@@ -83,3 +83,56 @@ não declarar ausência de erros no runtime nem jornada autenticada real sem evi
 - Próximo: migração transacional da projeção legada preservando IDs das mensagens,
   cobertura de upgrade realista e fechamento de conexão se a inicialização falhar;
   validar em cópia descartável antes da nova tentativa. Não repetir o corte sem isso.
+
+### Hotfix validado; investigação operacional necessária
+
+- Hotfix95fdc55 em Desenvolvimento/PR36: 44 testes banco/ADV e66 reset/API passaram;
+  Ruff OK; revisão independente sem bloqueadores. Security33661478743 e
+  CodeQL33661478724 em execução no checkpoint.
+- Upgrade do SQL gerado pela correção em cópia descartável do backup83 passou:
+  UPGRADE_PROBE_OK85, integrity=ok, FK=0, diferenças de IDs/timestamps=0. Nenhuma
+  migração manual aplicada ao banco ativo. A cópia temporária foi descartada.
+- A versão anterior também encerrou com137 (ramKilled=false no provedor). Start
+  às17:32:03UTC voltou a health200; novo encerramento137 confirmado às17:33UTC.
+  Não atribuir causa sem evidência. Houve erros500 do console enquanto app estava
+  offline; os comandos de teste longos não tiveram execução comprovada.
+- Backend permanece no código82f368c, agora Offline no último check; banco83.
+  Frontend Vercel permanece anterior. Main691d6d4 contém primeira entrega, não usar
+  para novo corte sem hotfix95fdc55. Não declarar publicação concluída.
+- Solicitada autorização específica para examinar apenas erros sanitizados de
+  inicialização, pois AGENTS.md proíbe logs reais. Evitar reinícios repetidos sem
+  entender137. Segredos e dados pessoais não devem ser expostos nem registrados.
+
+### Recuperação da API — hotfix publicado; estabilidade sob observação
+
+- Após solicitação específica de acesso a erros sanitizados, proprietário respondeu
+  "arrume a api entao". Inspeção restrita a falhas de inicialização e metadados:
+  nenhum segredo, cadastro, cookie ou conteúdo pessoal registrado neste documento.
+- Security33661478743 e CodeQL33661478724 concluíram SUCCESS para95fdc55. PR36
+  promovida para main8291f95d98ec1a24b9cbbfcf13d360b74c0edb08.
+- Novo backup consistente anterior ao corte: tamanho48971776, schema83, integrity=ok,
+  FK=0; data/security_backups/choque_bgr-20260902T174648Z.db no provedor.
+  SHA256: 9ff0691d95c08595ee444f4bc1f7d3686a8835eebb15ccb2023e327c720b67707.
+- Artefato limpo do merge8291f95, sem diferenças de runtime contra95fdc55, enviado
+  com SkipRequirements; CLI Discloud confirmou200. Startup17:47:40UTC: CHECK_OK,
+  migration85,22 cogs,46 comandos,37 views, health200. Migração antes bloqueada passou.
+- Houve novo encerramento137 após esse startup. Nenhuma exceção fatal no recorte
+  sanitizado17:47:42–17:48:12; havia warnings do cliente Discord. Um recorte anterior
+  tinha503 em refresh de painel, sem evidência de ser causa do encerramento.
+- Cgroup da execução anterior mostrou ~242MB/2GB, oom=0 e oom_kill=0. Isso não prova
+  ausência de OOM em outros instantes. Provedor reportou ramKilled=false nos137.
+  Alguns encerramentos coincidiram com console remoto; causalidade não comprovada.
+  Suspender probes adicionais via console e evitar reinícios/deploys repetitivos.
+- Start17:49:49.506680368Z recuperou API. Observação passiva: Online/~224MB, health200;
+  página pública consultou campanha OPEN/10 questões. Skill Browser confirmou que
+  Iniciar candidatura abre #candidatura com os campos disponíveis, sem envio de dados.
+- Revisão independente: supervisor não possui temporizador de autoencerramento;
+  faltam metadados do sinal/filho encerrado. Health sozinho não prova Gateway/banco;
+  leitura pública da campanha acrescenta evidência do banco. Se137 retornar sem
+  intervenção, solicitar eventos de encerramento do container à Discloud.
+- Limites: hash remoto do conjunto de arquivos não foi confirmado (console500);
+  hash local esperado dos14 arquivos alterados:
+  f72e550e2615f270b4226a36907183b9a77f777e54b5196b92439be8508882be.
+  Não houve restore do banco ativo, reset real ou publicação Vercel. Frontend continua
+  na versão anterior; corte completo não concluído. Não reverter para82f368c após
+  migration85 sem avaliar resets e compatibilidade. Causa do137 permanece pendente.

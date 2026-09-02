@@ -1,5 +1,25 @@
 # PROJECT HANDOFF
 
+## Recuperação da API e publicação parcial — 2026-09-02
+
+- Checkpoint operacional prevalece sobre os registros locais abaixo: PR35 e PR36
+  promovidas; main8291f95 inclui as quatro entregas e o hotfix da migração legada ADV.
+- Discloud recebeu artefato limpo desse merge. Startup confirmou CHECK_OK/schema85,
+  22 cogs/46 comandos/37 views; backup consistente schema83 anterior ao corte validado.
+- Falha inicial corrigida: tabela ADV pré-versionada fazia CREATE TABLE falhar e
+  conexão aiosqlite aberta mantinha precheck preso. Migração transacional preserva
+  tabela histórica/IDs; falha de open fecha conexão. 44 testes banco/ADV e66 reset/API
+  passaram; CI Security/CodeQL e revisão independente aprovados.
+- Incidente separado137 ainda sem causa confirmada (também ocorria com código antigo).
+  Novo start17:49:49UTC; API voltou200 e navegador abriu formulário público com campanha
+  OPEN/10 questões. Não foi criada candidatura nem executado reset com pessoa real.
+- Evitar console/probes/restarts durante observação. Se137 repetir passivamente,
+  obter eventos do container com o provedor; não inferir falta de memória apenas do137.
+- Frontend Vercel NÃO publicado neste corte; falta finalizar estabilidade e promover
+  o site compatível. Não usar rollback antigo sem considerar migration85/resets.
+- Evidências e backups: docs/RELEASE_2026_09_02_EXECPLAN.md. uv.lock e temporários
+  desconhecidos preservados. Veredito operacional SECURITY segue exceção deste corte.
+
 ## Zerar cadastro para novo preenchimento — implementação local — 2026-09-02
 
 - Esclarecimento do proprietário: exclusão significa zerar a ficha da Portaria para

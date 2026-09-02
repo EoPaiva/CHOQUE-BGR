@@ -1,5 +1,20 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint operacional — API recuperada, corte parcial — 2026-09-02
+
+- Main8291f95 (PR36, hotfix95fdc55) publicado na Discloud após CI aprovado; schema85
+  confirmado no startup real. Migração ADV legada preserva IDs/tabela histórica;
+  Database.open fecha conexão em erro para precheck não ficar preso.
+- Backup consistente anterior ao corte verificado (schema83/integrity ok/FK0).
+  Sem restore sobre banco ativo ou reset real. Frontend Vercel não foi publicado.
+- Houve137 também com código anterior; ramKilled=false e nenhuma exceção fatal no
+  recorte sanitizado. Causa ainda indeterminada. Start17:49:49UTC voltou health200;
+  navegador confirmou formulário público com campanha aberta e10 questões.
+- Prioridade: observar sem intervenções remotas; se cair novamente, eventos do
+  container/provedor. Depois concluir Vercel. Não repetir deploy/main691d6d4 semhotfix
+  nem rollback82f368c ignorando schema85. Detalhes no ExecPlan de release.
+- Preservar uv.lock/.tmp-routing-log/discloud/caches.next e trabalhar em Desenvolvimento.
+
 ## Checkpoint atual — reset da ficha para novo cadastro — 2026-09-02
 
 - Usuário esclareceu a antiga exclusão: zerar só o cadastro para permitir preencher

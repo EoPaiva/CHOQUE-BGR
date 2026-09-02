@@ -1,5 +1,21 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — ordem diária de cursos validada localmente — 2026-09-02
+
+- Implementado boletim diário a partir de 00:01 no fuso da origem, com recuperação no mesmo dia e
+  deduplicação por origem+destino+data local. Migration 82 guarda snapshot e IDs por página.
+- Todas as turmas ativas do dia são listadas com horário, aplicador, auxiliar e sala disponível.
+  O convite `https://discord.gg/KxjZ5agWak` também entrou em cada página e nos avisos 60/30/5.
+- Paginação de cinco cursos respeita 6.000 caracteres por embed; 51 turmas/11 páginas foram
+  simuladas. Lease renovado, CAS, restart, envio antes do commit, falha parcial e troca segura de
+  canal impedem duplicação. Uma falha diária não para as convocações ou os avisos próximos.
+- Flag `course_daily_announcements_enabled` permanece false por padrão e deve ser habilitada somente
+  na origem REC2 durante a publicação. Nenhuma mensagem real foi enviada neste checkpoint.
+- Gates: 33 focados, 82 relacionados, 746 Python e 106 Web; migration 82 em banco novo, check,
+  Ruff, compilação, lint, typecheck, build, diff-check e revisão independente aprovados.
+- Produção ainda não foi alterada por esta extensão. `uv.lock` e diretórios temporários locais
+  continuam preservados fora do corte.
+
 ## Checkpoint atual — prazo de cursos e avisos publicados — 2026-09-02
 
 - PR `#29` promovida; `main` e `Desenvolvimento` em `697fdec`, código em `4e94519`.

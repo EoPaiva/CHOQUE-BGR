@@ -22,6 +22,9 @@ nem a aceitação consideram scheduled_at; o padrão anterior é 120 minutos. Um
 - [x] Canal principal idempotente e menção restrita ao cargo configurado.
 - [x] Testes focados, relacionados, completos, lint/compilação/check e revisão independente.
 - [x] Backup, configuração/publicação autorizada, evidência operacional e handoffs.
+- [x] Boletim diário recuperável às 00:01 com grade completa do dia, equipe e sala.
+- [x] Link fixo do Discord de cursos em cada aviso de 60/30/5 minutos e no boletim diário.
+- [x] Cobertura de duplicidade, reinício, fuso, dia vazio, cancelamento e retry; nova revisão.
 
 ## Riscos e aceitação
 
@@ -57,3 +60,20 @@ Rollback de código preserva estado durável; backup deve ser verificado antes d
   ID `1544556877004939354`, sem enviar mensagem fictícia.
 - Auditoria: zero convites pendentes, zero convites pendentes de turma passada, 20 turmas futuras e
   nenhuma em janela no momento; tabela de lembretes vazia era esperada. Discloud Online, health200.
+
+## Extensão — ordem diária de instrução
+
+- Migration 82 adiciona uma entrega por origem+destino+data local, snapshot JSON e IDs das páginas.
+  A partir de 00:01 no fuso configurado, uma execução atrasada recupera o boletim uma única vez.
+- Somente turmas ativas do dia entram. Cada missão mostra data/hora Discord, aplicador, auxiliar e
+  sala quando configurada. Dia sem turma também gera ordem informativa, sem mencionar o cargo.
+- O link fixo `https://discord.gg/KxjZ5agWak` aparece em cada página do boletim e em todos os avisos
+  de 60/30/5. Cinco cursos por página mantêm cada embed abaixo dos limites do Discord.
+- Snapshot, marcador por página, lease renovado e histórico limitado recuperam envio parcial sem
+  duplicar páginas. Canal apagado pode ser substituído; canal antigo ainda existente bloqueia
+  redirecionamento. Falha diária não interrompe convocações nem avisos próximos.
+- Flag independente `course_daily_announcements_enabled`, padrão false. Habilitar somente na origem
+  REC2 durante a publicação; outras guilds não recebem o recurso automaticamente.
+- Gates locais: 33 testes de lembretes, 82 relacionados, 746 Python e 106 Web. Ruff, compileall,
+  check em banco novo na migration 82, lint, typecheck, build, diff-check e revisão independente
+  passaram. Publicação e habilitação operacional ainda não executadas neste registro.

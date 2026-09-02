@@ -89,6 +89,7 @@ class SettingsService:
         "course_instructor_fallback_channel_id": None,
         "course_staff_invitation_timeout_minutes": 30,
         "course_start_reminders_enabled": False,
+        "course_daily_announcements_enabled": False,
         "course_start_reminder_channel_id": None,
         "course_reconfirmation_required": True,
         "course_change_notice_hours": 24,

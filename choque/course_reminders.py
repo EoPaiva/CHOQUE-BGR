@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from uuid import uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import discord
 
@@ -12,7 +15,7 @@ from .config import Branding
 from .database import Database
 from .embeds import branded_embed
 from .settings import SettingsService
-from .time_utils import utc_now_ms
+from .time_utils import DEFAULT_TIMEZONE, utc_now_ms
 
 LOGGER = logging.getLogger(__name__)
 CHANNEL_SETTING = "course_start_reminder_channel_id"
@@ -20,6 +23,9 @@ CHANNEL_NAME = "avisos-de-cursos"
 MINUTE = 60_000
 MAX_ATTEMPTS = 5
 ACTIVE_STATUSES = frozenset({"SCHEDULED", "CHANGED", "POSTPONED", "WAITING_INSTRUCTOR"})
+COURSE_DISCORD_INVITE_URL = "https://discord.gg/KxjZ5agWak"
+DAILY_ANNOUNCEMENT_MINUTE = 1
+DAILY_COURSES_PER_EMBED = 5
 
 
 def _window(scheduled_at: int, now: int) -> int | None:
@@ -117,6 +123,293 @@ class CourseStartReminders:
                WHERE c.guild_id=? AND c.id=?""",
             (source_id, class_id),
         )
+
+    def _daily_context(self, timezone_name: str) -> tuple[str, int, int, str] | None:
+        try:
+            zone = ZoneInfo(timezone_name)
+        except (ZoneInfoNotFoundError, ValueError):
+            LOGGER.warning(
+                "Invalid course announcement timezone=%s; using %s",
+                timezone_name,
+                DEFAULT_TIMEZONE,
+            )
+            zone = ZoneInfo(DEFAULT_TIMEZONE)
+            timezone_name = DEFAULT_TIMEZONE
+        local_now = datetime.fromtimestamp(self.clock() / 1000, zone)
+        if local_now.hour == 0 and local_now.minute < DAILY_ANNOUNCEMENT_MINUTE:
+            return None
+        start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = start + timedelta(days=1)
+        return (
+            start.date().isoformat(),
+            int(start.timestamp() * 1000),
+            int(end.timestamp() * 1000),
+            timezone_name,
+        )
+
+    async def _classes_for_day(self, source_id: int, start: int, end: int):
+        return await self.database.fetchall(
+            """SELECT c.*, cc.name AS course_name,
+                      p.display_name AS instructor_name,
+                      COALESCE((SELECT GROUP_CONCAT(a.display_name, ', ')
+                          FROM course_class_auxiliaries ca
+                          JOIN course_instructor_profiles a ON a.id=ca.instructor_id
+                          WHERE ca.class_id=c.id), a.display_name) AS auxiliary_name
+               FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id
+               LEFT JOIN course_instructor_profiles p ON p.id=c.primary_instructor_id
+               LEFT JOIN course_instructor_profiles a ON a.id=c.auxiliary_instructor_id
+               WHERE c.guild_id=? AND cc.active=1 AND c.scheduled_at>=? AND c.scheduled_at<?
+                 AND c.status IN ('SCHEDULED','CHANGED','POSTPONED','WAITING_INSTRUCTOR')
+               ORDER BY c.scheduled_at,c.id""",
+            (source_id, start, end),
+        )
+
+    async def _claim_daily(
+        self,
+        source_id: int,
+        destination_id: int,
+        local_date: str,
+        timezone_name: str,
+    ):
+        now = self.clock()
+        token = uuid4().hex
+        async with self.database.transaction() as db:
+            await db.execute(
+                """INSERT OR IGNORE INTO course_daily_announcements
+                   (guild_id,destination_guild_id,local_date,timezone,available_at,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?)""",
+                (source_id, destination_id, local_date, timezone_name, now, now, now),
+            )
+            cursor = await db.execute(
+                """UPDATE course_daily_announcements
+                   SET status='PROCESSING',lease_until=?,lease_token=?,attempts=attempts+1,updated_at=?
+                   WHERE guild_id=? AND destination_guild_id=? AND local_date=?
+                     AND available_at<=? AND attempts<?
+                     AND (status='PENDING' OR (status='PROCESSING' AND lease_until<=?))""",
+                (
+                    now + 2 * MINUTE,
+                    token,
+                    now,
+                    source_id,
+                    destination_id,
+                    local_date,
+                    now,
+                    MAX_ATTEMPTS,
+                    now,
+                ),
+            )
+            if not cursor.rowcount:
+                return None
+            return await (
+                await db.execute(
+                    "SELECT * FROM course_daily_announcements WHERE lease_token=?", (token,)
+                )
+            ).fetchone()
+
+    async def _finish_daily(self, row, status: str, *, message_id=None, error=None) -> None:
+        if status == "PENDING" and int(row["attempts"]) >= MAX_ATTEMPTS:
+            status = "FAILED"
+        await self.database.execute(
+            """UPDATE course_daily_announcements
+               SET status=?,message_id=COALESCE(?,message_id),last_error=?,available_at=?,
+                   lease_until=NULL,lease_token=NULL,updated_at=?
+               WHERE id=? AND status='PROCESSING' AND lease_token=?""",
+            (
+                status,
+                message_id,
+                error,
+                self.clock() + MINUTE,
+                self.clock(),
+                row["id"],
+                row["lease_token"],
+            ),
+        )
+
+    async def _renew_daily_lease(self, row, channel_id: int) -> bool:
+        now = self.clock()
+        async with self.database.transaction() as db:
+            cursor = await db.execute(
+                """UPDATE course_daily_announcements
+                   SET channel_id=?,lease_until=?,updated_at=?
+                   WHERE id=? AND status='PROCESSING' AND lease_token=?""",
+                (channel_id, now + 2 * MINUTE, now, row["id"], row["lease_token"]),
+            )
+            return bool(cursor.rowcount)
+
+    def _daily_embeds(self, source, classes, local_date: str, marker: str) -> list[discord.Embed]:
+        date_label = datetime.strptime(local_date, "%Y-%m-%d").strftime("%d/%m/%Y")
+        if not classes:
+            embed = branded_embed(
+                self.branding,
+                title="🪖 CHOQUE • ORDEM DE INSTRUÇÃO DO DIA",
+                description=f"**DATA OPERACIONAL:** {date_label}\n\n"
+                "Nenhum curso está programado para hoje. Permaneça atento às novas ordens.",
+            )
+            embed.add_field(
+                name="🔗 Discord de cursos", value=COURSE_DISCORD_INVITE_URL, inline=False
+            )
+            embed.set_footer(text=f"{marker} • parte 1")
+            return [embed]
+
+        embeds: list[discord.Embed] = []
+        for index in range(0, len(classes), DAILY_COURSES_PER_EMBED):
+            chunk = classes[index : index + DAILY_COURSES_PER_EMBED]
+            page = index // DAILY_COURSES_PER_EMBED + 1
+            total_pages = (len(classes) + DAILY_COURSES_PER_EMBED - 1) // DAILY_COURSES_PER_EMBED
+            embed = branded_embed(
+                self.branding,
+                title="🪖 CHOQUE • ORDEM DE INSTRUÇÃO DO DIA",
+                description=f"**DATA OPERACIONAL:** {date_label}\n"
+                f"**MISSÕES DE INSTRUÇÃO:** {len(classes)}"
+                + (f" • **PARTE {page}/{total_pages}**" if total_pages > 1 else "")
+                + "\n\nApresente-se com antecedência e acompanhe possíveis alterações no cronograma.",
+            )
+            for position, cls in enumerate(chunk, start=index + 1):
+                at = int(cls["scheduled_at"]) // 1000
+                details = [
+                    f"🕒 **Horário:** <t:{at}:F> • <t:{at}:R>",
+                    "🎖️ **Aplicador:** "
+                    + str(cls["instructor_name"] or "Aguardando confirmação")[:220],
+                    "🛡️ **Auxiliar:** "
+                    + str(cls["auxiliary_name"] or "Aguardando confirmação")[:220],
+                ]
+                voice_id = cls["voice_channel_id"]
+                if voice_id and source.get_channel(int(voice_id)) is not None:
+                    details.append(
+                        f"📍 **Sala de instrução:** https://discord.com/channels/{source.id}/{int(voice_id)}"
+                    )
+                embed.add_field(
+                    name=f"🎯 MISSÃO {position:02d} • {str(cls['course_name'])[:120]}",
+                    value="\n".join(details)[:700],
+                    inline=False,
+                )
+            embed.add_field(
+                name="🔗 Discord de cursos", value=COURSE_DISCORD_INVITE_URL, inline=False
+            )
+            embed.set_footer(text=f"{marker} • parte {page}")
+            embeds.append(embed)
+        return embeds
+
+    async def _deliver_daily(
+        self,
+        bot,
+        source,
+        channel,
+        role,
+        row,
+        start: int,
+        end: int,
+    ) -> None:
+        marker = f"Ordem diária {row['local_date']} • aviso #{row['id']}"
+        try:
+            if row["channel_id"] and int(row["channel_id"]) != channel.id:
+                previous = channel.guild.get_channel(int(row["channel_id"]))
+                if previous is not None:
+                    await self._finish_daily(row, "FAILED", error="destination_changed")
+                    return
+            if not await self._renew_daily_lease(row, channel.id):
+                return
+
+            if row["payload_json"]:
+                snapshot = json.loads(str(row["payload_json"]))
+                embeds = [discord.Embed.from_dict(item) for item in snapshot["embeds"]]
+                has_courses = bool(snapshot["has_courses"])
+            else:
+                classes = await self._classes_for_day(source.id, start, end)
+                embeds = self._daily_embeds(source, classes, str(row["local_date"]), marker)
+                has_courses = bool(classes)
+                snapshot_json = json.dumps(
+                    {
+                        "has_courses": has_courses,
+                        "embeds": [embed.to_dict() for embed in embeds],
+                    },
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+                await self.database.execute(
+                    """UPDATE course_daily_announcements SET channel_id=?,payload_json=?
+                       WHERE id=? AND lease_token=?""",
+                    (channel.id, snapshot_json, row["id"], row["lease_token"]),
+                )
+
+            markers = {embed.footer.text for embed in embeds}
+            recovered: dict[str, int] = {}
+            if int(row["attempts"]) > 1 and row["channel_id"]:
+                history_count = 0
+                oldest = None
+                async for message in channel.history(limit=100):
+                    history_count += 1
+                    oldest = message
+                    if message.author.id != bot.user.id:
+                        continue
+                    for embed in message.embeds:
+                        footer = embed.footer.text
+                        if footer in markers:
+                            recovered[str(footer)] = int(message.id)
+                if (
+                    history_count == 100
+                    and (
+                        oldest is None
+                        or int(oldest.created_at.timestamp() * 1000) >= int(row["created_at"])
+                    )
+                    and len(recovered) < len(embeds)
+                ):
+                    await self._finish_daily(row, "FAILED", error="delivery_recovery_history_bound")
+                    LOGGER.warning("Daily course announcement recovery ambiguous id=%s", row["id"])
+                    return
+
+            message_ids = dict(recovered)
+            for page, embed in enumerate(embeds, start=1):
+                footer = str(embed.footer.text)
+                if footer in recovered:
+                    continue
+                if not await self._renew_daily_lease(row, channel.id):
+                    return
+                mention_role = has_courses and page == 1
+                message = await asyncio.wait_for(
+                    channel.send(
+                        content=f"━━━━━━━━━━━━  **ORDEM DO DIA • {page}/{len(embeds)}**  ━━━━━━━━━━━━"
+                        + (f"\n<@&{role.id}>" if mention_role else ""),
+                        embed=embed,
+                        allowed_mentions=discord.AllowedMentions(
+                            everyone=False,
+                            users=False,
+                            roles=[role] if mention_role else [],
+                            replied_user=False,
+                        ),
+                    ),
+                    timeout=20,
+                )
+                message_ids[footer] = int(message.id)
+                await self.database.execute(
+                    """UPDATE course_daily_announcements
+                       SET message_ids_json=?,lease_until=?,updated_at=?
+                       WHERE id=? AND lease_token=?""",
+                    (
+                        json.dumps(message_ids, ensure_ascii=False, separators=(",", ":")),
+                        self.clock() + 2 * MINUTE,
+                        self.clock(),
+                        row["id"],
+                        row["lease_token"],
+                    ),
+                )
+            final_message_id = message_ids.get(str(embeds[-1].footer.text))
+            await self._finish_daily(row, "SENT", message_id=final_message_id)
+        except (discord.DiscordException, TimeoutError, OSError) as exc:
+            if isinstance(exc, discord.NotFound):
+                self._deleted_channels.add(channel.id)
+                self._channels.pop(channel.guild.id, None)
+                await self.database.execute(
+                    """UPDATE course_daily_announcements SET channel_id=NULL
+                       WHERE id=? AND lease_token=?""",
+                    (row["id"], row["lease_token"]),
+                )
+            await self._finish_daily(row, "PENDING", error=type(exc).__name__)
+            LOGGER.warning(
+                "Daily course announcement deferred id=%s error=%s",
+                row["id"],
+                type(exc).__name__,
+            )
 
     def _eligible(self, cls, scheduled_at: int, offset: int) -> bool:
         if cls is None:
@@ -233,6 +526,7 @@ class CourseStartReminders:
             embed.add_field(
                 name="Auxiliar", value=str(cls["auxiliary_name"] or "Aguardando confirmação")[:1024]
             )
+            embed.add_field(name="Discord de cursos", value=COURSE_DISCORD_INVITE_URL, inline=False)
             schedule_id = await self.settings.get(source.id, "course_schedule_channel_id")
             if schedule_id and source.get_channel(int(schedule_id)) is not None:
                 embed.add_field(
@@ -275,7 +569,13 @@ class CourseStartReminders:
             )
 
     async def dispatch(self, bot, source_guild) -> None:
-        if not await self.settings.get(source_guild.id, "course_start_reminders_enabled", False):
+        start_enabled = bool(
+            await self.settings.get(source_guild.id, "course_start_reminders_enabled", False)
+        )
+        daily_enabled = bool(
+            await self.settings.get(source_guild.id, "course_daily_announcements_enabled", False)
+        )
+        if not (start_enabled or daily_enabled):
             return
         async with self._lock:
             source_id = source_guild.id
@@ -302,6 +602,44 @@ class CourseStartReminders:
             if channel is None:
                 return
             now = self.clock()
+            if daily_enabled:
+                try:
+                    timezone_name = str(
+                        await self.settings.get(source_id, "timezone", DEFAULT_TIMEZONE)
+                        or DEFAULT_TIMEZONE
+                    )
+                    daily = self._daily_context(timezone_name)
+                    if daily is not None:
+                        local_date, day_start, day_end, resolved_timezone = daily
+                        await self.database.execute(
+                            """UPDATE course_daily_announcements
+                               SET status='FAILED',updated_at=?,lease_until=NULL,lease_token=NULL,
+                                   last_error='attempt_limit'
+                               WHERE guild_id=? AND status='PROCESSING' AND attempts>=?
+                                 AND lease_until<=?""",
+                            (now, source_id, MAX_ATTEMPTS, now),
+                        )
+                        daily_row = await self._claim_daily(
+                            source_id, main_id, local_date, resolved_timezone
+                        )
+                        if daily_row is not None:
+                            await self._deliver_daily(
+                                bot,
+                                source_guild,
+                                channel,
+                                role,
+                                daily_row,
+                                day_start,
+                                day_end,
+                            )
+                except Exception:
+                    # A daily bulletin fault must not interrupt the private
+                    # staffing queue or the 60/30/5 minute reminders.
+                    LOGGER.exception(
+                        "Daily course announcement dispatch failed guild=%s", source_id
+                    )
+            if not start_enabled:
+                return
             await self.database.execute(
                 """UPDATE course_start_reminders SET status='FAILED',updated_at=?,
                           lease_until=NULL,lease_token=NULL,last_error='attempt_limit'

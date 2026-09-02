@@ -1,5 +1,19 @@
 # PROJECT HANDOFF
 
+## Ordem diária de cursos — validada localmente em 2026-09-02
+
+- A migration 82 registra uma ordem diária por data local, com snapshot paginado e recuperação
+  durável. O worker existente envia a partir de 00:01 e recupera uma indisponibilidade no mesmo dia.
+- O boletim apresenta todas as turmas ativas do dia, horário, aplicador, auxiliar e sala quando
+  configurada. O link `https://discord.gg/KxjZ5agWak` aparece em cada página e nos avisos 60/30/5.
+- Paginação, lease renovável, marcadores e proteção de canal foram testados com concorrência,
+  restart, envio antes do commit, falha parcial e 51 turmas. Falha do boletim não interrompe filas.
+- A flag `course_daily_announcements_enabled` é independente e segue false até ser habilitada
+  explicitamente apenas na origem REC2 durante a publicação.
+- Gates locais: 33 testes focados, 82 relacionados, 746 Python, 106 Web, check migration 82,
+  Ruff, compilação, lint, typecheck, build, diff-check e revisão independente. Sem deploy neste
+  checkpoint; `uv.lock` e artefatos temporários continuam fora do corte.
+
 ## Convocações encerradas no horário e avisos pré-curso — produção em 2026-09-02
 
 - Correção `4e94519`, promovida pela PR `#29`; `main` e `Desenvolvimento` alinhadas no merge

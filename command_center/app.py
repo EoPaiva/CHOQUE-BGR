@@ -535,6 +535,7 @@ class PromotionRuleBody(StrictBody):
 class DecisionBody(StrictBody):
     approved: bool
     reason: str = Field(min_length=3, max_length=500)
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 class RankChangeBody(StrictBody):
@@ -567,6 +568,7 @@ class RegistrationGateDecisionBody(StrictBody):
     reason: str = Field(min_length=3, max_length=500)
     bgr_id: str | None = Field(default=None, min_length=1, max_length=32)
     member_id: int | None = Field(default=None, ge=1)
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 class RegistrationGateReactivationBody(StrictBody):
@@ -3004,12 +3006,14 @@ async def registration_gate_decision(
             reviewer_id=actor.discord_id,
             reason=body.reason,
             discord_nick=str(record["mta_nick"] or f"Discord {record['discord_id']}"),
+            expected_version=body.expected_version,
         )
     elif action == "DENY":
         result = await services.registration_gate.reject(
             registration_id,
             reviewer_id=actor.discord_id,
             reason=body.reason,
+            expected_version=body.expected_version,
         )
     elif action == "CORRECT_ID":
         if not body.bgr_id:
@@ -3019,6 +3023,7 @@ async def registration_gate_decision(
             bgr_id=body.bgr_id,
             reviewer_id=actor.discord_id,
             reason=body.reason,
+            expected_version=body.expected_version,
         )
     elif action == "LINK_EXISTING":
         if not body.member_id:
@@ -3034,6 +3039,7 @@ async def registration_gate_decision(
             member_id=body.member_id,
             reviewer_id=actor.discord_id,
             reason=body.reason,
+            expected_version=body.expected_version,
         )
     else:
         raise HTTPException(422, "Ação de Portaria não suportada.")
@@ -3386,12 +3392,14 @@ async def decide_inbox_item(
                 reviewer_id=actor.discord_id,
                 reason=body.reason,
                 discord_nick=str(registration["mta_nick"] or "Membro BGR"),
+                expected_version=body.expected_version,
             )
         else:
             result = await services.registration_gate.reject(
                 item_id,
                 reviewer_id=actor.discord_id,
                 reason=body.reason,
+                expected_version=body.expected_version,
             )
     elif normalized == "REGISTRATION_ACCESS":
         require_permission(actor, "registration.manage")

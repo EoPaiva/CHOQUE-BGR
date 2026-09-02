@@ -1116,7 +1116,7 @@ class WebActionWorker:
             """,
             (guild_id, discord_id),
         )
-        if not record:
+        if not record or (record["last_reset_at"] is not None and record["status"] != "REGISTERED"):
             return
         now = utc_now_ms()
         next_status = "SYNCED" if success else "FAILED"
@@ -1128,11 +1128,12 @@ class WebActionWorker:
             return
         event = "REGISTRATION_ACCESS_GRANTED" if success else "REGISTRATION_SYNC_FAILED"
         async with self.database.transaction() as connection:
-            await connection.execute(
+            updated = await connection.execute(
                 """
                 UPDATE registration_gate_records
                 SET sync_status=?, sync_error=?, last_attempt_at=?,
-                    version=version+1, updated_at=? WHERE id=?
+                    version=version+1, updated_at=? WHERE id=? AND version=?
+                    AND (last_reset_at IS NULL OR status='REGISTERED')
                 """,
                 (
                     next_status,
@@ -1140,8 +1141,11 @@ class WebActionWorker:
                     now,
                     now,
                     record["id"],
+                    record["version"],
                 ),
             )
+            if updated.rowcount != 1:
+                return
             await connection.execute(
                 """
                 INSERT INTO registration_gate_events(

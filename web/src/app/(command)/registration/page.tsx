@@ -74,6 +74,7 @@ export default async function RegistrationGatePage() {
         { key: "conflict_code", label: "DIVERGÊNCIA", render: (row) => label(row.conflict_code ?? "NONE") },
         { key: "action", label: "DECISÃO", render: (row) => <form action={decideRegistrationGate} className="table-action-stack">
           <input name="registrationId" type="hidden" value={String(row.id)} />
+          <input name="expectedVersion" type="hidden" value={String(row.version)} />
           <select defaultValue={row.conflict_member_id ? "LINK_EXISTING" : "APPROVE"} name="action">
             <option value="APPROVE">Aprovar novo membro</option>
             <option value="LINK_EXISTING">Vincular perfil existente</option>

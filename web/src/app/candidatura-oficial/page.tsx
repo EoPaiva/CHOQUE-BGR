@@ -39,6 +39,11 @@ type Eligibility = {
   valid_hours_ms: number;
   minimum_valid_hours_ms: number;
   resubmit_after: number | null;
+  formation?: {
+    unit: { code: string; display_name: string } | null;
+    missing_courses: string[];
+    required_courses: string[];
+  };
 };
 
 type ApplicationDetail = {
@@ -61,6 +66,8 @@ const missingLabels: Record<string, string> = {
   PATENTE: "A patente mínima é Soldado.",
   HORAS: "Complete cinco horas válidas de serviço.",
   COOLDOWN: "Aguarde o período de reaplicação informado abaixo.",
+  UNIDADE_ATIVA: "É necessário estar ingressado e ativo em uma unidade da CHOQUE.",
+  CURSOS_COMPLETOS: "Conclua todos os cursos atuais antes de realizar o Oficialato.",
 };
 
 function applicationStatus(status: string) {
@@ -104,6 +111,7 @@ export default async function OfficerApplicationPage() {
 
   const application = current?.application;
   const editable = application?.status === "DRAFT" || application?.status === "RETURNED";
+  const formationMissing = eligibility.missing.some((item) => item === "UNIDADE_ATIVA" || item === "CURSOS_COMPLETOS");
   const answers = new Map(current?.answers.map((item) => [item.question_number, item.answer_text ?? ""]));
 
   return <main className="recruitment-shell officer-application-shell">
@@ -120,11 +128,13 @@ export default async function OfficerApplicationPage() {
       </div>
       <aside className="enlistment-brief">
         <span className="enlistment-serial">ELEGIBILIDADE</span>
-        <h2>{eligibility.eligible || application ? "Requisitos conferidos" : "Requisitos pendentes"}</h2>
+        <h2>{eligibility.eligible ? "Requisitos conferidos" : "Requisitos pendentes"}</h2>
         <ul>
           <li><CheckCircle2 size={15} /> Patente atual: {eligibility.rank_name ?? "não identificada"}</li>
           <li><Clock3 size={15} /> Horas válidas: {duration(eligibility.valid_hours_ms)}</li>
           <li><ShieldCheck size={15} /> Mínimo: {eligibility.minimum_rank_name} + {duration(eligibility.minimum_valid_hours_ms)}</li>
+          <li><ShieldCheck size={15} /> Unidade: {eligibility.formation?.unit?.display_name ?? "ingresso ativo obrigatório"}</li>
+          <li><CheckCircle2 size={15} /> Todos os cursos atuais concluídos são obrigatórios.</li>
         </ul>
       </aside>
     </section>
@@ -136,9 +146,10 @@ export default async function OfficerApplicationPage() {
         <form action={startOfficerApplication}><button className="button button-primary" type="submit">Iniciar 30 perguntas <ArrowRight size={16} /></button></form>
       </div> : null}
 
-      {!application && !eligibility.eligible ? <div className="candidate-blocked">
-        <strong>A candidatura ainda não pode ser iniciada</strong>
+      {(!application && !eligibility.eligible) || (editable && formationMissing) ? <div className="candidate-blocked">
+        <strong>{application ? "Regularize os requisitos para continuar; suas respostas permanecem salvas." : "A candidatura ainda não pode ser iniciada"}</strong>
         {eligibility.missing.map((item) => <p key={item}>{missingLabels[item] ?? item}</p>)}
+        {eligibility.formation?.missing_courses.length ? <p>Cursos pendentes: {eligibility.formation.missing_courses.join(", ")}.</p> : null}
         {eligibility.resubmit_after ? <p>Nova tentativa a partir de {new Date(eligibility.resubmit_after).toLocaleString("pt-BR")}.</p> : null}
       </div> : null}
 
@@ -148,7 +159,7 @@ export default async function OfficerApplicationPage() {
         {current?.conditions.map((condition) => <div key={condition.condition_text}><strong>Condição</strong><p>{condition.condition_text}</p></div>)}
       </div> : null}
 
-      {application && editable ? <form action={saveOfficerDraft} className="officer-questionnaire">
+      {application && editable && !formationMissing ? <form action={saveOfficerDraft} className="officer-questionnaire">
         <input type="hidden" name="applicationId" value={application.id} />
         <header><span className="technical-index">QUESTIONÁRIO / V{questionnaire.version_number}</span><h2>{questionnaire.title}</h2><p>Responda com exemplos, critérios e justificativas. Cada resposta aceita de 20 a 4.000 caracteres.</p></header>
         {questionnaire.questions.map((question) => <label className="officer-question" key={question.id}>

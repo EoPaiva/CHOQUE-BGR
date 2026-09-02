@@ -278,7 +278,8 @@ def build_registration_directory_record_embed(bot: ChoqueBot, record) -> discord
         name="Regra de segurança",
         value=(
             "**Desativar** revoga o acesso sem excluir dados. **Reabrir** devolve o cadastro "
-            "à Portaria para nova análise humana."
+            "à Portaria para nova análise humana. **Zerar cadastro** limpa a ficha para "
+            "novo preenchimento, preservando membro, cargos e todo o histórico."
         ),
         inline=False,
     )
@@ -612,6 +613,51 @@ class RegistrationDirectoryActionView(AdminView):
             view=RegistrationDirectoryView(result),
         )
 
+    @discord.ui.button(label="Zerar cadastro", emoji="🧹", style=discord.ButtonStyle.danger, row=1)
+    async def reset(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await require_registration_permission(interaction, "registration.directory.manage")
+        record = await get_bot(interaction).services.registration_gate.directory_record(self.registration_id)
+        if not record or int(record["guild_id"]) != interaction.guild.id:
+            raise NotFoundError("Cadastro não encontrado neste servidor.")
+        await interaction.response.send_modal(RegistrationDirectoryResetModal(record))
+
+
+class RegistrationDirectoryResetModal(ErrorModal, title="Zerar ficha • histórico preservado"):
+    reason = discord.ui.TextInput(
+        label="Motivo obrigatório", style=discord.TextStyle.paragraph, min_length=3, max_length=500
+    )
+    confirmation = discord.ui.TextInput(label="Digite ZERAR para confirmar", min_length=5, max_length=5)
+
+    def __init__(self, record) -> None:
+        super().__init__()
+        self.registration_id = int(record["id"])
+        self.guild_id = int(record["guild_id"])
+        self.expected_version = int(record["version"])
+        self.reason.placeholder = f"Cadastro {self.registration_id} • Discord {record['discord_id']}"
+        self.confirmation.placeholder = "ZERAR"
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        actor = await require_registration_permission(interaction, "registration.directory.manage")
+        if interaction.guild.id != self.guild_id:
+            raise NotFoundError("Cadastro não encontrado neste servidor.")
+        if str(self.confirmation).strip().upper() != "ZERAR":
+            raise ValidationError("Digite ZERAR exatamente para confirmar.")
+        await interaction.response.defer(ephemeral=True)
+        bot = get_bot(interaction)
+        await bot.services.registration_gate.reset_for_new_registration(
+            self.guild_id, self.registration_id, actor_id=actor.id,
+            expected_version=self.expected_version, reason=str(self.reason),
+        )
+        await interaction.edit_original_response(
+            content="🧹 Ficha zerada. Use **Realizar cadastro** para informar Nick e ID novamente. "
+                    "Histórico, cargos, horas, cursos e punições foram preservados; "
+                    "o novo preenchimento de um membro existente exige revisão humana.",
+            embed=build_registration_directory_record_embed(
+                bot, await bot.services.registration_gate.directory_record(self.registration_id)
+            ),
+            view=RegistrationDirectoryActionView(self.registration_id, query="", page=0),
+        )
+
 
 class RegistrationDirectoryEditModal(ErrorModal, title="Editar cadastro"):
     mta_nick = discord.ui.TextInput(label="Nick BGR", min_length=1, max_length=64)
@@ -799,7 +845,7 @@ class GateRegistrationSelect(discord.ui.Select):
         await interaction.response.edit_message(
             content=None,
             embed=embed,
-            view=GateRegistrationDecisionView(int(record["id"])),
+            view=GateRegistrationDecisionView(int(record["id"]), expected_version=int(record["version"])),
         )
 
 
@@ -810,15 +856,16 @@ class GateRegistrationListView(AdminView):
 
 
 class GateRegistrationDecisionView(AdminView):
-    def __init__(self, registration_id: int) -> None:
+    def __init__(self, registration_id: int, *, expected_version: int | None = None) -> None:
         super().__init__(timeout=300)
         self.registration_id = registration_id
+        self.expected_version = expected_version
 
     @discord.ui.button(label="Aprovar cadastro", emoji="✅", style=discord.ButtonStyle.success)
     async def approve(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.review")
         await interaction.response.send_modal(
-            GateApprovalModal(self.registration_id, action="APPROVE")
+            GateApprovalModal(self.registration_id, action="APPROVE", expected_version=self.expected_version)
         )
 
     @discord.ui.button(label="Vincular perfil", emoji="🔗", style=discord.ButtonStyle.primary)
@@ -826,20 +873,20 @@ class GateRegistrationDecisionView(AdminView):
         await require_registration_permission(interaction, "registration.review")
         await interaction.response.send_message(
             "Selecione o usuário Discord que corresponde ao perfil existente:",
-            view=GateLinkMemberView(self.registration_id),
+            view=GateLinkMemberView(self.registration_id, expected_version=self.expected_version),
             ephemeral=True,
         )
 
     @discord.ui.button(label="Corrigir ID", emoji="✏️", style=discord.ButtonStyle.secondary)
     async def correct(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.review")
-        await interaction.response.send_modal(GateCorrectIdModal(self.registration_id))
+        await interaction.response.send_modal(GateCorrectIdModal(self.registration_id, expected_version=self.expected_version))
 
     @discord.ui.button(label="Negar", emoji="⛔", style=discord.ButtonStyle.danger)
     async def deny(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.review")
         await interaction.response.send_modal(
-            GateApprovalModal(self.registration_id, action="DENY")
+            GateApprovalModal(self.registration_id, action="DENY", expected_version=self.expected_version)
         )
 
 
@@ -848,10 +895,11 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
         label="Motivo obrigatório", style=discord.TextStyle.paragraph, max_length=500
     )
 
-    def __init__(self, registration_id: int, *, action: str) -> None:
+    def __init__(self, registration_id: int, *, action: str, expected_version: int | None = None) -> None:
         super().__init__()
         self.registration_id = registration_id
         self.action = action
+        self.expected_version = expected_version
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -877,6 +925,7 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
                     member_id=int(record["member_id"]),
                     reviewer_id=actor.id,
                     reason=str(self.reason),
+                    expected_version=self.expected_version,
                 )
             else:
                 updated = await bot.services.registration_gate.approve_new_member(
@@ -884,6 +933,7 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
                     reviewer_id=actor.id,
                     reason=str(self.reason),
                     discord_nick=target.display_name,
+                    expected_version=self.expected_version,
                 )
             gate_cog = bot.get_cog("RegistrationGateSystem")
             synced = bool(
@@ -898,7 +948,8 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
             )
         else:
             updated = await bot.services.registration_gate.reject(
-                self.registration_id, reviewer_id=actor.id, reason=str(self.reason)
+                self.registration_id, reviewer_id=actor.id, reason=str(self.reason),
+                expected_version=self.expected_version,
             )
             target = actor.guild.get_member(int(updated["discord_id"]))
             gate_cog = bot.get_cog("RegistrationGateSystem")
@@ -919,9 +970,10 @@ class GateCorrectIdModal(ErrorModal, title="Corrigir ID BGR"):
     bgr_id = discord.ui.TextInput(label="Novo ID BGR", min_length=1, max_length=32)
     reason = discord.ui.TextInput(label="Motivo", style=discord.TextStyle.paragraph, max_length=500)
 
-    def __init__(self, registration_id: int) -> None:
+    def __init__(self, registration_id: int, *, expected_version: int | None = None) -> None:
         super().__init__()
         self.registration_id = registration_id
+        self.expected_version = expected_version
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -932,6 +984,7 @@ class GateCorrectIdModal(ErrorModal, title="Corrigir ID BGR"):
             bgr_id=str(self.bgr_id),
             reviewer_id=actor.id,
             reason=str(self.reason),
+            expected_version=self.expected_version,
         )
         gate_cog = bot.get_cog("RegistrationGateSystem")
         if gate_cog and hasattr(gate_cog, "publish_registration_for_review"):
@@ -945,9 +998,10 @@ class GateCorrectIdModal(ErrorModal, title="Corrigir ID BGR"):
 
 
 class GateLinkMemberSelect(discord.ui.UserSelect):
-    def __init__(self, registration_id: int) -> None:
+    def __init__(self, registration_id: int, *, expected_version: int | None = None) -> None:
         super().__init__(placeholder="Selecione o perfil Discord", min_values=1, max_values=1)
         self.registration_id = registration_id
+        self.expected_version = expected_version
 
     async def callback(self, interaction: discord.Interaction) -> None:
         actor = await require_registration_permission(interaction, "registration.review")
@@ -956,14 +1010,14 @@ class GateLinkMemberSelect(discord.ui.UserSelect):
         if not member:
             raise NotFoundError("O usuário selecionado não possui perfil de membro existente.")
         await interaction.response.send_modal(
-            GateLinkReasonModal(self.registration_id, int(member["id"]))
+            GateLinkReasonModal(self.registration_id, int(member["id"]), expected_version=self.expected_version)
         )
 
 
 class GateLinkMemberView(AdminView):
-    def __init__(self, registration_id: int) -> None:
+    def __init__(self, registration_id: int, *, expected_version: int | None = None) -> None:
         super().__init__(timeout=300)
-        self.add_item(GateLinkMemberSelect(registration_id))
+        self.add_item(GateLinkMemberSelect(registration_id, expected_version=expected_version))
 
 
 class GateLinkReasonModal(ErrorModal, title="Vincular identidade existente"):
@@ -971,10 +1025,11 @@ class GateLinkReasonModal(ErrorModal, title="Vincular identidade existente"):
         label="Motivo obrigatório", style=discord.TextStyle.paragraph, max_length=500
     )
 
-    def __init__(self, registration_id: int, member_id: int) -> None:
+    def __init__(self, registration_id: int, member_id: int, *, expected_version: int | None = None) -> None:
         super().__init__()
         self.registration_id = registration_id
         self.member_id = member_id
+        self.expected_version = expected_version
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -985,6 +1040,7 @@ class GateLinkReasonModal(ErrorModal, title="Vincular identidade existente"):
             member_id=self.member_id,
             reviewer_id=actor.id,
             reason=str(self.reason),
+            expected_version=self.expected_version,
         )
         target = actor.guild.get_member(int(record["discord_id"]))
         gate_cog = bot.get_cog("RegistrationGateSystem")

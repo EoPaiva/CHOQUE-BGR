@@ -108,6 +108,130 @@ async def test_reminders_route_to_main_and_mention_only_configured_member_role(r
     assert (row["guild_id"], row["destination_guild_id"], row["status"]) == (222, 111, "SENT")
 
 
+async def _assign_mention_staff(s):
+    primary = await s.courses.upsert_instructor(
+        222, 456, discord_id=501, display_name="Instrutor @everyone <@999999999999999999>"
+    )
+    auxiliary_ids = []
+    for discord_id in (502, 503):
+        profile = await s.courses.upsert_instructor(
+            222, 456, discord_id=discord_id, display_name=f"Auxiliar {discord_id}"
+        )
+        auxiliary_ids.append(profile["id"])
+        await s.db.execute(
+            "INSERT INTO course_class_auxiliaries VALUES (?, ?, 456, ?)",
+            (s.cls["id"], profile["id"], s.clock()),
+        )
+    await s.db.execute(
+        "UPDATE course_classes SET primary_instructor_id=?, auxiliary_instructor_id=? WHERE id=?",
+        (primary["id"], auxiliary_ids[0], s.cls["id"]),
+    )
+
+
+@pytest.mark.parametrize("daily", [False, True])
+async def test_notifies_real_staff_ids_including_multiple_auxiliaries(reminder_setup, daily):
+    s = reminder_setup
+    await _assign_mention_staff(s)
+    if daily:
+        s.clock.value = _local_timestamp(2026, 9, 2, 0, 1)
+        await _set_daily_class_count(s, 1)
+        await s.settings.set(222, "course_daily_announcements_enabled", True, 456)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    payload = s.sent[0][0]
+    assert set(payload["allowed_mentions"].to_dict()["users"]) == {501, 502, 503}
+    assert payload["allowed_mentions"].to_dict()["parse"] == []
+    for discord_id in (501, 502, 503):
+        assert payload["content"].count(f"<@{discord_id}>") == 1
+        assert f"<@{discord_id}>" in str(payload["embed"].to_dict())
+    assert "<@999999999999999999>" not in str(payload["embed"].to_dict())
+    assert "@everyone" not in str(payload["embed"].to_dict())
+    assert payload["allowed_mentions"].to_dict()["roles"] == [777]
+
+
+async def test_daily_staff_mentions_survive_retry_snapshot_and_are_not_duplicated(reminder_setup):
+    s = reminder_setup
+    await _assign_mention_staff(s)
+    s.clock.value = _local_timestamp(2026, 9, 2, 0, 1)
+    await _set_daily_class_count(s, 1)
+    await s.settings.set(222, "course_daily_announcements_enabled", True, 456)
+    normal_send = s.channel.send.side_effect
+    s.channel.send.side_effect = OSError("offline")
+    await s.reminders.dispatch(s.bot, s.source)
+    row = await s.db.fetchone("SELECT payload_json FROM course_daily_announcements")
+    assert set(json.loads(row["payload_json"])["staff_pages"][0]) == {501, 502, 503}
+    s.channel.send.side_effect = normal_send
+    s.clock.advance(MINUTE)
+    restarted = CourseStartReminders(s.db, s.settings, Branding(), clock=s.clock)
+    await restarted.dispatch(s.bot, s.source)
+    await restarted.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    assert set(s.sent[0][0]["allowed_mentions"].to_dict()["users"]) == {501, 502, 503}
+
+
+async def test_legacy_daily_snapshot_without_staff_ids_can_still_be_delivered(reminder_setup):
+    s = reminder_setup
+    s.clock.value = _local_timestamp(2026, 9, 2, 0, 1)
+    await _set_daily_class_count(s, 1)
+    await s.settings.set(222, "course_daily_announcements_enabled", True, 456)
+    normal_send = s.channel.send.side_effect
+    s.channel.send.side_effect = OSError("offline")
+    await s.reminders.dispatch(s.bot, s.source)
+    row = await s.db.fetchone("SELECT payload_json FROM course_daily_announcements")
+    snapshot = json.loads(row["payload_json"])
+    snapshot.pop("staff_pages")
+    await s.db.execute("UPDATE course_daily_announcements SET payload_json=?", (json.dumps(snapshot),))
+    s.channel.send.side_effect = normal_send
+    s.clock.advance(MINUTE)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    assert s.sent[0][0]["allowed_mentions"].to_dict()["users"] == []
+
+
+async def test_profile_from_another_guild_is_never_mentioned(reminder_setup):
+    s = reminder_setup
+    other = await s.courses.upsert_instructor(
+        333, 456, discord_id=999999999999999999, display_name="Outra guild"
+    )
+    await s.db.execute(
+        "UPDATE course_classes SET primary_instructor_id=?,auxiliary_instructor_id=? WHERE id=?",
+        (other["id"], other["id"], s.cls["id"]),
+    )
+    await s.db.execute(
+        "INSERT INTO course_class_auxiliaries VALUES (?, ?, 456, ?)",
+        (s.cls["id"], other["id"], s.clock()),
+    )
+    await s.reminders.dispatch(s.bot, s.source)
+    payload = s.sent[0][0]
+    assert payload["allowed_mentions"].to_dict()["users"] == []
+    assert payload["embed"].fields[0].value == "Aguardando confirmação"
+    assert payload["embed"].fields[1].value == "Aguardando confirmação"
+
+
+async def test_changed_team_is_retried_before_notifying_old_instructor(reminder_setup):
+    s = reminder_setup
+    await _assign_mention_staff(s)
+    normal_class = s.reminders._class
+    calls = 0
+
+    async def changed(*args):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            await s.db.execute("UPDATE course_classes SET primary_instructor_id=NULL WHERE id=?", (s.cls["id"],))
+        return await normal_class(*args)
+
+    s.reminders._class = changed
+    await s.reminders.dispatch(s.bot, s.source)
+    assert s.sent == []
+    assert (await s.db.fetchone("SELECT last_error FROM course_start_reminders"))[0] == "staff_changed"
+    s.clock.advance(MINUTE)
+    await s.reminders.dispatch(s.bot, s.source)
+    assert len(s.sent) == 1
+    assert "<@501>" not in s.sent[0][0]["content"]
+    assert set(s.sent[0][0]["allowed_mentions"].to_dict()["users"]) == {502, 503}
+
+
 async def test_three_windows_once_each_across_restart_and_class_version_change(reminder_setup):
     s = reminder_setup
     await s.reminders.dispatch(s.bot, s.source)
@@ -443,6 +567,9 @@ async def test_daily_order_waits_until_0001_and_lists_full_operational_team(remi
     payload = s.sent[0][0]
     assert payload["content"].endswith("<@&777>")
     assert payload["allowed_mentions"].to_dict()["roles"] == [777]
+    assert payload["allowed_mentions"].to_dict()["users"] == [501, 502]
+    assert payload["content"].count("<@501>") == 1
+    assert payload["content"].count("<@502>") == 1
     embed = payload["embed"]
     assert embed.title == "🪖 CHOQUE • ORDEM DE INSTRUÇÃO DO DIA"
     fields = "\n".join(f"{field.name}\n{field.value}" for field in embed.fields)
@@ -450,6 +577,8 @@ async def test_daily_order_waits_until_0001_and_lists_full_operational_team(remi
     assert "Operações Urbanas" in fields
     assert "Capitão Dantas" in fields
     assert "Sargento Garcia" in fields
+    assert "<@501>" in fields
+    assert "<@502>" in fields
     assert f"<t:{scheduled_at // 1000}:F>" in fields
     assert "https://discord.com/channels/222/555" in fields
     assert COURSE_DISCORD_INVITE_URL in fields

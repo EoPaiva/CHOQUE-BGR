@@ -139,7 +139,7 @@ class RegistrationGateService:
         if phase not in {"RESULT", "CLEANUP"}:
             raise ValueError("Fase de entrega inválida.")
         condition = (
-            "delivery_status='PENDING'"
+            "delivery_status='PENDING' AND status IN ('REGISTERED','BLOCKED') AND reviewed_at IS NOT NULL"
             if phase == "RESULT"
             else (
                 "status IN ('REGISTERED','BLOCKED') AND reviewed_at IS NOT NULL "
@@ -642,6 +642,8 @@ class RegistrationGateService:
                 (guild_id, discord_id),
             )
             current = await current_cursor.fetchone()
+            if current and current["last_reset_at"] is not None and current["status"] == "UNREGISTERED":
+                raise ConflictError("Ficha zerada: preencha Nick e ID novamente em Realizar cadastro.")
             if current and current["status"] in {"PENDING", "REQUIRES_REVIEW"}:
                 return current
             if current and current["status"] == "REGISTERED" and current["reviewed_at"]:
@@ -799,6 +801,91 @@ class RegistrationGateService:
                 deliver_immediately=False,
             )
         return await self.get(registration_id)
+
+    async def reset_for_new_registration(
+        self, guild_id: int, registration_id: int, *, actor_id: int,
+        expected_version: int, reason: str,
+    ):
+        """Clear only the Portaria form; the canonical member/history remain intact."""
+        reason = reason.strip()
+        if len(reason) < 3:
+            raise ValidationError("Informe o motivo para zerar o cadastro.")
+        now = utc_now_ms()
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                "SELECT * FROM registration_gate_records WHERE id=? AND guild_id=?",
+                (registration_id, guild_id),
+            )
+            record = await cursor.fetchone()
+            if not record:
+                raise NotFoundError("Cadastro não encontrado neste servidor.")
+            if int(record["version"]) != expected_version:
+                raise ConflictError("O cadastro mudou. Atualize a ficha antes de zerar.")
+            blocked = await connection.execute(
+                "SELECT 1 FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+                (guild_id, record["discord_id"]),
+            )
+            if await blocked.fetchone():
+                raise ConflictError("Blacklist ativa: zerar cadastro não libera novo ingresso.")
+            member = await self._member_by_discord(connection, guild_id, int(record["discord_id"]))
+            if member and member["status"] != "ACTIVE":
+                raise ConflictError("Membro inativo ou desligado: reset não reativa o vínculo.")
+            if record["last_reset_at"] and record["status"] == "UNREGISTERED":
+                return record
+            busy = await connection.execute(
+                """SELECT 1 FROM registration_delivery_claims WHERE registration_id=? AND claimed_at>=?
+                UNION ALL SELECT 1 FROM rank_registration_compliance
+                WHERE guild_id=? AND discord_id=? AND status='EXPIRING' LIMIT 1""",
+                (registration_id, now - RESULT_DELIVERY_CLAIM_TTL_MS, guild_id, record["discord_id"]),
+            )
+            if await busy.fetchone():
+                raise ConflictError("Há uma operação em andamento. Aguarde e atualize a ficha.")
+            await connection.execute(
+                """UPDATE registration_gate_records SET status='UNREGISTERED',
+                mta_nick=NULL,bgr_id=NULL,member_id=?,recruitment_application_id=NULL,
+                source='SYSTEM_RECONCILIATION',conflict_code='ADMIN_RESET',conflict_member_id=NULL,
+                sync_status='NOT_REQUIRED',sync_error=NULL,idempotency_key=NULL,
+                submitted_at=NULL,completed_at=NULL,reviewed_at=NULL,reviewed_by=NULL,review_reason=NULL,
+                review_channel_id=NULL,review_message_id=NULL,result_channel_id=NULL,result_message_id=NULL,
+                delivery_status='PENDING',last_attempt_at=NULL,last_reset_at=?,version=version+1,updated_at=?
+                WHERE id=? AND guild_id=? AND version=?""",
+                (member["id"] if member else None, now, now, registration_id, guild_id, expected_version),
+            )
+            await connection.execute(
+                "DELETE FROM registration_delivery_claims WHERE registration_id=?", (registration_id,),
+            )
+            if member:
+                await connection.execute(
+                    """UPDATE rank_registration_compliance SET status='CANCELLED',
+                    completed_at=?,completion_reason='ADMIN_RESET_PRESERVED_MEMBER',updated_at=?
+                    WHERE guild_id=? AND discord_id=? AND status='PENDING'""",
+                    (now, now, guild_id, record["discord_id"]),
+                )
+            await self._event(
+                connection, guild_id=guild_id, registration_id=registration_id,
+                event_type="REGISTRATION_RECONCILED", actor_id=actor_id,
+                source="SYSTEM_RECONCILIATION", metadata={"operation": "ADMIN_RESET"},
+            )
+            await self.audit.record(
+                guild_id, "REGISTRATION_RESET_FOR_NEW_SUBMISSION", actor_id=actor_id,
+                target_id=int(record["discord_id"]), before=dict(record),
+                after={"registration_id": registration_id, "status": "UNREGISTERED",
+                       "member_id": member["id"] if member else None, "history_preserved": True},
+                reason=reason, connection=connection, deliver_immediately=False,
+            )
+        return await self.get(registration_id)
+
+    async def reset_preserves_member_access(self, guild_id: int, discord_id: int) -> bool:
+        """A form reset is not dismissal, role revocation or a new 72-hour debt."""
+        row = await self.database.fetchone(
+            """SELECT 1 FROM registration_gate_records r JOIN members m ON m.id=r.member_id
+            AND m.guild_id=r.guild_id AND m.discord_id=r.discord_id AND m.status='ACTIVE'
+            WHERE r.guild_id=? AND r.discord_id=? AND r.last_reset_at IS NOT NULL
+              AND r.status IN ('UNREGISTERED','PENDING','REQUIRES_REVIEW')
+              AND NOT EXISTS (SELECT 1 FROM member_blacklists b WHERE b.guild_id=r.guild_id
+                  AND b.discord_id=r.discord_id AND b.status='ACTIVE')""", (guild_id, discord_id),
+        )
+        return row is not None
 
     async def reactivate_by_discord_id(
         self,
@@ -1255,6 +1342,8 @@ class RegistrationGateService:
             )
             if not rank and not is_companion:
                 return None, False
+            if await self.reset_preserves_member_access(guild_id, discord_id):
+                return None, False
             role_name = str(rank["name"]) if rank else "Companheiro de Farda"
             approved_cursor = await connection.execute(
                 """
@@ -1563,6 +1652,8 @@ class RegistrationGateService:
             row = await cursor.fetchone()
             if not row or row["status"] != "PENDING" or int(row["due_at"]) > now:
                 return None
+            if await self.reset_preserves_member_access(int(row["guild_id"]), int(row["discord_id"])):
+                return None
             approved_cursor = await connection.execute(
                 """
                 SELECT 1 FROM registration_gate_records
@@ -1836,6 +1927,11 @@ class RegistrationGateService:
                 conflict_code = "BGR_ID_ALREADY_LINKED"
                 conflict_member_id = int(conflicting_member["id"])
                 event_type = "REGISTRATION_REVIEW_REQUIRED"
+            elif current and current["last_reset_at"] is not None:
+                # A cleared form must not silently recover the old REC nick/ID.
+                status = "REQUIRES_REVIEW"
+                conflict_code = "RESET_REVIEW_REQUIRED"
+                event_type = "REGISTRATION_REVIEW_REQUIRED"
             elif recruitment:
                 recruitment_id = int(recruitment["id"])
                 expected_id = str(recruitment["bgr_id"] or "").strip()
@@ -2034,6 +2130,11 @@ class RegistrationGateService:
                 )
             member = await self._member_by_discord(connection, guild_id, discord_id)
             recruitment = await self._recruitment_by_discord(connection, guild_id, discord_id)
+            current = await self.status(guild_id, discord_id)
+            if (current and current["last_reset_at"] is not None
+                    and current["status"] in {"UNREGISTERED", "PENDING", "REQUIRES_REVIEW"}
+                    and (member is None or member["status"] == "ACTIVE")):
+                return current
             if member and member["status"] == "ACTIVE":
                 status = "REGISTERED"
                 tier = self._tier_for_member(member)
@@ -2120,6 +2221,12 @@ class RegistrationGateService:
             )
         return await self.status(guild_id, discord_id)
 
+    @staticmethod
+    def _check_review_version(record, expected_version: int | None) -> None:
+        if ((record["last_reset_at"] is not None and expected_version is None)
+                or (expected_version is not None and int(record["version"]) != expected_version)):
+            raise ConflictError("A ficha mudou. Abra a fila novamente e revise o cadastro atual.")
+
     async def approve_new_member(
         self,
         registration_id: int,
@@ -2127,6 +2234,7 @@ class RegistrationGateService:
         reviewer_id: int,
         reason: str,
         discord_nick: str,
+        expected_version: int | None = None,
     ):
         if not reason.strip():
             raise ValidationError("Informe o motivo da aprovação.")
@@ -2146,6 +2254,19 @@ class RegistrationGateService:
                 raise NotFoundError("Cadastro não encontrado.")
             if record["status"] not in {"PENDING", "REQUIRES_REVIEW"}:
                 raise ConflictError("Este cadastro não está disponível para aprovação.")
+            self._check_review_version(record, expected_version)
+            if record["last_reset_at"] is not None:
+                blocked = await connection.execute(
+                    "SELECT 1 FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+                    (record["guild_id"], record["discord_id"]),
+                )
+                if await blocked.fetchone():
+                    raise ConflictError("Blacklist ativa: novo cadastro não pode ser aprovado.")
+                if record["member_id"]:
+                    return await self.link_existing_member(
+                        registration_id, member_id=int(record["member_id"]),
+                        reviewer_id=reviewer_id, reason=reason, expected_version=expected_version,
+                    )
             if record["conflict_member_id"]:
                 raise ConflictError("Use o vínculo ao perfil existente para resolver este conflito.")
             compliance_cursor = await connection.execute(
@@ -2273,6 +2394,7 @@ class RegistrationGateService:
         member_id: int,
         reviewer_id: int,
         reason: str,
+        expected_version: int | None = None,
     ):
         if not reason.strip():
             raise ValidationError("Informe o motivo do vínculo.")
@@ -2294,6 +2416,7 @@ class RegistrationGateService:
                 raise NotFoundError("Cadastro ou perfil existente não encontrado.")
             if record["status"] not in {"PENDING", "REQUIRES_REVIEW", "BLOCKED"}:
                 raise ConflictError("Este cadastro não pode mais ser vinculado.")
+            self._check_review_version(record, expected_version)
             occupied_cursor = await connection.execute(
                 "SELECT id FROM members WHERE guild_id=? AND discord_id=? AND id<>?",
                 (record["guild_id"], record["discord_id"], member_id),
@@ -2301,6 +2424,22 @@ class RegistrationGateService:
             if await occupied_cursor.fetchone():
                 raise ConflictError("Este Discord já está associado a outro perfil.")
             old_discord_id = int(member["discord_id"])
+            reset_identity = record["last_reset_at"] is not None
+            if reset_identity:
+                if old_discord_id != int(record["discord_id"]) or int(record["member_id"] or 0) != member_id:
+                    raise ConflictError("O novo cadastro deve preservar o vínculo histórico deste Discord.")
+                if member["status"] != "ACTIVE":
+                    raise ConflictError("Reset não reativa membro inativo ou desligado.")
+                blocked = await connection.execute(
+                    "SELECT 1 FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+                    (record["guild_id"], record["discord_id"]),
+                )
+                if await blocked.fetchone():
+                    raise ConflictError("Blacklist ativa: novo cadastro não pode ser aprovado.")
+                _, new_id = self._normalize_identity(str(record["mta_nick"] or ""), str(record["bgr_id"] or ""))
+                owner = await self._member_by_bgr(connection, int(record["guild_id"]), new_id)
+                if owner and int(owner["id"]) != member_id:
+                    raise ConflictError("O ID BGR informado pertence a outro membro.")
             if old_discord_id != int(record["discord_id"]):
                 old_registration = await self._upsert(
                     connection,
@@ -2326,7 +2465,7 @@ class RegistrationGateService:
                     source="ADMIN_APPROVAL",
                     metadata={"new_discord_id": int(record["discord_id"]), "member_id": member_id},
                 )
-            member_identity_missing = not str(member["character_id"] or "").strip()
+            member_identity_missing = reset_identity or not str(member["character_id"] or "").strip()
             approved_nick = (
                 str(record["mta_nick"])
                 if member_identity_missing and record["mta_nick"]
@@ -2395,8 +2534,10 @@ class RegistrationGateService:
                 "REGISTRATION_IDENTITY_LINKED",
                 actor_id=reviewer_id,
                 target_id=int(record["discord_id"]),
-                before={"member_id": member_id, "discord_id": old_discord_id},
-                after={"member_id": member_id, "discord_id": int(record["discord_id"])},
+                before={"member_id": member_id, "discord_id": old_discord_id,
+                        "mta_nick": member["mta_nick"], "bgr_id": member["character_id"]},
+                after={"member_id": member_id, "discord_id": int(record["discord_id"]),
+                       "mta_nick": approved_nick, "bgr_id": approved_bgr_id},
                 reason=reason,
                 connection=connection,
             )
@@ -2409,6 +2550,7 @@ class RegistrationGateService:
         bgr_id: str,
         reviewer_id: int,
         reason: str,
+        expected_version: int | None = None,
     ):
         _, normalized_id = self._normalize_identity("OK", bgr_id)
         if not reason.strip():
@@ -2421,6 +2563,9 @@ class RegistrationGateService:
             if not record:
                 raise NotFoundError("Cadastro não encontrado.")
             conflict = await self._member_by_bgr(connection, int(record["guild_id"]), normalized_id)
+            self._check_review_version(record, expected_version)
+            if record["last_reset_at"] is not None and record["status"] == "UNREGISTERED":
+                raise ConflictError("Aguarde o novo preenchimento antes de corrigir a ficha.")
             if conflict and int(conflict["discord_id"]) != int(record["discord_id"]):
                 raise ConflictError("O ID corrigido também pertence a outro perfil.")
             now = utc_now_ms()
@@ -2446,7 +2591,8 @@ class RegistrationGateService:
         return await self.get(registration_id)
 
     async def reject(
-        self, registration_id: int, *, reviewer_id: int, reason: str
+        self, registration_id: int, *, reviewer_id: int, reason: str,
+        expected_version: int | None = None,
     ):
         if not reason.strip():
             raise ValidationError("Informe o motivo da negativa.")
@@ -2460,6 +2606,7 @@ class RegistrationGateService:
                 raise NotFoundError("Cadastro não encontrado.")
             if record["status"] not in {"PENDING", "REQUIRES_REVIEW"}:
                 raise ConflictError("Este cadastro não está disponível para negativa.")
+            self._check_review_version(record, expected_version)
             await connection.execute(
                 """
                 UPDATE registration_gate_records
@@ -2512,6 +2659,10 @@ class RegistrationGateService:
             record = await cursor.fetchone()
             if not record:
                 raise NotFoundError("Cadastro não encontrado.")
+            if record["last_reset_at"] is not None and record["status"] in {
+                "UNREGISTERED", "PENDING", "REQUIRES_REVIEW"
+            }:
+                return False
             now = utc_now_ms()
             next_status = "SYNCED" if success else "FAILED"
             next_error = None if success else (error or "erro")[:500]

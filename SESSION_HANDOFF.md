@@ -1,5 +1,96 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — reset da ficha para novo cadastro — 2026-09-02
+
+- Usuário esclareceu a antiga exclusão: zerar só o cadastro para permitir preencher
+  novamente. Implementado Zerar cadastro na ficha da Portaria, com Alto Comando,
+  confirmação ZERAR, motivo, guild e versão; não confundir com desativar/reativar.
+- Preserve member_id e todos os históricos/cargos. Nick/ID antigos ficam no membro
+  até aprovação humana da nova ficha; unicidade, blacklist e desligamento prevalecem.
+- Migration 85 com last_reset_at; reconcile e importações REC antigas não anulam reset.
+  Decisão nova após encerramento pode ser importada. Sem novos prazos de 72h/revogação
+  por ficha resetada; operações de entrega/compliance em voo bloqueiam o reset.
+- Revisores Discord e Web/API recebem versão da ficha exibida; ações antigas/sem
+  versão não decidem registro que passou por reset. Aprovação da inbox preserva vínculo.
+- 74 testes reset/REC, seis API, 121 Web e lint/typecheck/build passaram. Ruff/compileall,
+  scan de segredos focado e check isolado passaram (85/22/46/37). Revisão independente OK.
+- Python geral concluído em lotes: 683 + 204 = 887 cenários aprovados. Corrigidos apenas
+  isolamento do rate limiter nas fixtures e mock legado sem método de reset. Nenhum
+  limite de produção alterado. Gate PASS_WITH_NOTES: sem execução real no Discord.
+- Nenhuma mutação remota, commit/push/merge/deploy. Somam-se alterações locais de ADVs,
+  Oficialato e menções anteriores. uv.lock e temporários alheios preservados.
+- Plano/evidências: docs/REGISTRATION_RESET_EXECPLAN.md e PROJECT_HANDOFF.md.
+
+## Checkpoint atual — menções dos instrutores nos avisos — 2026-09-02
+
+- Ajustados choque/course_reminders.py e tests/test_course_reminders.py: instrutor e
+  auxiliares por discord_id, com menção no content/embed e lista explícita de usuários
+  permitidos. Boletim diário + lembretes 60/30/5; cargo Membro CHOQUE mantido.
+- Retry diário conserva IDs no snapshot, sem duplicar entrega; snapshots legados
+  continuam compatíveis. Perfis de outra guild são ignorados. Troca de equipe durante
+  preparação do lembrete adia a tentativa em vez de marcar o instrutor anterior.
+- 39 testes passaram; Ruff/compile/diff-check/check isolado 84 passaram. Sem teste
+  com pessoas reais, edição de mensagem existente ou publicação. Código anterior de
+  Oficialato e ADVs preservado; uv.lock e temporários desconhecidos não alterados.
+
+## Checkpoint anterior — requisitos de Oficialato — 2026-09-02
+
+- Implementados em choque/officer_requirements.py e integrados a personnel.py,
+  career.py, operations.py e web/src/app/candidatura-oficial/page.tsx.
+- Vínculo ativo em unidade + sete cursos atuais são obrigatórios para Oficialato e
+  progressão a partir de Cadete (não para chegar a Cadete). Sem rebaixamentos retroativos.
+- Testes novos: tests/test_officer_requirements.py (32 cenários), helper de formação,
+  cinco cenários Web e expansão do fluxo API para negativa e revalidação na decisão.
+- 112 testes Web/lint/typecheck/build e check Python isolado passaram. Domínio e
+  isolamento main/REC2 revisados; sem P1/P2 remanescente. Suíte Python geral: 845 passaram
+  em 691,64s, 233 avisos de depreciação; focada 52 passaram. Ruff/compileall/secret scan
+  e diff-check passaram. Sem jornada real no Discord/site de produção.
+- Fonte de detalhe/evidência: docs/OFFICER_REQUIREMENTS_EXECPLAN.md.
+- Sem publicação, commit ou push. ADVs abaixo também continuam locais. Não alterar
+  uv.lock, temporários desconhecidos nem a exclusão de cadastro ainda não especificada.
+
+## Checkpoint anterior — ADVs individuais prontas localmente — 2026-09-02
+
+- Arquivos: novo cogs/adv_publication.py; integração no DisciplineCommands; migration 84;
+  tests/test_adv_publication.py (21 testes) e ajuste do teste de apresentação disciplinar.
+- Cada ADV ativa recebe mensagem própria, menção no content e nome cadastrado. Embed militar
+  inclui número, situação, patente, gravidade, motivo, aplicação, vigência e encerramento.
+- Projeção guarda tentativa antes do envio; falhas de leitura não autorizam recriação.
+  Retomada recupera marcador sem corte last-100; edição exige autor bot. Estado terminal
+  mantém a mesma mensagem. Páginas legadas viram índice, sem apagar mensagens/punições.
+- 811 testes passaram em 256,94s (233 avisos de depreciação); duas regressões acrescentadas
+  depois da coleta geral também passaram na suíte focada de 21 testes. Ruff/compileall,
+  secret scan/diff-check OK. Check isolado: migration 84, 22 cogs, 46 comandos, 37 views.
+- Revisão independente: sem P1/P2; pressupõe instância Gateway única + lock do cog.
+  Não houve acesso/mutação de produção, commit, push, merge ou deploy deste novo recurso.
+- Pendência operacional: promover/publicar mediante autorização, backup e validação do
+  catálogo de mensagens reais. Não reabrir a exclusão de cadastro até o usuário definir
+  se também pretende remover horas/cursos/punições; nenhum código dessa exclusão foi alterado.
+- Preservados uv.lock e diretórios locais alheios. ExecPlan: docs/ADV_MESSAGES_EXECPLAN.md.
+
+## Checkpoint atual — ponte de conclusões publicada e ativa — 2026-09-02
+
+- Código `aec0dca66a6149c412d7028a7a9e55cc90090a94`, PR34, main `82f368c41d64cccc3f40b59f55c11420ae72575e`.
+- CI Security gate 33621902431 e CodeQL 33621902425 aprovados; 792 Python/107 Web,
+  lint/typecheck/build, security/dependency scans/check passaram; revisão independente aprovada.
+- Discloud upload 200 e Online desde 11:02:41.752 UTC, health 200. Requisitos remotos preservados.
+  Hashes do runtime iguais ao pacote limpo. Sem publicação manual de frontend.
+- Pré-backup `choque_bgr-20260902T105833Z.db`, v83/integrityok/FK0,
+  SHA256 `6653b8fc5650d1f855e3298647c794be57c624754bae67ed2bd87ea2e7e11514`.
+- Pós-backup `choque_bgr-20260902T110800Z.db`, v83/integrityok/FK0,
+  SHA256 `5cceb18826a88bda862399b068e22dd2f5734af30eea6709d76c5764d10d2cfb`.
+- Flag true no principal, target REC2 `1541908574463070311`, reverse identity principal.
+  Backfill_done=true; 7 cursos/cargos válidos em cada guild, audit legível, zero filas/estados.
+  Não há atuais titulares a reconciliar. Testes simulam concessão/revogação/falhas/retorno;
+  não foi executada aprovação fictícia nem alteração de cargo pessoal em produção.
+- Inspeção mostrou catálogo apontando para canal removido (404/listagem de canais).
+  Setting course_catalog_channel_id reparado com auditoria para `1544556877004939354`.
+  Método refresh_catalog_message executado via REST, sem segundo Gateway/restart;
+  mensagem `1544665006245941249` confirmada com 7 cursos, convite presente e zero botões.
+  Nove referências antigas ficaram preservadas no banco; o canal antigo não existe.
+- Rollback: desativar course_qualification_bridge_enabled no principal; não restaurar banco
+  por cima de dados vivos. Histórico/patentes/staff preservados. uv.lock/caches alheios intocados.
+
 ## Checkpoint atual — ponte de conclusões validada localmente — 2026-09-02
 
 - Escopo: pedido de catálogo atual no principal e conclusão de cursos nos dois servidores.

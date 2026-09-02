@@ -49,6 +49,7 @@ const inboxDecisionSchema = z.object({
   itemType: z.string().trim().min(2).max(60),
   decision: z.enum(["approve", "deny"]),
   reason: z.string().trim().min(3).max(500),
+  expectedVersion: z.coerce.number().int().positive().optional(),
 });
 
 export async function decideInboxItem(formData: FormData) {
@@ -57,7 +58,7 @@ export async function decideInboxItem(formData: FormData) {
     `/v1/inbox/${encodeURIComponent(input.itemType)}/${input.itemId}/decision`,
     {
       method: "POST",
-      body: JSON.stringify({ approved: input.decision === "approve", reason: input.reason }),
+      body: JSON.stringify({ approved: input.decision === "approve", reason: input.reason, expected_version: input.expectedVersion }),
     },
   );
   revalidatePath("/inbox");
@@ -210,6 +211,7 @@ export async function revokeSecuritySessions(formData: FormData) {
 
 const registrationDecisionSchema = z.object({
   registrationId: z.coerce.number().int().positive(),
+  expectedVersion: z.coerce.number().int().positive(),
   action: z.enum(["APPROVE", "DENY", "CORRECT_ID", "LINK_EXISTING"]),
   reason: z.string().trim().min(3).max(500),
   bgrId: z.string().trim().max(32).optional(),
@@ -222,6 +224,7 @@ export async function decideRegistrationGate(formData: FormData) {
     method: "POST",
     body: JSON.stringify({
       action: input.action,
+      expected_version: input.expectedVersion,
       reason: input.reason,
       bgr_id: input.bgrId || null,
       member_id: input.memberId ? Number(input.memberId) : null,

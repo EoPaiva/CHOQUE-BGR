@@ -5368,6 +5368,25 @@ CREATE INDEX ix_course_qualification_deliveries_due
 ON course_qualification_deliveries(status,available_at);
 """
 
+MIGRATION_084 = """
+CREATE TABLE discipline_adv_messages (
+    guild_id INTEGER NOT NULL,
+    punishment_id INTEGER NOT NULL REFERENCES punishments(id) ON DELETE RESTRICT,
+    channel_id INTEGER NOT NULL,
+    message_id INTEGER,
+    attempted_at INTEGER NOT NULL,
+    rendered_status TEXT,
+    rendered_hash TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(guild_id, punishment_id),
+    UNIQUE(channel_id, message_id)
+);
+"""
+
+MIGRATION_085 = """
+ALTER TABLE registration_gate_records ADD COLUMN last_reset_at INTEGER;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5452,6 +5471,8 @@ MIGRATIONS = (
     (81, MIGRATION_081),
     (82, MIGRATION_082),
     (83, MIGRATION_083),
+    (84, MIGRATION_084),
+    (85, MIGRATION_085),
 )
 
 

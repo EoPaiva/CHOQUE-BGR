@@ -3285,6 +3285,17 @@ class RecruitmentService:
             (source_guild_id, discord_id),
         )
         current_member = await cursor.fetchone()
+        reset_cursor = await connection.execute(
+            "SELECT last_reset_at, status FROM registration_gate_records WHERE guild_id=? AND discord_id=?",
+            (source_guild_id, discord_id),
+        )
+        reset_record = await reset_cursor.fetchone()
+        if (reset_record and reset_record["last_reset_at"] is not None
+                and (reset_record["status"] in {"UNREGISTERED", "PENDING", "REQUIRES_REVIEW"}
+                     or int(application["decided_at"] or 0) <= int(reset_record["last_reset_at"]))):
+            # Keep the open reset and ignore historical approvals on rejoin.
+            # A genuinely new approval after a completed reset may proceed.
+            return int(current_member["id"]) if current_member else None
         cursor = await connection.execute(
             """
             SELECT * FROM members

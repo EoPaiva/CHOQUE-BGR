@@ -10,6 +10,11 @@ from .audit import AuditService
 from .channel_names import normalize_stylized_label
 from .database import Database
 from .errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
+from .officer_requirements import (
+    officer_formation,
+    promotion_requires_formation,
+    require_officer_formation,
+)
 from .personnel import PersonnelService
 from .settings import SettingsService
 from .shifts import ShiftService
@@ -389,6 +394,7 @@ class CareerService:
             cursor = await connection.execute(
                 """
                 SELECT cpr.*, tr.name AS to_rank_name, tr.prefix AS to_prefix,
+                       tr.level AS to_rank_level,
                        tr.discord_role_id AS to_role_id
                 FROM career_progression_rules cpr
                 JOIN ranks tr ON tr.id=cpr.to_rank_id
@@ -405,9 +411,12 @@ class CareerService:
                 )
                 return {"status": status, "rank_name": member["rank_name"]}
 
-            # Automatic progression is determined solely by valid hours and
-            # tenure. Course requirements remain available for manual career
-            # actions, but never block this idempotent hours-based path.
+            # Hours-based progression ends at Cadete, even with a stale rule.
+            # Higher ranks require human review through the personnel workflow.
+            if await promotion_requires_formation(
+                self.database, guild_id, int(member["rank_level"]), int(rule["to_rank_level"])
+            ):
+                return {"status": "MANUAL_ONLY", "rank_name": member["rank_name"]}
 
             cursor = await connection.execute(
                 """
@@ -998,9 +1007,12 @@ class CareerService:
         )
         if resubmit_after is not None and resubmit_after > now:
             missing.append("COOLDOWN")
+        formation = await officer_formation(self.database, guild_id, discord_id)
+        missing.extend(formation["missing"])
         return {
             "eligible": not missing,
             "missing": missing,
+            "formation": formation,
             "member_id": int(member["id"]),
             "rank_id": int(member["rank_id"]) if member["rank_id"] is not None else None,
             "rank_name": member["rank_name"],
@@ -1012,6 +1024,7 @@ class CareerService:
         }
 
     async def start_officer_application(self, guild_id: int, discord_id: int) -> dict[str, object]:
+        await require_officer_formation(self.database, guild_id, discord_id)
         existing = await self.database.fetchone(
             """
             SELECT * FROM officer_applications
@@ -1069,6 +1082,7 @@ class CareerService:
             "merits": dict(merits),
         }
         async with self.database.transaction() as connection:
+            await require_officer_formation(self.database, guild_id, discord_id)
             try:
                 cursor = await connection.execute(
                     """
@@ -1160,6 +1174,7 @@ class CareerService:
                 raise PermissionDenied("Somente o candidato pode editar as respostas.")
             if application["status"] not in {"DRAFT", "RETURNED"}:
                 raise ConflictError("Esta candidatura não aceita mais alterações.")
+            await require_officer_formation(self.database, guild_id, actor_id)
             cursor = await connection.execute(
                 """
                 SELECT id FROM officer_questions
@@ -1306,6 +1321,7 @@ class CareerService:
                 return {"id": application_id, "status": "SUBMITTED", "analysis": report}
             if application["status"] not in {"DRAFT", "RETURNED"}:
                 raise ConflictError("Esta candidatura não pode ser enviada neste estado.")
+            await require_officer_formation(self.database, guild_id, actor_id)
             cursor = await connection.execute(
                 """
                 SELECT COUNT(*) AS total FROM officer_answers oa
@@ -1492,6 +1508,10 @@ class CareerService:
                 raise PermissionDenied("Somente o responsável atual pode decidir.")
             if application["status"] not in {"IN_REVIEW", "INTERVIEW_REQUIRED"}:
                 raise ConflictError("A candidatura não está em decisão.")
+            if decision in {"APPROVED", "APPROVED_CONDITIONAL"}:
+                await require_officer_formation(
+                    self.database, guild_id, int(application["discord_id"])
+                )
             resubmit_after = now + cooldown_days * 24 * HOUR_MS if decision == "REJECTED" else None
             update = await connection.execute(
                 """

@@ -1,5 +1,103 @@
 # PROJECT HANDOFF
 
+## Zerar cadastro para novo preenchimento — implementação local — 2026-09-02
+
+- Esclarecimento do proprietário: exclusão significa zerar a ficha da Portaria para
+  novo cadastro, não apagar o membro e seus históricos. Substitui a pendência de escopo
+  registrada nos checkpoints anteriores. Botão **Zerar cadastro** em Central
+  Administrativa > Efetivo > Portaria e cadastros > Gerenciar cadastros > ficha.
+- Ação restrita a registration.directory.manage; confirma ZERAR + motivo e versão da
+  ficha/servidor. Mantém member_id, cargos, patente, horas, cursos, punições e blacklist;
+  limpa Nick/ID, candidatura ligada e campos da decisão anterior apenas na ficha.
+- Snapshot anterior auditado; migration 85 adiciona last_reset_at. Reconcile/rejoin e
+  REC histórico não repovoam a ficha. Aprovação REC realmente posterior pode continuar
+  após o encerramento do reset. Código depende do conjunto local de migrations até 85.
+- Novo preenchimento vai para revisão humana; identidade canônica muda somente na
+  aprovação, com unicidade/blacklist/estado ativo revalidados. Formulário ou página
+  antiga não pode decidir ciclo novo: version via Discord/Web/API e verificação atômica.
+- Reset não revoga cargos, não cria cobrança de cadastro de 72h e não reativa desligado.
+  Claims de entrega ou exoneração funcional em andamento recusam o reset; retornos de
+  sincronização anteriores não sobrescrevem a ficha limpa. Mensagens antigas mantidas.
+- Evidências: 74 testes de reset/recrutamento; seis cenários API com 409 para versão
+  ausente/antiga, 200 atual e 403 sem permissão; 121 Web, lint/typecheck/build passaram.
+  Ruff/compileall e secret scan focado passaram. Check isolado: 85/22 cogs/46 cmds/37 views.
+- Python geral: 887 cenários aprovados em dois lotes (683 + 204). Isolado rate limiter
+  entre fixtures para não acumular cenários independentes (429 artificial) e atualizado
+  mock legado com o novo método. Sem alteração de runtime entre o lote de 683 e sua
+  retomada. Limites de produção intactos; revisão independente sem achados remanescentes.
+- Sem reset real, commit, push, merge ou deploy. ExecPlan: docs/REGISTRATION_RESET_EXECPLAN.md.
+
+## Menções da equipe nos avisos de cursos — correção local — 2026-09-02
+
+- Boletim diário e avisos 60/30/5 agora usam discord_id do instrutor e de todos os
+  auxiliares alocados, incluindo course_class_auxiliaries e fallback legado.
+- Menção real no content e no valor do embed; allowed_mentions.users contém apenas
+  a equipe selecionada. Mantido o cargo Membro CHOQUE; everyone/reply e IDs vindos
+  de nomes livres não são autorizados. Perfis de outra guild não são utilizados.
+- Snapshot diário guarda IDs por página para retry consistente; snapshots legados
+  continuam entregáveis sem inventar destinatários. Lembrete pré-curso revalida equipe
+  antes de enviar e adia se houver mudança durante a preparação.
+- 39 testes de course_reminders passaram (42,19s; avisos de depreciação discord.py).
+  Ruff, compile, diff-check e check isolado passaram (84/22 cogs/46 comandos/37 views).
+- Sem commit, push, merge, deploy ou edição de mensagem Discord real. Mensagens já
+  enviadas e snapshots antigos não são reescritos retroativamente neste corte.
+
+## Formação mínima para Oficialato — implementação local — 2026-09-02
+
+- Novo requisito: ingresso ACTIVE em unidade habilitada + conclusão vigente dos sete
+  CURRENT_COURSES para realizar Oficialato e promover de Cadete ou acima, inclusive
+  salto de patente inferior para acima de Cadete. Não basta texto livre de unidade.
+- Promoção por horas até Cadete preservada, sem cursos; acima dele continua decisão
+  humana. Nenhum rebaixamento retroativo, alteração de cargo real ou mudança na
+  sincronização de rebaixamentos manuais. Critérios anteriores do Oficialato preservados.
+- Revalidação transacional em promoção, criação/edição/envio e aprovação do Oficialato.
+  Recusar/devolver candidatura e rebaixar continuam possíveis após perder formação.
+- Fonte de cursos: conclusão, concessão/revogação e ponte principal/REC2 confirmada;
+  terceiro servidor não utiliza dados do par. Revogações posteriores vencem diplomas
+  antigos; timestamp de entrega da ponte não substitui timestamp do evento original.
+- Site informa unidade/cursos pendentes e bloqueia rascunho inelegível sem apagar
+  respostas. Histórico de candidaturas concluídas segue legível. Sem nova migration.
+- Plano/evidências: docs/OFFICER_REQUIREMENTS_EXECPLAN.md. Web:112 testes, lint,
+  typecheck e build passaram; API real de teste validou 409 antes de iniciar e ao
+  aprovar após perder unidade. Suíte Python completa: 845 passaram, 233 avisos de
+  depreciação em 691,64s; focada 52 passaram. Revisão final sem P1/P2; Ruff/compileall,
+  secret scan/check isolado e diff-check passaram. Nenhuma jornada real em produção.
+- Desenvolvimento local, sem commit/push/merge/deploy deste recurso nem das ADVs abaixo.
+
+## ADVs individuais — implementadas e validadas localmente — 2026-09-02
+
+- Pedido: uma ADV por mensagem, identificação correta do membro e estética militar CHOQUE.
+  Menção sai do nome do campo do embed e vai para o corpo, com nome cadastrado de apoio.
+- Nova projeção durável por advertência (migration 84) reutiliza a mensagem na expiração,
+  revogação ou cumprimento. Tentativa persistida e marcador recuperam envio anterior ao commit.
+- Páginas agrupadas viram índice/aviso; nenhuma mensagem real é apagada pelo novo publicador.
+  Punições, prazos, cargos e histórico do banco permanecem intactos. Provas/notas privadas
+  não aparecem no aviso; menções adicionais e notificações repetidas são bloqueadas.
+- Worker reconcilia a cada 60 segundos mesmo sem expirações, incluindo decisões feitas pelo site.
+  Falha de uma ADV não bloqueia as demais. Não há limite silencioso de 250 advertências.
+- 811 testes na suíte completa e duas regressões adicionais de migração/volume passaram;
+  suíte do publicador: 21 testes. Ruff/compileall/secret scan/check 84 e revisão independente OK.
+- Ainda não commitado/publicado; alterações em Desenvolvimento, produção intacta. Plano:
+  docs/ADV_MESSAGES_EXECPLAN.md. Exclusão definitiva de cadastro segue aguardando definição de escopo.
+
+## Ponte de cursos principal ↔ REC2 — publicada e ativa — 2026-09-02
+
+- Substitui o checkpoint local abaixo. Código `aec0dca`, PR #34, merge main `82f368c`.
+  Security gate e CodeQL aprovados: 792 testes Python, 107 Web, lint/typecheck/build/check.
+- Pacote limpo publicado na Discloud; hashes de bridge/cog/database conferiram. Online
+  desde 11:02:41 UTC, health 200, migration 83; backups pré/pós íntegros, FK0.
+- Ponte habilitada no principal com destino explícito REC2 e vínculo reverso de identidade;
+  não depende nem altera flags do cutover de recrutamento. Backfill concluído, fila vazia.
+- Sete cursos atuais e cargos válidos nos dois servidores. Zero titulares dos novos cargos
+  e zero estados compartilhados no corte; nenhuma concessão fictícia foi criada para testar.
+- Canal histórico do catálogo `1162114694581059584` já não existe no Discord. Destino corrigido
+  com auditoria para avisos-de-cursos `1544556877004939354`; catálogo publicado e verificado
+  na mensagem `1544665006245941249`: sete cursos, convite REC2, zero controles antigos.
+- Conclusões/revogações atuais e novas avaliações individuais propagam entre servidores;
+  ausência/falhas mantêm retry. Patentes, apelidos, staff e cargos históricos não são copiados.
+- Corrigido também teardown dos testes React (cleanup ausente com globals desativados),
+  sem mudança visual nem supressão de erros. Detalhes/rollback: docs/COURSE_BRIDGE_EXECPLAN.md.
+
 ## Ponte de cursos principal ↔ REC2 — validada localmente, ainda não publicada — 2026-09-02
 
 - Catálogo público/cargos de conclusão do principal espelhados dos sete cursos REC2;

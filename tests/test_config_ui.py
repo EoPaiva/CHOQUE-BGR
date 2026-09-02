@@ -40,7 +40,9 @@ from cogs.personnel_commands import (
     RankingPeriodView,
     RankRegistrationComplianceView,
     RegistrationAdminView,
+    RegistrationDirectoryActionView,
     RegistrationDirectoryEditModal,
+    RegistrationDirectoryResetModal,
     RegistrationDirectoryStateModal,
     RegistrationDirectoryView,
 )
@@ -600,6 +602,10 @@ async def test_high_command_registration_manager_exposes_safe_complete_controls(
     ]
     assert deactivate.confirmation.placeholder == "DESATIVAR"
     assert reopen.confirmation.placeholder == "REABRIR"
+    reset = RegistrationDirectoryResetModal({"id": 1, "guild_id": 123, "discord_id": 456, "version": 3})
+    assert reset.confirmation.placeholder == "ZERAR"
+    assert reset.expected_version == 3
+    assert "Zerar cadastro" in {item.label for item in RegistrationDirectoryActionView(1, query="", page=0).children}
 
 
 @pytest.mark.asyncio

@@ -20,6 +20,9 @@ from choque.rbac import PermissionService
 from choque.recruitment import RecruitmentService
 from choque.settings import SettingsService
 from command_center.app import app, validate_security_configuration
+from command_center.rate_limit import SlidingWindowRateLimiter
+
+from .officer_requirements_support import seed_formation
 
 GUILD_ID = 8123
 MEMBER_DISCORD_ID = 8456
@@ -236,6 +239,9 @@ async def _seed_database(path: Path) -> dict[str, int]:
 
 @pytest.fixture
 def api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # Each independent app/database fixture also needs an independent request
+    # budget. Keep the real limiter active within each scenario.
+    monkeypatch.setattr("command_center.app.rate_limiter", SlidingWindowRateLimiter())
     database_path = tmp_path / "command-center.db"
     seeded = asyncio.run(_seed_database(database_path))
     monkeypatch.setenv("DATABASE_PATH", str(database_path))
@@ -383,6 +389,40 @@ def test_registration_gate_dashboard_configuration_and_review(api_client) -> Non
     )
     assert decision.status_code == 200, decision.text
     assert decision.json()["status"] == "BLOCKED"
+
+
+@pytest.mark.parametrize("action", ["APPROVE", "LINK_EXISTING", "DENY", "CORRECT_ID", "inbox_approve", "inbox_deny"])
+def test_reset_registration_api_requires_displayed_version(api_client, action):
+    client, path, seeded = api_client
+    with sqlite3.connect(path) as connection:
+        cursor = connection.execute(
+            """INSERT INTO registration_gate_records(guild_id,discord_id,status,access_tier,mta_nick,
+            bgr_id,member_id,conflict_member_id,source,sync_status,submitted_at,created_at,updated_at,
+            last_reset_at,version) VALUES(?,?,'REQUIRES_REVIEW','MEMBER','Novo Nick','88',?,?,
+            'SELF_REGISTRATION','NOT_REQUIRED',2,1,2,1,9)""",
+            (GUILD_ID, MEMBER_DISCORD_ID, seeded["member_id"], seeded["member_id"]),
+        )
+        record_id = cursor.lastrowid
+    if action.startswith("inbox_"):
+        url = f"/v1/inbox/REGISTRATION_GATE/{record_id}/decision"
+        payload = {"approved": action == "inbox_approve", "reason": "Dados revisados"}
+    else:
+        url = f"/v1/registration-gate/{record_id}/decision"
+        payload = {"action": action, "reason": "Dados revisados", "member_id": seeded["member_id"], "bgr_id": "99"}
+    for version in (None, 8):
+        response = client.post(url, headers=_headers(ADMIN_DISCORD_ID), json={**payload, "expected_version": version})
+        assert response.status_code == 409, response.text
+        with sqlite3.connect(path) as connection:
+            assert connection.execute("SELECT status,version FROM registration_gate_records WHERE id=?", (record_id,)).fetchone() == ("REQUIRES_REVIEW", 9)
+    denied = client.post(url, headers=_headers(INSTRUCTOR_DISCORD_ID), json={**payload, "expected_version": 9})
+    assert denied.status_code == 403
+    response = client.post(url, headers=_headers(ADMIN_DISCORD_ID), json={**payload, "expected_version": 9})
+    assert response.status_code == 200, response.text
+    expected = "BLOCKED" if action in {"DENY", "inbox_deny"} else "PENDING" if action == "CORRECT_ID" else "REGISTERED"
+    assert response.json()["status"] == expected
+    if expected == "REGISTERED":
+        with sqlite3.connect(path) as connection:
+            assert connection.execute("SELECT mta_nick,character_id FROM members WHERE id=?", (seeded["member_id"],)).fetchone() == ("Novo Nick", "88")
 
 
 def test_high_command_can_reactivate_registration_by_discord_id(api_client) -> None:
@@ -936,6 +976,21 @@ def test_officer_candidacy_is_member_owned_lossless_and_human_decided(api_client
         connection.commit()
 
     member_headers = _headers(MEMBER_DISCORD_ID)
+    pending = client.get("/v1/officer-candidacy/eligibility", headers=member_headers)
+    assert pending.status_code == 200
+    assert "UNIDADE_ATIVA" in pending.json()["missing"]
+    assert "CURSOS_COMPLETOS" in pending.json()["missing"]
+    blocked = client.post("/v1/officer-candidacy/application", headers=member_headers)
+    assert blocked.status_code == 409
+
+    async def prepare_formation():
+        services = client.app.state.services
+        await seed_formation(
+            {"database": services.database, "audit": services.audit, "clock": lambda: now},
+            guild_id=GUILD_ID, discord_id=MEMBER_DISCORD_ID,
+        )
+
+    client.portal.call(prepare_formation)
     eligibility = client.get(
         "/v1/officer-candidacy/eligibility", headers=member_headers
     )
@@ -986,6 +1041,16 @@ def test_officer_candidacy_is_member_owned_lossless_and_human_decided(api_client
     claimed = client.post(
         f"/v1/officer-applications/{application_id}/claim", headers=admin_headers
     )
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("UPDATE special_unit_memberships SET status='LEFT'")
+    lost_unit = client.post(
+        f"/v1/officer-applications/{application_id}/decision", headers=admin_headers,
+        json={"decision": "APPROVED", "reason": "Tentativa após perder ingresso na unidade."},
+    )
+    assert lost_unit.status_code == 409
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute("SELECT status FROM officer_applications WHERE id=?", (application_id,)).fetchone()[0] == "IN_REVIEW"
+        connection.execute("UPDATE special_unit_memberships SET status='ACTIVE'")
     decided = client.post(
         f"/v1/officer-applications/{application_id}/decision",
         headers=admin_headers,

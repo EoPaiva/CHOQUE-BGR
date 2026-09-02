@@ -20,8 +20,8 @@ nem a aceitação consideram scheduled_at; o padrão anterior é 120 minutos. Um
 - [x] Testar e corrigir limite de 30 minutos/início em criação, expiração, aceite e entrega.
 - [x] Avisos duráveis 60/30/5, sem duplicação em restart e sem aviso obsoleto/cancelado.
 - [x] Canal principal idempotente e menção restrita ao cargo configurado.
-- [ ] Testes focados, relacionados, completos, lint/compilação/check e revisão independente.
-- [ ] Backup, configuração/publicação autorizada, evidência operacional e handoffs.
+- [x] Testes focados, relacionados, completos, lint/compilação/check e revisão independente.
+- [x] Backup, configuração/publicação autorizada, evidência operacional e handoffs.
 
 ## Riscos e aceitação
 
@@ -50,4 +50,10 @@ Rollback de código preserva estado durável; backup deve ser verificado antes d
 - Check isolado: migration81, 21 cogs, 46 comandos, 37 views. Ruff/compilação/secret scan passaram.
 - Backup remoto pré-publicação: choque_bgr-20260902T034250Z.db, migration80, integridade ok, FK0,
   SHA256 42dfe464e47ccd5e9caddba5f9f4c1d6afa186d4d9db5a55dd8d7c8fbc3546c7a.
-- Suíte completa e publicação ainda em andamento; não declarar ativação operacional neste ponto.
+- Suíte completa: 734 testes Python no CI e 731 na execução local iniciada antes dos três casos
+  finais de lock; 106 testes Web. Security gate, CodeQL, build e revisão independente aprovados.
+- Publicado a partir de `4e94519`, promovido na PR #29 para o merge `697fdec`. Produção em
+  migration81, timeout30 e lembretes habilitados. Canal `avisos-de-cursos` criado no principal com
+  ID `1544556877004939354`, sem enviar mensagem fictícia.
+- Auditoria: zero convites pendentes, zero convites pendentes de turma passada, 20 turmas futuras e
+  nenhuma em janela no momento; tabela de lembretes vazia era esperada. Discloud Online, health200.

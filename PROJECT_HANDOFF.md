@@ -1,5 +1,29 @@
 # PROJECT HANDOFF
 
+## Convocações encerradas no horário e avisos pré-curso — produção em 2026-09-02
+
+- Correção `4e94519`, promovida pela PR `#29`; `main` e `Desenvolvimento` alinhadas no merge
+  `697fdec`. Convocações expiram em até 30 minutos e nunca ultrapassam o início da turma.
+  Registros antigos de 120 minutos e ações que aguardaram o lock do banco obedecem ao mesmo corte.
+- Depois do início ou cancelamento, o worker encerra a projeção sem convocar o próximo. O smoke
+  operacional encontrou zero convites pendentes, inclusive zero associados a turmas já iniciadas.
+- Migration 81 mantém lembretes duráveis a 60, 30 e 5 minutos, sem recuperar janelas antigas em
+  rajada. Falhas têm lease, retry limitado e deduplicação conservadora após restart.
+- Canal `avisos-de-cursos` (`1544556877004939354`) criado e confirmado no servidor principal
+  `1146622062895579186`; origem da agenda `1541908574463070311`. Os avisos estão habilitados e
+  marcam somente o cargo Membro CHOQUE `1146622062924943461`. Não foi enviado ping de teste.
+- Produção: timeout persistido em 30, flag habilitada, migration 81, hashes do pacote conferidos,
+  Discloud Online e API HTTP 200. Há 20 turmas futuras; nenhum lembrete estava em uma janela de
+  envio na auditoria, portanto a tabela de entregas permanecia vazia como esperado.
+- Gates: 56 testes relacionados, 734 testes Python e 106 Web no CI, Ruff, compilação, check,
+  secret scan, build, CodeQL e revisão independente passaram. Backup pré-publicação
+  `choque_bgr-20260902T034250Z.db`, migration 80, integridade ok, FK 0,
+  SHA-256 `42dfe464e47ccd5e9caddba5f9f4c1d6afa186d4d9db5a55dd8d7c8fbc3546c7a`.
+- Durante uma consulta longa do console a Discloud reportou o app Offline; ele foi iniciado pela
+  API e permaneceu Online por mais de sete minutos com health 200 antes do fechamento.
+- Nenhuma alteração no frontend, recrutamento, desligamento automático ou cargos dos membros.
+  Detalhes em `docs/COURSE_DEADLINE_REMINDERS_EXECPLAN.md`.
+
 ## Rebaixamento reparado e proteção publicada — 2026-09-01
 
 Este checkpoint substitui o estado local/pendente descrito no registro anterior de rebaixamento.

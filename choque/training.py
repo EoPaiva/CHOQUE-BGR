@@ -364,13 +364,24 @@ class TrainingService:
     async def member_courses(self, guild_id: int, discord_id: int, *, limit: int = 25):
         return await self.database.fetchall(
             """
-            SELECT q.*, t.name AS training_name, t.scheduled_at
-            FROM member_qualifications q
-            LEFT JOIN training_events t ON t.id=q.training_id
-            WHERE q.guild_id=? AND q.discord_id=?
-            ORDER BY q.recorded_at DESC, q.id DESC LIMIT ?
+            WITH changes AS (
+              SELECT q.*,c.name AS course_name,
+                row_number() OVER(PARTITION BY q.course_id ORDER BY q.recorded_at DESC,q.id DESC) AS rn
+              FROM qualification_changes q JOIN course_catalog c ON c.id=q.course_id
+              WHERE q.guild_id=? AND q.discord_id=?
+            )
+            SELECT id,course_name,CASE action WHEN 'GRANT' THEN 'APPROVED' ELSE 'REVOKED' END AS result,
+              actor_id AS responsible_id,recorded_at,NULL AS training_name,NULL AS scheduled_at
+            FROM changes WHERE rn=1
+            UNION ALL
+            SELECT q.id,q.course_name,q.result,q.responsible_id,q.recorded_at,t.name,t.scheduled_at
+            FROM member_qualifications q LEFT JOIN training_events t ON t.id=q.training_id
+            WHERE q.guild_id=? AND q.discord_id=? AND NOT EXISTS (
+              SELECT 1 FROM changes c WHERE lower(c.course_name)=lower(q.course_name)
+            )
+            ORDER BY recorded_at DESC,id DESC LIMIT ?
             """,
-            (guild_id, discord_id, limit),
+            (guild_id, discord_id, guild_id, discord_id, limit),
         )
 
     async def enrollments(self, guild_id: int, training_id: int):

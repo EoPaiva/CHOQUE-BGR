@@ -2813,7 +2813,7 @@ class CourseManagementService:
                         f"course:{guild_id}:{class_id}:{row['member_id']}:{cls['course_id']}"
                     )
                     change = await db.execute(
-                        "INSERT OR IGNORE INTO qualification_changes(guild_id,member_id,discord_id,course_id,action,source,actor_id,reason,correlation_id,recorded_at) VALUES(?,?,?,?,'GRANT','COURSE_SYSTEM',?,?,?,?)",
+                        "INSERT OR IGNORE INTO qualification_changes(guild_id,member_id,discord_id,course_id,action,source,actor_id,reason,correlation_id,recorded_at) VALUES(?,?,?,?,'GRANT','TRAINING',?,?,?,?)",
                         (
                             guild_id,
                             row["member_id"],

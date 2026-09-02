@@ -1,5 +1,19 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — ponte de conclusões validada localmente — 2026-09-02
+
+- Escopo: pedido de catálogo atual no principal e conclusão de cursos nos dois servidores.
+  Desenvolvimento recebeu main via ff-only após PR documental32 aprovada/mesclada.
+- Código/testes no módulo course_bridge, cog dedicado, migration83, intake Gateway/outbox,
+  catálogo público e Meus Cursos. Histórico, patentes, apelidos, staff e agendas preservados.
+- 35 testes específicos + revisão independente sem P1/P2; check83/22cogs/46comandos/37views,
+  Ruff/compileall/secret scan aprovados. Ainda aguardando suíte completa, CI e deploy.
+- Pré-flight somente leitura confirmou sete cargos válidos e acesso à auditoria nos dois
+  servidores, zero titulares dos novos cargos. Bootstrap também recupera conclusões históricas.
+- Source inválido na conclusão gerava perda silenciosa do ledger/outbox (INSERT OR IGNORE).
+  Corrigido para TRAINING e teste aprovando aluno com100% de presença cobre o caminho real.
+- Plano e rollback: docs/COURSE_BRIDGE_EXECPLAN.md. uv.lock e diretórios alheios intocados.
+
 ## Checkpoint atual — ordem diária publicada e primeiro envio confirmado — 2026-09-02
 
 - Substitui o checkpoint local abaixo: código `5353af0`, PR #31 mesclada em `d3446bc`.

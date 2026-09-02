@@ -1,5 +1,20 @@
 # PROJECT HANDOFF
 
+## Ponte de cursos principal ↔ REC2 — validada localmente, ainda não publicada — 2026-09-02
+
+- Catálogo público/cargos de conclusão do principal espelhados dos sete cursos REC2;
+  inscrições e agendas continuam somente no REC2. Histórico e cargos antigos preservados.
+- Migration83 aditiva com estado revisionado/entregas independentes. Ledger e auditoria
+  Discord propagam concessão/revogação nos dois sentidos; eco do bot não cria evento novo.
+- Flag opt-in course_qualification_bridge_enabled no principal. Guarda contra patentes,
+  RBAC/staff, cargos privilegiados, guild não vinculada e concessões a cadastro inativo.
+- 35 testes da ponte, teste real de conclusão de turma e revisão independente passaram.
+  Ruff/compileall/secret scan/check isolado migration83 aprovados. CI/publicação pendentes.
+- Corrigido source inválido que descartava silenciosamente ledger/outbox ao concluir turma.
+  Meus Cursos inclui agora o ledger de qualificações sincronizadas.
+- Inspeção pré-deploy: sete cargos válidos e auditoria legível em ambas as guilds; zero
+  titulares dos novos cargos. Detalhes, riscos e operação: docs/COURSE_BRIDGE_EXECPLAN.md.
+
 ## Ordem diária de cursos — publicada e entregue em 2026-09-02
 
 - Código `5353af0`, promovido pela PR #31 ao merge `d3446bc`, publicado por pacote limpo e

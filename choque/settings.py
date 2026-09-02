@@ -229,6 +229,7 @@ class SettingsService:
         "security_lockdown_changed_at": None,
         "security_lockdown_changed_by": None,
         "security_log_retention_days": 365,
+        "course_qualification_bridge_enabled": False,
         "module_flags": MODULE_DEFAULTS,
     }
 

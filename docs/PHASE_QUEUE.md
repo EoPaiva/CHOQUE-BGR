@@ -1,11 +1,19 @@
 # Fila de Fases — CHOQUE BGR
 
-Atualizada em 2026-09-01.
+Atualizada em 2026-09-02.
 
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 
 ## Corte publicado nesta continuidade
+
+- ✅ **Boletim diário de cursos e convite nos avisos — publicado em 2026-09-02**:
+  PR #31, migration 82, entrega real do dia confirmada em uma tentativa. Às 00:01 no fuso
+  America/Sao_Paulo, com recuperação no mesmo dia, equipe, horários e paginação durável.
+  746 Python/106 Web, CI, CodeQL e revisão aprovados; runtime Online, health 200 e backups íntegros.
+- ✅ **Prazo atualizado para 30 minutos e avisos 60/30/5 — publicado em 2026-09-02**:
+  PR #29, migration 81. Substitui o prazo histórico de duas horas abaixo; convocações e avanço
+  da fila encerrados no início da turma. Canal avisos-de-cursos no principal confirmado.
 
 - ✅ **Timeout de duas horas das convocações de cursos — publicado em 2026-09-01**:
   migration 80, fila durável e independente para instrutor/auxiliar, timestamps Discord, decisão

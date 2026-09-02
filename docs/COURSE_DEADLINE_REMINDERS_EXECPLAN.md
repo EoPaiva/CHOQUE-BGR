@@ -77,3 +77,14 @@ Rollback de código preserva estado durável; backup deve ser verificado antes d
 - Gates locais: 33 testes de lembretes, 82 relacionados, 746 Python e 106 Web. Ruff, compileall,
   check em banco novo na migration 82, lint, typecheck, build, diff-check e revisão independente
   passaram. Publicação e habilitação operacional ainda não executadas neste registro.
+
+### Publicação da extensão — 2026-09-02
+
+- PR #31 / código 5353af0 / merge d3446bc; CI completo e CodeQL aprovados.
+- Migration 82 e hashes dos três módulos conferidos no runtime. Flag diária habilitada apenas
+  no REC2. Boletim de hoje recuperado pelo worker: SENT, tentativa 1, uma página/um curso e link
+  confirmado, mensagem 1544575824634585149 no canal principal 1544556877004939354.
+- App iniciado após upload deixá-lo Offline; permaneceu Online por mais de três minutos,
+  health HTTP 200. Backups 20260902T050751Z (v81) e 20260902T051319Z (v82), ambos integrity=ok/FK0.
+- Rollback operacional: desabilitar course_daily_announcements_enabled na origem REC2;
+  preservar tabela/snapshots/IDs, evitando reenvio ao retomar. Sem alteração de frontend.

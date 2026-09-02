@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -11,6 +12,7 @@ from discord.ext import commands, tasks
 
 from choque.channel_names import format_channel_name, format_role_name, normalize_stylized_label
 from choque.course_catalog_seed import COURSE_DISPLAY_NAMES, HISTORICAL_COURSES
+from choque.course_reminders import CourseStartReminders
 from choque.embeds import branded_embed
 from choque.errors import NotFoundError, PermissionDenied, ValidationError
 from choque.source_cutover import source_cutover_is_read_only
@@ -19,6 +21,7 @@ from cogs.config_ui import respond_error
 
 COURSE_FALLBACK_CHANNEL_NAME = format_channel_name("Convocações de cursos", "📣")
 COURSE_FALLBACK_SETTING = "course_instructor_fallback_channel_id"
+LOGGER = logging.getLogger(__name__)
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
@@ -2052,7 +2055,7 @@ class InstructorVolunteerView(ErrorView):
         if result["status"] != "ACCEPTED":
             if result["status"] == "EXPIRED":
                 message = (
-                    "⌛ O prazo desta convocação terminou. O próximo nome da fila será chamado."
+                    "⌛ Convocação encerrada. A fila só continua se a turma ainda não começou."
                 )
             else:
                 message = "📋 Esta convocação já foi encerrada e não pode mais ser aceita."
@@ -2092,7 +2095,7 @@ class InstructorVolunteerView(ErrorView):
         )
         cog = bot.get_cog("TrainingCommands")
         if result["status"] == "EXPIRED":
-            message = "⌛ O prazo desta convocação terminou. O próximo nome será chamado."
+            message = "⌛ Convocação encerrada. A fila só continua se a turma ainda não começou."
         elif result["status"] == "DECLINED":
             message = (
                 "📋 Recusa registrada. O próximo instrutor da fila será convocado automaticamente."
@@ -2558,6 +2561,12 @@ class TrainingCommands(commands.Cog):
         self.services = self.bot.services
         self._panel_lock = asyncio.Lock()
         self._catalog_lock = asyncio.Lock()
+        self._start_reminders = CourseStartReminders(
+            self.services.database,
+            self.services.settings,
+            self.bot.config.branding,
+            clock=self.services.course_system.clock,
+        )
         self.bot.add_view(TrainingPanelView())
         self.bot.add_view(CourseCatalogView())
         self.bot.add_view(CourseInstructorCentralView())
@@ -2657,6 +2666,11 @@ class TrainingCommands(commands.Cog):
                 guild.id, 0, starts_at=start, ends_at=start + 14 * 86_400_000
             )
             await self.process_expired_staff_invitations(guild)
+            try:
+                await self._start_reminders.dispatch(self.bot, guild)
+            except Exception:
+                # A reminder permission/network failure must not stop staff queues.
+                LOGGER.exception("Falha nos avisos de inicio de curso da guild %s", guild.id)
             sync = await self.services.database.fetchone(
                 "SELECT schedule_status,instructor_status FROM course_panel_sync WHERE guild_id=?",
                 (guild.id,),
@@ -2698,6 +2712,13 @@ class TrainingCommands(commands.Cog):
         elif int(rollout_week) != int(start):
             return
         rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
+        rows = [
+            row
+            for row in rows
+            if row["scheduled_at"]
+            and int(row["scheduled_at"]) > self.services.course_system.clock()
+            and row["status"] in {"WAITING_INSTRUCTOR", "SCHEDULED", "CHANGED", "POSTPONED"}
+        ]
         profiles = await self.services.course_system.instructors(guild.id, active_only=True)
         for profile in profiles:
             profile_id = int(profile["id"])
@@ -2929,12 +2950,12 @@ class TrainingCommands(commands.Cog):
         class_id = int(row["id"])
         role_label = "INSTRUTOR PRINCIPAL" if role == "PRIMARY" else "AUXILIAR"
         configured_timeout = await self.services.settings.get(
-            guild.id, "course_staff_invitation_timeout_minutes", 120
+            guild.id, "course_staff_invitation_timeout_minutes", 30
         )
         try:
-            timeout_minutes = max(1, min(int(configured_timeout), 7 * 24 * 60))
+            timeout_minutes = max(1, min(int(configured_timeout), 30))
         except (TypeError, ValueError):
-            timeout_minutes = 120
+            timeout_minutes = 30
         channel = await self._course_fallback_channel(guild)
         while True:
             invitation = await self.services.course_system.create_next_staff_invitation(
@@ -2964,7 +2985,8 @@ class TrainingCommands(commands.Cog):
                     f"**Prazo para responder:** <t:{deadline}:R>  •  <t:{deadline}:F>\n\n"
                     "Clique em **Aceitar** para confirmar ou em **Recusar missão**. "
                     "Sem resposta dentro do prazo, a convocação expira e o próximo nome da fila "
-                    "é chamado automaticamente."
+                    "é chamado automaticamente, somente antes do início da turma. "
+                    "O prazo é de até 30 minutos, limitado ao horário do curso."
                 ),
                 color=0x8B1E1E,
             )
@@ -2979,6 +3001,8 @@ class TrainingCommands(commands.Cog):
                 guild_id=guild.id,
             )
             channel_message: discord.Message | None = None
+            if not await self.services.course_system.staff_invitation_is_live(invitation_id):
+                return
             if channel is not None:
                 try:
                     channel_message = await channel.send(
@@ -2992,7 +3016,9 @@ class TrainingCommands(commands.Cog):
                 except discord.DiscordException:
                     pass
             dm_message: discord.Message | None = None
-            if member is not None:
+            if member is not None and await self.services.course_system.staff_invitation_is_live(
+                invitation_id
+            ):
                 try:
                     # Channel message owns the controls; DM is a duplicate-free alert.
                     sent = await member.send(
@@ -3025,6 +3051,17 @@ class TrainingCommands(commands.Cog):
                 dm_message_id=dm_message.id if dm_message is not None else None,
             )
             if recorded:
+                if not await self.services.course_system.staff_invitation_is_live(invitation_id):
+                    await self._close_staff_invitation_message(
+                        guild,
+                        {
+                            **invitation,
+                            "channel_id": channel_message.channel.id if channel_message else None,
+                            "message_id": channel_message.id if channel_message else None,
+                            "dm_channel_id": dm_message.channel.id if dm_message else None,
+                            "dm_message_id": dm_message.id if dm_message else None,
+                        },
+                    )
                 return
             await self._close_staff_invitation_message(
                 guild,
@@ -3093,6 +3130,11 @@ class TrainingCommands(commands.Cog):
             "CHANGED",
             "POSTPONED",
         }:
+            return
+        if (
+            not row["scheduled_at"]
+            or int(row["scheduled_at"]) <= self.services.course_system.clock()
+        ):
             return
         for role, field in (
             ("PRIMARY", "primary_instructor_id"),

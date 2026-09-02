@@ -5290,6 +5290,30 @@ CREATE INDEX IF NOT EXISTS ix_course_staff_invitation_round
 ON course_staff_invitations(class_id, role, vacancy_version, status, id);
 """
 
+MIGRATION_081 = """
+CREATE TABLE IF NOT EXISTS course_start_reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    destination_guild_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL REFERENCES course_classes(id) ON DELETE RESTRICT,
+    scheduled_at INTEGER NOT NULL,
+    offset_minutes INTEGER NOT NULL CHECK(offset_minutes IN (60,30,5)),
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','PROCESSING','SENT','SKIPPED','FAILED')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    available_at INTEGER NOT NULL,
+    lease_until INTEGER,
+    lease_token TEXT,
+    channel_id INTEGER,
+    message_id INTEGER,
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id,class_id,scheduled_at,offset_minutes)
+);
+CREATE INDEX IF NOT EXISTS ix_course_start_reminders_due
+ON course_start_reminders(guild_id,status,available_at,lease_until);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5371,6 +5395,7 @@ MIGRATIONS = (
     (78, MIGRATION_078),
     (79, MIGRATION_079),
     (80, MIGRATION_080),
+    (81, MIGRATION_081),
 )
 
 

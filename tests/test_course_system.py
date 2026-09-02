@@ -213,6 +213,7 @@ async def test_course_invitation_assignment_is_habilitated_and_single_winner(ser
     )
     class_id = generated[0]["id"]
     assert len(await courses.available_volunteers(123, class_id, role="PRIMARY")) == 2
+    service_bundle["clock"].value = int(generated[0]["scheduled_at"]) - 60_000
     invitation = await courses.create_next_staff_invitation(123, class_id, role="PRIMARY")
     assert invitation is not None
     accepted = await courses.accept_staff_invitation(
@@ -248,6 +249,7 @@ async def test_unallocated_instructor_can_be_invited_and_accept_primary(service_
     generated = await courses.generate_classes(
         123, 456, starts_at=1699833600000, ends_at=1700438400000
     )
+    service_bundle["clock"].value = int(generated[0]["scheduled_at"]) - 60_000
     candidates = await courses.available_volunteers(123, generated[0]["id"], role="PRIMARY")
     assert int(unallocated["id"]) in {int(row["id"]) for row in candidates}
     invitation = await courses.create_next_staff_invitation(123, generated[0]["id"], role="PRIMARY")
@@ -278,9 +280,9 @@ async def test_staff_invitation_deadline_survives_restart_and_advances_queue(ser
     )
     assert invitation is not None
     assert invitation["instructor_id"] == first["id"]
-    assert invitation["expires_at"] == clock() + 120 * 60_000
+    assert invitation["expires_at"] == clock() + 30 * 60_000
 
-    clock.advance(120 * 60_000 - 1)
+    clock.advance(30 * 60_000 - 1)
     restarted = CourseManagementService(
         service_bundle["database"], service_bundle["audit"], clock=clock
     )

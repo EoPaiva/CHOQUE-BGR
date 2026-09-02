@@ -19,7 +19,7 @@ class FakeChannel:
         return SimpleNamespace(id=900 + len(self.sent), channel=self)
 
 
-async def test_invitation_message_shows_durable_two_hour_timer_and_persists_projection(
+async def test_invitation_message_shows_durable_thirty_minute_timer_and_persists_projection(
     service_bundle,
 ):
     clock = service_bundle["clock"]
@@ -69,7 +69,7 @@ async def test_invitation_message_shows_durable_two_hour_timer_and_persists_proj
     description = channel.sent[0]["embed"].description
     assert f"<t:{deadline}:R>" in description
     assert f"<t:{deadline}:F>" in description
-    assert invitation["expires_at"] == clock() + 120 * 60_000
+    assert invitation["expires_at"] == clock() + 30 * 60_000
     assert invitation["channel_id"] == channel.id
     assert invitation["message_id"] == 901
     custom_ids = {item.custom_id for item in channel.sent[0]["view"].children}

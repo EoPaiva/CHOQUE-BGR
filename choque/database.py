@@ -5369,7 +5369,7 @@ ON course_qualification_deliveries(status,available_at);
 """
 
 MIGRATION_084 = """
-CREATE TABLE discipline_adv_messages (
+CREATE TABLE IF NOT EXISTS discipline_adv_messages (
     guild_id INTEGER NOT NULL,
     punishment_id INTEGER NOT NULL REFERENCES punishments(id) ON DELETE RESTRICT,
     channel_id INTEGER NOT NULL,
@@ -5508,15 +5508,18 @@ class Database:
         self._prepare_files()
         self.connection = await aiosqlite.connect(self.path)
         self.connection.row_factory = aiosqlite.Row
-        await self.connection.execute("PRAGMA journal_mode=WAL")
-        await self.connection.execute("PRAGMA foreign_keys=ON")
-        await self.connection.execute("PRAGMA busy_timeout=5000")
-        await self._migrate()
-        # PRAGMAs e leituras de bootstrap nao podem deixar uma transacao de
-        # leitura aberta. Em producao, bot e API sao processos distintos sobre
-        # o mesmo SQLite; um snapshot preso aqui impede a API de enxergar
-        # presencas de voz gravadas pelo bot ate o proximo restart.
-        await self.connection.commit()
+        try:
+            await self.connection.execute("PRAGMA journal_mode=WAL")
+            await self.connection.execute("PRAGMA foreign_keys=ON")
+            await self.connection.execute("PRAGMA busy_timeout=5000")
+            await self._migrate()
+            # Bootstrap must not retain a read snapshot across the bot/API processes.
+            await self.connection.commit()
+        except BaseException:
+            # An unclosed aiosqlite worker keeps --check alive after a migration
+            # failure, preventing the combined supervisor from reporting failure.
+            await self.close()
+            raise
 
     def _prepare_files(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -5553,6 +5556,8 @@ class Database:
                 continue
             async with self._connection_lock:
                 try:
+                    if migration_version == 84:
+                        script = await self._adv_projection_migration_script(script)
                     await self.connection.executescript("BEGIN IMMEDIATE;\n" + script)
                     if migration_version in (76, 77):
                         # A production snapshot was observed with migration 60
@@ -5609,6 +5614,37 @@ class Database:
                     await self.connection.rollback()
                     raise
             applied_versions.add(migration_version)
+
+    async def _adv_projection_migration_script(self, script: str) -> str:
+        """Upgrade the pre-versioned ADV projection without losing Discord IDs."""
+        assert self.connection is not None
+        async with self.connection.execute("PRAGMA table_info(discipline_adv_messages)") as cursor:
+            columns = {str(row["name"]): row for row in await cursor.fetchall()}
+        if not columns:
+            return script
+        legacy = {"guild_id", "punishment_id", "channel_id", "message_id", "created_at", "updated_at"}
+        current = (legacy - {"created_at"}) | {"attempted_at", "rendered_status", "rendered_hash"}
+        primary_key = {
+            name: int(row["pk"]) for name, row in columns.items() if row["pk"]
+        }
+        if primary_key != {"guild_id": 1, "punishment_id": 2}:
+            raise RuntimeError("Formato desconhecido da projeção de ADVs; migração interrompida")
+        if set(columns) == current and not columns["message_id"]["notnull"]:
+            return script
+        if set(columns) != legacy or not columns["message_id"]["notnull"]:
+            raise RuntimeError("Formato desconhecido da projeção de ADVs; migração interrompida")
+        # Keep the original table (including created_at) as an audit/recovery copy.
+        # RENAME, CREATE, copy and migration marker all commit in one transaction.
+        return (
+            "ALTER TABLE discipline_adv_messages RENAME TO discipline_adv_messages_legacy_v83;\n"
+            + script
+            + """
+            INSERT INTO discipline_adv_messages(
+                guild_id,punishment_id,channel_id,message_id,attempted_at,updated_at
+            ) SELECT guild_id,punishment_id,channel_id,message_id,created_at,updated_at
+              FROM discipline_adv_messages_legacy_v83;
+            """
+        )
 
     async def close(self) -> None:
         if self.connection:

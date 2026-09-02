@@ -49,3 +49,37 @@ As revisões independentes das funcionalidades já foram concluídas. A revisão
 de empacotamento não executou por limite de uso do agente; revisão de release feita
 pelo integrador. Observação de logs reais permanece proibida pelas instruções locais;
 não declarar ausência de erros no runtime nem jornada autenticada real sem evidência.
+
+## Progresso operacional
+
+- Commit 0bd24f9 em Desenvolvimento; PR35 reaproveitada para as quatro entregas.
+  Scan do conjunto e Ruff passaram. CodeQL33659178580 aprovado; Security33659178578
+  em execução no mesmo SHA.
+- E2E: seis Chromium desktop/mobile passaram; dois Firefox passaram e um visual
+  ignorado por configuração. Firefox do cache falhou ao iniciar (spawn UNKNOWN);
+  instalação isolada no TEMP resolveu sem alteração de código.
+- API health200 antes do corte. Download do backup do provedor retornou 524 em duas
+  tentativas; nenhuma cópia externa foi confirmada. Alternativa do runbook executada
+  pelo utilitário versionado no servidor, sem expor conteúdo do banco: BACKUP_OK e
+  RESTORE_DRILL_OK, schema83, integrity=ok, fk=0, tamanho48766976.
+  Arquivo: /home/user_discloud/data/security_backups/choque_bgr-20260902T171344Z.db.
+  SHA256: 1ba05c595278f35ff6aa39563d82e00e2d335e9ad88d4e695f882c8bae7b2144.
+  O drill usou cópia temporária, sem restaurar sobre o banco ativo. Esta cópia é local
+  ao provedor; o deploy preserva todo data/. Não afirmar backup off-site deste corte.
+- Clone de testes separado; pacote definitivo será criado novamente do commit
+  promovido, sem test-results/trace, .env, bancos ou mudanças locais desconhecidas.
+
+### Incidente contido no primeiro corte
+
+- PR35 promovida para main691d6d4 após gates aprovados. Backend atualizado17:17:26UTC;
+  14 hashes de runtime correspondiam ao pacote. API502, processo preso em main --check.
+- Check em banco sintético no runtime passou85/22/46/37. Upgrade em cópia temporária
+  do backup reproduziu OperationalError: discipline_adv_messages already exists.
+- Metadados estruturais confirmaram tabela legada pré-v84: message_id NOT NULL,
+  created_at/updated_at, UNIQUE(guild_id,message_id), sem campos de tentativa/renderização.
+  Não houve leitura de cadastros nem restauração sobre o banco vivo.
+- Rollback somente do código para82f368c, banco ainda83 preservado, frontend nunca
+  promovido e fluxo de reset nunca iniciado. Backend reiniciado17:21:40UTC, health200.
+- Próximo: migração transacional da projeção legada preservando IDs das mensagens,
+  cobertura de upgrade realista e fechamento de conexão se a inicialização falhar;
+  validar em cópia descartável antes da nova tentativa. Não repetir o corte sem isso.

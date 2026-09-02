@@ -9,10 +9,11 @@ import discord
 
 from .course_catalog_seed import CURRENT_COURSE_CODES
 from .course_reminders import COURSE_DISCORD_INVITE_URL
-from .source_cutover import validated_source_cutover
+from .source_cutover import linked_recruitment_target
 from .time_utils import utc_now_ms
 
 FLAG = "course_qualification_bridge_enabled"
+TARGET_SETTING = "course_qualification_bridge_target_guild_id"
 PREFIX = "course-bridge:"
 
 
@@ -28,8 +29,16 @@ class CourseQualificationBridge:
     async def pair(self):
         if not await self.settings.get(self.source, FLAG, False):
             return None
-        state = await validated_source_cutover(self.database, self.source)
-        return (self.source, state.target_guild_id) if state.active else None
+        raw_target = await self.settings.get(self.source, TARGET_SETTING)
+        try:
+            target = int(raw_target)
+        except (TypeError, ValueError):
+            return None
+        if target == self.source or not await linked_recruitment_target(
+            self.database, self.source, target
+        ):
+            return None
+        return self.source, target
 
     async def courses(self, guild_id):
         rows = await self.database.fetchall(
@@ -40,6 +49,7 @@ class CourseQualificationBridge:
     async def protected_role(self, guild_id, role_id):
         return await self.database.fetchone(
             """SELECT 1 FROM discord_role_mappings WHERE guild_id=? AND discord_role_id=?
+              AND mapping_type!='QUALIFICATION'
             UNION ALL SELECT 1 FROM course_staff_roles WHERE guild_id=? AND role_id=?
             UNION ALL SELECT 1 FROM ranks WHERE guild_id=? AND discord_role_id=?
             UNION ALL SELECT 1 FROM rbac_bindings WHERE guild_id=? AND role_id=?""",

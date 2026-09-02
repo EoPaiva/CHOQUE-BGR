@@ -1,5 +1,27 @@
 # PROJECT HANDOFF
 
+## Rebaixamento reparado e proteção publicada — 2026-09-01
+
+Este checkpoint substitui o estado local/pendente descrito no registro anterior de rebaixamento.
+
+- Código `920c07a` publicado na Discloud por pacote limpo do commit, complementando `7cf7cd0`.
+  Movimentos formais removem patentes antigas mapeadas mesmo com a limpeza passiva desativada.
+  Outbox pendente, corrida durante I/O e eventos do próprio bot não sobrescrevem a decisão atual;
+  decisões humanas e revogações de acesso continuam sendo processadas.
+- Gates: 134 testes relacionados, 699 completos, Ruff, compileall, check isolado em migration 80,
+  diff-check e revisão independente aprovados. Sem migration nova nem alteração no frontend.
+- Reparado somente o membro `333414633471737868` no servidor principal: ação auditada `37`,
+  outbox `721af687-fe34-4ebd-89b2-063628748281` concluída na primeira tentativa; banco em
+  `Recruta/SYNCED`. Consulta direta ao Discord confirmou Recruta presente, Capitão ausente e
+  apelido `[REC] Eduarda [118]`. O REC2 e o desligamento automático não foram alterados.
+- Produção Online e `/health` HTTP 200; hashes SHA-256 dos cinco arquivos de runtime envolvidos
+  conferidos com o pacote. O executor temporário de reparo foi removido e não integra o launcher.
+- Backup transacional `choque_bgr-20260902T020222Z.db`, migration 80, integridade ok, FK 0,
+  SHA-256 `557c66096393e5bcd64960697d67a94c240464c4a96ff646476bb4dd6da1fe19`.
+- Houve falhas HTTP 500 do console e interrupções durante as tentativas operacionais; o serviço
+  foi restaurado. A execução final de reparo e a verificação concluíram sem novo restart.
+- Detalhes de riscos, recuperação e aceitação: `docs/RANK_MOVEMENT_REPAIR_EXECPLAN.md`.
+
 ## Rebaixamento preservado após reentrada pelo REC2 — desenvolvimento local em 2026-09-01
 
 - A importação de uma candidatura aprovada do servidor de recrutamento para o servidor principal

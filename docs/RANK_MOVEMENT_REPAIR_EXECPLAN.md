@@ -15,8 +15,8 @@ outbox não removia patentes antigas quando a limpeza passiva estava desabilitad
 - [x] Movimentos formais substituem todas as patentes mapeadas pela patente canônica atual.
 - [x] Testar a jornada rebaixamento → startup → outbox → reconciliação; revisão independente.
 - [x] 134 testes relacionados, 699 completos, Ruff, compileall, check isolado e diff-check.
-- [ ] Promover/publicar com autorização vigente, backup verificado e pacote limpo.
-- [ ] Reparar somente o membro autorizado e verificar banco, cargos, apelido e estabilidade.
+- [x] Publicar com autorização vigente, backup verificado e pacote limpo.
+- [x] Reparar somente o membro autorizado e verificar banco, cargos e apelido em produção.
 
 ## Riscos e recuperação
 
@@ -36,3 +36,14 @@ O teste completo passou com 21 avisos de depreciação já existentes no uso de 
 
 Backup complementar: `choque_bgr-20260902T020222Z.db`, migration 80, integridade ok, FK 0,
 SHA-256 `557c66096393e5bcd64960697d67a94c240464c4a96ff646476bb4dd6da1fe19`.
+
+## Aceitação operacional
+
+Runtime `920c07a` publicado por pacote criado com git archive; cinco hashes de código conferidos
+remotamente. Discloud Online, API HTTP 200. Executor temporário removido, launcher original ativo.
+A promoção Git usa PR de Desenvolvimento para main após este registro, sem push direto na main.
+
+Reparo autorizado do membro `333414633471737868` no principal: ação `37`, outbox
+`721af687-fe34-4ebd-89b2-063628748281` em COMPLETED na primeira tentativa, banco Recruta/SYNCED.
+GET Discord confirmou cargo Recruta presente, Capitão ausente e apelido `[REC] Eduarda [118]`.
+Não repetir o reparo. Nenhuma mutação foi solicitada no REC2 neste corte.

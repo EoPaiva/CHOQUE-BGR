@@ -8,11 +8,10 @@ import discord
 import pytest
 import pytest_asyncio
 
-from choque.course_bridge import FLAG, CourseQualificationBridge
+from choque.course_bridge import FLAG, TARGET_SETTING, CourseQualificationBridge
 from choque.course_catalog_seed import CURRENT_COURSE_CODES, CURRENT_COURSES
 from choque.course_reminders import COURSE_DISCORD_INVITE_URL
 from choque.course_system import CourseManagementService
-from choque.source_cutover import FEATURE_FLAG, SOURCE_GUILD_SETTING, TARGET_GUILD_SETTING
 
 MAIN, REC, THIRD, MEMBER = 123, 222, 333, 456
 
@@ -132,9 +131,7 @@ async def bridge_setup(service_bundle):
         )
     bot = SimpleNamespace(get_guild=guilds.get, user=SimpleNamespace(id=999))
     await settings.set(MAIN, FLAG, True, MEMBER)
-    await settings.set(MAIN, FEATURE_FLAG, True, MEMBER)
-    await settings.set(MAIN, SOURCE_GUILD_SETTING, MAIN, MEMBER)
-    await settings.set(MAIN, TARGET_GUILD_SETTING, REC, MEMBER)
+    await settings.set(MAIN, TARGET_SETTING, REC, MEMBER)
     await settings.set(REC, "identity_source_guild_id", MAIN, MEMBER)
     bridge = CourseQualificationBridge(
         db, settings, service_bundle["audit"], bot, MAIN, clock=clock
@@ -208,6 +205,12 @@ async def record_audit(setup, guild_id, *, added=(), removed=(), actor_id=777, e
 
 async def test_bridge_requires_optin_and_verified_pair_and_ignores_third_guild(bridge_setup):
     s = bridge_setup
+    assert (
+        await s.db.fetchone(
+            "SELECT 1 FROM guild_settings WHERE setting_key LIKE 'recruitment_courses_dc2_%'"
+        )
+        is None
+    )
     assert await s.bridge.pair() == (MAIN, REC)
     await s.settings.set(MAIN, FLAG, False, MEMBER)
     assert await s.bridge.pair() is None
@@ -225,6 +228,24 @@ async def test_bridge_requires_optin_and_verified_pair_and_ignores_third_guild(b
     await s.bridge.member_joined(member)
     assert await shared(s) is None
     assert s.guilds[THIRD].fetch_member.await_count == 0
+
+
+@pytest.mark.parametrize("invalid_target", [None, "", "not-a-guild", {}, -1, 0, MAIN, THIRD])
+async def test_bridge_rejects_missing_malformed_self_or_unlinked_target(
+    bridge_setup, invalid_target
+):
+    s = bridge_setup
+    await s.settings.set(MAIN, TARGET_SETTING, invalid_target, MEMBER)
+    assert await s.bridge.pair() is None
+    assert await s.bridge.provision_catalog() == 0
+    assert await s.bridge.ingest() == 0
+    assert await s.bridge.deliver_one() is False
+    assert (
+        await s.db.fetchone(
+            "SELECT 1 FROM guild_settings WHERE setting_key LIKE 'recruitment_courses_dc2_%'"
+        )
+        is None
+    )
 
 
 async def test_catalog_mirrors_seven_completions_without_staff_identity_or_agenda(bridge_setup):
@@ -845,3 +866,56 @@ async def test_unknown_actor_on_unrelated_role_does_not_block_course_deliveries(
     await drain(s)
     assert await role_for(s, MAIN) in s.guilds[MAIN].members[MEMBER].roles
     assert int(await s.settings.get(MAIN, f"course_bridge_audit_cursor_{MAIN}")) == entry.id
+
+
+async def test_explicit_qualification_role_mapping_remains_importable_and_deliverable(bridge_setup):
+    s = bridge_setup
+    for guild_id in (MAIN, REC):
+        role = await role_for(s, guild_id)
+        await s.db.execute(
+            "INSERT INTO discord_role_mappings(guild_id,discord_role_id,mapping_type,internal_code,display_name,created_at,updated_at) VALUES(?,?,'QUALIFICATION','codigos_q',?,?,?)",
+            (guild_id, role.id, role.name, s.clock(), s.clock()),
+        )
+        assert await s.bridge.protected_role(guild_id, role.id) is None
+    assert await s.bridge.provision_catalog() == 7
+    rec_member = s.guilds[REC].members[MEMBER]
+    rec_member.roles.append(await role_for(s, REC))
+    await s.bridge.import_roles(REC, rec_member)
+    assert (await shared(s))["granted"] == 1
+    await drain(s)
+    for guild_id in (MAIN, REC):
+        assert await role_for(s, guild_id) in s.guilds[guild_id].members[MEMBER].roles
+    assert [
+        row["status"]
+        for row in await s.db.fetchall("SELECT status FROM course_qualification_deliveries")
+    ] == ["SENT", "SENT"]
+
+
+async def test_new_individual_evaluation_after_bootstrap_syncs_on_live_worker_tick(bridge_setup):
+    from cogs.course_bridge_system import CourseBridgeSystem
+
+    s = bridge_setup
+    await s.settings.set(MAIN, "course_bridge_backfill_done", True, MEMBER)
+    cog = object.__new__(CourseBridgeSystem)
+    cog.bot, cog.bridge, cog.prepared = s.bot, s.bridge, True
+    cog.next_catalog_refresh = s.clock() + 1_800_000
+    course = (await s.bridge.courses(REC))["codigos_q"]
+    member = await s.db.fetchone(
+        "SELECT id FROM members WHERE guild_id=? AND discord_id=?", (REC, MEMBER)
+    )
+    s.clock.advance(100)
+    await s.db.execute(
+        "INSERT INTO member_qualifications(guild_id,member_id,discord_id,course_name,result,responsible_id,recorded_at) VALUES(?,?,?,?,'APPROVED',?,?)",
+        (REC, member["id"], MEMBER, course["name"], MEMBER, s.clock()),
+    )
+    await CourseBridgeSystem.reconcile.coro(cog)
+    assert (await shared(s))["granted"] == 1
+    for guild_id in (MAIN, REC):
+        assert await role_for(s, guild_id) in s.guilds[guild_id].members[MEMBER].roles
+    await change(s, MAIN, granted=False)
+    await CourseBridgeSystem.reconcile.coro(cog)
+    await CourseBridgeSystem.reconcile.coro(cog)
+    assert (await shared(s))["granted"] == 0
+    assert (await shared(s))["revision"] == 2
+    for guild_id in (MAIN, REC):
+        assert await role_for(s, guild_id) not in s.guilds[guild_id].members[MEMBER].roles

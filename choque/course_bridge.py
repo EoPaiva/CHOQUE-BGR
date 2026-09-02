@@ -9,10 +9,11 @@ import discord
 
 from .course_catalog_seed import CURRENT_COURSE_CODES
 from .course_reminders import COURSE_DISCORD_INVITE_URL
-from .source_cutover import validated_source_cutover
+from .source_cutover import linked_recruitment_target
 from .time_utils import utc_now_ms
 
 FLAG = "course_qualification_bridge_enabled"
+TARGET_SETTING = "course_qualification_bridge_target_guild_id"
 PREFIX = "course-bridge:"
 
 
@@ -28,8 +29,16 @@ class CourseQualificationBridge:
     async def pair(self):
         if not await self.settings.get(self.source, FLAG, False):
             return None
-        state = await validated_source_cutover(self.database, self.source)
-        return (self.source, state.target_guild_id) if state.active else None
+        raw_target = await self.settings.get(self.source, TARGET_SETTING)
+        try:
+            target = int(raw_target)
+        except (TypeError, ValueError):
+            return None
+        if target == self.source or not await linked_recruitment_target(
+            self.database, self.source, target
+        ):
+            return None
+        return self.source, target
 
     async def courses(self, guild_id):
         rows = await self.database.fetchall(
@@ -40,6 +49,7 @@ class CourseQualificationBridge:
     async def protected_role(self, guild_id, role_id):
         return await self.database.fetchone(
             """SELECT 1 FROM discord_role_mappings WHERE guild_id=? AND discord_role_id=?
+              AND mapping_type!='QUALIFICATION'
             UNION ALL SELECT 1 FROM course_staff_roles WHERE guild_id=? AND role_id=?
             UNION ALL SELECT 1 FROM ranks WHERE guild_id=? AND discord_role_id=?
             UNION ALL SELECT 1 FROM rbac_bindings WHERE guild_id=? AND role_id=?""",
@@ -265,7 +275,8 @@ class CourseQualificationBridge:
             if not pair:
                 return
             rows = await self.database.fetchall(
-                """SELECT q.discord_id,c.internal_code,q.completed_at AS event_at
+                """WITH candidates AS (
+                SELECT q.discord_id,c.internal_code,q.completed_at AS event_at
                 FROM course_qualifications q JOIN course_catalog c
                   ON c.id=q.course_id AND c.guild_id=q.guild_id
                 WHERE q.guild_id IN (?,?) AND q.result='APPROVED'
@@ -274,7 +285,11 @@ class CourseQualificationBridge:
                 FROM member_qualifications q JOIN course_catalog c
                   ON c.guild_id=q.guild_id AND lower(c.name)=lower(q.course_name)
                 WHERE q.guild_id IN (?,?) AND q.result='APPROVED'
-                ORDER BY event_at""", (*pair, *pair),
+                ) SELECT c.* FROM candidates c LEFT JOIN course_shared_qualifications s
+                  ON s.source_guild_id=? AND s.discord_id=c.discord_id AND s.internal_code=c.internal_code
+                WHERE c.internal_code IN ({codes}) AND (s.event_at IS NULL OR c.event_at>s.event_at)
+                ORDER BY c.event_at LIMIT 500""".format(codes=','.join('?' for _ in CURRENT_COURSE_CODES)),
+                (*pair, *pair, self.source, *CURRENT_COURSE_CODES),
             )
             async with self.database.transaction() as db:
                 for row in rows:

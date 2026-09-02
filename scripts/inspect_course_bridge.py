@@ -26,6 +26,16 @@ async def inspect(scan_members: bool):
     db.row_factory = sqlite3.Row
     api = DiscordRest(config.token)
     report = {"guilds": {}, "missing_from_main": {}, "missing_from_rec2": {}}
+    def setting(guild_id, key):
+        row = db.execute("SELECT value_json FROM guild_settings WHERE guild_id=? AND setting_key=?",
+                         (guild_id, key)).fetchone()
+        return json.loads(row[0]) if row else None
+    report["bridge_configuration"] = {
+        "enabled": setting(MAIN, "course_qualification_bridge_enabled"),
+        "target_guild_id": setting(MAIN, "course_qualification_bridge_target_guild_id"),
+        "reverse_identity_source": setting(REC2, "identity_source_guild_id"),
+        "backfill_done": setting(MAIN, "course_bridge_backfill_done"),
+    }
     holdings = {}
     try:
         for guild_id in (MAIN, REC2):

@@ -11,8 +11,9 @@ históricos sem inventar equivalência entre cursos antigos e novos.
 
 - Desenvolvimento em 8f5e264; PR documental #32 ainda em CI; uv.lock e diretórios
   locais desconhecidos preservados. Nenhuma publicação desta mudança ainda.
-- Principal é origem somente leitura do cutover: não executar ensure_defaults
-  nele, pois também altera equipe/regras de promoção.
+- Não executar ensure_defaults na ponte: também altera equipe/regras de promoção.
+  A inspeção operacional posterior mostrou que as flags do antigo cutover não
+  estão persistidas em produção. O vínculo real é identity_source_guild_id no REC2.
 - Conclusão de turma usava source COURSE_SYSTEM, rejeitado pelo CHECK do ledger.
 - Catálogo corresponde por internal_code, nunca por cargo entre servidores.
 - Remoção manual deve propagar revogação, sem um cargo atrasado ressuscitá-la.
@@ -65,11 +66,43 @@ históricos sem inventar equivalência entre cursos antigos e novos.
 
 ## Operação
 
-- Habilitar course_qualification_bridge_enabled somente no principal já vinculado.
+- Habilitar course_qualification_bridge_enabled somente no principal; definir
+  course_qualification_bridge_target_guild_id=1541908574463070311. A ponte exige
+  esse destino explícito e identity_source_guild_id no REC2 apontando de volta.
+  Não depende de ativar flags de migração de recrutamento.
 - `python scripts/inspect_course_bridge.py --scan-members` não altera nada e imprime
   apenas catálogo/contagens/filas, nunca credenciais ou lista pessoal.
 - Verificar backup pré e pós, health porta8080, status Discloud, catálogo visível,
   backfill_done e filas antes de afirmar conclusão. Não gerar aprovação fictícia.
 
+### Evidência do primeiro corte operacional
+
+- PR33, código cfe36ca, main cce7b65; CI Security gate e CodeQL aprovados, suite
+  final com782 testes coletados. Runtime SHA256 dos módulos conferiu; migration83.
+- Backup pré: choque_bgr-20260902T054303Z.db, v82, integrity=ok/FK0,
+  SHA256 74efca46034dcfbb2e877725f34e9e9669e8f314954c3ad059912671296b7c63.
+- Discloud retomada às05:48:54 UTC, health200. Primeira tentativa start recebeu409
+  durante transição; segunda recebeu200. Nenhum dado restaurado/apagado.
+- Flag da ponte foi ligada, mas exigência do cutover antigo deixou recurso inerte:
+  zero baseline/filas e nenhuma alteração de curso. Correção: vínculo próprio
+  explícito + validação reversa de identidade, sem mexer no recrutamento.
+- Correção do vínculo:44 testes específicos passaram, incluindo8 destinos inválidos,
+  operação sem qualquer flag do cutover e cargos com mapping QUALIFICATION legítimo.
+  Ruff/secret scan/diff-check aprovados. Inspeção real:zero mudanças do ledger ligadas
+  aos sete cursos ativos; nenhum histórico novo deve ser inventado no bootstrap.
+- Fechado também o caminho de avaliações individuais: elas gravam member_qualifications
+  sem outbox. O worker agora ingere resultados aprovados novos continuamente, em lote
+  de até500, somente se posteriores ao estado compartilhado. Regressão de tick real
+  após bootstrap + revogação posterior passou; suíte específica agora45 testes.
+
 Rollback: desabilitar course_qualification_bridge_enabled no principal; código
 anterior tolera tabelas aditivas. Cargos e histórico existentes não são removidos.
+
+### Gate da correção
+
+- CI da PR34:792 testes Python passaram;106 testes web passaram, mas o processo
+  falhou duas vezes por callbacks React após jsdom encerrar window, em changes/page.
+- Setup global não registrava cleanup (globals do Vitest desligados). Correção
+  limitada à infraestrutura de testes: desmontar cada render e drenar a fila
+  immediate antes do teardown. Nenhuma alteração visual ou supressão de erros.
+- Ponte permanece desativada em produção até novo CI completo aprovado.

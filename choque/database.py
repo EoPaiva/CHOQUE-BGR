@@ -5314,6 +5314,31 @@ CREATE INDEX IF NOT EXISTS ix_course_start_reminders_due
 ON course_start_reminders(guild_id,status,available_at,lease_until);
 """
 
+MIGRATION_082 = """
+CREATE TABLE IF NOT EXISTS course_daily_announcements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    destination_guild_id INTEGER NOT NULL,
+    local_date TEXT NOT NULL,
+    timezone TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','PROCESSING','SENT','FAILED')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    available_at INTEGER NOT NULL,
+    lease_until INTEGER,
+    lease_token TEXT,
+    channel_id INTEGER,
+    message_id INTEGER,
+    payload_json TEXT,
+    message_ids_json TEXT,
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id,destination_guild_id,local_date)
+);
+CREATE INDEX IF NOT EXISTS ix_course_daily_announcements_due
+ON course_daily_announcements(guild_id,status,available_at,lease_until);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5396,6 +5421,7 @@ MIGRATIONS = (
     (79, MIGRATION_079),
     (80, MIGRATION_080),
     (81, MIGRATION_081),
+    (82, MIGRATION_082),
 )
 
 

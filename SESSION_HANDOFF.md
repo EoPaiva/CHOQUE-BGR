@@ -1,5 +1,28 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — ponte de conclusões publicada e ativa — 2026-09-02
+
+- Código `aec0dca66a6149c412d7028a7a9e55cc90090a94`, PR34, main `82f368c41d64cccc3f40b59f55c11420ae72575e`.
+- CI Security gate 33621902431 e CodeQL 33621902425 aprovados; 792 Python/107 Web,
+  lint/typecheck/build, security/dependency scans/check passaram; revisão independente aprovada.
+- Discloud upload 200 e Online desde 11:02:41.752 UTC, health 200. Requisitos remotos preservados.
+  Hashes do runtime iguais ao pacote limpo. Sem publicação manual de frontend.
+- Pré-backup `choque_bgr-20260902T105833Z.db`, v83/integrityok/FK0,
+  SHA256 `6653b8fc5650d1f855e3298647c794be57c624754bae67ed2bd87ea2e7e11514`.
+- Pós-backup `choque_bgr-20260902T110800Z.db`, v83/integrityok/FK0,
+  SHA256 `5cceb18826a88bda862399b068e22dd2f5734af30eea6709d76c5764d10d2cfb`.
+- Flag true no principal, target REC2 `1541908574463070311`, reverse identity principal.
+  Backfill_done=true; 7 cursos/cargos válidos em cada guild, audit legível, zero filas/estados.
+  Não há atuais titulares a reconciliar. Testes simulam concessão/revogação/falhas/retorno;
+  não foi executada aprovação fictícia nem alteração de cargo pessoal em produção.
+- Inspeção mostrou catálogo apontando para canal removido (404/listagem de canais).
+  Setting course_catalog_channel_id reparado com auditoria para `1544556877004939354`.
+  Método refresh_catalog_message executado via REST, sem segundo Gateway/restart;
+  mensagem `1544665006245941249` confirmada com 7 cursos, convite presente e zero botões.
+  Nove referências antigas ficaram preservadas no banco; o canal antigo não existe.
+- Rollback: desativar course_qualification_bridge_enabled no principal; não restaurar banco
+  por cima de dados vivos. Histórico/patentes/staff preservados. uv.lock/caches alheios intocados.
+
 ## Checkpoint atual — ponte de conclusões validada localmente — 2026-09-02
 
 - Escopo: pedido de catálogo atual no principal e conclusão de cursos nos dois servidores.

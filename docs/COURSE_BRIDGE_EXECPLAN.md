@@ -106,3 +106,21 @@ anterior tolera tabelas aditivas. Cargos e histórico existentes não são remov
   limitada à infraestrutura de testes: desmontar cada render e drenar a fila
   immediate antes do teardown. Nenhuma alteração visual ou supressão de erros.
 - Ponte permanece desativada em produção até novo CI completo aprovado.
+
+### Aceite final — 2026-09-02 11:08 UTC
+
+- Correção do setup de testes validada: 107 Web em paralelo/sequencial e revisão independente.
+  CI 33621902431/33621902425 verdes (792 Python, 107 Web e build). PR34 mesclada:
+  código aec0dca, main 82f368c. A versão anterior cfe36ca foi substituída.
+- Publicação por clone limpo/SkipRequirements: API 200; Online desde 11:02:41 UTC e health 200.
+  Hashes bridge/cog/database conferidos; migration 83 íntegra.
+- Flag e destino explícito ativos, backfill_done=true, zero filas/estados. Sete cargos válidos
+  nas duas guilds, auditoria legível. Não há titulares dos novos cargos no corte; não houve
+  teste destrutivo/fictício em membros reais. Falhas/revogações/join cobertos por 45 testes.
+- O antigo canal do catálogo retornou 404 e não consta da listagem atual. Reparado setting
+  para o canal existente avisos-de-cursos 1544556877004939354, com auditoria. Publicação do
+  catálogo pelo método validado via REST, sem Gateway adicional. Mensagem 1544665006245941249
+  tem 7 cursos/convite/zero botões. Referências históricas preservadas, canais ausentes ignorados.
+- Backups pré/pós com integrity ok/FK0: 20260902T105833Z / 20260902T110800Z; hashes no SESSION_HANDOFF.
+- Hardness: PASS_WITH_NOTES. Entrega real de cargo aguarda conclusão legítima futura (não há
+  titulares atuais); catálogo e configuração foram confirmados no Discord e banco em agregado.

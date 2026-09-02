@@ -1,5 +1,23 @@
 # PROJECT HANDOFF
 
+## Ponte de cursos principal ↔ REC2 — publicada e ativa — 2026-09-02
+
+- Substitui o checkpoint local abaixo. Código `aec0dca`, PR #34, merge main `82f368c`.
+  Security gate e CodeQL aprovados: 792 testes Python, 107 Web, lint/typecheck/build/check.
+- Pacote limpo publicado na Discloud; hashes de bridge/cog/database conferiram. Online
+  desde 11:02:41 UTC, health 200, migration 83; backups pré/pós íntegros, FK0.
+- Ponte habilitada no principal com destino explícito REC2 e vínculo reverso de identidade;
+  não depende nem altera flags do cutover de recrutamento. Backfill concluído, fila vazia.
+- Sete cursos atuais e cargos válidos nos dois servidores. Zero titulares dos novos cargos
+  e zero estados compartilhados no corte; nenhuma concessão fictícia foi criada para testar.
+- Canal histórico do catálogo `1162114694581059584` já não existe no Discord. Destino corrigido
+  com auditoria para avisos-de-cursos `1544556877004939354`; catálogo publicado e verificado
+  na mensagem `1544665006245941249`: sete cursos, convite REC2, zero controles antigos.
+- Conclusões/revogações atuais e novas avaliações individuais propagam entre servidores;
+  ausência/falhas mantêm retry. Patentes, apelidos, staff e cargos históricos não são copiados.
+- Corrigido também teardown dos testes React (cleanup ausente com globals desativados),
+  sem mudança visual nem supressão de erros. Detalhes/rollback: docs/COURSE_BRIDGE_EXECPLAN.md.
+
 ## Ponte de cursos principal ↔ REC2 — validada localmente, ainda não publicada — 2026-09-02
 
 - Catálogo público/cargos de conclusão do principal espelhados dos sete cursos REC2;

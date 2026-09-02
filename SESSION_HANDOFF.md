@@ -1,5 +1,26 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — prazo de cursos e avisos publicados — 2026-09-02
+
+- PR `#29` promovida; `main` e `Desenvolvimento` em `697fdec`, código em `4e94519`.
+- Prazo explícito de convocação no servidor de cursos: 30 minutos, sempre limitado ao scheduled_at.
+  Convites antigos, aceite/recusa após espera pelo banco e curso cancelado seguem o mesmo limite.
+- Fila não avança após o início. Auditoria de produção: `pending total=0`, `pending passado=0`.
+- Migration 81 ativa. Lembretes 60/30/5 usam fonte REC2 e destino principal, com CAS, lease,
+  cinco tentativas por janela e dedupe por turma+horário. Reinício não dispara janelas antigas.
+- Canal principal confirmado: `avisos-de-cursos`, ID `1544556877004939354`. Flag habilitada na
+  origem; somente Membro CHOQUE `1146622062924943461` é mencionável pelo envio. Sem ping de teste.
+- Existem 20 turmas futuras. Nenhuma estava dentro das três janelas durante o smoke; zero registros
+  de lembrete era o resultado esperado. O próximo aviso real será a comprovação humana de entrega.
+- Validação: 56 relacionados, 734 Python/106 Web no CI, CodeQL, Ruff, compilação, check migration81,
+  secret scan, lint/typecheck/build e revisão independente aprovados.
+- Backup pré-corte íntegro: `choque_bgr-20260902T034250Z.db`, migration80, FK0,
+  SHA-256 `42dfe464e47ccd5e9caddba5f9f4c1d6afa186d4d9db5a55dd8d7c8fbc3546c7a`.
+- Discloud precisou ser iniciada após uma falha HTTP 500 do console. Fechamento: Online e health
+  HTTP 200 por mais de sete minutos. Não usar comandos longos no console para novas verificações.
+- `uv.lock` e diretórios temporários locais permanecem preservados fora do commit. Não houve
+  mudança no site, cargos, recrutamento ou desligamento automático.
+
 ## Checkpoint atual — rebaixamento corrigido em produção e membro reparado — 2026-09-01
 
 Este registro substitui as afirmações de "produção não alterada" e "reparo pendente" abaixo.

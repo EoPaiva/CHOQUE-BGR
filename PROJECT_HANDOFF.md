@@ -1,5 +1,17 @@
 # PROJECT HANDOFF
 
+## Ordem diária de cursos — publicada e entregue em 2026-09-02
+
+- Código `5353af0`, promovido pela PR #31 ao merge `d3446bc`, publicado por pacote limpo e
+  hashes remotos conferidos. Security Gate/CodeQL verdes, 746 testes Python e 106 Web passaram.
+- Migration 82 e flag diária ativa apenas no REC2. Boletim às 00:01 America/Sao_Paulo no canal
+  principal `avisos-de-cursos` (`1544556877004939354`), com recuperação única no mesmo dia.
+- Entrega real do dia 02/09 concluída em uma tentativa: mensagem `1544575824634585149`,
+  uma página, um curso, link solicitado presente e nenhum erro. Avisos 60/30/5 também levam o link.
+- O app estava Offline após o upload; iniciado às 05:10:46 UTC, permaneceu Online por mais de três
+  minutos com health HTTP 200 na porta 8080. Backups pré/pós íntegros, FK0, migrations 81/82;
+  identificadores e hashes no SESSION_HANDOFF.md. Não houve mudança em cargos ou desligamentos.
+
 ## Ordem diária de cursos — validada localmente em 2026-09-02
 
 - A migration 82 registra uma ordem diária por data local, com snapshot paginado e recuperação

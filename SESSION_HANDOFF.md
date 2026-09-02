@@ -1,5 +1,22 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — ordem diária publicada e primeiro envio confirmado — 2026-09-02
+
+- Substitui o checkpoint local abaixo: código `5353af0`, PR #31 mesclada em `d3446bc`.
+  Security Gate e CodeQL aprovados; 746 testes Python, 106 Web e revisão independente.
+- Pacote limpo do commit publicado; hashes de course_reminders, database e settings iguais ao
+  runtime. Migration 82 ativa. O app estava Offline após upload e foi iniciado às 05:10:46 UTC;
+  permaneceu Online por mais de três minutos e o health na porta 8080 respondeu HTTP 200.
+- Flag diária habilitada somente na origem REC2 `1541908574463070311`. Fuso efetivo
+  America/Sao_Paulo; destino principal `1146622062895579186`, canal `1544556877004939354`.
+- Worker recuperou o boletim de 02/09: SENT, tentativa 1, sem erro, uma página/um curso,
+  convite presente. Mensagem real `1544575824634585149`; não foi enviado teste fictício.
+- Backup pré-corte: `choque_bgr-20260902T050751Z.db`, migration 81, integridade ok, FK0,
+  SHA256 `a1425abc66776270583cb01297cbfbba7c0d6edcff3d4df35c416b13ff502b4b`.
+- Backup pós-corte: `choque_bgr-20260902T051319Z.db`, migration 82, integridade ok, FK0,
+  SHA256 `a0adb1c9b6f22e73350007058180d2338ef73e4598da75b8832c541e64551e261`.
+- Frontend não mudou nem recebeu deploy manual. uv.lock e diretórios locais alheios preservados.
+
 ## Checkpoint atual — ordem diária de cursos validada localmente — 2026-09-02
 
 - Implementado boletim diário a partir de 00:01 no fuso da origem, com recuperação no mesmo dia e

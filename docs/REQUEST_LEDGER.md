@@ -1,6 +1,13 @@
 # Registro consolidado de pedidos — CHOQUE BGR
 
-Atualizado em 2026-09-01.
+Atualizado em 2026-09-02.
+
+## Avisos de cursos — produção
+
+| Pedido | Estado | Evidência |
+|---|---|---|
+| Convocações de até 30 minutos, encerradas no início; avisos 60/30/5 no principal | PUBLICADO | Migration 81, PR #29; substitui o prazo anterior de duas horas. |
+| Boletim diário 00:01 com grade do dia, equipe e convite em todos os avisos | PUBLICADO E PRIMEIRO ENVIO CONFIRMADO | Migration 82, PR #31, flag REC2 ativa; mensagem 1544575824634585149, SENT em uma tentativa; 746 Python/106 Web e CI verdes. |
 
 ## Convocações automáticas de cursos — desenvolvimento local
 

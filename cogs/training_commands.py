@@ -536,7 +536,8 @@ class TrainingPanelView(MemberView):
         )
         lines = [
             f"{'✅' if row['result'] == 'APPROVED' else '❌'} **{row['course_name']}** • "
-            f"{discord_timestamp(row['recorded_at'], 'd')}\n└ Responsável: <@{row['responsible_id']}>"
+            f"{discord_timestamp(row['recorded_at'], 'd')}\n└ Responsável: "
+            + (f"<@{row['responsible_id']}>" if row['responsible_id'] else "Sistema • sincronização")
             for row in rows
         ]
         embed = branded_embed(

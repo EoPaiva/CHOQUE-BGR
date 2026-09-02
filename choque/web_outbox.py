@@ -615,6 +615,10 @@ class WebActionWorker:
             payload = json.loads(row["payload_json"] or "{}")
         except json.JSONDecodeError as exc:
             raise ValueError("Payload da ação web é inválido") from exc
+        bridge = getattr(self.bot, "course_bridge", None)
+        if action_type == "QUALIFICATION_SYNC" and bridge:
+            if await bridge.handles_outbox(row, payload):
+                return None
         if action_type == "IDENTITY_RECONCILE_BULK":
             job_id = int(payload.get("job_id") or 0)
             if job_id <= 0:

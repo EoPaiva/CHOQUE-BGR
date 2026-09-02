@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 
@@ -145,6 +146,54 @@ async def test_course_presence_uses_join_leave_intervals(service_bundle):
     assert row["total_presence_ms"] == 30 * 60 * 1000
     assert row["presence_percent"] == 50
     assert row["result_status"] == "ABSENT"
+
+
+async def test_completed_class_grants_qualification_and_queues_role_sync(service_bundle):
+    db = service_bundle["database"]
+    clock = service_bundle["clock"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    course = await courses.create_course(
+        123, 456, internal_code="conclusao", name="Conclusão", presence_min_percent=80
+    )
+    scheduled = await courses.create_extra_class(
+        123, 456, course_id=course["id"], scheduled_at=clock() + 60_000, capacity=10
+    )
+    class_id = int(scheduled["id"])
+    await courses.enroll_in_class(123, class_id, 456)
+    clock.advance(60_000)
+    await courses.snapshot_presence(123, class_id, [456], actor_id=456)
+    clock.advance(60 * 60 * 1000)
+
+    completed = await courses.finish_class(123, class_id, 456)
+
+    assert completed["status"] == "COMPLETED"
+    roster = (await courses.class_roster(123, class_id))[0]
+    assert roster["presence_percent"] == 100
+    assert roster["result_status"] == "APPROVED"
+    history = await db.fetchall(
+        "SELECT course_id, result FROM course_qualifications WHERE class_id=?", (class_id,)
+    )
+    assert [dict(row) for row in history] == [{"course_id": course["id"], "result": "APPROVED"}]
+    changes = await db.fetchall(
+        "SELECT action, source, course_id, discord_id FROM qualification_changes WHERE guild_id=123"
+    )
+    assert [dict(row) for row in changes] == [
+        {"action": "GRANT", "source": "TRAINING", "course_id": course["id"], "discord_id": 456}
+    ]
+    outbox = await db.fetchall(
+        "SELECT * FROM web_action_outbox WHERE action_type='QUALIFICATION_SYNC'"
+    )
+    assert len(outbox) == 1
+    assert outbox[0]["guild_id"] == 123
+    assert outbox[0]["target_discord_id"] == 456
+    assert outbox[0]["status"] == "PENDING"
+    assert json.loads(outbox[0]["payload_json"]) == {
+        "course_id": course["id"],
+        "granted": True,
+        "source": "COURSE_SYSTEM",
+    }
+    qualifications = await service_bundle["operations"].current_member_qualifications(123, 456)
+    assert [row["internal_code"] for row in qualifications] == ["conclusao"]
 
 
 async def test_course_configuration_and_copy_are_independent(service_bundle):

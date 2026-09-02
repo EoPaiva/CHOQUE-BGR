@@ -5339,6 +5339,35 @@ CREATE INDEX IF NOT EXISTS ix_course_daily_announcements_due
 ON course_daily_announcements(guild_id,status,available_at,lease_until);
 """
 
+MIGRATION_083 = """
+CREATE TABLE course_shared_qualifications (
+    source_guild_id INTEGER NOT NULL,
+    discord_id INTEGER NOT NULL,
+    internal_code TEXT NOT NULL,
+    granted INTEGER NOT NULL CHECK(granted IN (0,1)),
+    revision INTEGER NOT NULL,
+    event_at INTEGER NOT NULL,
+    origin TEXT NOT NULL,
+    PRIMARY KEY(source_guild_id,discord_id,internal_code)
+);
+CREATE TABLE course_qualification_deliveries (
+    source_guild_id INTEGER NOT NULL,
+    discord_id INTEGER NOT NULL,
+    internal_code TEXT NOT NULL,
+    guild_id INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('PENDING','SENT','FAILED','ABSENT')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    available_at INTEGER NOT NULL,
+    last_error TEXT,
+    PRIMARY KEY(source_guild_id,discord_id,internal_code,guild_id),
+    FOREIGN KEY(source_guild_id,discord_id,internal_code)
+      REFERENCES course_shared_qualifications(source_guild_id,discord_id,internal_code)
+);
+CREATE INDEX ix_course_qualification_deliveries_due
+ON course_qualification_deliveries(status,available_at);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5422,6 +5451,7 @@ MIGRATIONS = (
     (80, MIGRATION_080),
     (81, MIGRATION_081),
     (82, MIGRATION_082),
+    (83, MIGRATION_083),
 )
 
 

@@ -3293,11 +3293,13 @@ class OperationsCommands(commands.Cog):
         if before_roles == after_roles:
             return
         try:
+            bridge = getattr(self.bot, "course_bridge", None)
+            managed = await bridge.observe_roles(before, after) if bridge else set()
             await self.services.operations.record_discord_qualification_roles(
                 after.guild.id,
                 after.id,
-                added_role_ids=after_roles - before_roles,
-                removed_role_ids=before_roles - after_roles,
+                added_role_ids=(after_roles - before_roles) - managed,
+                removed_role_ids=(before_roles - after_roles) - managed,
             )
         except (NotFoundError, ValidationError):
             LOGGER.info(

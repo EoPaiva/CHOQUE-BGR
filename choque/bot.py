@@ -55,6 +55,7 @@ COGS = (
     "cogs.career_commands",
     "cogs.discipline_commands",
     "cogs.training_commands",
+    "cogs.course_bridge_system",
     "cogs.activity_commands",
     "cogs.ticket_commands",
     "cogs.tag_commands",

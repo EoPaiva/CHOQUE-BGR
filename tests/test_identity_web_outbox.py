@@ -9,11 +9,78 @@ from unittest.mock import AsyncMock
 import discord
 import pytest
 
+from choque.models import PersonnelActionType
 from choque.rank_sync import RankSyncResult, ReconciliationSummary
 from choque.time_utils import utc_now_ms
 from choque.web_outbox import WebActionWorker
 
 from .conftest import DISCORD_ID, GUILD_ID
+from .test_rank_sync import FakeGuild, FakeMember, rank_level, seed_ranks
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cleanup", [False, True])
+async def test_formal_demotion_removes_old_rank_without_passive_cleanup(service_bundle, cleanup):
+    ranks, rank_ids = await seed_ranks(service_bundle, current_level=3)
+    await service_bundle["settings"].set(GUILD_ID, "auto_remove_old_rank_roles", cleanup, 999)
+    guild = FakeGuild(list(ranks.values()))
+    member = FakeMember(guild, DISCORD_ID, [ranks[1], ranks[3]], nick="[CB] Choque_User [77]")
+    movement = await service_bundle["personnel"].change_rank_to(
+        GUILD_ID, DISCORD_ID, rank_ids[1], PersonnelActionType.DEMOTION, 999,
+        "Rebaixamento autorizado", enqueue_discord_sync=True,
+    )
+    worker = WebActionWorker(
+        service_bundle["database"], service_bundle["rank_sync"],
+        service_bundle["audit"], _FakeBot(guild), clock=service_bundle["clock"],
+    )
+    # Startup sees both roles before the worker. It must not restore Cabo.
+    await service_bundle["rank_sync"].sync_from_member(member, source="STARTUP_RECONCILIATION")
+    assert await rank_level(service_bundle) == 1
+    assert await worker.process_pending() == 1
+    assert {role.id for role in member.roles} == {ranks[1].id}
+    assert member.nick == "[REC] Choque_User [77]"
+    row = await service_bundle["database"].fetchone(
+        "SELECT status FROM web_action_outbox WHERE correlation_id=?",
+        (movement["sync_correlation_id"],),
+    )
+    assert row["status"] == "COMPLETED"
+    await service_bundle["rank_sync"].sync_from_member(member, source="PERIODIC_RECONCILIATION")
+    assert await rank_level(service_bundle) == 1
+
+
+@pytest.mark.asyncio
+async def test_newer_demotion_during_discord_io_is_not_overwritten(service_bundle):
+    ranks, rank_ids = await seed_ranks(service_bundle, current_level=3)
+    guild = FakeGuild(list(ranks.values()))
+    member = FakeMember(guild, DISCORD_ID, [ranks[3]])
+    personnel = service_bundle["personnel"]
+    await personnel.change_rank_to(
+        GUILD_ID, DISCORD_ID, rank_ids[2], PersonnelActionType.DEMOTION, 999,
+        "Primeira decisão", enqueue_discord_sync=True,
+    )
+    original_remove = member.remove_roles
+    newer_movement = None
+
+    async def remove_after_newer_decision(*roles, reason):
+        nonlocal newer_movement
+        if newer_movement is None:
+            newer_movement = await personnel.change_rank_to(
+                GUILD_ID, DISCORD_ID, rank_ids[1], PersonnelActionType.DEMOTION, 999,
+                "Decisão mais recente", enqueue_discord_sync=True,
+            )
+        await original_remove(*roles, reason=reason)
+
+    member.remove_roles = remove_after_newer_decision
+    worker = WebActionWorker(
+        service_bundle["database"], service_bundle["rank_sync"],
+        service_bundle["audit"], _FakeBot(guild), clock=service_bundle["clock"],
+    )
+    assert await worker.process_pending() == 0
+    assert await rank_level(service_bundle) == 1
+    assert newer_movement is not None
+    assert await worker.process_pending() == 1
+    assert await rank_level(service_bundle) == 1
+    assert {role.id for role in member.roles} == {ranks[1].id}
 
 
 @dataclass(slots=True)

@@ -109,6 +109,11 @@ class RankSyncSystem(commands.Cog):
                 if source == "DISCORD_ROLE_CHANGE"
                 else None
             )
+            if (
+                source == "DISCORD_ROLE_CHANGE" and self.bot.user is not None
+                and actor_id == self.bot.user.id
+            ):
+                source = "DISCORD_BOT_ROLE_CHANGE"
             result = await self.services.rank_sync.sync_from_member(
                 member,
                 source=source,
@@ -216,10 +221,16 @@ class RankSyncSystem(commands.Cog):
                 seen.add(entry_id)
                 continue
             actor_id = getattr(getattr(entry, "user", None), "id", None)
+            event_source = source
+            if (
+                source == "DISCORD_ROLE_CHANGE" and self.bot.user is not None
+                and actor_id == self.bot.user.id
+            ):
+                event_source = "DISCORD_BOT_ROLE_CHANGE"
             try:
                 result = await self.services.rank_sync.sync_from_member(
                     member,
-                    source=source,
+                    source=event_source,
                     actor_id=int(actor_id) if actor_id is not None else None,
                     correlation_id=f"discord-member-audit-{entry_id}",
                 )

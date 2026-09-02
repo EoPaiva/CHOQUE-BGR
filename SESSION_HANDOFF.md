@@ -1,5 +1,28 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — rebaixamento corrigido em produção e membro reparado — 2026-09-01
+
+Este registro substitui as afirmações de "produção não alterada" e "reparo pendente" abaixo.
+
+- Runtime publicado: `920c07a`, incluindo a correção REC2 de `7cf7cd0`. Pacote limpo do Git;
+  hashes remotos de recruitment, rank_sync, web_outbox, cog de sincronização e launcher conferidos.
+- Causa complementar confirmada: a limpeza passiva de patentes antigas estava desativada por
+  padrão. Agora PROMOTION/DEMOTION substituem as patentes mapeadas pela patente canônica atual.
+  Proteção também cobre outbox pendente, decisão mais recente durante I/O e eco do próprio bot.
+- Membro autorizado `333414633471737868`: ação `37`, correlação do reparo
+  `repair-rank-333414633471737868-20260902-v2`, sincronização
+  `721af687-fe34-4ebd-89b2-063628748281` em `COMPLETED`, uma tentativa.
+  Banco `Recruta/SYNCED`; Discord confirmou Recruta, sem Capitão, apelido `[REC] Eduarda [118]`.
+- Gates: 134 testes relacionados, 699 completos (21 avisos de depreciação existentes), Ruff,
+  compileall, check isolado migration 80, diff-check e revisão independente sem bloqueadores.
+- Discloud Online, API HTTP 200. Backup íntegro `choque_bgr-20260902T020222Z.db`, FK 0,
+  SHA-256 `557c66096393e5bcd64960697d67a94c240464c4a96ff646476bb4dd6da1fe19`.
+- Não repetir o reparo nem usar o executor temporário: ele foi removido. Consultas/execuções
+  multiline do console falharam com HTTP 500; a execução final em uma linha funcionou.
+- Sem alteração no REC2, desligamento automático ou frontend. `uv.lock` e diretórios locais
+  alheios continuam preservados fora dos commits. Promoção Git deve ocorrer por PR, nunca push
+  direto na main; o runtime já corresponde ao commit validado acima.
+
 ## Checkpoint atual — patente canônica protegida contra reimportação do REC2 — 2026-09-01
 
 - Corrigida a causa que restaurava cargos depois de rebaixamentos: para membro já existente no

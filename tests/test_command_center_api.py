@@ -267,6 +267,49 @@ def _headers(discord_id: int, *, secret: str = INTERNAL_SECRET) -> dict[str, str
     }
 
 
+def test_settings_exposes_and_persists_module_registry(api_client):
+    client, _, _ = api_client
+
+    response = client.get("/v1/settings", headers=_headers(ADMIN_DISCORD_ID))
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["modules"]) >= 17
+    assert all(item["enabled"] is True for item in payload["modules"])
+
+    response = client.patch(
+        "/v1/settings/modules/TAGS",
+        headers=_headers(ADMIN_DISCORD_ID),
+        json={"enabled": False},
+    )
+    assert response.status_code == 200
+    assert response.json()["enabled"] is False
+
+    response = client.get("/v1/settings", headers=_headers(ADMIN_DISCORD_ID))
+    assert response.status_code == 200
+    tags = next(item for item in response.json()["modules"] if item["key"] == "TAGS")
+    assert tags["enabled"] is False
+
+
+def test_disabled_module_blocks_authenticated_api_entry_point(api_client):
+    client, _, _ = api_client
+    response = client.patch(
+        "/v1/settings/modules/RECRUITMENT_AI",
+        headers=_headers(ADMIN_DISCORD_ID),
+        json={"enabled": False},
+    )
+    assert response.status_code == 200
+    response = client.patch(
+        "/v1/settings/modules/RECRUITMENT",
+        headers=_headers(ADMIN_DISCORD_ID),
+        json={"enabled": False},
+    )
+    assert response.status_code == 200
+
+    response = client.get("/v1/recruitment/current", headers=_headers(ADMIN_DISCORD_ID))
+    assert response.status_code == 503
+    assert "desativado" in response.json()["detail"]
+
+
 def _signed_headers(
     method: str,
     path: str,

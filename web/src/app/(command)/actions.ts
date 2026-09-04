@@ -81,6 +81,20 @@ export async function setMaintenance(formData: FormData) {
   revalidatePath("/settings");
 }
 
+const moduleSchema = z.object({
+  moduleKey: z.string().trim().min(2).max(60),
+  enabled: z.enum(["true", "false"]),
+});
+
+export async function updateModule(formData: FormData) {
+  const input = moduleSchema.parse(Object.fromEntries(formData));
+  await commandCenterFetch(`/v1/settings/modules/${encodeURIComponent(input.moduleKey)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ enabled: input.enabled === "true" }),
+  });
+  revalidatePath("/settings");
+}
+
 const generalSettingSchema = z.object({
   key: z.string().trim().min(2).max(80),
   value: z.string().max(500),

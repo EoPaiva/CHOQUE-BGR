@@ -15,7 +15,7 @@ from choque.embeds import branded_embed
 from choque.errors import ChoqueError, PermissionDenied, ValidationError
 from choque.identity_queue import enqueue_identity_reconciliation
 from choque.models import RbacProfile
-from choque.settings import MODULE_DEFINITIONS, SettingsService
+from choque.settings import MODULE_DEFINITIONS, MODULE_REGISTRY, SettingsService
 from choque.time_utils import utc_now_ms
 
 LOGGER = logging.getLogger(__name__)
@@ -671,8 +671,11 @@ class ConfigurationMenuView(AdminView):
 
 def build_modules_embed(bot: ChoqueBot, states: dict[str, bool]) -> discord.Embed:
     lines = [
-        f"{emoji} **{label}:** {'🟢 Ativo' if states[key] else '🔴 Desativado'}"
-        for key, label, emoji in MODULE_DEFINITIONS
+        (
+            f"{item.emoji} **{item.name}:** {'🟢 Ativo' if states[item.key] else '🔴 Desativado'}"
+            + (f" _(depende de {', '.join(item.dependencies)})_" if item.dependencies else "")
+        )
+        for item in MODULE_REGISTRY
     ]
     return branded_embed(
         bot.config.branding,

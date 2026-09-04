@@ -614,6 +614,8 @@ class CareerCommands(commands.Cog):
     async def progression_loop(self) -> None:
         for guild in self.bot.guilds:
             try:
+                if not await self.bot.services.modules.is_enabled(guild.id, "CAREER"):
+                    continue
                 await self._initialize_guild(guild)
                 enabled = await self.bot.services.settings.get(
                     guild.id, "career_progression_enabled", True

@@ -24,6 +24,7 @@ async def require_member(interaction: discord.Interaction, permission: str) -> d
     if not interaction.guild or not isinstance(interaction.user, discord.Member):
         raise ValidationError("Use a Central de Tags dentro do servidor.")
     member = interaction.user
+    await get_bot(interaction).services.modules.require_enabled(member.guild.id, "TAGS")
     if not await get_bot(interaction).services.permissions.has(member, permission):
         raise PermissionDenied("Você não possui permissão para esta ação da Central de Tags.")
     return member
@@ -47,6 +48,9 @@ async def require_request_member(
     guild = bot.get_guild(int(request["guild_id"]))
     if guild is None:
         raise ValidationError("A Central de Tags está temporariamente indisponível.")
+    modules = getattr(bot.services, "modules", None)
+    if modules is not None:
+        await modules.require_enabled(guild.id, "TAGS")
     try:
         member = guild.get_member(int(interaction.user.id))
         if member is None:

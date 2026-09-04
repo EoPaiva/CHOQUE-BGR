@@ -13,6 +13,7 @@ from urllib.parse import unquote
 
 from fastapi import Header, HTTPException, Request, status
 
+from choque.errors import ValidationError
 from choque.source_cutover import (
     linked_recruitment_target,
     validated_source_cutover,
@@ -23,6 +24,49 @@ SIGNATURE_VERSION = "choque-v1"
 NONCE_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{16,128}$")
 COMMAND_CENTER_PROFILES = frozenset({"COMANDO", "ALTO_COMANDO", "ADMINISTRADOR"})
 COMMAND_CENTER_ENTRY_PERMISSIONS = frozenset({"officer.review", "recruitment.view"})
+
+
+def module_for_api_path(request: Request) -> str | None:
+    """Map authenticated API entry points to the owning module.
+
+    Aggregated identity/security/settings endpoints intentionally remain
+    available so administrators can recover a disabled domain safely.
+    """
+    path = request.url.path
+    method = request.method.upper()
+    if path.startswith("/v1/shifts"):
+        return "POINT"
+    if path.startswith(("/v1/patrols", "/v1/readiness")):
+        return "PATROLS"
+    if path.startswith(("/v1/career", "/v1/officer-candidacy", "/v1/officer-applications")):
+        return "CAREER"
+    if path.startswith(("/v1/discipline",)):
+        return "DISCIPLINE"
+    if path.startswith(("/v1/trainings", "/v1/course-system", "/v1/qualifications")):
+        return "TRAINING"
+    if path.startswith(("/v1/analytics/activity", "/v1/reports")):
+        return "ACTIVITY"
+    if path.startswith(("/v1/recruitment", "/v1/admin/recruitment", "/v1/recruits")):
+        return "RECRUITMENT"
+    if path.startswith("/v1/registration-gate"):
+        return "REGISTRATION"
+    if path.startswith("/v1/tickets"):
+        return "TICKETS"
+    if path.startswith("/v1/requests"):
+        return "REQUESTS"
+    if path.startswith("/v1/members/") and method in {"POST", "PUT", "PATCH", "DELETE"} and path.endswith("/rank"):
+        return "CAREER"
+    return None
+
+
+async def require_request_module(request: Request, guild_id: int) -> None:
+    module = module_for_api_path(request)
+    if not module or not hasattr(request.app.state, "services"):
+        return
+    try:
+        await request.app.state.services.modules.require_enabled(guild_id, module)
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,6 +339,7 @@ async def authenticate_request(
                 status.HTTP_423_LOCKED,
                 "Alterações administrativas estão bloqueadas pelo modo de emergência.",
             )
+    await require_request_module(request, actor.guild_id)
     return actor
 
 
@@ -466,6 +511,7 @@ async def authenticate_internal_request(
         x_discord_avatar="",
         x_discord_guild_verified="false",
     )
+    await require_request_module(request, guild_id)
     return InternalCaller(guild_id, correlation_id)
 
 
@@ -516,6 +562,7 @@ async def authenticate_candidate_request(
         guild_verified=x_discord_guild_verified.lower() == "true",
     )
     request.state.candidate = identity
+    await require_request_module(request, guild_id)
     return identity
 
 

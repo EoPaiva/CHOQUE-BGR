@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -14,21 +15,43 @@ from .time_utils import utc_now_ms
 
 LOGGER = logging.getLogger(__name__)
 
-MODULE_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
-    ("REGISTRATION", "Cadastros", "📝"),
-    ("POINT", "Bate-ponto", "⏱️"),
-    ("REQUESTS", "Solicitações", "📥"),
-    ("CAREER", "Carreira", "📈"),
-    ("DISCIPLINE", "Disciplina", "⚖️"),
-    ("TRAINING", "Treinamentos", "🎓"),
-    ("ACTIVITY", "Atividade", "📊"),
-    ("RANKING", "Ranking", "🏆"),
-    ("RECRUITMENT", "Recrutamento", "🧑‍💼"),
-    ("TICKETS", "Atendimento", "🎫"),
-    ("PATROLS", "Patrulhas", "🚔"),
-    ("FINANCIAL", "Auxílio Financeiro", "💰"),
+@dataclass(frozen=True, slots=True)
+class ModuleDefinition:
+    key: str
+    name: str
+    emoji: str
+    description: str
+    category: str
+    dependencies: tuple[str, ...] = ()
+
+
+# This registry is the single source of truth for user-toggleable modules.
+# The tuple shape below remains as a compatibility adapter for existing Discord
+# views and tests; new consumers should use MODULE_REGISTRY.
+MODULE_REGISTRY: tuple[ModuleDefinition, ...] = (
+    ModuleDefinition("REGISTRATION", "Cadastros", "📝", "Portaria e fichas do efetivo.", "Efetivo"),
+    ModuleDefinition("POINT", "Bate-ponto", "⏱️", "Sessões de serviço e horas válidas.", "Operação"),
+    ModuleDefinition("REQUESTS", "Solicitações", "📥", "Solicitações administrativas do efetivo.", "Administração"),
+    ModuleDefinition("CAREER", "Carreira", "📈", "Patentes, mérito e Oficialato.", "Efetivo"),
+    ModuleDefinition("DISCIPLINE", "Disciplina", "⚖️", "Ocorrências, ADVs e suspensões.", "Administração"),
+    ModuleDefinition("TRAINING", "Treinamentos", "🎓", "Treinamentos, cursos e qualificações.", "Efetivo"),
+    ModuleDefinition("ACTIVITY", "Atividade", "📊", "Metas, atividade e relatórios operacionais.", "Inteligência", ("POINT",)),
+    ModuleDefinition("RANKING", "Ranking", "🏆", "Ranking de horas e desempenho.", "Inteligência", ("POINT",)),
+    ModuleDefinition("RECRUITMENT", "Recrutamento", "🧑‍💼", "Candidaturas, avaliação e atendimento de ingresso.", "Efetivo"),
+    ModuleDefinition("TICKETS", "Atendimento", "🎫", "Tickets privados e fila de atendimento.", "Administração"),
+    ModuleDefinition("PATROLS", "Patrulhas", "🚔", "Fila, formação e ciclo de patrulhas.", "Operação", ("POINT",)),
+    ModuleDefinition("FINANCIAL", "Auxílio Financeiro", "💰", "Projetos, contribuições e auxílio.", "Administração"),
+    ModuleDefinition("TAGS", "Central de Tags", "🏷️", "Solicitação e entrega de tags.", "Administração"),
+    ModuleDefinition("SPECIAL_UNITS", "Unidades Especiais", "🛡️", "Inscrições e gestão de unidades especiais.", "Efetivo"),
+    ModuleDefinition("STATUS", "Status do Sistema", "📡", "Monitoramento e avisos de disponibilidade.", "Sistema"),
+    ModuleDefinition("RECRUITMENT_AI", "Análise IA", "🧠", "Análise assistida e somente leitura de candidaturas.", "Recrutamento", ("RECRUITMENT",)),
+    ModuleDefinition("COURSE_BRIDGE", "Ponte de Qualificações", "🌉", "Sincronização de qualificações entre guilds.", "Integrações", ("TRAINING",)),
 )
-MODULE_DEFAULTS = {key: True for key, _, _ in MODULE_DEFINITIONS}
+MODULE_DEFINITIONS: tuple[tuple[str, str, str], ...] = tuple(
+    (item.key, item.name, item.emoji) for item in MODULE_REGISTRY
+)
+MODULE_DEFAULTS = {item.key: True for item in MODULE_REGISTRY}
+MODULE_DEFINITION_BY_KEY = {item.key: item for item in MODULE_REGISTRY}
 
 
 class SettingsService:

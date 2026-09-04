@@ -33,6 +33,7 @@ def get_bot(interaction: discord.Interaction) -> ChoqueBot:
 async def require_status_admin(interaction: discord.Interaction) -> discord.Member:
     if not interaction.guild or not isinstance(interaction.user, discord.Member):
         raise ValidationError("A administração de status só funciona dentro do servidor.")
+    await get_bot(interaction).services.modules.require_enabled(interaction.guild.id, "STATUS")
     if not await get_bot(interaction).services.permissions.has(
         interaction.user, "status.manage"
     ):
@@ -159,6 +160,7 @@ class StatusPublicView(ErrorView):
     async def refresh(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         if not interaction.guild:
             raise ValidationError("O painel de status pertence ao servidor.")
+        await get_bot(interaction).services.modules.require_enabled(interaction.guild.id, "STATUS")
         await get_bot(interaction).services.status.expire_overrides(interaction.guild.id)
         await interaction.response.edit_message(
             embed=await build_public_status_embed(get_bot(interaction), interaction.guild.id),
@@ -174,6 +176,7 @@ class StatusPublicView(ErrorView):
     async def details(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         if not interaction.guild:
             raise ValidationError("O painel de status pertence ao servidor.")
+        await get_bot(interaction).services.modules.require_enabled(interaction.guild.id, "STATUS")
         await interaction.response.send_message(
             embed=await build_status_details_embed(get_bot(interaction), interaction.guild.id),
             ephemeral=True,
@@ -678,6 +681,8 @@ class StatusCommands(commands.Cog):
     async def status_monitor(self) -> None:
         for guild in self.bot.guilds:
             try:
+                if not await self.services.modules.is_enabled(guild.id, "STATUS"):
+                    continue
                 await self.monitor_guild(guild)
             except Exception:
                 LOGGER.exception("Falha no monitor do Status do Bot na guild %s", guild.id)

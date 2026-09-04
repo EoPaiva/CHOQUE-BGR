@@ -8,6 +8,7 @@ import {
   configureVoiceChannel,
   updateChannelSetting,
   updateGeneralSetting,
+  updateModule,
   updateRankSetting,
 } from "../actions";
 
@@ -19,6 +20,7 @@ type SettingsData = {
   patrol_channels: Row[];
   panels: Row[];
   maintenance: Row[];
+  modules: { key: string; name: string; emoji: string; description: string; category: string; dependencies: string[]; enabled: boolean }[];
   discord_resources: Row[];
 };
 
@@ -97,6 +99,14 @@ export default async function SettingsPage() {
         { key: "counts_toward_patrol_minimum", label: "CONTA PATRULHA", render: (row) => <Status value={row.counts_toward_patrol_minimum ? "VALID" : "NO"} /> },
         { key: "action", label: "AÇÃO", render: (row) => <form action={configureVoiceChannel}><input name="operation" type="hidden" value="remove" /><input name="channelId" type="hidden" value={String(row.channel_id)} /><input name="countsTowardPatrol" type="hidden" value="true" /><button className="button button-danger compact" type="submit">Remover</button></form> },
       ]} />
+    </section>
+    <section className="command-section settings-section"><SectionHeader index="05" title="Módulos do sistema" meta="Controle central por domínio" />
+      <div className="settings-grid">{data.modules.map((module) => <form action={updateModule} className="setting-row" key={module.key}>
+        <div><strong>{module.emoji} {module.name}</strong><span>{module.description}{module.dependencies.length ? ` Dependências: ${module.dependencies.join(", ")}.` : ""}</span></div>
+        <input name="moduleKey" type="hidden" value={module.key} />
+        <select aria-label={`Estado de ${module.name}`} defaultValue={String(module.enabled)} name="enabled"><option value="true">Ativo</option><option value="false">Inativo</option></select>
+        <button className="button button-secondary compact" type="submit">Salvar</button>
+      </form>)}</div>
     </section>
   </>;
 }

@@ -553,6 +553,10 @@ class MaintenanceBody(StrictBody):
     expected_end_at: int | None = None
 
 
+class ModuleToggleBody(StrictBody):
+    enabled: bool
+
+
 class GeneralSettingBody(StrictBody):
     key: str
     value: str | int | bool | list[str]
@@ -3584,6 +3588,7 @@ async def settings(request: Request, actor: Actor) -> Any:
         ),
     )
     stored = {str(row["setting_key"]): row for row in rows}
+    modules = await services.modules.catalog(actor.guild_id)
     protected_setting_keys = {
         "financial_pix_key",
         "financial_pix_key_fingerprint",
@@ -3615,7 +3620,35 @@ async def settings(request: Request, actor: Actor) -> Any:
             "patrol_channels": patrol_calls,
             "panels": panels,
             "maintenance": maintenance_rows,
+            "modules": modules,
             "discord_resources": registry,
+        }
+    )
+
+
+@app.patch("/v1/settings/modules/{module_key}")
+async def update_module(
+    request: Request,
+    module_key: str,
+    body: ModuleToggleBody,
+    actor: Actor,
+) -> Any:
+    require_permission(actor, "settings.manage")
+    try:
+        states = await request.app.state.services.modules.set_enabled(
+            actor.guild_id,
+            module_key,
+            body.enabled,
+            actor.discord_id,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    normalized = module_key.upper()
+    return plain(
+        {
+            "module": normalized,
+            "enabled": states[normalized],
+            "modules": await request.app.state.services.modules.catalog(actor.guild_id),
         }
     )
 

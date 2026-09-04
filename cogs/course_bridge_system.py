@@ -31,12 +31,19 @@ class CourseBridgeSystem(commands.Cog):
 
     @commands.Cog.listener()
     async def on_member_join(self, member):
-        if not self.bot.check_mode:
+        modules = getattr(getattr(self.bot, "services", None), "modules", None)
+        enabled = modules is None or await modules.is_enabled(member.guild.id, "COURSE_BRIDGE")
+        if not self.bot.check_mode and enabled:
             await self.bridge.member_joined(member)
 
     @tasks.loop(seconds=5)
     async def reconcile(self):
         try:
+            modules = getattr(getattr(self.bot, "services", None), "modules", None)
+            if modules is not None and not await modules.is_enabled(
+                self.bot.guild_id, "COURSE_BRIDGE"
+            ):
+                return
             pair = await self.bridge.pair()
             if not pair:
                 self.prepared = False

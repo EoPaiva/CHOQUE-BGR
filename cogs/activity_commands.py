@@ -962,6 +962,8 @@ class ActivityCommands(commands.Cog):
     async def weekly_close_loop(self) -> None:
         for guild in self.bot.guilds:
             try:
+                if not await self.services.modules.is_enabled(guild.id, "ACTIVITY"):
+                    continue
                 await self.services.activity.close_completed_weeks(guild.id)
                 await self.deliver_absence_alerts(guild)
             except Exception:

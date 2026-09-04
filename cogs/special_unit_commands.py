@@ -94,6 +94,7 @@ async def require_unit_staff(
     if interaction.guild is None or not isinstance(interaction.user, discord.Member):
         raise ValidationError("Use esta ação dentro do servidor.")
     member = interaction.user
+    await get_bot(interaction).services.modules.require_enabled(member.guild.id, "SPECIAL_UNITS")
     if member.guild_permissions.administrator:
         return member
     bot = get_bot(interaction)
@@ -175,6 +176,9 @@ class UnitApplicationSelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction) -> None:
         if interaction.guild is None:
             raise ValidationError("Use este painel dentro do servidor REC.")
+        await get_bot(interaction).services.modules.require_enabled(
+            interaction.guild.id, "SPECIAL_UNITS"
+        )
         result = await get_bot(interaction).services.special_units.submit_application(
             interaction.guild.id, interaction.user.id, self.values[0]
         )
@@ -792,6 +796,8 @@ class SpecialUnitCommands(commands.Cog):
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member) -> None:
+        if not await self.services.modules.is_enabled(member.guild.id, "SPECIAL_UNITS"):
+            return
         primary_id = int(
             await self.services.settings.get(
                 member.guild.id, "identity_source_guild_id", self.bot.guild_id

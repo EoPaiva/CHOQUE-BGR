@@ -1,6 +1,12 @@
 # Registro consolidado de pedidos — CHOQUE BGR
 
-Atualizado em 2026-09-02.
+Atualizado em 2026-09-03.
+
+## Requisitos de horas da progressão automática — desenvolvimento local
+
+| Pedido | Estado | Evidência |
+|---|---|---|
+| Dobrar todos os requisitos baseados em horas de bate-ponto | IMPLEMENTADO E VALIDADO LOCALMENTE; SEM ROLLOUT | Matriz canônica passou de 4/8/13/19/26/33/40 para 8/16/26/38/52/66/80 horas totais e de 0/2/3/4/5/5/6 para 0/4/6/8/10/10/12 horas mínimas na patente. O `upsert` de inicialização atualiza regras persistidas sem modificar turnos ou horas dos membros. |
 
 ## Avisos de cursos — produção
 
@@ -153,7 +159,7 @@ validação dos 40 critérios da fonte.
 | Pedido | Estado | Garantia |
 |---|---|---|
 | Mostrar requisitos de cada patente | CONCLUÍDO EM PRODUÇÃO | Painel único exibe horas cumulativas, permanência mínima, próxima patente e tipo de progressão usando as regras canônicas da carreira |
-| Corrigir os dois últimos níveis automáticos | CONCLUÍDO | Equivalência entre `Subtenente` e `Sub Tenente` recuperou os marcos de 33 e 40 horas sem alterar os valores oficiais |
+| Corrigir os dois últimos níveis automáticos | CONCLUÍDO | Equivalência entre `Subtenente` e `Sub Tenente` recuperou os dois níveis; os requisitos vigentes foram posteriormente dobrados para 66 e 80 horas em 2026-09-03. |
 | Separar cargos estratégicos | CONCLUÍDO | Subcomandante e Comandante não possuem requisito público comum; Comandante-Geral é cargo exclusivo do proprietário, não promoção/upamento |
 
 ## Retorno do login para Oficialato e Upamentos — concluído em 2026-08-24

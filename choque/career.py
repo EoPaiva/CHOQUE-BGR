@@ -23,13 +23,13 @@ from .time_utils import utc_now_ms
 HOUR_MS = 3_600_000
 
 DEFAULT_PROGRESSION: tuple[tuple[str, str, int, int], ...] = (
-    ("RECRUTA", "SOLDADO", 4, 0),
-    ("SOLDADO", "CABO", 8, 2),
-    ("CABO", "3º SARGENTO", 13, 3),
-    ("3º SARGENTO", "2º SARGENTO", 19, 4),
-    ("2º SARGENTO", "1º SARGENTO", 26, 5),
-    ("1º SARGENTO", "SUBTENENTE", 33, 5),
-    ("SUBTENENTE", "CADETE", 40, 6),
+    ("RECRUTA", "SOLDADO", 8, 0),
+    ("SOLDADO", "CABO", 16, 4),
+    ("CABO", "3º SARGENTO", 26, 6),
+    ("3º SARGENTO", "2º SARGENTO", 38, 8),
+    ("2º SARGENTO", "1º SARGENTO", 52, 10),
+    ("1º SARGENTO", "SUBTENENTE", 66, 10),
+    ("SUBTENENTE", "CADETE", 80, 12),
 )
 
 

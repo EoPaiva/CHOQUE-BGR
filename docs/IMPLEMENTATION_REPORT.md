@@ -1,5 +1,17 @@
 # Relatório vivo — Primeira entrega CHOQUE - BGR
 
+## 2026-09-03 — Requisitos de horas dobrados na progressão automática
+
+- Todos os sete níveis automáticos de Recruta até Cadete tiveram os requisitos canônicos dobrados.
+  As horas totais agora são 8, 16, 26, 38, 52, 66 e 80; as permanências mínimas na patente são
+  0, 4, 6, 8, 10, 10 e 12 horas, respectivamente.
+- A inicialização da carreira continua atualizando as linhas existentes de
+  `career_progression_rules` antes de processar membros. Nenhuma sessão, ajuste ou hora registrada é
+  alterada; somente os limites usados na comparação mudaram.
+- QA: 198 testes relacionados de carreira, Oficialato, recrutamento, tags e ADV passaram; na
+  regressão integral, 892 testes Python passaram e 1 foi pulado. Ruff, scanner de segredos,
+  compileall, `main.py --check` e diff-check também ficaram verdes.
+
 ## 2026-09-01 — Prazo durável das convocações de cursos
 
 - A migration 80 persiste convocações de instrutor principal e auxiliar com prazo padrão de duas

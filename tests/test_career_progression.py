@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from choque.career import HOUR_MS, CareerService
+from choque.career import DEFAULT_PROGRESSION, HOUR_MS, CareerService
 from choque.config import Branding
 from choque.errors import ConflictError, ValidationError
 from cogs.career_commands import CareerCommands
@@ -105,6 +105,36 @@ async def prepare_progression(bundle) -> CareerService:
     return career
 
 
+@pytest.mark.asyncio
+async def test_default_progression_doubles_every_hour_requirement(service_bundle) -> None:
+    career = await prepare_progression(service_bundle)
+
+    assert DEFAULT_PROGRESSION == (
+        ("RECRUTA", "SOLDADO", 8, 0),
+        ("SOLDADO", "CABO", 16, 4),
+        ("CABO", "3º SARGENTO", 26, 6),
+        ("3º SARGENTO", "2º SARGENTO", 38, 8),
+        ("2º SARGENTO", "1º SARGENTO", 52, 10),
+        ("1º SARGENTO", "SUBTENENTE", 66, 10),
+        ("SUBTENENTE", "CADETE", 80, 12),
+    )
+    await service_bundle["database"].execute(
+        """
+        UPDATE career_progression_rules
+        SET target_total_ms=CAST(target_total_ms / 2 AS INTEGER),
+            minimum_tenure_ms=CAST(minimum_tenure_ms / 2 AS INTEGER)
+        WHERE guild_id=?
+        """,
+        (GUILD_ID,),
+    )
+    await career.ensure_default_progression(GUILD_ID, actor_id=DISCORD_ID)
+    rules = await career.progression_rules(GUILD_ID)
+    assert [(row["target_total_ms"], row["minimum_tenure_ms"]) for row in rules] == [
+        (total_hours * HOUR_MS, tenure_hours * HOUR_MS)
+        for _, _, total_hours, tenure_hours in DEFAULT_PROGRESSION
+    ]
+
+
 async def test_progression_matches_stylized_sub_tenente_with_space(service_bundle) -> None:
     database = service_bundle["database"]
     career = service_bundle["career"]
@@ -140,9 +170,14 @@ async def test_automatic_progression_uses_existing_valid_hours_and_is_idempotent
     career = await prepare_progression(service_bundle)
     await seed_valid_hours(service_bundle, 4)
 
+    waiting = await career.process_member(GUILD_ID, DISCORD_ID)
+    await seed_valid_hours(service_bundle, 4)
     first = await career.process_member(GUILD_ID, DISCORD_ID)
     second = await career.process_member(GUILD_ID, DISCORD_ID)
 
+    assert waiting["status"] == "WAITING_HOURS"
+    assert waiting["valid_hours_ms"] == 4 * HOUR_MS
+    assert waiting["target_total_ms"] == 8 * HOUR_MS
     assert first["status"] == "PROMOTED"
     assert first["from_rank_name"] == "RECRUTA"
     assert first["to_rank_name"] == "SOLDADO"
@@ -202,7 +237,7 @@ async def test_manual_higher_rank_is_never_reduced_by_automatic_hours(
 
     assert result["status"] == "WAITING_HOURS"
     assert result["valid_hours_ms"] == 4 * HOUR_MS
-    assert result["target_total_ms"] == 13 * HOUR_MS
+    assert result["target_total_ms"] == 26 * HOUR_MS
     member = await service_bundle["database"].fetchone(
         """
         SELECT r.name AS rank_name FROM members m JOIN ranks r ON r.id=m.rank_id
@@ -221,20 +256,20 @@ async def test_manual_higher_rank_is_never_reduced_by_automatic_hours(
 @pytest.mark.asyncio
 async def test_progression_requires_tenure_and_stops_at_cadet(service_bundle) -> None:
     career = await prepare_progression(service_bundle)
-    await seed_valid_hours(service_bundle, 40)
+    await seed_valid_hours(service_bundle, 80)
 
     assert (await career.process_member(GUILD_ID, DISCORD_ID))["to_rank_name"] == "SOLDADO"
     waiting = await career.process_member(GUILD_ID, DISCORD_ID)
     assert waiting["status"] == "WAITING_TENURE"
-    service_bundle["clock"].advance(2 * HOUR_MS)
+    service_bundle["clock"].advance(4 * HOUR_MS)
     assert (await career.process_member(GUILD_ID, DISCORD_ID))["to_rank_name"] == "CABO"
 
     for minimum_hours, expected in (
-        (3, "3º SARGENTO"),
-        (4, "2º SARGENTO"),
-        (5, "1º SARGENTO"),
-        (5, "SUBTENENTE"),
-        (6, "CADETE"),
+        (6, "3º SARGENTO"),
+        (8, "2º SARGENTO"),
+        (10, "1º SARGENTO"),
+        (10, "SUBTENENTE"),
+        (12, "CADETE"),
     ):
         service_bundle["clock"].advance(minimum_hours * HOUR_MS)
         assert (await career.process_member(GUILD_ID, DISCORD_ID))["to_rank_name"] == expected

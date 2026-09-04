@@ -378,6 +378,55 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; opacit
 .candidate-oauth-identity { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 13px; padding: 15px 0; border-top: 1px solid #394044; border-bottom: 1px solid #394044; }.candidate-oauth-identity > svg { color: var(--recruitment-accent); }.candidate-oauth-identity div { display: grid; gap: 2px; }.candidate-oauth-identity span { color: var(--text-muted); font: 500 10px var(--font-mono); letter-spacing: .06em; }.candidate-oauth-identity strong { font: 600 17px var(--font-body); }.candidate-oauth-identity code { color: var(--recruitment-accent-soft); }
 @media (max-width: 620px) { .recruitment-redesign .candidate-login form { grid-column: 1/-1; }.candidate-oauth-identity { grid-template-columns: auto 1fr; }.candidate-oauth-identity code { grid-column: 2; } }
 
+/* Jornada publica de recrutamento */
+.recruitment-progress-rail { overflow-x: auto; border: 1px solid var(--line-strong); background: rgba(8,15,18,.86); scrollbar-width: thin; }
+.recruitment-progress-rail ol { display: grid; min-width: 720px; grid-template-columns: repeat(5,1fr); margin: 0; padding: 0; list-style: none; }
+.recruitment-progress-rail li { position: relative; display: grid; min-height: 72px; grid-template-columns: auto 1fr; align-items: center; gap: 10px; padding: 12px 14px; border-right: 1px solid var(--line); }
+.recruitment-progress-rail li:last-child { border-right: 0; }
+.recruitment-progress-rail li::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: transparent; content: ""; }
+.recruitment-progress-rail li > span { display: grid; width: 29px; height: 29px; place-items: center; border: 1px solid var(--line-strong); color: var(--text-dim); font: 600 9px var(--font-mono); }
+.recruitment-progress-rail li > div { display: grid; min-width: 0; gap: 2px; }
+.recruitment-progress-rail strong { overflow: hidden; font: 600 13px var(--font-title); letter-spacing: .035em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.recruitment-progress-rail small { color: var(--text-dim); font: 500 8px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.recruitment-progress-rail .is-complete > span { border-color: var(--color-action-strong); background: rgba(24,91,56,.26); color: var(--color-action); }
+.recruitment-progress-rail .is-complete small { color: var(--color-success-text); }
+.recruitment-progress-rail .is-current { background: rgba(46,204,113,.055); }
+.recruitment-progress-rail .is-current::after { background: var(--color-action); }
+.recruitment-progress-rail .is-current > span { border-color: var(--color-action); background: var(--color-action-strong); color: var(--color-text); }
+.recruitment-progress-rail .is-current small { color: var(--color-action); }
+.recruitment-intake .recruitment-progress-rail { margin-bottom: 24px; }
+.assessment-stage > .recruitment-progress-rail { width: min(1120px,calc(100% - 40px)); margin: 0 auto 22px; }
+.requirements-shell { min-height: 100vh; background: linear-gradient(135deg,rgba(46,204,113,.025),transparent 34%),var(--color-background); }
+.requirements-stage { position: relative; z-index: 1; width: min(1280px,calc(100% - 56px)); margin: 0 auto; padding: 42px 0 64px; }
+.requirements-layout { display: grid; grid-template-columns: minmax(260px,.62fr) minmax(0,1.38fr); gap: clamp(42px,6vw,92px); padding: clamp(54px,7vw,96px) 0 46px; }
+.requirements-copy h1 { max-width: 480px; margin: 14px 0 17px; font: 600 clamp(43px,5vw,72px)/.86 var(--font-title); letter-spacing: -.015em; text-transform: uppercase; }
+.requirements-copy > p { max-width: 450px; margin: 0; color: var(--text-muted); line-height: 1.65; }
+.requirements-identity { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-top: 30px; padding: 16px 0; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); }
+.requirements-identity svg { color: var(--color-action); }
+.requirements-identity div { display: grid; gap: 2px; }
+.requirements-identity span,.requirements-operation header span { color: var(--text-dim); font: 500 8px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.requirements-identity strong { font: 600 15px var(--font-body); }
+.requirements-identity code { color: var(--khaki); font-size: 10px; }
+.requirements-operation { border-top: 2px solid var(--color-action-strong); border-bottom: 1px solid var(--line-strong); }
+.requirements-operation > header { display: grid; grid-template-columns: 1.3fr 1fr 1fr; border-bottom: 1px solid var(--line-strong); }
+.requirements-operation > header > div { display: grid; gap: 5px; padding: 15px 17px; border-right: 1px solid var(--line); }
+.requirements-operation > header > div:last-child { border-right: 0; }
+.requirements-operation header strong { font: 600 15px var(--font-title); letter-spacing: .025em; text-transform: uppercase; }
+.requirements-checklist { display: grid; margin: 0; padding: 0; list-style: none; }
+.requirements-checklist li { display: grid; min-height: 62px; grid-template-columns: 38px 22px 1fr; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+.requirements-checklist li > span { color: var(--text-dim); font: 600 9px var(--font-mono); text-align: center; }
+.requirements-checklist li svg { color: var(--color-action); }
+.requirements-checklist p { margin: 0; color: var(--text-muted); line-height: 1.45; }
+.requirements-integrity { display: flex; align-items: flex-start; gap: 13px; padding: 18px; border-bottom: 1px solid var(--line); background: rgba(46,204,113,.035); }
+.requirements-integrity svg { flex: none; color: var(--color-action); }
+.requirements-integrity p { display: grid; gap: 3px; margin: 0; color: var(--text-muted); font-size: 12px; }
+.requirements-integrity strong { color: var(--text); font: 600 14px var(--font-title); letter-spacing: .04em; text-transform: uppercase; }
+.requirements-actions { display: flex; align-items: stretch; justify-content: space-between; gap: 12px; padding-top: 22px; }
+.requirements-footer { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 15px; border-top: 1px solid var(--line); color: var(--text-dim); font-size: 11px; }
+.requirements-footer svg { color: var(--color-action); }
+@media (max-width: 840px) { .requirements-layout { grid-template-columns: 1fr; }.requirements-operation > header { grid-template-columns: 1fr; }.requirements-operation > header > div { border-right: 0; border-bottom: 1px solid var(--line); }.requirements-operation > header > div:last-child { border-bottom: 0; } }
+@media (max-width: 620px) { .requirements-stage { width: min(100% - 36px,1280px); padding-top: 24px; }.requirements-layout { gap: 38px; padding-block: 45px 30px; }.requirements-identity { grid-template-columns: auto 1fr; }.requirements-identity code { grid-column: 2; }.requirements-actions { flex-direction: column-reverse; }.requirements-actions a { width: 100%; }.requirements-footer { align-items: flex-start; justify-content: flex-start; }.assessment-stage > .recruitment-progress-rail { width: min(100% - 36px,1120px); } }
+
 /* Recrutamento administrativo */
 .recruitment-admin-links { display: flex; flex-wrap: wrap; gap: 10px; margin: -6px 0 22px; }.recruitment-filters { display: grid; grid-template-columns: minmax(240px,1fr) 210px auto; gap: 9px; padding: 13px; border-bottom: 1px solid var(--line); }.recruitment-filters input,.recruitment-filters select { min-height: 38px; border: 1px solid var(--line-strong); background: #0d110e; color: var(--text); padding: 7px 10px; }
 .recruitment-dossier-grid { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(330px,.7fr); gap: 20px; }.recruitment-dossier-main,.recruitment-dossier-actions { display: grid; align-content: start; gap: 20px; }.recruitment-answers { display: grid; grid-template-columns: 1fr 1fr; }.recruitment-answers article { min-width: 0; padding: 17px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }.recruitment-answers article:nth-child(2n) { border-right: 0; }.recruitment-answers article > header { display: flex; justify-content: space-between; gap: 12px; }.recruitment-answers h3 { margin: 13px 0 9px; font: 600 18px var(--font-title); }.recruitment-answers p { min-height: 50px; margin: 0; color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }.recruitment-answers footer { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 9px; border-top: 1px solid var(--line); color: var(--text-dim); font: 500 8px var(--font-mono); }

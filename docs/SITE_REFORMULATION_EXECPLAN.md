@@ -114,10 +114,10 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 
 ### P1 — jornada pública completa de recrutamento
 
-- [ ] Landing com dados reais, CTA de retomada e progresso factual; remover números hard-coded que
+- [x] Landing com dados reais, CTA de retomada e progresso factual; remover números hard-coded que
   possam divergir da campanha.
-- [ ] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
-- [ ] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
+- [x] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
+- [x] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
 - [ ] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
 - [ ] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
   desabilitada com explicação nos demais casos.
@@ -228,9 +228,11 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Identificação das lacunas públicas, administrativas, visuais e de segurança.
 - [x] Ordem de retomada e critérios completos persistidos neste ExecPlan.
 - [x] P0 identidade OAuth no início de novas candidaturas; compatibilidade guest preservada.
+- [x] Primeiro corte P1: landing factual, etapa dedicada de requisitos e trilho acessível de cinco
+  etapas implementados e validados localmente em Chromium/Firefox, desktop/mobile.
 
 ## Próxima ação exata
 
-Próximo: concluir revisão de segurança independente do corte OAuth e iniciar a etapa de requisitos
-e revisão da jornada pública. Smoke humano OAuth continua obrigatório antes de marcar o rollout
-como encerrado.
+Próximo: criar a revisão read-only e a confirmação final separada, substituindo o envio direto ao
+fim da avaliação. Depois, endurecer autosave/retomada e concluir a revisão de segurança do corte
+OAuth. Smoke humano OAuth continua obrigatório antes de marcar o rollout como encerrado.

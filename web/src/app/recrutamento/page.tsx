@@ -12,6 +12,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
+import { RecruitmentProgress } from "@/components/recruitment-progress";
 import { recruitmentCandidateFetch, recruitmentPublicFetch } from "@/lib/api";
 import { getDiscordSessionIdentity, getRecruitmentCandidateIdentity } from "@/lib/identity";
 
@@ -57,19 +58,31 @@ const steps = [
     number: "01",
     title: "Identificação",
     description: "Informe somente os dados necessários para abrir sua ficha no BGR.",
-    meta: "cerca de 2 min",
+    meta: "dados mínimos e identidade comprovada",
   },
   {
     number: "02",
-    title: "Avaliação operacional",
-    description: "Responda às questões da campanha sobre Roleplay policial, regras e postura.",
-    meta: "cerca de 6 a 9 min",
+    title: "Requisitos",
+    description: "Confirme os critérios da campanha antes de iniciar a avaliação.",
+    meta: "idade mínima e diretrizes da campanha",
   },
   {
     number: "03",
-    title: "Análise humana",
-    description: "O Comando confere o alistamento, registra a decisão e atualiza o protocolo no Discord.",
-    meta: "acompanhamento por protocolo",
+    title: "Avaliação operacional",
+    description: "Responda às questões da campanha sobre Roleplay policial, regras e postura.",
+    meta: "uma questão por vez",
+  },
+  {
+    number: "04",
+    title: "Revisão e envio",
+    description: "Confira sua identificação e as respostas antes da confirmação final.",
+    meta: "nenhum envio antes da confirmação",
+  },
+  {
+    number: "05",
+    title: "Envio",
+    description: "Confirme a candidatura e acompanhe pelo protocolo enquanto o Comando realiza a análise humana.",
+    meta: "resultado acompanhado por protocolo",
   },
 ];
 
@@ -89,7 +102,7 @@ export default async function RecruitmentLandingPage() {
   const activeApplication = eligibility?.active_application;
   const primaryHref = activeApplication
     ? activeApplication.status === "DRAFT"
-      ? "/recrutamento/avaliacao"
+      ? "/recrutamento/requisitos"
       : "/minha-candidatura"
     : "#candidatura";
   const primaryLabel = activeApplication ? "Continuar candidatura" : "Iniciar candidatura";
@@ -129,7 +142,7 @@ export default async function RecruitmentLandingPage() {
               <Search size={16} /> Já me candidatei
             </Link>
           </div>
-          <div className="enlistment-time"><Clock3 size={17} /><span><strong>8 a 12 minutos</strong> para concluir • sem anexos</span></div>
+          <div className="enlistment-time"><Clock3 size={17} /><span><strong>{campaign?.question_count ?? 0} questões</strong> • tempo controlado em cada etapa</span></div>
         </div>
         <aside className="enlistment-brief">
           <span className="enlistment-serial">DIRETRIZ / 01</span>
@@ -142,14 +155,14 @@ export default async function RecruitmentLandingPage() {
             <li><Check size={15} /> Nick e ID utilizados no BGR</li>
             <li><Check size={15} /> Noções de RP policial e códigos Q</li>
           </ul>
-          <p>{campaign?.question_count ?? 0} QUESTÕES <i /> 3 ETAPAS <i /> 1 PROTOCOLO</p>
+          <p>{campaign?.question_count ?? 0} QUESTÕES <i /> 5 ETAPAS <i /> 1 PROTOCOLO</p>
         </aside>
         <a className="enlistment-scroll" href="#como-funciona"><ArrowDown size={16} /> Entenda o processo</a>
       </section>
 
       <section className="enlistment-process" id="como-funciona" aria-labelledby="process-title">
         <header>
-          <span className="technical-index">PROCESSO / 03 ETAPAS</span>
+          <span className="technical-index">PROCESSO / 05 ETAPAS</span>
           <h2 id="process-title">Simples do início ao resultado.</h2>
           <p>Uma etapa por vez, sem telas desnecessárias e sem repetir informações.</p>
         </header>
@@ -176,6 +189,7 @@ export default async function RecruitmentLandingPage() {
           </div>
 
           <div className="intake-operation">
+            <RecruitmentProgress current="identification" />
             <div className="campaign-state">
               <i className={open ? "operational" : "closed"} />
               <div><span>SITUAÇÃO</span><strong>{campaign?.status ?? "INDISPONÍVEL"}</strong></div>
@@ -196,7 +210,7 @@ export default async function RecruitmentLandingPage() {
                 <label>ID no servidor BGR<input inputMode="numeric" name="bgrId" placeholder="Seu ID" required maxLength={40} /></label>
                 <label>Idade<input inputMode="numeric" name="age" required min={13} max={100} type="number" /></label>
                 <label className="consent-field"><input name="consent" required type="checkbox" value="accepted" /><span>Confirmo que os dados são verdadeiros e autorizo seu uso somente para recrutamento, auditoria e ingresso na CHOQUE - BGR.</span></label>
-                <button className="enlistment-primary-action" type="submit">Avançar para a avaliação <ArrowRight size={17} /></button>
+                <button className="enlistment-primary-action" type="submit">Avançar para os requisitos <ArrowRight size={17} /></button>
               </form>
             ) : open && !sessionIdentity ? (
               <div className="candidate-login"><ClipboardCheck size={28} /><div><h3>Conecte seu Discord</h3><p>A candidatura usa sua conta Discord comprovada. O ID e o nome não são digitados nem usados como identidade.</p></div><form action={loginForRecruitment}><button className="button button-primary" type="submit">Entrar com Discord <ArrowRight size={16} /></button></form></div>

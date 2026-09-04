@@ -39,7 +39,7 @@ export async function startRecruitmentApplication(formData: FormData) {
     }
     throw error;
   }
-  redirect("/recrutamento/avaliacao");
+  redirect("/recrutamento/requisitos");
 }
 
 export type CandidateQuestionPayload = {

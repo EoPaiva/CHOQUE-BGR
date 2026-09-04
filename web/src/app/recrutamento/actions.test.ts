@@ -57,11 +57,11 @@ describe("candidate recruitment start", () => {
     });
   });
 
-  it("redirects an eligible candidate to the assessment", async () => {
+  it("redirects an eligible candidate to the requirements step", async () => {
     mocks.candidateFetch.mockResolvedValue({ application_id: 1 });
 
     await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
-      "REDIRECT:/recrutamento/avaliacao",
+      "REDIRECT:/recrutamento/requisitos",
     );
     const body = mocks.candidateFetch.mock.calls[0][1].body as string;
     expect(body).not.toContain("declared_discord_id");

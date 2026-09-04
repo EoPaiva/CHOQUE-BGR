@@ -167,3 +167,19 @@ Quando a sessão atingir aproximadamente 10% restante, atualizar também
 `docs/CROSS_MACHINE_CONTINUATION.md`, mesmo que apenas para confirmar que a fonte canônica, os
 comandos e a ordem de leitura continuam corretos. Não iniciar novo corte nessa faixa; usar os 5%
 seguintes para gates, revisão, correções finais, commit e push.
+
+## Checkpoint P1 — requisitos e progresso público — 2026-09-04
+
+- A landing deixou de exibir duração e contagem de etapas divergentes da campanha; quantidade de
+  questões vem do contrato público e candidaturas `DRAFT` retomam pela etapa de requisitos.
+- A nova rota `/recrutamento/requisitos` mostra idade mínima, quantidade de questões, identidade
+  Discord comprovada e protocolo, sem duplicar nem alterar a candidatura.
+- O trilho compartilhado `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` usa texto,
+  número e `aria-current`, funciona por teclado e preserva leitura no mobile.
+- `DESIGN.md` formaliza a linguagem visual já aprovada e declara `globals.css` como fonte canônica
+  dos tokens em runtime.
+- Gates locais deste corte: 6 testes focados, typecheck, ESLint, build e Playwright em Chromium e
+  Firefox, desktop/mobile. A auditoria premium encontrou dívida preexistente nas demais telas;
+  nenhuma ocorrência nova foi introduzida pela rota de requisitos.
+- Não houve deploy, migration, restart ou alteração no Discord. Próximo corte: revisão read-only e
+  confirmação final separada antes do envio.

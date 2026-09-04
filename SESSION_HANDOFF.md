@@ -837,3 +837,19 @@ Ao assumir:
 - O primeiro start caiu sem traceback durante a rajada de sincronizações; a reativação permaneceu
   Online por mais de três minutos, Gateway em duas guilds, health HTTP 200 e código carregado
   confirmado por `LIVE_HOTFIX_OK`. Pendente somente Dantas repetir o clique real.
+
+## Checkpoint — jornada pública de recrutamento P1 — 2026-09-04
+
+- O corte local ativo acrescenta `DESIGN.md`, a rota `/recrutamento/requisitos` e o componente
+  compartilhado `RecruitmentProgress` com cinco etapas acessíveis.
+- A criação e a retomada de candidatura `DRAFT` passam por Requisitos antes da avaliação; idade
+  mínima e total de questões são lidos da campanha, sem estimativas hard-coded.
+- A landing e a avaliação exibem o mesmo trilho operacional, alinhado à referência visual tática.
+- Gates: 6 testes focados, typecheck, ESLint, build e 8 E2E aprovados, 1 Firefox visual já marcado
+  como skip pelo projeto. A primeira execução E2E reutilizou indevidamente o servidor dev; após
+  encerrá-lo, a execução isolada de produção ficou verde.
+- A auditoria premium estrita ainda acusa 132 dívidas preexistentes fora deste corte, principalmente
+  ownership de selects/datas e formulários antigos sem contrato de validação. Não foram corrigidas
+  de carona.
+- Não houve deploy externo. Próxima ação: revisão read-only, confirmação final separada e depois
+  autosave/retomada resiliente.

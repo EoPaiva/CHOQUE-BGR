@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 GRACEFUL_SHUTDOWN_SECONDS = 20
 POLL_INTERVAL_SECONDS = 0.5
 DATABASE_RECOVERY_FILENAME = "recovery-once"
+CHILD_RESTART_BACKOFF_SECONDS = (1, 2, 5, 10, 30)
 
 
 def _terminate(processes: Sequence[subprocess.Popen[bytes]]) -> None:
@@ -36,6 +37,12 @@ def _terminate(processes: Sequence[subprocess.Popen[bytes]]) -> None:
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:
             process.kill()
+
+
+def _restart_delay(attempt: int) -> float:
+    """Return a bounded delay before restarting an exited child process."""
+    index = max(0, min(attempt - 1, len(CHILD_RESTART_BACKOFF_SECONDS) - 1))
+    return CHILD_RESTART_BACKOFF_SECONDS[index]
 
 
 def _validate_environment() -> None:
@@ -120,10 +127,13 @@ def main() -> int:
     if check.returncode != 0:
         return check.returncode
 
-    processes = [
-        subprocess.Popen([sys.executable, "main.py"]),
-        subprocess.Popen([sys.executable, "-m", "command_center"]),
-    ]
+    commands = {
+        "discord-bot": [sys.executable, "main.py"],
+        "command-center": [sys.executable, "-m", "command_center"],
+    }
+    processes = {name: subprocess.Popen(command) for name, command in commands.items()}
+    restart_attempts = dict.fromkeys(commands, 0)
+    restart_at = dict.fromkeys(commands, 0.0)
     stopping = False
 
     def request_shutdown(_signum: int, _frame: object) -> None:
@@ -135,16 +145,31 @@ def main() -> int:
 
     try:
         while not stopping:
-            exited = [process for process in processes if process.poll() is not None]
-            if exited:
-                return next(
-                    (process.returncode or 1 for process in exited if process.returncode),
-                    1,
-                )
+            now = time.monotonic()
+            for name, command in commands.items():
+                process = processes[name]
+                returncode = process.poll()
+                if returncode is None:
+                    continue
+                if restart_at[name] == 0.0:
+                    restart_attempts[name] += 1
+                    delay = _restart_delay(restart_attempts[name])
+                    restart_at[name] = now + delay
+                    print(
+                        f"CHILD_EXITED name={name} returncode={returncode}; "
+                        f"restart_in={delay}s",
+                        flush=True,
+                    )
+                elif now >= restart_at[name]:
+                    # Replace only the failed child after the backoff, keeping
+                    # the other child (especially the public API) alive.
+                    processes[name] = subprocess.Popen(command)
+                    restart_at[name] = 0.0
+                    print(f"CHILD_RESTARTED name={name}", flush=True)
             time.sleep(POLL_INTERVAL_SECONDS)
         return 0
     finally:
-        _terminate(processes)
+        _terminate(tuple(processes.values()))
 
 
 if __name__ == "__main__":

@@ -13,8 +13,9 @@ def test_railway_combined_runtime_keeps_sqlite_in_one_service() -> None:
 
     runtime = (ROOT / "scripts" / "run_combined.py").read_text(encoding="utf-8")
     assert '[sys.executable, "main.py", "--check"]' in runtime
-    assert 'subprocess.Popen([sys.executable, "main.py"])' in runtime
-    assert 'subprocess.Popen([sys.executable, "-m", "command_center"])' in runtime
+    assert '"discord-bot": [sys.executable, "main.py"]' in runtime
+    assert '"command-center": [sys.executable, "-m", "command_center"]' in runtime
+    assert "CHILD_RESTARTED" in runtime
 
 
 def test_recruitment_rls_is_default_deny_for_every_sensitive_table() -> None:

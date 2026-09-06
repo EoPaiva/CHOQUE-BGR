@@ -61,6 +61,13 @@ def test_combined_runtime_refuses_non_production_environment(
         run_combined._validate_environment()
 
 
+def test_combined_runtime_child_restart_backoff_is_bounded() -> None:
+    assert run_combined._restart_delay(1) == 1
+    assert run_combined._restart_delay(2) == 2
+    assert run_combined._restart_delay(3) == 5
+    assert run_combined._restart_delay(99) == 30
+
+
 def _create_database(path, *, version: int = 24) -> None:
     connection = sqlite3.connect(path)
     connection.execute(

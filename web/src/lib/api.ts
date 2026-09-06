@@ -229,6 +229,9 @@ export async function recruitmentPublicFetch<T>(
     ...init,
     cache: "no-store",
     signal: init.signal ?? AbortSignal.timeout(15_000),
+    // Public recruitment routes authenticate only against the target guild.
+    // The source/authorization guild is reserved for linked administration
+    // routes; including it here produces a signature the API cannot verify.
     headers: signedRequestHeaders(target, init, { internalSecret, guildId }, correlationId),
   });
   return decodeResponse<T>(response, correlationId);

@@ -93,9 +93,18 @@ export default async function RecruitmentLandingPage() {
   let eligibility: Eligibility | null = null;
   let unavailable = "";
   try {
-    campaign = (await recruitmentPublicFetch<{ campaign: Campaign | null }>("/v1/recruitment/current")).campaign;
+    const current = await recruitmentPublicFetch<{ campaign: Campaign | null }>("/v1/recruitment/current");
+    campaign = current.campaign;
+    if (!campaign) {
+      console.warn("[recruitment] API returned no active campaign");
+    }
     if (identity) eligibility = await recruitmentCandidateFetch<Eligibility>("/v1/recruitment/eligibility", {}, { preferGuest: true });
-  } catch {
+  } catch (error) {
+    console.error("[recruitment] API load failed", {
+      status: error instanceof Error && "status" in error ? error.status : undefined,
+      correlationId: error instanceof Error && "correlationId" in error ? error.correlationId : undefined,
+      name: error instanceof Error ? error.name : "unknown",
+    });
     unavailable = "A Central de Recrutamento não respondeu. Nenhuma candidatura foi iniciada ou alterada.";
   }
   const open = campaign?.status === "OPEN";

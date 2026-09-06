@@ -4096,6 +4096,17 @@ async def recruitment_next_question(
     )
 
 
+@app.get("/v1/recruitment/applications/{application_id}/review")
+async def recruitment_candidate_review(
+    request: Request, application_id: int, candidate: Candidate
+) -> Any:
+    return plain(
+        await request.app.state.services.recruitment.candidate_review(
+            candidate.guild_id, candidate.discord_id, application_id
+        )
+    )
+
+
 @app.post("/v1/recruitment/applications/{application_id}/questions/{question_id}/start")
 async def recruitment_start_question(
     request: Request, application_id: int, question_id: int, candidate: Candidate

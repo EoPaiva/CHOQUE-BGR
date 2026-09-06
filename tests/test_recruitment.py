@@ -446,6 +446,54 @@ async def test_candidate_cannot_access_another_application(recruitment_bundle) -
 
 
 @pytest.mark.asyncio
+async def test_candidate_review_only_returns_owned_completed_answers(recruitment_bundle) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service)
+
+    with pytest.raises(ConflictError, match="Conclua todas as questões"):
+        await service.candidate_review(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+
+    await database.execute(
+        """
+        UPDATE recruitment_application_questions
+        SET status='SUBMITTED', final_answer_json='"Resposta do candidato"', submitted_at=?
+        WHERE application_id=?
+        """,
+        (recruitment_bundle["clock"](), application["id"]),
+    )
+    review = await service.candidate_review(
+        GUILD_ID, CANDIDATE_ID, int(application["id"])
+    )
+
+    assert review["application"] == {
+        "id": application["id"],
+        "protocol": application["protocol"],
+        "candidate_nick": f"Candidato_{CANDIDATE_ID}",
+        "bgr_id": "1842",
+        "age": 19,
+        "discord_username": "Candidato Teste",
+        "discord_account_verified": True,
+        "version": 1,
+        "status": "DRAFT",
+    }
+    assert review["requirements"] == {
+        "campaign_name": "Alistamento CHOQUE — Processo inicial",
+        "minimum_age": 16,
+        "declared_age": 19,
+        "identity_verified": True,
+        "questions_completed": len(DEFAULT_QUESTIONS),
+    }
+    assert len(review["questions"]) == len(DEFAULT_QUESTIONS)
+    assert review["questions"][0]["answer"] == "Resposta do candidato"
+    assert "expected_answer" not in review["questions"][0]
+    with pytest.raises(NotFoundError):
+        await service.candidate_review(
+            GUILD_ID, CANDIDATE_ID + 1, int(application["id"])
+        )
+
+
+@pytest.mark.asyncio
 async def test_double_question_submit_is_idempotent(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     application = await _start(service)

@@ -60,9 +60,9 @@ Arquivos do primeiro corte:
 | Navegação anterior | PARCIAL | Só existe “Salvar e próxima” | Respeitar `allow_back`; explicar bloqueio quando proibido |
 | Autosave server-side | CONCLUÍDO/PARCIAL | Draft persiste após debounce | Estados saving/saved/error, retry, blur/visibility e dirty guard |
 | Erros orientados a ação | PARCIAL | Mensagens existem sem retry consistente | Feedback tipado, inline e sanitizado |
-| Revisão de respostas | PENDENTE/P0 | Conclusão vai direto ao botão definitivo | Rota read-only, checklist e correção apenas quando permitida |
-| Confirmação final | PENDENTE/P0 | Não há etapa separada | Resumo, voltar e confirmar envio irreversível |
-| Tela de sucesso | PENDENTE | Redireciona direto ao status | Confirmar `SUBMITTED`, protocolo, data, próxima etapa e CTAs |
+| Revisão de respostas | CONCLUÍDO/P1 | Rota read-only contém identificação, requisitos e todas as respostas | Smoke OAuth humano antes do rollout |
+| Confirmação final | CONCLUÍDO/P1 | Aceite explícito e envio irreversível em componente separado | Smoke OAuth humano antes do rollout |
+| Tela de sucesso | CONCLUÍDO/P1 | Estado persistido, protocolo, data, próxima etapa e CTAs | Smoke OAuth humano antes do rollout |
 | Retomada em outro dispositivo | PARCIAL | Sessão OAuth permite retomada pela mesma conta; legados usam guest compatível | Testar conta trocada e candidatura ativa |
 | Status/timeline | PARCIAL | Estados reais e stepper básico existem | Linguagem pública, próxima etapa e semântica `aria-current` |
 | Mobile público | PARCIAL | 390 px e overflow básico testados | 320/tablet/ultrawide/zoom/safe-area |
@@ -183,3 +183,19 @@ seguintes para gates, revisão, correções finais, commit e push.
   nenhuma ocorrência nova foi introduzida pela rota de requisitos.
 - Não houve deploy, migration, restart ou alteração no Discord. Próximo corte: revisão read-only e
   confirmação final separada antes do envio.
+
+## Checkpoint P1 — revisão, confirmação e envio — 2026-09-04
+
+- A nova rota `/recrutamento/revisao` só carrega candidatura `DRAFT` pertencente à identidade
+  autenticada, exige todas as questões encerradas e exibe identificação, requisitos e respostas em
+  modo somente leitura.
+- O endpoint candidato de revisão não retorna resposta esperada, critérios de avaliação ou dados de
+  outra pessoa; pedidos incompletos geram conflito e pedidos de outro candidato não são encontrados.
+- O envio definitivo exige confirmação explícita, reaproveita o controle de versão existente e
+  redireciona para `/recrutamento/enviado`, que exibe protocolo, data e próximos passos.
+- O fim da avaliação não envia mais diretamente: ele encaminha à revisão, preservando as respostas.
+- Gates locais deste checkpoint: 88 testes Python afetados, 127 testes Web, Ruff, typecheck,
+  ESLint, build, 8 E2E aprovados (1 skip preexistente), compileall, `main.py --check`, scanner de
+  segredos e `git diff --check` verdes.
+- Não houve deploy, migration, restart nem alteração no Discord. Próximo corte: autosave resiliente,
+  navegação anterior conforme a regra canônica e revisão de segurança OAuth.

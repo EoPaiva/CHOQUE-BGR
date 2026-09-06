@@ -1150,6 +1150,70 @@ class RecruitmentService:
             "history": [dict(item) for item in history],
         }
 
+    async def candidate_review(
+        self, guild_id: int, discord_id: int, application_id: int
+    ) -> dict[str, object]:
+        application = await self._owned_application(guild_id, discord_id, application_id)
+        rows = await self.database.fetchall(
+            """
+            SELECT ordinal, status, question_snapshot_json, final_answer_json
+            FROM recruitment_application_questions
+            WHERE application_id=? ORDER BY ordinal
+            """,
+            (application_id,),
+        )
+        incomplete = [
+            row for row in rows if row["status"] not in {"SUBMITTED", "TIME_EXPIRED", "SKIPPED"}
+        ]
+        if not rows or incomplete:
+            raise ConflictError("Conclua todas as questões antes de revisar a candidatura.")
+        campaign = await self.database.fetchone(
+            "SELECT name, minimum_age FROM recruitment_campaigns WHERE id=? AND guild_id=?",
+            (application["campaign_id"], guild_id),
+        )
+        if not campaign:
+            raise NotFoundError("Campanha da candidatura não encontrada.")
+        questions = []
+        for row in rows:
+            snapshot = json.loads(str(row["question_snapshot_json"]))
+            questions.append(
+                {
+                    "ordinal": int(row["ordinal"]),
+                    "title": str(snapshot["title"]),
+                    "status": str(row["status"]),
+                    "answer": (
+                        json.loads(str(row["final_answer_json"]))
+                        if row["final_answer_json"] is not None
+                        else None
+                    ),
+                }
+            )
+        return {
+            "application": {
+                "id": int(application["id"]),
+                "protocol": str(application["protocol"]),
+                "candidate_nick": str(application["candidate_nick"]),
+                "bgr_id": str(application["bgr_id"]),
+                "age": int(application["age"]),
+                "discord_username": str(
+                    application["discord_global_name"] or application["discord_username"]
+                ),
+                "discord_account_verified": bool(
+                    application["discord_account_verified_at"]
+                ),
+                "version": int(application["version"]),
+                "status": str(application["status"]),
+            },
+            "requirements": {
+                "campaign_name": str(campaign["name"]),
+                "minimum_age": int(campaign["minimum_age"]),
+                "declared_age": int(application["age"]),
+                "identity_verified": bool(application["discord_account_verified_at"]),
+                "questions_completed": len(rows),
+            },
+            "questions": questions,
+        }
+
     @block_source_cutover_writes("Recrutamento")
     async def confirm_discord_identity(
         self,

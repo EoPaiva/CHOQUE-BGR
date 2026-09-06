@@ -853,3 +853,16 @@ Ao assumir:
   de carona.
 - Não houve deploy externo. Próxima ação: revisão read-only, confirmação final separada e depois
   autosave/retomada resiliente.
+
+## Checkpoint — revisão e envio do recrutamento P1 — 2026-09-04
+
+- `/recrutamento/revisao` apresenta a ficha própria em modo somente leitura, incluindo identidade,
+  requisitos e todas as respostas; a API rejeita ficha incompleta e não revela critérios internos.
+- A confirmação irreversível foi separada da avaliação e exige aceite explícito. O envio bem-sucedido
+  abre `/recrutamento/enviado` com protocolo, data, próximos passos e acesso ao acompanhamento.
+- O estado de avaliação concluída agora encaminha à revisão em vez de executar o submit diretamente.
+- Evidência fresca: 88 testes Python afetados, 127 testes Web, Ruff, typecheck, ESLint, build,
+  8 E2E aprovados (1 skip preexistente), compileall, `main.py --check`, scanner de segredos e
+  `git diff --check` verdes.
+- Não houve deploy externo. Próxima ação: finalizar gates, commit/push privado em `Desenvolvimento`
+  e seguir para autosave/retomada resiliente.

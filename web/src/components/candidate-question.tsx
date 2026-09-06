@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { Check, Clock3, LockKeyhole, Save, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
@@ -10,7 +11,6 @@ import {
   recordRecruitmentIntegrity,
   saveRecruitmentAnswer,
   startRecruitmentQuestion,
-  submitRecruitmentApplication,
 } from "@/app/recrutamento/actions";
 
 export type ReadyQuestion = {
@@ -222,23 +222,10 @@ export function CandidateQuestion({
       <section className="candidate-card candidate-complete">
         <Check size={32} aria-hidden="true" />
         <h2>Avaliação concluída</h2>
-        <p>Revise o protocolo e envie a candidatura para a fila do comando.</p>
-        <button
-          aria-busy={pending}
-          className="button button-primary"
-          disabled={pending}
-          onClick={() => startTransition(async () => {
-            const result = await submitRecruitmentApplication(
-              applicationId,
-              Number(ready.application_version ?? 1),
-            );
-            if (result.ok) router.push("/minha-candidatura");
-            else setNotice(result.error ?? "Não foi possível enviar.");
-          })}
-          type="button"
-        >
-          Confirmar e enviar candidatura
-        </button>
+        <p>Suas respostas foram preservadas. Agora confira a ficha antes do envio final.</p>
+        <Link className="button button-primary" href="/recrutamento/revisao">
+          Revisar candidatura
+        </Link>
         {notice && <p className="candidate-notice" role="status">{notice}</p>}
       </section>
     );

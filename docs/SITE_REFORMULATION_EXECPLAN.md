@@ -123,10 +123,10 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
   desabilitada com explicação nos demais casos.
 - [ ] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
   houver alteração não confirmada.
-- [ ] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
+- [x] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
   domínio permitir.
-- [ ] Confirmação final separada com resumo, voltar e envio irreversível.
-- [ ] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
+- [x] Confirmação final separada com resumo, voltar e envio irreversível.
+- [x] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
 - [ ] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
 - [ ] Erros inline orientados a ação e skeletons específicos de cada rota.
 - [ ] Matriz 320/390/768/1024/1440/ultrawide, 125% zoom, teclado e leitor de tela.
@@ -230,9 +230,11 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] P0 identidade OAuth no início de novas candidaturas; compatibilidade guest preservada.
 - [x] Primeiro corte P1: landing factual, etapa dedicada de requisitos e trilho acessível de cinco
   etapas implementados e validados localmente em Chromium/Firefox, desktop/mobile.
+- [x] Segundo corte P1: revisão read-only, confirmação explícita e tela de envio separada, com
+  endpoint candidato limitado à ficha própria e sem critérios internos de avaliação.
 
 ## Próxima ação exata
 
-Próximo: criar a revisão read-only e a confirmação final separada, substituindo o envio direto ao
-fim da avaliação. Depois, endurecer autosave/retomada e concluir a revisão de segurança do corte
-OAuth. Smoke humano OAuth continua obrigatório antes de marcar o rollout como encerrado.
+Próximo: endurecer autosave/retomada, implementar navegação anterior conforme `allow_back` e
+concluir a revisão de segurança do corte OAuth. Smoke humano OAuth continua obrigatório antes de
+marcar o rollout como encerrado.

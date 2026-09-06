@@ -155,6 +155,19 @@ describe("candidate controlled question", () => {
     expect(screen.queryByText(active.question!.title)).not.toBeInTheDocument();
   });
 
+  it("routes a completed assessment to review without submitting it immediately", () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={{
+      complete: true,
+      application_version: 3,
+    }} />);
+
+    expect(screen.getByRole("link", { name: "Revisar candidatura" })).toHaveAttribute(
+      "href",
+      "/recrutamento/revisao",
+    );
+    expect(screen.queryByRole("button", { name: /Confirmar e enviar/i })).not.toBeInTheDocument();
+  });
+
   it("locks the old question and reports progress after a successful confirmation", async () => {
     render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
     fireEvent.click(screen.getByRole("button", { name: "Salvar e próxima questão" }));

@@ -1327,6 +1327,46 @@ def test_candidate_cannot_read_another_candidate_and_instructor_cannot_approve(
     assert approve.status_code == 403
 
 
+def test_candidate_review_endpoint_is_owned_and_requires_completed_questions(api_client) -> None:
+    client, database_path, _ = api_client
+    headers = _headers(CANDIDATE_DISCORD_ID + 77)
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=headers,
+        json={
+            "candidate_nick": "Candidato_Revisao",
+            "bgr_id": "5577",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "candidate-api-review-authorization-key",
+        },
+    ).json()
+
+    review_path = f"/v1/recruitment/applications/{started['id']}/review"
+    assert client.get(review_path, headers=headers).status_code == 409
+
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            UPDATE recruitment_application_questions
+            SET status='SUBMITTED', final_answer_json='"Resposta revisável"', submitted_at=?
+            WHERE application_id=?
+            """,
+            (int(time.time() * 1000), started["id"]),
+        )
+        connection.commit()
+
+    review = client.get(review_path, headers=headers)
+    assert review.status_code == 200
+    payload = review.json()
+    assert payload["application"]["protocol"] == started["protocol"]
+    assert payload["questions"][0]["answer"] == "Resposta revisável"
+    assert "expected_answer" not in payload["questions"][0]
+    assert client.get(
+        review_path, headers=_headers(CANDIDATE_DISCORD_ID + 78)
+    ).status_code == 404
+
+
 def test_recruitment_lead_can_approve_without_global_command_access(api_client) -> None:
     client, database_path, seeded = api_client
     started = client.post(

@@ -69,6 +69,32 @@ async def test_migration_77_repairs_partial_evaluation_columns(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_database_repairs_verified_account_column_when_migration_history_is_ahead(
+    tmp_path,
+):
+    """A restored DB can record a later floor while missing migration 55's column."""
+
+    target = tmp_path / "recruitment-v85-with-gap.db"
+    database = Database(target)
+    await database.open()
+    await database.execute(
+        "ALTER TABLE recruitment_applications DROP COLUMN discord_account_verified_at"
+    )
+    await database.execute("DELETE FROM schema_migrations WHERE version < 85")
+    await database.close()
+
+    repaired = Database(target)
+    await repaired.open()
+    try:
+        columns = await repaired.fetchall("PRAGMA table_info(recruitment_applications)")
+        assert "discord_account_verified_at" in {
+            str(row["name"]) for row in columns
+        }
+    finally:
+        await repaired.close()
+
+
+@pytest.mark.asyncio
 async def test_migration_45_grants_decisions_only_to_recruitment_lead(
     tmp_path,
     monkeypatch,

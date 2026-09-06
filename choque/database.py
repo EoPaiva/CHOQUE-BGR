@@ -5615,6 +5615,40 @@ class Database:
                     raise
             applied_versions.add(migration_version)
 
+        # Some production snapshots have a recorded migration floor ahead of
+        # an older ALTER TABLE (or contain the marker after a partial restore).
+        # In that state the normal version walk intentionally skips the older
+        # migration, but the current recruitment write path still requires the
+        # column.  This is an additive, idempotent repair and keeps the runtime
+        # from turning a valid application start into a generic HTTP 500.
+        await self._repair_known_schema_gaps()
+
+    async def _repair_known_schema_gaps(self) -> None:
+        """Repair additive schema gaps left by partial/legacy snapshots."""
+
+        assert self.connection is not None
+        # Test/bootstrap callers may intentionally run only a prefix of the
+        # migration catalog.  Do not materialize a future column in that mode;
+        # the real catalog will apply migration 55 in its normal order.
+        if not any(version == 55 for version, _ in MIGRATIONS):
+            return
+        async with self._connection_lock:
+            async with self.connection.execute(
+                "PRAGMA table_info(recruitment_applications)"
+            ) as cursor:
+                columns = {str(row["name"]) for row in await cursor.fetchall()}
+            if not columns or "discord_account_verified_at" in columns:
+                return
+            await self.connection.execute(
+                "ALTER TABLE recruitment_applications "
+                "ADD COLUMN discord_account_verified_at INTEGER"
+            )
+            await self.connection.commit()
+            LOGGER.warning(
+                "Reparo aditivo aplicado: recruitment_applications "
+                "discord_account_verified_at ausente no snapshot"
+            )
+
     async def _adv_projection_migration_script(self, script: str) -> str:
         """Upgrade the pre-versioned ADV projection without losing Discord IDs."""
         assert self.connection is not None

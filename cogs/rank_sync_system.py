@@ -121,6 +121,7 @@ class RankSyncSystem(commands.Cog):
             )
             if result.db_changed:
                 await self._refresh_hierarchy(member.guild)
+            await self._mirror_identity_to_satellites(member)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -234,6 +235,7 @@ class RankSyncSystem(commands.Cog):
                     actor_id=int(actor_id) if actor_id is not None else None,
                     correlation_id=f"discord-member-audit-{entry_id}",
                 )
+                await self._mirror_identity_to_satellites(member)
             except Exception:
                 LOGGER.exception(
                     "Falha ao recuperar identidade do membro %s na guild %s.",
@@ -268,7 +270,85 @@ class RankSyncSystem(commands.Cog):
         )
         self._pending[key] = task
 
-    async def _mirror_source_identity(self, member: discord.Member) -> bool:
+    async def _linked_satellite_guilds(
+        self, source_guild_id: int
+    ) -> list[discord.Guild]:
+        linked: list[discord.Guild] = []
+        for guild in tuple(self.bot.guilds):
+            if guild.id == source_guild_id:
+                continue
+            configured = await self.services.settings.get(
+                guild.id, "identity_source_guild_id"
+            )
+            try:
+                matches = configured is not None and int(configured) == source_guild_id
+            except (TypeError, ValueError):
+                LOGGER.warning(
+                    "identity_source_guild_id inválido na guild %s: %r",
+                    guild.id,
+                    configured,
+                )
+                continue
+            if matches:
+                linked.append(guild)
+        return linked
+
+    async def _mirror_identity_to_satellites(
+        self, source_member: discord.Member
+    ) -> int:
+        """Mirror one canonical member to every explicitly linked satellite guild."""
+        mirrored = 0
+        for target_guild in await self._linked_satellite_guilds(source_member.guild.id):
+            target_member = target_guild.get_member(source_member.id)
+            if target_member is None:
+                try:
+                    target_member = await target_guild.fetch_member(source_member.id)
+                except discord.NotFound:
+                    continue
+                except (discord.Forbidden, discord.HTTPException):
+                    LOGGER.exception(
+                        "Falha ao buscar membro %s na guild espelho %s",
+                        source_member.id,
+                        target_guild.id,
+                    )
+                    continue
+            try:
+                mirrored += int(
+                    await self._mirror_source_identity(
+                        target_member,
+                        source_member=source_member,
+                    )
+                )
+            except (discord.Forbidden, discord.HTTPException):
+                LOGGER.exception(
+                    "Falha ao aplicar identidade do membro %s na guild espelho %s",
+                    source_member.id,
+                    target_guild.id,
+                )
+        return mirrored
+
+    async def _satellite_owned_role_ids(self, guild_id: int) -> set[int]:
+        """Roles controlled by recruitment/courses must not be removed by the bridge."""
+        rows = await self.services.database.fetchall(
+            """
+            SELECT candidate_role_id AS role_id
+            FROM recruitment_campaigns
+            WHERE guild_id=? AND candidate_role_id IS NOT NULL
+            UNION
+            SELECT course_role_id AS role_id
+            FROM course_catalog
+            WHERE guild_id=?
+            """,
+            (guild_id, guild_id),
+        )
+        return {int(row["role_id"]) for row in rows}
+
+    async def _mirror_source_identity(
+        self,
+        member: discord.Member,
+        *,
+        source_member: discord.Member | None = None,
+    ) -> bool:
         """Bootstrap a member in a module-only guild from the canonical guild.
 
         The bridge is opt-in through guild settings and mirrors only roles listed
@@ -285,7 +365,15 @@ class RankSyncSystem(commands.Cog):
         source_guild = self.bot.get_guild(int(source_guild_id))
         if source_guild is None:
             return False
-        source_member = source_guild.get_member(member.id)
+        if (
+            source_member is not None
+            and (
+                source_member.guild.id != source_guild.id
+                or source_member.id != member.id
+            )
+        ):
+            return False
+        source_member = source_member or source_guild.get_member(member.id)
         if source_member is None:
             try:
                 source_member = await source_guild.fetch_member(member.id)
@@ -302,39 +390,104 @@ class RankSyncSystem(commands.Cog):
             )
             target_rank_id = int(target_rank["id"]) if target_rank else None
         status = MemberStatus(str(source_record["status"]))
-        await self.services.members.create_or_update(
-            member.guild.id,
-            member.id,
-            discord_nick=member.display_name,
-            mta_nick=str(source_record["mta_nick"]),
-            character_id=source_record["character_id"],
-            unit=source_record["unit"],
-            rank_id=target_rank_id,
-            actor_id=self.bot.user.id if self.bot.user else member.id,
-            status=status,
+        target_record = await self.services.members.get(member.guild.id, member.id)
+        identity_changed = target_record is None or any(
+            (
+                str(target_record["discord_nick"]) != source_member.display_name,
+                str(target_record["mta_nick"]) != str(source_record["mta_nick"]),
+                target_record["character_id"] != source_record["character_id"],
+                target_record["unit"] != source_record["unit"],
+                str(target_record["status"]) != status.value,
+                target_rank_id is not None
+                and target_record["rank_id"] != target_rank_id,
+            )
         )
-        await self.services.database.execute(
-            "UPDATE members SET joined_at=? WHERE guild_id=? AND discord_id=?",
-            (int(source_record["joined_at"]), member.guild.id, member.id),
-        )
-        source_roles = {str(role.id) for role in source_member.roles}
-        mirrored: list[discord.Role] = []
+        if identity_changed:
+            await self.services.members.create_or_update(
+                member.guild.id,
+                member.id,
+                discord_nick=source_member.display_name,
+                mta_nick=str(source_record["mta_nick"]),
+                character_id=source_record["character_id"],
+                unit=source_record["unit"],
+                rank_id=target_rank_id,
+                actor_id=self.bot.user.id if self.bot.user else member.id,
+                status=status,
+            )
+        if target_record is None or int(target_record["joined_at"]) != int(
+            source_record["joined_at"]
+        ):
+            await self.services.database.execute(
+                "UPDATE members SET joined_at=? WHERE guild_id=? AND discord_id=?",
+                (int(source_record["joined_at"]), member.guild.id, member.id),
+            )
+        source_roles = {int(role.id) for role in source_member.roles}
+        mirrored: dict[int, discord.Role] = {}
+        mapped_target_ids: set[int] = set()
         bot_member = member.guild.me
         if bot_member is None:
             return True
-        for source_role_id in source_roles:
-            target_role_id = role_map.get(source_role_id)
-            if target_role_id is None or not str(target_role_id).isdigit():
+        satellite_owned_role_ids = await self._satellite_owned_role_ids(member.guild.id)
+        for raw_source_role_id, raw_target_role_id in role_map.items():
+            try:
+                source_role_id = int(raw_source_role_id)
+                target_role_id = int(raw_target_role_id)
+            except (TypeError, ValueError):
                 continue
-            role = member.guild.get_role(int(target_role_id))
+            role = member.guild.get_role(target_role_id)
             if role is not None and not role.managed and role < bot_member.top_role:
-                mirrored.append(role)
-        missing = [role for role in mirrored if role not in member.roles]
+                mapped_target_ids.add(role.id)
+                if source_role_id in source_roles:
+                    mirrored[role.id] = role
+        current_role_ids = {int(role.id) for role in member.roles}
+        missing = [
+            role for role_id, role in mirrored.items() if role_id not in current_role_ids
+        ]
+        additions_succeeded = True
         if missing:
-            await member.add_roles(
-                *missing,
-                reason="CHOQUE - BGR • espelho autorizado de identidade entre servidores",
-            )
+            try:
+                await member.add_roles(
+                    *missing,
+                    reason="CHOQUE - BGR • espelho autorizado de identidade entre servidores",
+                )
+            except (discord.Forbidden, discord.HTTPException):
+                additions_succeeded = False
+                LOGGER.exception(
+                    "Falha ao adicionar cargos espelhados do membro %s na guild %s",
+                    member.id,
+                    member.guild.id,
+                )
+        stale = [
+            role
+            for role in member.roles
+            if int(role.id) in mapped_target_ids
+            and int(role.id) not in satellite_owned_role_ids
+            and int(role.id) not in mirrored
+        ]
+        if stale and additions_succeeded:
+            try:
+                await member.remove_roles(
+                    *stale,
+                    reason="CHOQUE - BGR • remoção de cargo ausente no servidor principal",
+                )
+            except (discord.Forbidden, discord.HTTPException):
+                LOGGER.exception(
+                    "Falha ao remover cargos espelhados do membro %s na guild %s",
+                    member.id,
+                    member.guild.id,
+                )
+        if member.nick != source_member.nick:
+            try:
+                await member.edit(
+                    nick=source_member.nick,
+                    reason="CHOQUE - BGR • espelho de nome do servidor principal",
+                )
+            except (discord.Forbidden, discord.HTTPException):
+                LOGGER.exception(
+                    "Falha ao espelhar o nome do membro %s na guild %s",
+                    member.id,
+                    member.guild.id,
+                )
         return True
 
     async def _import_satellite_approval(self, member: discord.Member) -> bool:
@@ -361,11 +514,18 @@ class RankSyncSystem(commands.Cog):
                 after.guild.id, "enforce_member_nickname", True
             )
         )
-        if relevant_roles or nickname_changed:
+        role_changed = before_ids != after_ids
+        mirrors_to_satellite = bool(
+            (role_changed or before.nick != after.nick)
+            and await self._linked_satellite_guilds(after.guild.id)
+        )
+        if relevant_roles or nickname_changed or mirrors_to_satellite:
             await self._schedule(
                 after,
                 source=(
-                    "DISCORD_ROLE_CHANGE" if relevant_roles else "DISCORD_NICKNAME_CHANGE"
+                    "DISCORD_ROLE_CHANGE"
+                    if role_changed
+                    else "DISCORD_NICKNAME_CHANGE"
                 ),
             )
 

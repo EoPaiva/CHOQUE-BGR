@@ -610,8 +610,10 @@ async def test_gateway_attributes_bot_echo_separately_from_human(service_bundle,
     rank_sync = SimpleNamespace(sync_from_member=AsyncMock(return_value=SimpleNamespace(db_changed=False)))
     cog = RankSyncSystem(FakeBot(SimpleNamespace(**{**service_bundle, "rank_sync": rank_sync})))
     cog._role_change_actor = AsyncMock(return_value=actor_id)
+    cog._mirror_identity_to_satellites = AsyncMock(return_value=0)
     await cog._run_debounced(member, 0, "DISCORD_ROLE_CHANGE")
     assert rank_sync.sync_from_member.await_args.kwargs["source"] == expected
+    cog._mirror_identity_to_satellites.assert_awaited_once_with(member)
 
 
 @pytest.mark.asyncio
@@ -773,6 +775,182 @@ async def test_satellite_guild_mirrors_canonical_identity_and_allowlisted_roles(
     assert mirrored["character_id"] == "77"
     assert mirrored["rank_level"] == 1
     assert [role.id for role in target_member.roles] == [target_role.id]
+
+
+@pytest.mark.asyncio
+async def test_source_change_replaces_mirrored_roles_and_nickname_in_satellite(
+    service_bundle,
+):
+    source_roles, _ = await seed_ranks(service_bundle, current_level=2)
+    target_guild_id = GUILD_ID + 1
+    target_old_role = FakeRole(19_001, "Recruta REC", position=2)
+    target_new_role = FakeRole(19_002, "Soldado REC", position=3)
+    target_local_role = FakeRole(19_100, "Comando REC", position=10)
+    source_candidate_role = FakeRole(19_200, "Candidato", position=1)
+    target_candidate_role = FakeRole(19_201, "Candidato", position=1)
+    await service_bundle["database"].execute(
+        """
+        INSERT INTO ranks(guild_id,name,prefix,level,discord_role_id,created_at)
+        VALUES(?,?,?,?,?,1)
+        """,
+        (target_guild_id, "Soldado", "[SD]", 2, target_new_role.id),
+    )
+    await service_bundle["database"].execute(
+        """
+        INSERT INTO recruitment_campaigns(
+            guild_id,public_id,name,status,cooldown_days,minimum_age,
+            candidate_role_id,created_at,updated_at
+        ) VALUES(?,?,?,?,?,?,?,?,?)
+        """,
+        (
+            target_guild_id,
+            "campaign-satellite-sync",
+            "Campanha REC",
+            "OPEN",
+            30,
+            15,
+            target_candidate_role.id,
+            1,
+            1,
+        ),
+    )
+    await service_bundle["settings"].set(
+        target_guild_id, "identity_source_guild_id", GUILD_ID, DISCORD_ID
+    )
+    await service_bundle["settings"].set(
+        target_guild_id,
+        "identity_source_role_map",
+        {
+            str(source_roles[1].id): target_old_role.id,
+            str(source_roles[2].id): target_new_role.id,
+            str(source_candidate_role.id): target_candidate_role.id,
+        },
+        DISCORD_ID,
+    )
+
+    source_guild = FakeGuild([*source_roles.values(), source_candidate_role])
+    source_member = FakeMember(
+        source_guild,
+        DISCORD_ID,
+        [source_roles[2]],
+        nick="[SD] Choque_User [77]",
+    )
+    target_guild = FakeGuild(
+        [target_old_role, target_new_role, target_local_role, target_candidate_role],
+        guild_id=target_guild_id,
+    )
+    target_member = FakeMember(
+        target_guild,
+        DISCORD_ID,
+        [target_old_role, target_local_role, target_candidate_role],
+        nick="Nome antigo",
+    )
+    target_guild.get_member = lambda _discord_id: None
+    target_guild.fetch_member = AsyncMock(return_value=target_member)
+    bot = FakeBot(SimpleNamespace(**service_bundle))
+    bot.guilds = [source_guild, target_guild]
+    cog = RankSyncSystem(bot)
+
+    assert await cog._satellite_owned_role_ids(target_guild_id) == {
+        target_candidate_role.id
+    }
+    assert await cog._mirror_identity_to_satellites(source_member) == 1
+
+    assert {role.id for role in target_member.roles} == {
+        target_new_role.id,
+        target_local_role.id,
+        target_candidate_role.id,
+    }
+    assert target_member.nick == source_member.nick
+    target_guild.fetch_member.assert_awaited_once_with(DISCORD_ID)
+    mirrored = await service_bundle["members"].get(target_guild_id, DISCORD_ID)
+    assert mirrored["discord_nick"] == source_member.display_name
+    assert mirrored["rank_level"] == 2
+    audit_before = await service_bundle["database"].fetchone(
+        """
+        SELECT COUNT(*) AS total FROM audit_logs
+        WHERE guild_id=? AND target_id=? AND action='MEMBER_UPSERT'
+        """,
+        (target_guild_id, DISCORD_ID),
+    )
+
+    assert await cog._mirror_identity_to_satellites(source_member) == 1
+
+    audit_after = await service_bundle["database"].fetchone(
+        """
+        SELECT COUNT(*) AS total FROM audit_logs
+        WHERE guild_id=? AND target_id=? AND action='MEMBER_UPSERT'
+        """,
+        (target_guild_id, DISCORD_ID),
+    )
+    assert int(audit_after["total"]) == int(audit_before["total"])
+
+
+@pytest.mark.asyncio
+async def test_satellite_role_sync_survives_nickname_permission_failure(service_bundle):
+    source_roles, _ = await seed_ranks(service_bundle)
+    target_guild_id = GUILD_ID + 1
+    target_role = FakeRole(19_301, "Recruta REC", position=2)
+    await service_bundle["database"].execute(
+        """
+        INSERT INTO ranks(guild_id,name,prefix,level,discord_role_id,created_at)
+        VALUES(?,?,?,?,?,1)
+        """,
+        (target_guild_id, "Recruta", "[REC]", 1, target_role.id),
+    )
+    await service_bundle["settings"].set(
+        target_guild_id, "identity_source_guild_id", GUILD_ID, DISCORD_ID
+    )
+    await service_bundle["settings"].set(
+        target_guild_id,
+        "identity_source_role_map",
+        {str(source_roles[1].id): target_role.id},
+        DISCORD_ID,
+    )
+    source_guild = FakeGuild(list(source_roles.values()))
+    FakeMember(source_guild, DISCORD_ID, [source_roles[1]], nick="Nome canônico")
+    target_guild = FakeGuild([target_role], guild_id=target_guild_id)
+    target_member = FakeMember(
+        target_guild,
+        DISCORD_ID,
+        [],
+        nick="Nome protegido",
+        forbid_nickname=True,
+    )
+    bot = FakeBot(SimpleNamespace(**service_bundle))
+    bot.guilds = [source_guild, target_guild]
+
+    assert await RankSyncSystem(bot)._mirror_source_identity(target_member)
+    assert target_member.get_role(target_role.id) is target_role
+    assert target_member.nick == "Nome protegido"
+
+
+@pytest.mark.asyncio
+async def test_source_mapped_role_change_schedules_satellite_sync(service_bundle):
+    source_role = FakeRole(20_001, "Membro Choque", position=2)
+    target_role = FakeRole(20_002, "Membro Choque", position=2)
+    source_guild = FakeGuild([source_role])
+    target_guild = FakeGuild([target_role], guild_id=GUILD_ID + 1)
+    await service_bundle["settings"].set(
+        target_guild.id, "identity_source_guild_id", source_guild.id, DISCORD_ID
+    )
+    await service_bundle["settings"].set(
+        target_guild.id,
+        "identity_source_role_map",
+        {str(source_role.id): target_role.id},
+        DISCORD_ID,
+    )
+    before = FakeMember(source_guild, DISCORD_ID, [], nick="Mesmo nome")
+    after = FakeMember(source_guild, DISCORD_ID, [source_role], nick="Mesmo nome")
+    bot = FakeBot(SimpleNamespace(**service_bundle))
+    bot.guilds = [source_guild, target_guild]
+    cog = RankSyncSystem(bot)
+    cog._schedule = AsyncMock()
+
+    assert await cog._linked_satellite_guilds(source_guild.id) == [target_guild]
+    await cog.on_member_update(before, after)
+
+    cog._schedule.assert_awaited_once_with(after, source="DISCORD_ROLE_CHANGE")
 
 
 @pytest.mark.asyncio

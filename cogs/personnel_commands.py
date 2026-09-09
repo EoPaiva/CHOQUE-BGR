@@ -1495,10 +1495,46 @@ class BlacklistEntrySelect(discord.ui.Select):
         )
 
 
+class BlacklistSearchModal(ErrorModal, title="Buscar na blacklist"):
+    query = discord.ui.TextInput(
+        label="Nome Discord, nome MTA ou ID",
+        min_length=1,
+        max_length=100,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        actor = await require_admin(interaction)
+        entries = await get_bot(interaction).services.blacklist.search_active_entries(
+            actor.guild.id,
+            str(self.query),
+        )
+        content = (
+            "Selecione o registro encontrado na blacklist:"
+            if entries
+            else "Nenhum registro ativo foi encontrado para essa busca."
+        )
+        await interaction.response.edit_message(
+            content=content,
+            embed=None,
+            view=BlacklistManagementView(entries),
+        )
+
+
 class BlacklistManagementView(AdminView):
     def __init__(self, entries) -> None:
         super().__init__(timeout=300)
-        self.add_item(BlacklistEntrySelect(entries))
+        if entries:
+            self.add_item(BlacklistEntrySelect(entries))
+
+    @discord.ui.button(
+        label="Buscar por nome",
+        emoji="🔎",
+        style=discord.ButtonStyle.primary,
+        row=1,
+    )
+    async def search(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await require_admin(interaction)
+        await interaction.response.send_modal(BlacklistSearchModal())
 
 
 class PersonnelDisciplineView(PersonnelCategoryView):

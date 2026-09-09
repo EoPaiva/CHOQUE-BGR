@@ -12,11 +12,15 @@ from choque.audit import AuditService
 from choque.blacklist import BlacklistService
 from choque.config import Branding
 from choque.database import Database
-from choque.errors import ConflictError, NotFoundError
+from choque.errors import ConflictError, NotFoundError, ValidationError
 from choque.members import MemberService
 from choque.registration_gate import RegistrationGateService
 from choque.settings import SettingsService
-from cogs.personnel_commands import BlacklistRevocationConfirmView, PersonnelDisciplineView
+from cogs.personnel_commands import (
+    BlacklistRevocationConfirmView,
+    BlacklistSearchModal,
+    PersonnelDisciplineView,
+)
 
 
 @pytest.mark.asyncio
@@ -252,6 +256,51 @@ async def test_revoke_blacklist_rejects_unknown_record_without_audit(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_search_active_blacklist_by_name_and_id_is_scoped_to_guild(tmp_path):
+    database = Database(tmp_path / "blacklist-search.db")
+    await database.open()
+    settings = SettingsService(database)
+    audit = AuditService(database, settings, Branding())
+    members = MemberService(database, audit)
+    service = BlacklistService(database, audit)
+    await members.create_or_update(
+        123,
+        456,
+        discord_nick="Pessoa Alfa",
+        mta_nick="Operador_Alfa",
+        character_id="77",
+        unit="BGR",
+        rank_id=None,
+        actor_id=999,
+    )
+    await service.apply_departure(123, 456, actor_id=999, reason="Motivo principal")
+    await members.create_or_update(
+        999,
+        654,
+        discord_nick="Pessoa Alfa",
+        mta_nick="Outro_Alfa",
+        character_id="88",
+        unit="BGR",
+        rank_id=None,
+        actor_id=999,
+    )
+    await service.apply_departure(999, 654, actor_id=999, reason="Outra guild")
+
+    by_discord_name = await service.search_active_entries(123, "pessoa alfa")
+    by_mta_name = await service.search_active_entries(123, "operador")
+    by_discord_id = await service.search_active_entries(123, "456")
+    by_character_id = await service.search_active_entries(123, "77")
+
+    assert [int(row["discord_id"]) for row in by_discord_name] == [456]
+    assert [int(row["discord_id"]) for row in by_mta_name] == [456]
+    assert [int(row["discord_id"]) for row in by_discord_id] == [456]
+    assert [int(row["discord_id"]) for row in by_character_id] == [456]
+    with pytest.raises(ValidationError, match="nome ou ID"):
+        await service.search_active_entries(123, "   ")
+    await database.close()
+
+
+@pytest.mark.asyncio
 async def test_blacklist_management_is_available_inside_discipline_area(monkeypatch):
     entries = [
         {
@@ -273,7 +322,51 @@ async def test_blacklist_management_is_available_inside_discipline_area(monkeypa
     blacklist.active_entries.assert_awaited_once_with(123)
     call = response.send_message.await_args
     assert call.kwargs["ephemeral"] is True
-    assert call.kwargs["view"].children[0].options[0].value == "456"
+    select = next(
+        item for item in call.kwargs["view"].children if isinstance(item, discord.ui.Select)
+    )
+    assert select.options[0].value == "456"
+
+
+@pytest.mark.asyncio
+async def test_blacklist_management_searches_by_name_and_keeps_search_on_empty_result(monkeypatch):
+    entries = [
+        {
+            "discord_id": 456,
+            "discord_nick": "Pessoa",
+            "mta_nick": "Pessoa_MTA",
+            "reason": "Motivo original",
+        }
+    ]
+    guild = SimpleNamespace(id=123)
+    actor = SimpleNamespace(id=777, guild=guild)
+    blacklist = SimpleNamespace(search_active_entries=AsyncMock(return_value=entries))
+    bot = SimpleNamespace(services=SimpleNamespace(blacklist=blacklist))
+    monkeypatch.setattr(personnel_commands, "require_admin", AsyncMock(return_value=actor))
+    monkeypatch.setattr(personnel_commands, "get_bot", lambda _interaction: bot)
+    response = SimpleNamespace(edit_message=AsyncMock())
+    modal = BlacklistSearchModal()
+    modal.query._value = "Pessoa"
+
+    await modal.on_submit(SimpleNamespace(response=response))
+
+    blacklist.search_active_entries.assert_awaited_once_with(123, "Pessoa")
+    result_view = response.edit_message.await_args.kwargs["view"]
+    assert any(isinstance(item, discord.ui.Select) for item in result_view.children)
+    assert any(getattr(item, "label", None) == "Buscar por nome" for item in result_view.children)
+
+    blacklist.search_active_entries.return_value = []
+    empty_response = SimpleNamespace(edit_message=AsyncMock())
+    empty_modal = BlacklistSearchModal()
+    empty_modal.query._value = "Inexistente"
+    await empty_modal.on_submit(SimpleNamespace(response=empty_response))
+
+    empty_call = empty_response.edit_message.await_args.kwargs
+    assert "Nenhum registro ativo" in empty_call["content"]
+    assert not any(isinstance(item, discord.ui.Select) for item in empty_call["view"].children)
+    assert any(
+        getattr(item, "label", None) == "Buscar por nome" for item in empty_call["view"].children
+    )
 
 
 @pytest.mark.asyncio

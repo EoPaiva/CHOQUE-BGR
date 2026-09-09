@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from .audit import AuditService
 from .database import Database
 from .dismissals import enqueue_dismissal_notification
-from .errors import ConflictError, NotFoundError
+from .errors import ConflictError, NotFoundError, ValidationError
 from .models import MemberStatus, PunishmentType
 from .time_utils import utc_now_ms
 
@@ -72,6 +72,28 @@ class BlacklistService:
                WHERE b.guild_id=? AND b.status='ACTIVE'
                ORDER BY b.created_at, b.id LIMIT ?""",
             (guild_id, limit),
+        )
+
+    async def search_active_entries(self, guild_id: int, query: str, *, limit: int = 25):
+        """Find active entries by Discord/MTA name or identifier inside one guild."""
+        normalized = query.strip().lower()
+        if not normalized:
+            raise ValidationError("Informe um nome ou ID para pesquisar na blacklist.")
+        safe_limit = max(1, min(int(limit), 25))
+        return await self.database.fetchall(
+            """SELECT b.*, m.discord_nick, m.mta_nick, m.character_id,
+                      m.status AS member_status, r.name AS rank_name
+               FROM member_blacklists b
+               LEFT JOIN members m ON m.id=b.member_id
+               LEFT JOIN ranks r ON r.id=m.rank_id
+               WHERE b.guild_id=? AND b.status='ACTIVE' AND (
+                   INSTR(LOWER(COALESCE(m.discord_nick, '')), ?) > 0
+                   OR INSTR(LOWER(COALESCE(m.mta_nick, '')), ?) > 0
+                   OR INSTR(CAST(b.discord_id AS TEXT), ?) > 0
+                   OR INSTR(LOWER(COALESCE(m.character_id, '')), ?) > 0
+               )
+               ORDER BY b.created_at, b.id LIMIT ?""",
+            (guild_id, normalized, normalized, normalized, normalized, safe_limit),
         )
 
     async def revoke(

@@ -16,6 +16,7 @@ from choque.config import Branding  # noqa: E402
 from choque.database import Database  # noqa: E402
 from choque.registration_gate import RegistrationGateService  # noqa: E402
 from choque.settings import SettingsService  # noqa: E402
+from choque.time_utils import utc_now_ms  # noqa: E402
 
 
 async def _guild_ids(database: Database, discord_id: int) -> list[int]:
@@ -37,12 +38,13 @@ async def _state(database: Database, guild_id: int, discord_id: int) -> dict[str
         (guild_id, discord_id),
     )
     member = await database.fetchone(
-        "SELECT status FROM members WHERE guild_id=? AND discord_id=?",
+        "SELECT id, status FROM members WHERE guild_id=? AND discord_id=?",
         (guild_id, discord_id),
     )
     registration = await database.fetchone(
         """
-        SELECT status, conflict_code, sync_status FROM registration_gate_records
+        SELECT id, member_id, status, conflict_code, sync_status
+        FROM registration_gate_records
         WHERE guild_id=? AND discord_id=?
         """,
         (guild_id, discord_id),
@@ -58,7 +60,13 @@ async def _state(database: Database, guild_id: int, discord_id: int) -> dict[str
     return {
         "guild_id": guild_id,
         "blacklist": str(blacklist["status"]) if blacklist else None,
+        "member_id": int(member["id"]) if member else None,
         "member": str(member["status"]) if member else None,
+        "registration_member_id": (
+            int(registration["member_id"])
+            if registration and registration["member_id"] is not None
+            else None
+        ),
         "registration": str(registration["status"]) if registration else None,
         "conflict_code": str(registration["conflict_code"] or "") or None
         if registration
@@ -68,6 +76,46 @@ async def _state(database: Database, guild_id: int, discord_id: int) -> dict[str
         else None,
         "active_dismissals": int(dismissals["total"] if dismissals else 0),
     }
+
+
+async def _repair_member_link(
+    database: Database,
+    audit: AuditService,
+    *,
+    guild_id: int,
+    discord_id: int,
+    actor_id: int,
+    reason: str,
+) -> None:
+    state = await _state(database, guild_id, discord_id)
+    member_id = state["member_id"]
+    registration_member_id = state["registration_member_id"]
+    if member_id is None or registration_member_id == member_id:
+        return
+    async with database.transaction() as connection:
+        cursor = await connection.execute(
+            """
+            UPDATE registration_gate_records
+            SET member_id=?, version=version+1, updated_at=?
+            WHERE guild_id=? AND discord_id=? AND member_id IS NULL
+            """,
+            (member_id, utc_now_ms(), guild_id, discord_id),
+        )
+        if cursor.rowcount != 1:
+            raise RuntimeError(
+                f"O vínculo interno do ID {discord_id} mudou durante a restauração."
+            )
+        await audit.record(
+            guild_id,
+            "REGISTRATION_MEMBER_LINK_REPAIRED",
+            actor_id=actor_id,
+            target_id=discord_id,
+            before={"registration_member_id": None},
+            after={"registration_member_id": member_id},
+            reason=reason,
+            connection=connection,
+            deliver_immediately=False,
+        )
 
 
 async def run() -> int:
@@ -128,6 +176,16 @@ async def run() -> int:
                     reason=args.reason,
                 )
             current = await _state(database, guild_id, discord_id)
+            if current["registration_member_id"] != current["member_id"]:
+                await _repair_member_link(
+                    database,
+                    audit,
+                    guild_id=guild_id,
+                    discord_id=discord_id,
+                    actor_id=args.actor_id,
+                    reason=args.reason,
+                )
+                current = await _state(database, guild_id, discord_id)
             if current["member"] != "ACTIVE" or current["registration"] != "REGISTERED":
                 await gate.reactivate_by_discord_id(
                     guild_id,
@@ -148,6 +206,7 @@ async def run() -> int:
                     state["blacklist"] == "ACTIVE"
                     or state["member"] != "ACTIVE"
                     or state["registration"] != "REGISTERED"
+                    or state["registration_member_id"] != state["member_id"]
                     or state["active_dismissals"] != 0
                 ):
                     raise RuntimeError(

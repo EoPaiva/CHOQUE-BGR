@@ -39,6 +39,9 @@ async def test_restore_departed_registration_revokes_all_dependent_blocks(
     await gate.reconcile_identity(123, 456)
     await blacklist.apply_departure(123, 456, actor_id=999)
     await blacklist.revoke(123, 456, actor_id=777, reason="Retirada administrativa")
+    await database.execute(
+        "UPDATE registration_gate_records SET member_id=NULL WHERE guild_id=123 AND discord_id=456"
+    )
     await database.close()
 
     monkeypatch.setattr(

@@ -707,15 +707,19 @@ class RecruitmentService:
         blacklist = await self.database.fetchone(
             """
             SELECT id FROM member_blacklists
-            WHERE guild_id=? AND discord_id=? AND status='ACTIVE' LIMIT 1
+            WHERE discord_id=? AND status='ACTIVE' LIMIT 1
             """,
-            (guild_id, discord_id),
+            (discord_id,),
         )
         if blacklist:
             reasons.append("BLACKLIST_ACTIVE")
         active = await self.database.fetchone(
-            f"SELECT id, protocol, status FROM recruitment_applications WHERE guild_id=? AND discord_id=? AND status IN ({','.join('?' for _ in ACTIVE_APPLICATION_STATUSES)})",
-            (guild_id, discord_id, *sorted(ACTIVE_APPLICATION_STATUSES)),
+            f"""
+            SELECT id, protocol, status FROM recruitment_applications
+            WHERE guild_id=? AND (discord_id=? OR declared_discord_id=?)
+              AND status IN ({','.join('?' for _ in ACTIVE_APPLICATION_STATUSES)})
+            """,
+            (guild_id, discord_id, discord_id, *sorted(ACTIVE_APPLICATION_STATUSES)),
         )
         if active:
             reasons.append("ACTIVE_APPLICATION")
@@ -781,7 +785,9 @@ class RecruitmentService:
             if int(existing["discord_id"]) != discord_id:
                 raise ConflictError("Chave de idempotência já utilizada.")
             return dict(existing)
-        eligibility = await self.eligibility(guild_id, discord_id)
+        eligibility = await self.eligibility(
+            guild_id, int(declared_discord_id or discord_id)
+        )
         if not eligibility["eligible"]:
             raise ConflictError("Candidatura indisponível: " + ", ".join(eligibility["reasons"]))
         campaign = eligibility["campaign"]
@@ -2460,7 +2466,7 @@ class RecruitmentService:
             if reviewer_id is not None:
                 if reviewer_id <= 0:
                     raise ValidationError("Novo responsável inválido.")
-                if reviewer_id == int(application["discord_id"]):
+                if reviewer_id == self._candidate_discord_id(application):
                     raise ValidationError("O candidato não pode revisar a própria candidatura.")
                 if reviewer_id == int(current_reviewer):
                     raise ConflictError("O novo responsável já está atribuído à candidatura.")
@@ -2891,59 +2897,10 @@ class RecruitmentService:
                 raise
             if application["status"] not in {"UNDER_REVIEW", "INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
                 raise ConflictError("A candidatura não está em decisão final.")
-            if approved:
-                if int(application["anonymous_entry"] or 0):
-                    raise ConflictError(
-                        "Vincule a identidade Discord administrativamente antes de aprovar o ingresso."
-                    )
-                # Integrity and evaluation signals remain evidence for the
-                # responsible reviewer. They do not force a second approver;
-                # one authorized reviewer owns the final human decision.
-                campaign_cursor = await connection.execute(
-                    "SELECT passing_score, group_minimums_json FROM recruitment_campaigns WHERE id=?",
-                    (application["campaign_id"],),
-                )
-                campaign = await campaign_cursor.fetchone()
-                question_cursor = await connection.execute(
-                    """
-                    SELECT aq.question_snapshot_json, qe.score
-                    FROM recruitment_application_questions aq
-                    LEFT JOIN recruitment_question_evaluations qe ON qe.application_question_id=aq.id
-                    WHERE aq.application_id=? AND aq.final_answer_json IS NOT NULL
-                    """,
-                    (application_id,),
-                )
-                question_rows = await question_cursor.fetchall()
-                scored_rows = [row for row in question_rows if row["score"] is not None]
-                if scored_rows and len(scored_rows) == len(question_rows):
-                    weighted_total = sum(
-                        float(json.loads(str(row["question_snapshot_json"])).get("weight", 1))
-                        for row in scored_rows
-                    )
-                    overall = sum(
-                        float(row["score"]) / 5 * float(json.loads(str(row["question_snapshot_json"])).get("weight", 1))
-                        for row in scored_rows
-                    ) / weighted_total * 100 if weighted_total else 0
-                    passing_score = int(campaign["passing_score"] if campaign else 70)
-                    if overall < passing_score:
-                        raise ConflictError(
-                            f"Nota teórica {overall:.1f}% abaixo do mínimo configurado ({passing_score}%)."
-                        )
-                    try:
-                        group_minimums = json.loads(str(campaign["group_minimums_json"] or "{}")) if campaign else {}
-                    except json.JSONDecodeError:
-                        group_minimums = {}
-                    group_scores: dict[str, list[float]] = {}
-                    for row in scored_rows:
-                        snapshot = json.loads(str(row["question_snapshot_json"]))
-                        group = str(snapshot.get("group_code") or snapshot.get("group") or "OUTROS").upper()
-                        group_scores.setdefault(group, []).append(float(row["score"]) / 5 * 100)
-                    for group, minimum in group_minimums.items():
-                        values = group_scores.get(str(group).upper())
-                        if values and sum(values) / len(values) < int(minimum):
-                            raise ConflictError(
-                                f"Nota do grupo {str(group).upper()} abaixo do mínimo configurado ({int(minimum)}%)."
-                            )
+            # Identity verification, theory scores, practical assessments and
+            # integrity signals are evidence for the authorized reviewer. They
+            # never veto that reviewer's final human decision. A manually
+            # declared Discord ID is the operational identity used on approval.
             cursor = await connection.execute(
                 """
                 UPDATE recruitment_applications
@@ -2983,7 +2940,16 @@ class RecruitmentService:
                         reason, created_by, created_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (guild_id, application["discord_id"], application_id, now, cooldown_until, internal, actor_id, now),
+                    (
+                        guild_id,
+                        self._candidate_discord_id(application),
+                        application_id,
+                        now,
+                        cooldown_until,
+                        internal,
+                        actor_id,
+                        now,
+                    ),
                 )
                 await self._notification(
                     connection, guild_id, application_id, "RECRUITMENT_APPLICATION_REJECTED",
@@ -3021,7 +2987,8 @@ class RecruitmentService:
             )
             await self.audit.record(
                 guild_id, f"RECRUITMENT_{event}", actor_id=actor_id,
-                target_id=int(application["discord_id"]), before={"status": application["status"]},
+                target_id=self._candidate_discord_id(application),
+                before={"status": application["status"]},
                 after={
                     "status": target,
                     "member_id": member_id,
@@ -3040,7 +3007,20 @@ class RecruitmentService:
     async def _approve_member(
         self, connection: aiosqlite.Connection, application: Mapping[str, object], actor_id: int, now: int
     ) -> int:
-        discord_id = int(application["declared_discord_id"] or application["discord_id"])
+        discord_id = self._candidate_discord_id(application)
+        if int(application["anonymous_entry"] or 0) and application["declared_discord_id"] is None:
+            raise ConflictError("Informe o ID Discord do candidato antes de aprovar.")
+        active_blacklist = await (
+            await connection.execute(
+                """
+                SELECT id FROM member_blacklists
+                WHERE discord_id=? AND status='ACTIVE'
+                """,
+                (discord_id,),
+            )
+        ).fetchone()
+        if active_blacklist:
+            raise ConflictError("Este candidato está na blacklist ativa.")
         cursor = await connection.execute(
             "SELECT initial_rank_id FROM recruitment_campaigns WHERE id=?", (application["campaign_id"],)
         )
@@ -3314,7 +3294,7 @@ class RecruitmentService:
         if not source_rank:
             return None
 
-        discord_id = int(application["discord_id"])
+        discord_id = self._candidate_discord_id(application)
         bgr_id = str(application["bgr_id"] or "").strip()
         mta_nick = str(application["candidate_nick"] or "").strip()
         cursor = await connection.execute(
@@ -4542,5 +4522,13 @@ class RecruitmentService:
 
     @staticmethod
     def _prevent_self_review(application: Mapping[str, object], actor_id: int) -> None:
-        if int(application["discord_id"]) == actor_id:
+        if RecruitmentService._candidate_discord_id(application) == actor_id:
             raise PermissionDenied("Você não pode analisar ou decidir a própria candidatura.")
+
+    @staticmethod
+    def _candidate_discord_id(application: Mapping[str, object]) -> int:
+        try:
+            declared_discord_id = application["declared_discord_id"]
+        except (IndexError, KeyError):
+            declared_discord_id = None
+        return int(declared_discord_id or application["discord_id"])

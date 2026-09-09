@@ -295,7 +295,7 @@ async def test_discord_identity_requires_submitted_application_and_matches_decla
 
 
 @pytest.mark.asyncio
-async def test_anonymous_application_without_declared_discord_can_be_submitted_and_reviewed(
+async def test_anonymous_application_with_declared_discord_can_be_approved_without_oauth(
     recruitment_bundle,
 ) -> None:
     service = recruitment_bundle["service"]
@@ -314,6 +314,7 @@ async def test_anonymous_application_without_declared_discord_can_be_submitted_a
         consent_accepted=True,
         guild_membership_verified=False,
         anonymous_entry=True,
+        declared_discord_id=123_456_789_012_345_678,
     )
     await database.execute(
         """
@@ -332,7 +333,7 @@ async def test_anonymous_application_without_declared_discord_can_be_submitted_a
 
     assert submitted["status"] == "SUBMITTED"
     assert submitted["anonymous_entry"] == 1
-    assert submitted["declared_discord_id"] is None
+    assert int(submitted["declared_discord_id"]) == 123_456_789_012_345_678
     assert submitted["declared_discord_username"] is None
     assert submitted["discord_account_verified_at"] is None
     assert submitted["verification_code"]
@@ -340,31 +341,35 @@ async def test_anonymous_application_without_declared_discord_can_be_submitted_a
     assert dossier["application"]["candidate_nick"] == "Candidato sem Discord"
 
     assigned = await service.assign(GUILD_ID, int(application["id"]), ADMIN_ID, 2)
-    with pytest.raises(ConflictError, match="Vincule a identidade Discord"):
-        await service.decide(
-            GUILD_ID,
-            int(application["id"]),
-            ADMIN_ID,
-            int(assigned["version"]),
-            approved=True,
-            internal_reason="Candidato apto para ingresso",
-            candidate_message="Candidatura aprovada pelo comando.",
-        )
-
-    linked_discord_id = CANDIDATE_ID + 99
-    linked = await service.link_application_identity(
-        GUILD_ID,
-        int(application["id"]),
-        ADMIN_ID,
-        linked_discord_id,
-        expected_version=int(assigned["version"]),
-        discord_username="candidato-confirmado",
+    await database.execute(
+        "UPDATE recruitment_campaigns SET passing_score=100 WHERE id=?",
+        (application["campaign_id"],),
     )
+    questions = await database.fetchall(
+        "SELECT id FROM recruitment_application_questions WHERE application_id=?",
+        (application["id"],),
+    )
+    for question in questions:
+        await database.execute(
+            """
+            INSERT INTO recruitment_question_evaluations(
+                guild_id, application_id, application_question_id, evaluator_id,
+                score, justification, evaluated_at
+            ) VALUES (?, ?, ?, ?, 0, 'Evidência revisada pelo responsável', ?)
+            """,
+            (
+                GUILD_ID,
+                application["id"],
+                question["id"],
+                ADMIN_ID,
+                recruitment_bundle["clock"](),
+            ),
+        )
     approved = await service.decide(
         GUILD_ID,
         int(application["id"]),
         ADMIN_ID,
-        int(linked["version"]),
+        int(assigned["version"]),
         approved=True,
         internal_reason="Candidato apto para ingresso",
         candidate_message="Candidatura aprovada pelo comando.",
@@ -379,7 +384,7 @@ async def test_anonymous_application_without_declared_discord_can_be_submitted_a
     )
 
     assert approved["status"] == "APPROVED"
-    assert int(member["discord_id"]) == linked_discord_id
+    assert int(member["discord_id"]) == 123_456_789_012_345_678
     assert guest_member is None
 
 
@@ -674,6 +679,36 @@ async def test_duplicate_bgr_and_missing_consent_are_blocked(recruitment_bundle)
             consent_accepted=False,
             guild_membership_verified=True,
         )
+
+
+@pytest.mark.asyncio
+async def test_blacklist_in_canonical_guild_blocks_recruitment_until_revoked(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    await database.execute(
+        """
+        INSERT INTO member_blacklists(
+            guild_id, discord_id, reason, source, status, created_by, created_at
+        ) VALUES (?, ?, 'Saída do servidor principal', 'TEST', 'ACTIVE', ?, ?)
+        """,
+        (GUILD_ID + 1, CANDIDATE_ID, ADMIN_ID, recruitment_bundle["clock"]()),
+    )
+
+    blocked = await service.eligibility(GUILD_ID, CANDIDATE_ID)
+    assert "BLACKLIST_ACTIVE" in blocked["reasons"]
+
+    await database.execute(
+        """
+        UPDATE member_blacklists SET status='REVOKED', revoked_by=?, revoked_at=?
+        WHERE guild_id=? AND discord_id=?
+        """,
+        (ADMIN_ID, recruitment_bundle["clock"](), GUILD_ID + 1, CANDIDATE_ID),
+    )
+    released = await service.eligibility(GUILD_ID, CANDIDATE_ID)
+    assert "BLACKLIST_ACTIVE" not in released["reasons"]
+    assert released["eligible"] is True
 
 
 @pytest.mark.asyncio

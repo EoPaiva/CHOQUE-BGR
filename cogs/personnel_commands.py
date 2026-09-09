@@ -1453,6 +1453,30 @@ class BlacklistRevocationConfirmView(AdminView):
             actor_id=actor.id,
             reason="Remoção confirmada pela Central Administrativa",
         )
+        registration_notice = ""
+        try:
+            registration = await bot.services.registration_gate.reconcile_identity(
+                actor.guild.id,
+                self.discord_id,
+                source="REJOIN",
+                actor_id=actor.id,
+            )
+            if registration["status"] == "UNREGISTERED":
+                registration_notice = (
+                    "\n📝 O cadastro foi desbloqueado para um novo preenchimento."
+                )
+            elif registration["status"] == "BLOCKED":
+                registration_notice = (
+                    "\n⚠️ O cadastro possui outro bloqueio administrativo e não foi liberado."
+                )
+        except Exception:
+            LOGGER.exception(
+                "Blacklist revogada, mas o cadastro não pôde ser reconciliado para %s",
+                self.discord_id,
+            )
+            registration_notice = (
+                "\n⚠️ A blacklist foi removida, mas a atualização do cadastro ficou pendente."
+            )
         role_warning = ""
         member = actor.guild.get_member(self.discord_id)
         role_id = await bot.services.settings.get(actor.guild.id, BLACKLIST_ROLE_SETTING_KEY)
@@ -1480,7 +1504,8 @@ class BlacklistRevocationConfirmView(AdminView):
         repeated = " O registro já estava revogado." if result["already_revoked"] else ""
         await interaction.response.edit_message(
             content=(
-                f"✅ <@{self.discord_id}> foi removido da blacklist.{repeated}{role_warning}"
+                f"✅ <@{self.discord_id}> foi removido da blacklist."
+                f"{repeated}{registration_notice}{role_warning}"
             ),
             embed=None,
             view=None,

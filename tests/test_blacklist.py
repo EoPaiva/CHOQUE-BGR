@@ -668,10 +668,17 @@ async def test_blacklist_confirmation_revokes_entry_and_removes_current_role(mon
     )
     actor = SimpleNamespace(id=777, guild=guild)
     blacklist = SimpleNamespace(revoke=AsyncMock(return_value={"already_revoked": False}))
+    registration_gate = SimpleNamespace(
+        reconcile_identity=AsyncMock(return_value={"status": "UNREGISTERED"})
+    )
     settings = SimpleNamespace(get=AsyncMock(return_value=81))
     personnel_cog = SimpleNamespace(refresh_admin_panel=AsyncMock())
     bot = SimpleNamespace(
-        services=SimpleNamespace(blacklist=blacklist, settings=settings),
+        services=SimpleNamespace(
+            blacklist=blacklist,
+            registration_gate=registration_gate,
+            settings=settings,
+        ),
         get_cog=lambda name: personnel_cog if name == "PersonnelCommands" else None,
     )
     monkeypatch.setattr(personnel_commands, "require_admin", AsyncMock(return_value=actor))
@@ -693,9 +700,13 @@ async def test_blacklist_confirmation_revokes_entry_and_removes_current_role(mon
         actor_id=777,
         reason="Remoção confirmada pela Central Administrativa",
     )
+    registration_gate.reconcile_identity.assert_awaited_once_with(
+        123, 456, source="REJOIN", actor_id=777
+    )
     member.remove_roles.assert_awaited_once()
     personnel_cog.refresh_admin_panel.assert_awaited_once_with(guild)
     assert response.edit_message.await_args.kwargs["view"] is None
+    assert "cadastro foi desbloqueado" in response.edit_message.await_args.kwargs["content"]
 
 
 @pytest.mark.asyncio
@@ -727,9 +738,16 @@ async def test_blacklist_role_failure_keeps_revocation_success_and_reports_warni
     )
     actor = SimpleNamespace(id=777, guild=guild)
     blacklist = SimpleNamespace(revoke=AsyncMock(return_value={"already_revoked": False}))
+    registration_gate = SimpleNamespace(
+        reconcile_identity=AsyncMock(return_value={"status": "UNREGISTERED"})
+    )
     settings = SimpleNamespace(get=AsyncMock(return_value=81))
     bot = SimpleNamespace(
-        services=SimpleNamespace(blacklist=blacklist, settings=settings),
+        services=SimpleNamespace(
+            blacklist=blacklist,
+            registration_gate=registration_gate,
+            settings=settings,
+        ),
         get_cog=lambda _name: None,
     )
     monkeypatch.setattr(personnel_commands, "require_admin", AsyncMock(return_value=actor))

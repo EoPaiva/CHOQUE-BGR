@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import os
 import shutil
-import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+import uvicorn
 from dotenv import load_dotenv
 
 GRACEFUL_SHUTDOWN_SECONDS = 20
@@ -43,6 +44,53 @@ def _restart_delay(attempt: int) -> float:
     """Return a bounded delay before restarting an exited child process."""
     index = max(0, min(attempt - 1, len(CHILD_RESTART_BACKOFF_SECONDS) - 1))
     return CHILD_RESTART_BACKOFF_SECONDS[index]
+
+
+def _supervise_process(
+    name: str,
+    command: Sequence[str],
+    process_ref: list[subprocess.Popen[bytes]],
+    process_lock: threading.Lock,
+    stop_event: threading.Event,
+) -> None:
+    """Keep a background child alive while the HTTP process is running."""
+    restart_attempt = 0
+    while not stop_event.is_set():
+        with process_lock:
+            process = process_ref[0]
+        returncode = process.poll()
+        if returncode is None:
+            stop_event.wait(POLL_INTERVAL_SECONDS)
+            continue
+
+        restart_attempt += 1
+        delay = _restart_delay(restart_attempt)
+        print(
+            f"CHILD_EXITED name={name} returncode={returncode}; restart_in={delay}s",
+            flush=True,
+        )
+        if stop_event.wait(delay):
+            break
+
+        with process_lock:
+            if stop_event.is_set():
+                break
+            process_ref[0] = subprocess.Popen(command)
+        print(f"CHILD_RESTARTED name={name}", flush=True)
+
+
+def _run_command_center() -> None:
+    """Run Uvicorn in the hosting process so Discloud owns the HTTP listener."""
+    uvicorn.run(
+        "command_center.app:app",
+        host=os.getenv("HOST", "0.0.0.0"),
+        port=int(os.getenv("PORT", "8080")),
+        reload=False,
+        server_header=False,
+        timeout_keep_alive=5,
+        limit_concurrency=100,
+        backlog=128,
+    )
 
 
 def _validate_environment() -> None:
@@ -127,49 +175,27 @@ def main() -> int:
     if check.returncode != 0:
         return check.returncode
 
-    commands = {
-        "discord-bot": [sys.executable, "main.py"],
-        "command-center": [sys.executable, "-m", "command_center"],
-    }
-    processes = {name: subprocess.Popen(command) for name, command in commands.items()}
-    restart_attempts = dict.fromkeys(commands, 0)
-    restart_at = dict.fromkeys(commands, 0.0)
-    stopping = False
-
-    def request_shutdown(_signum: int, _frame: object) -> None:
-        nonlocal stopping
-        stopping = True
-
-    signal.signal(signal.SIGTERM, request_shutdown)
-    signal.signal(signal.SIGINT, request_shutdown)
+    bot_command = [sys.executable, "main.py"]
+    bot_process = [subprocess.Popen(bot_command)]
+    process_lock = threading.Lock()
+    stop_event = threading.Event()
+    supervisor = threading.Thread(
+        target=_supervise_process,
+        args=("discord-bot", bot_command, bot_process, process_lock, stop_event),
+        name="discord-bot-supervisor",
+        daemon=True,
+    )
+    supervisor.start()
 
     try:
-        while not stopping:
-            now = time.monotonic()
-            for name, command in commands.items():
-                process = processes[name]
-                returncode = process.poll()
-                if returncode is None:
-                    continue
-                if restart_at[name] == 0.0:
-                    restart_attempts[name] += 1
-                    delay = _restart_delay(restart_attempts[name])
-                    restart_at[name] = now + delay
-                    print(
-                        f"CHILD_EXITED name={name} returncode={returncode}; "
-                        f"restart_in={delay}s",
-                        flush=True,
-                    )
-                elif now >= restart_at[name]:
-                    # Replace only the failed child after the backoff, keeping
-                    # the other child (especially the public API) alive.
-                    processes[name] = subprocess.Popen(command)
-                    restart_at[name] = 0.0
-                    print(f"CHILD_RESTARTED name={name}", flush=True)
-            time.sleep(POLL_INTERVAL_SECONDS)
+        _run_command_center()
         return 0
     finally:
-        _terminate(tuple(processes.values()))
+        stop_event.set()
+        with process_lock:
+            process = bot_process[0]
+        _terminate((process,))
+        supervisor.join(timeout=5)
 
 
 if __name__ == "__main__":

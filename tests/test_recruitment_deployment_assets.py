@@ -13,8 +13,9 @@ def test_railway_combined_runtime_keeps_sqlite_in_one_service() -> None:
 
     runtime = (ROOT / "scripts" / "run_combined.py").read_text(encoding="utf-8")
     assert '[sys.executable, "main.py", "--check"]' in runtime
-    assert '"discord-bot": [sys.executable, "main.py"]' in runtime
-    assert '"command-center": [sys.executable, "-m", "command_center"]' in runtime
+    assert 'bot_command = [sys.executable, "main.py"]' in runtime
+    assert '"command_center.app:app"' in runtime
+    assert "_run_command_center()" in runtime
     assert "CHILD_RESTARTED" in runtime
 
 

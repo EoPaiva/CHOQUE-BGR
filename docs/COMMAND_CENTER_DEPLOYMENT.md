@@ -12,9 +12,9 @@ Navegador -> Next.js/Vercel -> runtime combinado/Discloud -> SQLite persistente 
 
 Enquanto SQLite for a fonte de verdade, use **uma única aplicação**. `discloud.config` define
 `TYPE=site`, `ID=choque-bgr-api`, 1024 MB e `scripts/run_combined.py` como entrada. O launcher executa
-check/migrations antes de iniciar FastAPI e bot, supervisiona os dois processos e encerra ambos se
-um deles falhar. A instância local deve permanecer desligada enquanto a aplicação remota estiver
-online.
+check/migrations antes de iniciar FastAPI e bot. O FastAPI/Uvicorn roda no processo principal da
+hospedagem, e o bot roda como processo supervisionado com reinício e encerramento coordenados. A
+instância local deve permanecer desligada enquanto a aplicação remota estiver online.
 
 O banco canônico é `/home/user_discloud/data/choque_bgr.db`. Antes de qualquer commit que altere
 migration ou domínio, execute `discloud app backup choque-bgr-api <diretorio> -s`, extraia uma cópia

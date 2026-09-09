@@ -68,6 +68,28 @@ def test_combined_runtime_child_restart_backoff_is_bounded() -> None:
     assert run_combined._restart_delay(99) == 30
 
 
+def test_command_center_runs_in_the_hosting_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    observed: dict[str, object] = {}
+
+    def fake_run(app: str, **kwargs: object) -> None:
+        observed["app"] = app
+        observed.update(kwargs)
+
+    monkeypatch.setattr(run_combined.uvicorn, "run", fake_run)
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    monkeypatch.setenv("PORT", "8080")
+
+    run_combined._run_command_center()
+
+    assert observed["app"] == "command_center.app:app"
+    assert observed["host"] == "0.0.0.0"
+    assert observed["port"] == 8080
+    assert observed["reload"] is False
+    assert observed["server_header"] is False
+
+
 def _create_database(path, *, version: int = 24) -> None:
     connection = sqlite3.connect(path)
     connection.execute(

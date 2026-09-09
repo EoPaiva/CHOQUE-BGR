@@ -109,4 +109,13 @@ describe("recruitment assignment state", () => {
 
     expect(screen.getByText("Conta Discord confirmada no servidor oficial")).toBeInTheDocument();
   });
+
+  it("offers one final decision form without a second approver", async () => {
+    await renderDossier("UNDER_REVIEW", 456);
+
+    expect(screen.getByText("Um responsável autorizado")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aprovar" })).toBeInTheDocument();
+    expect(screen.queryByText("Recomendação para dupla validação")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirmar recomendação" })).not.toBeInTheDocument();
+  });
 });

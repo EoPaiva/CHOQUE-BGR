@@ -2896,40 +2896,9 @@ class RecruitmentService:
                     raise ConflictError(
                         "Vincule a identidade Discord administrativamente antes de aprovar o ingresso."
                     )
-                critical_cursor = await connection.execute(
-                    """
-                    SELECT
-                      EXISTS(SELECT 1 FROM recruitment_question_evaluations
-                             WHERE application_id=? AND review_required=1) AS theory_review,
-                      EXISTS(SELECT 1 FROM recruitment_evaluations
-                             WHERE application_id=? AND review_required=1) AS interview_review,
-                      EXISTS(SELECT 1 FROM recruitment_practical_assessments
-                             WHERE application_id=? AND result IN ('UNFIT','REEVALUATE')) AS practical_review,
-                      EXISTS(SELECT 1 FROM recruitment_integrity_events
-                             WHERE application_id=? AND event_type IN (
-                               'POSSIBLE_SIMILAR_RESPONSE','UNUSUAL_INPUT_PATTERN'
-                             )) AS integrity_review,
-                      (SELECT COUNT(*) FROM recruitment_applications previous
-                       WHERE previous.guild_id=? AND previous.discord_id=?
-                         AND previous.id<>? AND previous.status='REJECTED') AS prior_rejections
-                    """,
-                    (
-                        application_id, application_id, application_id, application_id,
-                        guild_id, application["discord_id"], application_id,
-                    ),
-                )
-                critical = await critical_cursor.fetchone()
-                needs_double_validation = any(
-                    int(critical[key] or 0) > 0
-                    for key in (
-                        "theory_review", "interview_review", "practical_review",
-                        "integrity_review", "prior_rejections",
-                    )
-                )
-                if needs_double_validation and normalized_origin != "DOUBLE_VALIDATION":
-                    raise ConflictError(
-                        "Esta candidatura possui sinais críticos e exige recomendação seguida de confirmação por outro responsável."
-                    )
+                # Integrity and evaluation signals remain evidence for the
+                # responsible reviewer. They do not force a second approver;
+                # one authorized reviewer owns the final human decision.
                 campaign_cursor = await connection.execute(
                     "SELECT passing_score, group_minimums_json FROM recruitment_campaigns WHERE id=?",
                     (application["campaign_id"],),

@@ -753,6 +753,51 @@ async def test_submission_assignment_and_human_approval_are_atomic_and_idempoten
 
 
 @pytest.mark.asyncio
+async def test_single_reviewer_can_approve_application_with_integrity_signal(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    clock = recruitment_bundle["clock"]
+    application = await _start(service, bgr_id="integrity-review-1842")
+    await database.execute(
+        """
+        UPDATE recruitment_application_questions
+        SET status='SUBMITTED', final_answer_json='\"Resposta de teste\"', submitted_at=?
+        WHERE application_id=?
+        """,
+        (clock(), application["id"]),
+    )
+    await service.submit_application(GUILD_ID, CANDIDATE_ID, int(application["id"]), 1)
+    assigned = await service.assign(GUILD_ID, int(application["id"]), ADMIN_ID, 2)
+    question = await database.fetchone(
+        "SELECT id FROM recruitment_application_questions WHERE application_id=? LIMIT 1",
+        (application["id"],),
+    )
+    await database.execute(
+        """
+        INSERT INTO recruitment_integrity_events(
+            guild_id, application_id, application_question_id,
+            event_type, occurred_at, duration_ms, metadata_json
+        ) VALUES (?, ?, ?, 'UNUSUAL_INPUT_PATTERN', ?, ?, ?)
+        """,
+        (GUILD_ID, application["id"], question["id"], clock(), 2_000, "{}"),
+    )
+
+    approved = await service.decide(
+        GUILD_ID,
+        int(application["id"]),
+        ADMIN_ID,
+        int(assigned["version"]),
+        approved=True,
+        internal_reason="Sinal revisado pelo responsável e candidatura apta.",
+        candidate_message="Candidatura aprovada pelo comando.",
+    )
+
+    assert approved["status"] == "APPROVED"
+
+
+@pytest.mark.asyncio
 async def test_approval_blocks_existing_bgr_identity_without_partial_decision(
     recruitment_bundle,
 ) -> None:

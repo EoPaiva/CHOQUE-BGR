@@ -6,7 +6,7 @@ import { dateTime, duration } from "@/lib/format";
 
 type Row = Record<string, unknown>;
 
-export default async function MembersPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
+export default async function MembersPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const params = searchParams ? await searchParams : {};
   const search = typeof params.search === "string" ? params.search : "";
   const memberStatus = typeof params.status === "string" ? params.status : "";

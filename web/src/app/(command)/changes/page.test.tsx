@@ -18,7 +18,7 @@ describe("changes briefing", () => {
       events: [],
     });
 
-    const view = render(await ChangesPage());
+    const view = render(await ChangesPage({}));
     const briefing = view.container.querySelector(".page-header p");
     const since = briefing?.querySelector("time");
 
@@ -41,7 +41,7 @@ describe("changes briefing", () => {
       }],
     });
 
-    const view = render(await ChangesPage());
+    const view = render(await ChangesPage({}));
     const timeline = view.getByRole("region", { name: "Linha de mudanças" });
     const eventTime = timeline.querySelector("tbody time");
 

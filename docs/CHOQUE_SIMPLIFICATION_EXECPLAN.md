@@ -64,8 +64,8 @@ não autoriza deploy, migration em produção, alteração no Discord real ou pr
 
 ### Fase 5 — gates finais
 
-- [ ] Ruff, pytest, compileall e `main.py --check`.
-- [ ] Audit, typecheck, lint, Vitest e build Web.
+- [x] Ruff, pytest, compileall e `main.py --check`.
+- [x] Audit, typecheck, lint, Vitest e build Web.
 - [ ] E2E de candidatura, cursos, instrutores e blacklist.
 - [ ] QA responsivo e cenários de indisponibilidade/concorrência.
 - [ ] Scanner de segredos, `git diff --check` e revisão independente.
@@ -85,7 +85,10 @@ não autoriza deploy, migration em produção, alteração no Discord real ou pr
 - Commit `3da71a5` foi confirmado como origem da regressão OAuth; landing e Server Action voltaram ao
   fluxo guest assinado e a aprovação impede promover a identidade técnica como membro Discord.
 - Evidência acumulada: 104 testes dos módulos anteriores; 89 testes de recrutamento/API; 130 testes
-  Web; typecheck, ESLint focado, Ruff focado e `git diff --check` aprovados.
+  Web; corte Python consolidado com 160 testes; typecheck, ESLint, Ruff, compileall,
+  `main.py --check`, audit sem vulnerabilidades, build Next e `git diff --check` aprovados.
+- Next.js foi atualizado de 16.3.2 para 16.3.4 e Sharp para 0.35.4 após o audit encontrar avisos
+  críticos/altos; quatro assinaturas antigas de páginas foram alinhadas ao contrato atual.
 
 ## Próxima ação exata
 

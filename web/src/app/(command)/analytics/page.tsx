@@ -12,7 +12,7 @@ const presets = { "24h": "24H", "7d": "7D", "30d": "30D", "90d": "3M · 90 dias"
 const grains = { hour: "Hora", day: "Dia", week: "Semana", month: "Mês" };
 type Params = Record<string, string | string[] | undefined>;
 
-export default async function AnalyticsPage({ searchParams }: { searchParams?: Promise<Params> } = {}) {
+export default async function AnalyticsPage({ searchParams }: { searchParams?: Promise<Params> }) {
   const query = await searchParams ?? {};
   const period = typeof query.period === "string" && Object.hasOwn(presets, query.period) ? query.period : "30d";
   const granularity = typeof query.granularity === "string" && Object.hasOwn(grains, query.granularity) ? query.granularity : (period === "all" ? "month" : period === "24h" ? "hour" : "day");

@@ -5,7 +5,7 @@ import { dateTime, label } from "@/lib/format";
 
 type Row = Record<string, unknown>;
 
-export default async function AuditPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
+export default async function AuditPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const params = searchParams ? await searchParams : {};
   const query = new URLSearchParams();
   query.set("limit", "150");

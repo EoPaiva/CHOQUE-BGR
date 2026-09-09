@@ -5,7 +5,7 @@ import { dateTime, isoDateTime, label } from "@/lib/format";
 
 type Row = Record<string, unknown>;
 
-export default async function ChangesPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
+export default async function ChangesPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const params = searchParams ? await searchParams : {};
   const rawDays = typeof params.days === "string" ? Number(params.days) : 7;
   const days = [1, 7, 30].includes(rawDays) ? rawDays : 7;

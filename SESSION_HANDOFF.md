@@ -15,8 +15,12 @@
 - Recrutamento público não exige sessão, OAuth ou Discord ID. O commit `3da71a5` foi a origem da
   regressão. O cookie guest assinado mantém a posse da ficha; a candidatura chega ao administrativo,
   mas a aprovação de ingresso exige vínculo Discord feito pelo Comando para não criar membro falso.
-- Evidência até o checkpoint: 44 testes de cursos/treinamento, 89 de recrutamento/API e 130 Web;
-  typecheck, ESLint e Ruff focados aprovados. Conferir os gates finais no topo do histórico/diff.
+- Evidência do checkpoint: 160 testes Python consolidados e 130 Web; Ruff, compileall,
+  `main.py --check`, typecheck, ESLint, audit com zero vulnerabilidades e build Next 16.3.4
+  aprovados. `ruff format --check` acusa formatação ampla já existente e não foi aplicado para não
+  misturar centenas de mudanças mecânicas ao corte funcional.
+- Dependências Web: Next 16.3.2 → 16.3.4 e Sharp transitivo → 0.35.4 após alerta crítico/alto do
+  audit; quatro páginas antigas tiveram apenas a assinatura `PageProps` alinhada ao Next atual.
 - Nenhum deploy, migration em produção, chamada ao Discord real, merge ou push foi executado.
 - Próxima ação: cenários restantes de blacklist (cancelar/inexistente), expiração/acesso direto da
   candidatura e inventário seguro do legado conforme `docs/CHOQUE_SIMPLIFICATION_EXECPLAN.md`.

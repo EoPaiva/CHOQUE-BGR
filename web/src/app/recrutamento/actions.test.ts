@@ -128,6 +128,31 @@ describe("candidate recruitment start", () => {
     expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({
       identity: expect.objectContaining({ discordId: "1000000000000001" }),
     });
+    expect(mocks.sessionIdentity).not.toHaveBeenCalled();
+    expect(JSON.parse(mocks.candidateFetch.mock.calls[0][1].body as string)).toMatchObject({
+      anonymous_entry: true,
+    });
+  });
+
+  it("keeps an existing guest identity after a later Discord login", async () => {
+    mocks.guestIdentity.mockResolvedValue({
+      discordId: "1000000000000001",
+      sessionIssuedAt: 1_700_000_000,
+      guildVerified: false,
+      username: "candidato-anonimo-existing",
+      globalName: null,
+      avatar: null,
+    });
+    mocks.candidateFetch.mockResolvedValue({ application_id: 1 });
+
+    await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
+      "REDIRECT:/recrutamento/requisitos",
+    );
+
+    expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({
+      identity: expect.objectContaining({ discordId: "1000000000000001" }),
+    });
+    expect(mocks.sessionIdentity).not.toHaveBeenCalled();
     expect(JSON.parse(mocks.candidateFetch.mock.calls[0][1].body as string)).toMatchObject({
       anonymous_entry: true,
     });

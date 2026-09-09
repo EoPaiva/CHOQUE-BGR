@@ -33,7 +33,7 @@ export default async function RecruitmentAssessmentPage() {
   return (
     <main className="assessment-shell">
       <header className="assessment-header"><Link href="/recrutamento"><span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-emblem.png" width={38} /></span><div><strong>AVALIAÇÃO DE ALISTAMENTO</strong><small>CHOQUE BGR • AMBIENTE CONTROLADO</small></div></Link><Link href="/minha-candidatura">Consultar protocolo</Link></header>
-      <span aria-hidden="true" className="assessment-watermark">{current.application.protocol} • {identity.discordId.slice(-6)}</span>
+      <span aria-hidden="true" className="assessment-watermark">{current.application.protocol}</span>
       <div className="assessment-stage">
         <RecruitmentProgress current="assessment" />
         <CandidateQuestion

@@ -32,14 +32,14 @@ describe("recruitment review page", () => {
           bgr_id: "3270",
           age: 18,
           discord_username: "candidato",
-          discord_account_verified: true,
+          discord_account_verified: false,
           version: 2,
         },
         requirements: {
           campaign_name: "Alistamento 2026",
           minimum_age: 16,
           declared_age: 18,
-          identity_verified: true,
+          identity_verified: false,
           questions_completed: 1,
         },
         questions: [
@@ -53,6 +53,10 @@ describe("recruitment review page", () => {
     expect(screen.getByText("Candidato_BRG")).toBeInTheDocument();
     expect(screen.getByText("Com disciplina.")).toBeInTheDocument();
     expect(screen.getByText(/mínimo de 16/)).toBeInTheDocument();
+    expect(screen.getByText("Retomada protegida neste navegador")).toBeInTheDocument();
+    expect(screen.getByText("Candidatura sem vínculo Discord obrigatório")).toBeInTheDocument();
+    expect(screen.queryByText("Discord comprovado")).not.toBeInTheDocument();
+    expect(screen.queryByText("Conta comprovada pelo login")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     const progress = screen.getByRole("navigation", { name: "Etapas da candidatura" });
     expect(within(progress).getByText("Revisão").closest("li")).toHaveAttribute("aria-current", "step");

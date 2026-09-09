@@ -118,6 +118,20 @@ describe("candidate controlled question", () => {
     expect(screen.queryByText("Confirmar resposta?")).not.toBeInTheDocument();
   });
 
+  it("rehydrates the server draft after a page refresh", () => {
+    render(
+      <CandidateQuestion
+        applicationId={5}
+        protocol="AL-00005"
+        ready={{ ...active, draft: "Resposta preservada pelo servidor." }}
+      />,
+    );
+
+    expect(screen.getByLabelText("SUA RESPOSTA")).toHaveValue(
+      "Resposta preservada pelo servidor.",
+    );
+  });
+
   it("presents a single-choice question as keyboard-accessible option cards", async () => {
     const singleChoice: ReadyQuestion = {
       ...active,

@@ -1,9 +1,13 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  candidateIdentity: vi.fn(),
   candidateFetch: vi.fn(),
   publicFetch: vi.fn(),
+  redirect: vi.fn((location: string) => {
+    throw new Error(`REDIRECT:${location}`);
+  }),
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -11,15 +15,20 @@ vi.mock("@/lib/api", () => ({
   recruitmentPublicFetch: mocks.publicFetch,
 }));
 vi.mock("@/lib/identity", () => ({
-  getRecruitmentCandidateIdentity: vi.fn(async () => ({
-    discordId: "123456789",
-    username: "candidato",
-  })),
+  getRecruitmentCandidateIdentity: mocks.candidateIdentity,
 }));
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
 import RecruitmentRequirementsPage from "./page";
 
 describe("recruitment requirements step", () => {
+  beforeEach(() => {
+    mocks.candidateIdentity.mockResolvedValue({
+      discordId: "123456789",
+      username: "candidato",
+    });
+  });
+
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
@@ -38,7 +47,9 @@ describe("recruitment requirements step", () => {
     expect(screen.getByText("16 anos")).toBeInTheDocument();
     expect(screen.getByText("24 questões")).toBeInTheDocument();
     expect(screen.getByText("AL-00007")).toBeInTheDocument();
-    expect(screen.getByText("candidato")).toBeInTheDocument();
+    expect(screen.getByText("Acesso válido neste navegador")).toBeInTheDocument();
+    expect(screen.queryByText(/conta Discord própria/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/mesma conta Discord/i)).not.toBeInTheDocument();
     const progress = screen.getByRole("navigation", { name: "Etapas da candidatura" });
     expect(within(progress).getAllByRole("listitem")).toHaveLength(5);
     expect(within(progress).getByText("Requisitos").closest("li")).toHaveAttribute("aria-current", "step");
@@ -46,5 +57,15 @@ describe("recruitment requirements step", () => {
       "href",
       "/recrutamento/avaliacao",
     );
+  });
+
+  it("redirects direct access when the private recovery identity is absent", async () => {
+    mocks.candidateIdentity.mockResolvedValue(null);
+
+    await expect(RecruitmentRequirementsPage()).rejects.toThrow(
+      "REDIRECT:/recrutamento",
+    );
+    expect(mocks.candidateFetch).not.toHaveBeenCalled();
+    expect(mocks.publicFetch).not.toHaveBeenCalled();
   });
 });

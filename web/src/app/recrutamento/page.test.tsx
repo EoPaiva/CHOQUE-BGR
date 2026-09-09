@@ -81,4 +81,16 @@ describe("public recruitment landing", () => {
       { preferGuest: true },
     );
   });
+
+  it("fails closed without mutating data when the recruitment API is unavailable", async () => {
+    mocks.publicFetch.mockRejectedValue(new Error("API indisponível"));
+
+    render(await RecruitmentLandingPage());
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A Central de Recrutamento não respondeu. Nenhuma candidatura foi iniciada ou alterada.",
+    );
+    expect(screen.queryByRole("button", { name: /Avançar para os requisitos/i })).not.toBeInTheDocument();
+    expect(mocks.candidateFetch).not.toHaveBeenCalled();
+  });
 });

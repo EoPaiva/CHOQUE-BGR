@@ -22,10 +22,12 @@ const startSchema = z.object({
 
 export async function startRecruitmentApplication(formData: FormData) {
   const input = startSchema.parse(Object.fromEntries(formData));
-  const sessionIdentity = await getDiscordSessionIdentity();
-  const candidateIdentity = sessionIdentity
-    ?? await getRecruitmentGuestIdentity()
+  const guestIdentity = await getRecruitmentGuestIdentity();
+  const sessionIdentity = guestIdentity ? null : await getDiscordSessionIdentity();
+  const candidateIdentity = guestIdentity
+    ?? sessionIdentity
     ?? await setRecruitmentGuestIdentity();
+  const anonymousEntry = Boolean(guestIdentity) || !sessionIdentity;
   try {
     await recruitmentCandidateFetch(
       "/v1/recruitment/applications/start",
@@ -37,7 +39,7 @@ export async function startRecruitmentApplication(formData: FormData) {
           age: input.age,
           consent_accepted: true,
           idempotency_key: randomUUID(),
-          anonymous_entry: !sessionIdentity,
+          anonymous_entry: anonymousEntry,
         }),
       },
       { identity: candidateIdentity },

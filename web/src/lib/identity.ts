@@ -7,6 +7,8 @@ import { cookies } from "next/headers";
 import { auth } from "@/auth";
 
 const RECRUITMENT_GUEST_COOKIE = "choque.recruitment";
+const RECRUITMENT_GUEST_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+const RECRUITMENT_GUEST_CLOCK_SKEW_SECONDS = 5 * 60;
 
 export type CandidateIdentity = {
   discordId: string;
@@ -45,7 +47,7 @@ export async function setRecruitmentGuestIdentity(): Promise<CandidateIdentity> 
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 30 * 24 * 60 * 60,
+    maxAge: RECRUITMENT_GUEST_MAX_AGE_SECONDS,
     priority: "high",
   });
   return {
@@ -69,8 +71,17 @@ export async function getRecruitmentGuestIdentity(): Promise<CandidateIdentity |
   if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
   try {
     const value = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { kind?: string; discordId?: string; username?: string; issuedAt?: number };
-    if (value.kind !== "ANONYMOUS" || !value.discordId?.match(/^\d{15,22}$/) || !value.username?.startsWith("candidato-anonimo-") || !value.issuedAt) return null;
-    return { discordId: value.discordId, sessionIssuedAt: value.issuedAt, guildVerified: false, username: String(value.username || `discord-${value.discordId}`).slice(0, 100), globalName: null, avatar: null };
+    const now = Math.floor(Date.now() / 1000);
+    const issuedAt = Number(value.issuedAt);
+    if (
+      value.kind !== "ANONYMOUS"
+      || !value.discordId?.match(/^\d{15,22}$/)
+      || !value.username?.startsWith("candidato-anonimo-")
+      || !Number.isSafeInteger(issuedAt)
+      || issuedAt > now + RECRUITMENT_GUEST_CLOCK_SKEW_SECONDS
+      || now - issuedAt > RECRUITMENT_GUEST_MAX_AGE_SECONDS
+    ) return null;
+    return { discordId: value.discordId, sessionIssuedAt: issuedAt, guildVerified: false, username: String(value.username || `discord-${value.discordId}`).slice(0, 100), globalName: null, avatar: null };
   } catch { return null; }
 }
 
@@ -116,7 +127,7 @@ export async function getDiscordSessionIdentity(): Promise<{
 }
 
 export async function getRecruitmentCandidateIdentity(): Promise<CandidateIdentity | null> {
-  return (await getDiscordSessionIdentity()) ?? getRecruitmentGuestIdentity();
+  return (await getRecruitmentGuestIdentity()) ?? getDiscordSessionIdentity();
 }
 
 export function authConfigurationReady(): boolean {

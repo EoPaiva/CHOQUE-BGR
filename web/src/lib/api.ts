@@ -249,7 +249,7 @@ export async function recruitmentCandidateFetch<T>(
 ): Promise<T> {
   const identity = options.identity ?? (
     options.preferGuest
-      ? (await getDiscordSessionIdentity()) ?? await getRecruitmentGuestIdentity()
+      ? (await getRecruitmentGuestIdentity()) ?? await getDiscordSessionIdentity()
       : await getRecruitmentCandidateIdentity()
   );
   if (!identity) {

@@ -93,7 +93,7 @@ export default async function RecruitmentReviewPage() {
         <section className="review-identity" aria-labelledby="review-identity-title">
           <header><UserRoundCheck aria-hidden="true" size={20} /><h2 id="review-identity-title">Identificação</h2><code>{review.application.protocol}</code></header>
           <dl>
-            <div><dt>Discord comprovado</dt><dd>{review.application.discord_username}</dd></div>
+            <div><dt>Acesso à candidatura</dt><dd>{review.application.discord_account_verified ? "Conta Discord confirmada" : "Retomada protegida neste navegador"}</dd></div>
             <div><dt>Nick BGR</dt><dd>{review.application.candidate_nick}</dd></div>
             <div><dt>ID BGR</dt><dd>{review.application.bgr_id}</dd></div>
             <div><dt>Idade declarada</dt><dd>{review.application.age} anos</dd></div>
@@ -103,7 +103,7 @@ export default async function RecruitmentReviewPage() {
         <section className="review-requirements" aria-labelledby="review-requirements-title">
           <header><Check aria-hidden="true" size={20} /><h2 id="review-requirements-title">Requisitos confirmados</h2><span>{review.requirements.campaign_name}</span></header>
           <div>
-            <p><Check aria-hidden="true" size={15} /><span><strong>Identidade Discord</strong>{review.requirements.identity_verified ? "Conta comprovada pelo login" : "Registro legado vinculado"}</span></p>
+            <p><Check aria-hidden="true" size={15} /><span><strong>Identidade da ficha</strong>{review.requirements.identity_verified ? "Conta Discord vinculada opcionalmente" : "Candidatura sem vínculo Discord obrigatório"}</span></p>
             <p><Check aria-hidden="true" size={15} /><span><strong>Idade da campanha</strong>{review.requirements.declared_age} anos declarados • mínimo de {review.requirements.minimum_age}</span></p>
             <p><Check aria-hidden="true" size={15} /><span><strong>Avaliação concluída</strong>{review.requirements.questions_completed} questões encerradas</span></p>
           </div>

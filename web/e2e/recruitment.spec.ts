@@ -11,8 +11,7 @@ test("recruitment portal keeps its public military layout without exposing data"
     page.getByRole("heading", { name: "Simples do início ao resultado." }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: /Iniciar candidatura/i })).toBeVisible();
-  // The public shell must keep its structure even when the API is unavailable;
-  // the campaign count is intentionally rendered as a safe fallback then.
+  // The public shell keeps stable operational context across supported viewports.
   await expect(page.getByText(/QUESTÕES/, { exact: false }).first()).toBeVisible();
   await expect(
     page.getByText("Decisão final sempre realizada por pessoa autorizada."),
@@ -40,4 +39,52 @@ test("recruitment portal keeps its public military layout without exposing data"
     }).length,
   );
   expect(unnamedControls).toBe(0);
+});
+
+test("candidate completes all five stages without Discord OAuth and keeps the application after refresh", async ({ page, request }) => {
+  await page.goto("/recrutamento");
+  await page.getByLabel("Nick no servidor BGR").fill("Candidato_E2E");
+  await page.getByLabel("ID no servidor BGR").fill("3270");
+  await page.getByLabel("Idade").fill("18");
+  await page.getByLabel(/Confirmo que os dados são verdadeiros/i).check();
+  await page.getByRole("button", { name: /Avançar para os requisitos/i }).click();
+
+  await expect(page).toHaveURL(/\/recrutamento\/requisitos$/);
+  await expect(page.getByText("Acesso válido neste navegador")).toBeVisible();
+  await expect(page.getByText(/conta Discord própria/i)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Acesso válido neste navegador")).toBeVisible();
+
+  await page.getByRole("link", { name: /Estou pronto para a avaliação/i }).click();
+  await page.getByRole("button", { name: "Iniciar questão" }).click();
+  await page.getByLabel("SUA RESPOSTA").fill("Agir com disciplina e comunicação clara.");
+  await page.getByRole("button", { name: "Salvar e próxima questão" }).click();
+  await expect(page.getByRole("heading", { name: "Avaliação concluída" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Revisar candidatura" }).click();
+  await expect(page.getByText("Candidatura sem vínculo Discord obrigatório")).toBeVisible();
+  await page.getByLabel(/Revisei minha identificação/i).check();
+  await page.getByRole("button", { name: /Confirmar e enviar/i }).click();
+
+  await expect(page).toHaveURL(/\/recrutamento\/enviado$/);
+  await expect(page.getByRole("heading", { name: "Candidatura enviada." })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Candidatura enviada." })).toBeVisible();
+
+  const stateResponse = await request.get("http://127.0.0.1:3101/__test__/state");
+  expect(stateResponse.ok()).toBe(true);
+  expect((await stateResponse.json()).submitted).toBeGreaterThan(0);
+});
+
+test("direct private step access without a recovery identity returns to recruitment", async ({ page }) => {
+  await page.context().clearCookies();
+  for (const path of [
+    "/recrutamento/requisitos",
+    "/recrutamento/avaliacao",
+    "/recrutamento/revisao",
+    "/recrutamento/enviado",
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/recrutamento$/);
+  }
 });

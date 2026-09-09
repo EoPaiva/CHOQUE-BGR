@@ -46,7 +46,7 @@ export default async function RecruitmentRequirementsPage() {
 
   const checklist = [
     `Ter pelo menos ${campaign.minimum_age} anos na data da candidatura.`,
-    "Usar uma conta Discord própria e já comprovada pelo login.",
+    "Manter o acesso a este navegador enquanto a candidatura estiver em preenchimento.",
     "Informar o Nick e o ID utilizados no servidor BGR.",
     `Responder às ${campaign.question_count} questões da campanha sem ajuda de terceiros.`,
     "Conhecer as regras básicas de Roleplay policial, comunicação e códigos Q.",
@@ -73,11 +73,11 @@ export default async function RecruitmentRequirementsPage() {
             <h1 id="requirements-title">Confirme sua prontidão.</h1>
             <p>
               Leia os requisitos antes de iniciar. A avaliação é individual, tem controle do
-              servidor e pode ser retomada pela mesma conta Discord.
+              servidor e pode ser retomada neste navegador enquanto o acesso estiver válido.
             </p>
             <div className="requirements-identity" role="status">
               <UserRoundCheck aria-hidden="true" size={22} />
-              <div><span>IDENTIDADE COMPROVADA</span><strong>{identity.username}</strong></div>
+              <div><span>RETOMADA PROTEGIDA</span><strong>Acesso válido neste navegador</strong></div>
               <code>{current.application.protocol}</code>
             </div>
           </div>

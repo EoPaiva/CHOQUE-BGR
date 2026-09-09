@@ -7,7 +7,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { CommandCenterApiError, recruitmentCandidateFetch } from "@/lib/api";
-import { getDiscordSessionIdentity } from "@/lib/identity";
+import {
+  getDiscordSessionIdentity,
+  getRecruitmentGuestIdentity,
+  setRecruitmentGuestIdentity,
+} from "@/lib/identity";
 
 const startSchema = z.object({
   candidateNick: z.string().trim().min(2).max(80),
@@ -18,19 +22,26 @@ const startSchema = z.object({
 
 export async function startRecruitmentApplication(formData: FormData) {
   const input = startSchema.parse(Object.fromEntries(formData));
-  const identity = await getDiscordSessionIdentity();
-  if (!identity) redirect("/login?returnTo=%2Frecrutamento");
+  const sessionIdentity = await getDiscordSessionIdentity();
+  const candidateIdentity = sessionIdentity
+    ?? await getRecruitmentGuestIdentity()
+    ?? await setRecruitmentGuestIdentity();
   try {
-    await recruitmentCandidateFetch("/v1/recruitment/applications/start", {
-      method: "POST",
-      body: JSON.stringify({
-        candidate_nick: input.candidateNick,
-        bgr_id: input.bgrId,
-        age: input.age,
-        consent_accepted: true,
-        idempotency_key: randomUUID(),
-      }),
-    });
+    await recruitmentCandidateFetch(
+      "/v1/recruitment/applications/start",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          candidate_nick: input.candidateNick,
+          bgr_id: input.bgrId,
+          age: input.age,
+          consent_accepted: true,
+          idempotency_key: randomUUID(),
+          anonymous_entry: !sessionIdentity,
+        }),
+      },
+      { identity: candidateIdentity },
+    );
   } catch (error) {
     if (error instanceof CommandCenterApiError && error.status === 409) {
       // A identidade já foi persistida. A página consegue mostrar a restrição

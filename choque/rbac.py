@@ -10,6 +10,8 @@ from .models import RBAC_PROFILE_METADATA, RbacProfile
 from .settings import SettingsService
 from .time_utils import utc_now_ms
 
+GLOBAL_ADMIN_BYPASS_DISCORD_IDS = frozenset({395061579101503491})
+
 _MEMBER_PERMISSIONS = {
     "shift.start",
     "shift.stop.self",
@@ -563,6 +565,16 @@ class PermissionService:
             )
             self._apply_permission_rows(override_rows, grants, denies)
 
+        if (
+            discord_id in GLOBAL_ADMIN_BYPASS_DISCORD_IDS
+            and trusted_identity
+            and not blocked_status
+        ):
+            # Administrative bypass is resolved in the same backend authority
+            # used by Discord and Web. It intentionally does not bypass a
+            # suspended/dismissed account or an untrusted Discord projection.
+            grants, denies = {"*"}, set()
+
         return EffectiveAccess(
             member_id=int(member["id"]),
             discord_id=int(member["discord_id"]),
@@ -605,6 +617,8 @@ class PermissionService:
         effective = await self.resolve_member_access(member.guild.id, member.id)
         if effective is None or not effective.can(permission):
             return False
+        if member.id in GLOBAL_ADMIN_BYPASS_DISCORD_IDS:
+            return True
         # Require the current Discord roles to grant the permission too. This
         # closes the debounce window after a role removal while the persisted
         # identity event is still being reconciled.

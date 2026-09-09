@@ -3,7 +3,12 @@ import "server-only";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 
 import { normalizeAccessContext, type AccessContext } from "@/lib/access";
-import { getDiscordSessionIdentity, getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "@/lib/identity";
+import {
+  type CandidateIdentity,
+  getDiscordSessionIdentity,
+  getRecruitmentCandidateIdentity,
+  getRecruitmentGuestIdentity,
+} from "@/lib/identity";
 import { getRecruitmentGuildId } from "@/lib/recruitment-guild";
 import { normalizeCommandCenterPath } from "@/lib/request-target";
 export type { AccessContext } from "@/lib/access";
@@ -240,11 +245,13 @@ export async function recruitmentPublicFetch<T>(
 export async function recruitmentCandidateFetch<T>(
   path: string,
   init: RequestInit = {},
-  options: { preferGuest?: boolean } = {},
+  options: { identity?: CandidateIdentity; preferGuest?: boolean } = {},
 ): Promise<T> {
-  const identity = options.preferGuest
-    ? (await getDiscordSessionIdentity()) ?? await getRecruitmentGuestIdentity()
-    : await getRecruitmentCandidateIdentity();
+  const identity = options.identity ?? (
+    options.preferGuest
+      ? (await getDiscordSessionIdentity()) ?? await getRecruitmentGuestIdentity()
+      : await getRecruitmentCandidateIdentity()
+  );
   if (!identity) {
     throw new CommandCenterApiError("Identificação da candidatura necessária.", 401, "auth");
   }

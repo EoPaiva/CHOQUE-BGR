@@ -3,13 +3,18 @@ from __future__ import annotations
 import asyncio
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
+import cogs.training_commands as training_commands
 from choque.config import Branding
 from choque.errors import ConflictError
 from cogs.training_commands import (
+    CourseInstructorAdminView,
+    CourseInstructorCentralView,
     CoursePanelView,
+    TrainingCommands,
     build_course_catalog_embed,
     build_course_panel_embed,
 )
@@ -17,6 +22,271 @@ from cogs.training_commands import (
 from .conftest import DISCORD_ID, GUILD_ID
 
 DAY_MS = 86_400_000
+
+
+def test_instructor_central_collapses_secondary_actions_into_one_context_menu():
+    view = CourseInstructorCentralView()
+
+    assert [item.custom_id for item in view.children] == [
+        "course.central.manage",
+        "course.central.actions.v1",
+    ]
+    action_values = {option.value for option in view.children[1].options}
+    assert action_values == {
+        "course.central.select_courses",
+        "course.central.extra",
+        "course.central.assume",
+        "course.central.availability",
+        "course.central.history",
+        "course.central.admin",
+    }
+
+
+@pytest.mark.asyncio
+async def test_instructor_central_reuses_existing_handler_from_context_menu():
+    view = CourseInstructorCentralView()
+    history_handler = AsyncMock()
+    view._action_items["course.central.history"].callback = history_handler
+    action_select = view.children[1]
+    action_select._values = ["course.central.history"]
+    interaction = SimpleNamespace()
+
+    await action_select.callback(interaction)
+
+    history_handler.assert_awaited_once_with(interaction)
+
+
+@pytest.mark.asyncio
+async def test_instructor_admin_actions_are_shown_only_after_permission_check(monkeypatch):
+    view = CourseInstructorCentralView()
+    require_admin = AsyncMock()
+    monkeypatch.setattr(training_commands, "require_training_admin", require_admin)
+    response = SimpleNamespace(send_message=AsyncMock())
+    interaction = SimpleNamespace(response=response)
+    action_select = view.children[1]
+    action_select._values = ["course.central.admin"]
+
+    await action_select.callback(interaction)
+
+    require_admin.assert_awaited_once_with(interaction)
+    call = response.send_message.await_args
+    assert call.kwargs["ephemeral"] is True
+    assert isinstance(call.kwargs["view"], CourseInstructorAdminView)
+    assert {option.value for option in call.kwargs["view"].children[0].options} == {
+        "course.central.weekly_schedule",
+        "course.central.sync_roles",
+        "course.central.add_instructor",
+        "course.central.add_auxiliary",
+        "course.central.remove_instructor",
+    }
+
+
+@pytest.mark.asyncio
+async def test_courses_to_claim_show_primary_and_auxiliary_vacancies(monkeypatch):
+    profile = {
+        "id": 44,
+        "discord_id": 321,
+        "can_assume": 1,
+        "can_primary": 1,
+        "can_auxiliary": 1,
+    }
+    course_system = SimpleNamespace(
+        instructors=AsyncMock(return_value=[profile]),
+        classes=AsyncMock(
+            return_value=[
+                {
+                    "id": 71,
+                    "course_name": "Operador de Choque",
+                    "status": "WAITING_INSTRUCTOR",
+                    "primary_instructor_id": None,
+                    "auxiliary_instructor_id": None,
+                }
+            ]
+        ),
+        available_volunteers=AsyncMock(return_value=[profile]),
+        clock=lambda: 1_700_000_000_000,
+    )
+    bot = SimpleNamespace(services=SimpleNamespace(course_system=course_system))
+    member = SimpleNamespace(id=321)
+    monkeypatch.setattr(training_commands, "require_member", AsyncMock(return_value=member))
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    response = SimpleNamespace(send_message=AsyncMock())
+    interaction = SimpleNamespace(guild=SimpleNamespace(id=123), response=response)
+    view = CourseInstructorCentralView()
+
+    await view._action_items["course.central.assume"].callback(interaction)
+
+    claim_select = response.send_message.await_args.kwargs["view"].children[0]
+    assert [option.value for option in claim_select.options] == ["71:PRIMARY", "71:AUXILIARY"]
+    assert response.send_message.await_args.kwargs["ephemeral"] is True
+
+
+@pytest.mark.asyncio
+async def test_course_claim_uses_atomic_service_and_refreshes_surfaces(monkeypatch):
+    course_system = SimpleNamespace(
+        claim_class_staff_role=AsyncMock(return_value={"status": "CLAIMED"})
+    )
+    cog = SimpleNamespace(refresh_course_surfaces=AsyncMock())
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=course_system),
+        get_cog=lambda _name: cog,
+    )
+    member = SimpleNamespace(id=321)
+    monkeypatch.setattr(training_commands, "require_member", AsyncMock(return_value=member))
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    guild = SimpleNamespace(id=123)
+    response = SimpleNamespace(send_message=AsyncMock())
+    interaction = SimpleNamespace(guild=guild, response=response)
+    view = training_commands.ReserveClassView(
+        [{"id": 71, "course_name": "Operador de Choque", "claim_role": "AUXILIARY"}]
+    )
+    claim_select = view.children[0]
+    claim_select._values = ["71:AUXILIARY"]
+
+    await claim_select.callback(interaction)
+
+    course_system.claim_class_staff_role.assert_awaited_once_with(
+        123, 71, 321, 321, role="AUXILIARY"
+    )
+    cog.refresh_course_surfaces.assert_awaited_once_with(guild)
+    assert "auxiliar" in response.send_message.await_args.args[0]
+    assert response.send_message.await_args.kwargs["ephemeral"] is True
+
+
+@pytest.mark.asyncio
+async def test_manage_course_opens_active_catalog_without_operational_class(monkeypatch):
+    courses = [
+        {
+            "id": 71,
+            "name": "Operador de Choque",
+            "enrollment_status": "OPEN",
+        }
+    ]
+    course_system = SimpleNamespace(
+        classes=AsyncMock(return_value=[]),
+        clock=lambda: 1_700_000_000_000,
+        instruction_courses=AsyncMock(return_value=courses),
+    )
+    bot = SimpleNamespace(services=SimpleNamespace(course_system=course_system))
+    monkeypatch.setattr(training_commands, "require_member", AsyncMock())
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123),
+        response=SimpleNamespace(send_message=AsyncMock()),
+    )
+    manage_button = next(
+        item
+        for item in CourseInstructorCentralView().children
+        if item.custom_id == "course.central.manage"
+    )
+
+    await manage_button.callback(interaction)
+
+    course_system.instruction_courses.assert_awaited_once_with(123)
+    call = interaction.response.send_message.await_args
+    assert call.args == ("Selecione o curso que deseja gerenciar:",)
+    assert call.kwargs["ephemeral"] is True
+    assert call.kwargs["view"].children[0].custom_id == "course.central.manage.select"
+
+
+@pytest.mark.asyncio
+async def test_manage_course_selection_explains_when_course_has_no_operational_class(monkeypatch):
+    courses = [{"id": 71, "name": "Operador de Choque", "enrollment_status": "OPEN"}]
+    course_system = SimpleNamespace(
+        classes=AsyncMock(return_value=[]),
+        clock=lambda: 1_700_000_000_000,
+        instruction_courses=AsyncMock(return_value=courses),
+    )
+    bot = SimpleNamespace(
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(course_system=course_system),
+    )
+    monkeypatch.setattr(training_commands, "require_member", AsyncMock())
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    response = SimpleNamespace(edit_message=AsyncMock())
+    interaction = SimpleNamespace(guild=SimpleNamespace(id=123), response=response)
+    view = training_commands.CourseManagementCourseView(courses)
+    course_select = view.children[0]
+    course_select._values = ["71"]
+
+    await course_select.callback(interaction)
+
+    course_system.classes.assert_awaited_once_with(123, starts_at=1_700_000_000_000)
+    call = response.edit_message.await_args
+    assert call.kwargs["view"] is None
+    assert "curso ativo, sem turma operacional vinculada" in call.kwargs["embed"].description
+    assert "Nenhuma turma operacional encontrada" not in call.kwargs["embed"].description
+
+
+@pytest.mark.asyncio
+async def test_manage_course_selection_keeps_operational_class_actions(monkeypatch):
+    courses = [{"id": 71, "name": "Operador de Choque", "enrollment_status": "OPEN"}]
+    classes = [
+        {
+            "id": 801,
+            "course_id": 71,
+            "course_name": "Operador de Choque",
+            "status": "SCHEDULED",
+            "primary_instructor_id": 31,
+            "auxiliary_instructor_id": None,
+        },
+        {
+            "id": 802,
+            "course_id": 72,
+            "course_name": "Outro curso",
+            "status": "SCHEDULED",
+            "primary_instructor_id": 32,
+            "auxiliary_instructor_id": None,
+        },
+    ]
+    course_system = SimpleNamespace(
+        classes=AsyncMock(return_value=classes),
+        clock=lambda: 1_700_000_000_000,
+    )
+    bot = SimpleNamespace(services=SimpleNamespace(course_system=course_system))
+    monkeypatch.setattr(training_commands, "require_member", AsyncMock())
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    response = SimpleNamespace(edit_message=AsyncMock())
+    interaction = SimpleNamespace(guild=SimpleNamespace(id=123), response=response)
+    course_select = training_commands.CourseManagementCourseView(courses).children[0]
+    course_select._values = ["71"]
+
+    await course_select.callback(interaction)
+
+    call = response.edit_message.await_args
+    class_select = call.kwargs["view"].children[0]
+    assert call.kwargs["content"] == "Selecione a turma para gerenciar:"
+    assert [option.value for option in class_select.options] == ["801"]
+
+
+@pytest.mark.asyncio
+async def test_member_leave_deactivates_manual_instructor_and_refreshes_surfaces(monkeypatch):
+    monkeypatch.setattr(
+        training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
+    )
+    database = SimpleNamespace(fetchone=AsyncMock(return_value={"id": 44}))
+    course_system = SimpleNamespace(deactivate_instructor=AsyncMock())
+    services = SimpleNamespace(database=database, course_system=course_system)
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(check_mode=False, user=SimpleNamespace(id=900)),
+        services=services,
+        refresh_course_surfaces=AsyncMock(),
+    )
+    member = SimpleNamespace(id=321, guild=SimpleNamespace(id=123))
+
+    await TrainingCommands.on_member_remove(cog, member)
+
+    database.fetchone.assert_awaited_once_with(
+        "SELECT id FROM course_instructor_profiles WHERE guild_id=? AND discord_id=? AND active=1",
+        (123, 321),
+    )
+    course_system.deactivate_instructor.assert_awaited_once_with(
+        123,
+        44,
+        900,
+        reason="Saída automática do servidor Discord",
+    )
+    cog.refresh_course_surfaces.assert_awaited_once_with(member.guild)
 
 
 async def create_event(service_bundle, *, capacity: int = 20, name: str = "Treinamento de Choque"):

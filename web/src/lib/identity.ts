@@ -33,10 +33,13 @@ function anonymousDiscordId() {
   return (1_000_000_000_000_000 + randomBytes(6).readUIntBE(0, 6)).toString();
 }
 
-export async function setRecruitmentGuestIdentity() {
+export async function setRecruitmentGuestIdentity(): Promise<CandidateIdentity> {
+  const sessionIssuedAt = Math.floor(Date.now() / 1000);
   const discordId = anonymousDiscordId();
   const username = `candidato-anonimo-${randomBytes(4).toString("hex")}`;
-  const payload = Buffer.from(JSON.stringify({ kind: "ANONYMOUS", discordId, username, issuedAt: Math.floor(Date.now() / 1000) })).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({ kind: "ANONYMOUS", discordId, username, issuedAt: sessionIssuedAt }),
+  ).toString("base64url");
   (await cookies()).set(RECRUITMENT_GUEST_COOKIE, `${payload}.${signGuest(payload)}`, {
     httpOnly: true,
     sameSite: "lax",
@@ -45,6 +48,14 @@ export async function setRecruitmentGuestIdentity() {
     maxAge: 30 * 24 * 60 * 60,
     priority: "high",
   });
+  return {
+    discordId,
+    sessionIssuedAt,
+    guildVerified: false,
+    username,
+    globalName: null,
+    avatar: null,
+  };
 }
 
 export async function getRecruitmentGuestIdentity(): Promise<CandidateIdentity | null> {

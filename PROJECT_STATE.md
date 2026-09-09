@@ -189,7 +189,8 @@ handoff.
 - **Solicitações, carreira e disciplina:** fluxos humanos, histórico, recuperação e boletim durável
   de desligamento com motivo público fechado pelo perfil canônico do responsável.
 - **Treinamentos e cursos:** catálogo, inscrições, resultados, requisitos e qualificações.
-- **Recrutamento e análise:** candidatura versionada, OAuth e análise somente consultiva.
+- **Recrutamento e análise:** candidatura pública versionada sem OAuth obrigatório, posse anônima
+  por cookie assinado, OAuth administrativo e análise automática somente consultiva.
 - **Tickets e transferências:** salas privadas, fila, protocolo, timeline e integração ao cadastro.
 - **Unidades especiais:** candidaturas, vínculos e sincronização multi-servidor.
 - **Configuração, status e segurança:** painéis persistentes, módulos, auditoria e readiness.

@@ -60,6 +60,80 @@ class BlacklistService:
             (guild_id, discord_id),
         )
 
+    async def active_entries(self, guild_id: int, *, limit: int = 25):
+        if limit < 1:
+            return []
+        return await self.database.fetchall(
+            """SELECT b.*, m.discord_nick, m.mta_nick, m.character_id,
+                      m.status AS member_status, r.name AS rank_name
+               FROM member_blacklists b
+               LEFT JOIN members m ON m.id=b.member_id
+               LEFT JOIN ranks r ON r.id=m.rank_id
+               WHERE b.guild_id=? AND b.status='ACTIVE'
+               ORDER BY b.created_at, b.id LIMIT ?""",
+            (guild_id, limit),
+        )
+
+    async def revoke(
+        self,
+        guild_id: int,
+        discord_id: int,
+        *,
+        actor_id: int,
+        reason: str = "Remoção administrativa da blacklist",
+    ) -> dict[str, object]:
+        """Revoke an active blacklist entry without erasing its history."""
+        if actor_id <= 0:
+            raise ValueError("actor_id inválido")
+        revoke_reason = reason.strip()
+        if not revoke_reason:
+            raise ValueError("Motivo da remoção é obrigatório.")
+        now = utc_now_ms()
+        async with self.database.transaction() as connection:
+            entry = await (
+                await connection.execute(
+                    "SELECT * FROM member_blacklists WHERE guild_id=? AND discord_id=?",
+                    (guild_id, discord_id),
+                )
+            ).fetchone()
+            if not entry:
+                raise NotFoundError("Registro de blacklist não encontrado.")
+            if str(entry["status"]) == "REVOKED":
+                return {
+                    "blacklist_id": int(entry["id"]),
+                    "discord_id": discord_id,
+                    "status": "REVOKED",
+                    "already_revoked": True,
+                }
+            await connection.execute(
+                """UPDATE member_blacklists
+                   SET status='REVOKED', revoked_by=?, revoked_at=?, revoke_reason=?
+                   WHERE id=? AND status='ACTIVE'""",
+                (actor_id, now, revoke_reason, int(entry["id"])),
+            )
+            await self.audit.record(
+                guild_id,
+                "MEMBER_BLACKLIST_REVOKED",
+                actor_id=actor_id,
+                target_id=discord_id,
+                before={
+                    "blacklist_id": int(entry["id"]),
+                    "status": "ACTIVE",
+                    "reason": str(entry["reason"]),
+                    "source": str(entry["source"]),
+                },
+                after={"blacklist_id": int(entry["id"]), "status": "REVOKED"},
+                reason=revoke_reason,
+                correlation_id=f"member-blacklist-revoked-{entry['id']}-{now}",
+                connection=connection,
+            )
+        return {
+            "blacklist_id": int(entry["id"]),
+            "discord_id": discord_id,
+            "status": "REVOKED",
+            "already_revoked": False,
+        }
+
     async def departed_members(self, guild_id: int, observed_discord_ids: set[int]):
         """Return registered members absent from a complete Discord snapshot."""
 

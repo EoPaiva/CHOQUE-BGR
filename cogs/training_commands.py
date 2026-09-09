@@ -1451,17 +1451,20 @@ class SubstituteCourseView(discord.ui.View):
 
 
 class ReserveClassSelect(discord.ui.Select):
-    def __init__(self, rows, instructor_id: int):
-        self.instructor_id = instructor_id
+    def __init__(self, rows):
         super().__init__(
-            placeholder="Selecione a turma",
+            placeholder="Selecione a vaga que deseja assumir",
             min_values=1,
             max_values=1,
             options=[
                 discord.SelectOption(
                     label=str(row["course_name"])[:100],
-                    description=str(row["status"])[:100],
-                    value=str(row["id"]),
+                    description=(
+                        "Instrutor principal"
+                        if row["claim_role"] == "PRIMARY"
+                        else "Auxiliar"
+                    ),
+                    value=f"{row['id']}:{row['claim_role']}",
                 )
                 for row in rows[:25]
             ],
@@ -1469,18 +1472,33 @@ class ReserveClassSelect(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         actor = await require_member(interaction)
-        await get_bot(interaction).services.course_system.assign_substitute(
-            interaction.guild.id, int(self.values[0]), self.instructor_id, actor.id
+        class_id, role = self.values[0].split(":", maxsplit=1)
+        bot = get_bot(interaction)
+        result = await bot.services.course_system.claim_class_staff_role(
+            interaction.guild.id,
+            int(class_id),
+            actor.id,
+            actor.id,
+            role=role,
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.refresh_course_surfaces(interaction.guild)
+        role_label = "instrutor principal" if role == "PRIMARY" else "auxiliar"
+        message = (
+            f"Você assumiu a turma como {role_label}. Confirme sua presença no gerenciamento."
+            if result["status"] == "CLAIMED"
+            else f"Você já está registrado como {role_label} desta turma."
         )
         await interaction.response.send_message(
-            "Você assumiu a turma como instrutor reserva.", ephemeral=True
+            message, ephemeral=True
         )
 
 
 class ReserveClassView(discord.ui.View):
-    def __init__(self, rows, instructor_id: int):
+    def __init__(self, rows):
         super().__init__(timeout=300)
-        self.add_item(ReserveClassSelect(rows, instructor_id))
+        self.add_item(ReserveClassSelect(rows))
 
 
 class AuxiliaryInstructorSelect(discord.ui.Select):
@@ -2259,11 +2277,197 @@ class InstructorRegistrationView(ErrorView):
         return True
 
 
+class CourseManagementCourseSelect(discord.ui.Select):
+    """Open course management before requiring an operational class."""
+
+    def __init__(self, courses) -> None:
+        self.courses = {int(course["id"]): dict(course) for course in courses}
+        super().__init__(
+            placeholder="Selecione um curso",
+            min_values=1,
+            max_values=1,
+            custom_id="course.central.manage.select",
+            options=[
+                discord.SelectOption(
+                    label=str(course["name"])[:100],
+                    value=str(course["id"]),
+                    description="Abrir situação e ações disponíveis",
+                )
+                for course in courses[:25]
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await require_member(interaction)
+        bot = get_bot(interaction)
+        course_id = int(self.values[0])
+        course = self.courses[course_id]
+        rows = await bot.services.course_system.classes(
+            interaction.guild.id, starts_at=bot.services.course_system.clock()
+        )
+        operational = [
+            row
+            for row in rows
+            if int(row["course_id"]) == course_id
+            and (row["primary_instructor_id"] or row["auxiliary_instructor_id"])
+        ]
+        if not operational:
+            await interaction.response.edit_message(
+                content=None,
+                embed=branded_embed(
+                    bot.config.branding,
+                    title=f"Gerenciar curso • {course['name']}",
+                    description=(
+                        "**Situação:** curso ativo, sem turma operacional vinculada.\n\n"
+                        "Nenhuma ação de turma está disponível neste momento. "
+                        "Quando uma turma for criada ou receber equipe, ela aparecerá aqui."
+                    ),
+                ),
+                view=None,
+            )
+            return
+        await interaction.response.edit_message(
+            content="Selecione a turma para gerenciar:",
+            embed=None,
+            view=CourseClassManagementView(operational),
+        )
+
+
+class CourseManagementCourseView(discord.ui.View):
+    def __init__(self, courses) -> None:
+        super().__init__(timeout=300)
+        self.add_item(CourseManagementCourseSelect(courses))
+
+
+class CourseInstructorActionSelect(discord.ui.Select):
+    def __init__(self, central: CourseInstructorCentralView) -> None:
+        self.central = central
+        super().__init__(
+            placeholder="Outras ações da Central do Instrutor",
+            min_values=1,
+            max_values=1,
+            custom_id="course.central.actions.v1",
+            row=1,
+            options=[
+                discord.SelectOption(
+                    label="Escolher meus cursos",
+                    value="course.central.select_courses",
+                    description="Definir em quais cursos você pode atuar",
+                    emoji="📚",
+                ),
+                discord.SelectOption(
+                    label="Abrir curso extra",
+                    value="course.central.extra",
+                    description="Criar uma turma fora da grade regular",
+                    emoji="➕",
+                ),
+                discord.SelectOption(
+                    label="Cursos para assumir",
+                    value="course.central.assume",
+                    description="Ver vagas compatíveis para instrutor reserva",
+                    emoji="🎖️",
+                ),
+                discord.SelectOption(
+                    label="Minha disponibilidade",
+                    value="course.central.availability",
+                    description="Atualizar horários e modo reserva",
+                    emoji="🗓️",
+                ),
+                discord.SelectOption(
+                    label="Meu histórico",
+                    value="course.central.history",
+                    description="Consultar aulas, funções e horas ministradas",
+                    emoji="📜",
+                ),
+                discord.SelectOption(
+                    label="Administração da equipe",
+                    value="course.central.admin",
+                    description="Cadastro, remoção, cargos e grade semanal",
+                    emoji="⚙️",
+                ),
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        action = self.values[0]
+        if action == "course.central.admin":
+            await require_training_admin(interaction)
+            await interaction.response.send_message(
+                "Selecione uma ação administrativa da equipe de cursos:",
+                view=CourseInstructorAdminView(self.central),
+                ephemeral=True,
+            )
+            return
+        await self.central.dispatch_action(action, interaction)
+
+
+class CourseInstructorAdminActionSelect(discord.ui.Select):
+    def __init__(self, central: CourseInstructorCentralView) -> None:
+        self.central = central
+        super().__init__(
+            placeholder="Selecione uma ação administrativa",
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(
+                    label="Enviar grade semanal",
+                    value="course.central.weekly_schedule",
+                    emoji="📅",
+                ),
+                discord.SelectOption(
+                    label="Sincronizar cargos",
+                    value="course.central.sync_roles",
+                    emoji="🔄",
+                ),
+                discord.SelectOption(
+                    label="Adicionar instrutor",
+                    value="course.central.add_instructor",
+                    emoji="➕",
+                ),
+                discord.SelectOption(
+                    label="Adicionar auxiliar",
+                    value="course.central.add_auxiliary",
+                    emoji="➕",
+                ),
+                discord.SelectOption(
+                    label="Remover da equipe",
+                    value="course.central.remove_instructor",
+                    emoji="➖",
+                ),
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await require_training_admin(interaction)
+        await self.central.dispatch_action(self.values[0], interaction)
+
+
+class CourseInstructorAdminView(discord.ui.View):
+    def __init__(self, central: CourseInstructorCentralView) -> None:
+        super().__init__(timeout=300)
+        self.add_item(CourseInstructorAdminActionSelect(central))
+
+
 class CourseInstructorCentralView(discord.ui.View):
     """Single persistent instructor control surface; operations stay private."""
 
     def __init__(self):
         super().__init__(timeout=None)
+        self._action_items: dict[str, discord.ui.Item] = {}
+        for item in tuple(self.children):
+            custom_id = getattr(item, "custom_id", None)
+            if custom_id and custom_id != "course.central.manage":
+                self._action_items[custom_id] = item
+                self.remove_item(item)
+        self.add_item(CourseInstructorActionSelect(self))
+
+    async def dispatch_action(
+        self, custom_id: str, interaction: discord.Interaction
+    ) -> None:
+        action = self._action_items.get(custom_id)
+        if action is None:
+            raise NotFoundError("Ação da Central do Instrutor não encontrada.")
+        await action.callback(interaction)
 
     async def _reply(self, interaction: discord.Interaction, title: str, description: str):
         await interaction.response.send_message(
@@ -2280,19 +2484,16 @@ class CourseInstructorCentralView(discord.ui.View):
     )
     async def manage(self, interaction: discord.Interaction, _: discord.ui.Button):
         await require_member(interaction)
-        rows = await get_bot(interaction).services.course_system.classes(
-            interaction.guild.id, starts_at=get_bot(interaction).services.course_system.clock()
+        courses = await get_bot(interaction).services.course_system.instruction_courses(
+            interaction.guild.id
         )
-        own = [
-            row for row in rows if row["primary_instructor_id"] or row["auxiliary_instructor_id"]
-        ]
-        if not own:
-            await self._reply(
-                interaction, "Gerenciar curso", "Nenhuma turma operacional encontrada."
-            )
+        if not courses:
+            await self._reply(interaction, "Gerenciar curso", "Nenhum curso ativo está disponível.")
             return
         await interaction.response.send_message(
-            "Selecione a turma para gerenciar:", view=CourseClassManagementView(own), ephemeral=True
+            "Selecione o curso que deseja gerenciar:",
+            view=CourseManagementCourseView(courses),
+            ephemeral=True,
         )
 
     @discord.ui.button(
@@ -2364,41 +2565,58 @@ class CourseInstructorCentralView(discord.ui.View):
     )
     async def assume(self, interaction: discord.Interaction, _: discord.ui.Button):
         member = await require_member(interaction)
-        rows = await get_bot(interaction).services.course_system.instructors(
+        bot = get_bot(interaction)
+        rows = await bot.services.course_system.instructors(
             interaction.guild.id, active_only=True
         )
         profile = next(
-            (row for row in rows if int(row["discord_id"]) == member.id and row["reserve_mode"]),
+            (
+                row
+                for row in rows
+                if int(row["discord_id"]) == member.id and row["can_assume"]
+            ),
             None,
         )
         if not profile:
             await self._reply(
                 interaction,
                 "Cursos para assumir",
-                "Seu perfil não está configurado como instrutor reserva.",
+                "Seu perfil não está habilitado para assumir funções em cursos.",
             )
             return
         available = []
-        for row in await get_bot(interaction).services.course_system.classes(
-            interaction.guild.id, status="WAITING_INSTRUCTOR"
-        ):
-            if any(
-                int(item["id"]) == int(profile["id"])
-                for item in await get_bot(interaction).services.course_system.available_substitutes(
-                    interaction.guild.id, int(row["id"])
-                )
+        classes = await bot.services.course_system.classes(
+            interaction.guild.id, starts_at=bot.services.course_system.clock()
+        )
+        for row in classes:
+            if row["status"] not in {
+                "WAITING_INSTRUCTOR",
+                "SCHEDULED",
+                "CHANGED",
+                "POSTPONED",
+            }:
+                continue
+            for role, field, capability in (
+                ("PRIMARY", "primary_instructor_id", "can_primary"),
+                ("AUXILIARY", "auxiliary_instructor_id", "can_auxiliary"),
             ):
-                available.append(row)
+                if row[field] or not profile[capability]:
+                    continue
+                candidates = await bot.services.course_system.available_volunteers(
+                    interaction.guild.id, int(row["id"]), role=role
+                )
+                if any(int(item["id"]) == int(profile["id"]) for item in candidates):
+                    available.append({**dict(row), "claim_role": role})
         if not available:
             await self._reply(
                 interaction,
                 "Cursos para assumir",
-                "Nenhuma turma compatível está aguardando instrutor.",
+                "Nenhuma vaga compatível está disponível para você.",
             )
             return
         await interaction.response.send_message(
-            "Selecione a turma para assumir:",
-            view=ReserveClassView(available, int(profile["id"])),
+            "Selecione a função que deseja assumir:",
+            view=ReserveClassView(available),
             ephemeral=True,
         )
 
@@ -3983,14 +4201,34 @@ class TrainingCommands(commands.Cog):
         try:
             if await source_cutover_is_read_only(self.services.database, member.guild.id):
                 return
-            await self.services.course_system.sync_role_based_instructors(
-                member.guild.id,
-                self.bot.user.id if self.bot.user else 0,
-                [],
-                observed_discord_ids=[member.id],
+            profile = await self.services.database.fetchone(
+                "SELECT id FROM course_instructor_profiles WHERE guild_id=? AND discord_id=? AND active=1",
+                (member.guild.id, member.id),
             )
-        except discord.DiscordException:
+            if not profile:
+                return
+            await self.services.course_system.deactivate_instructor(
+                member.guild.id,
+                int(profile["id"]),
+                self.bot.user.id if self.bot.user else 0,
+                reason="Saída automática do servidor Discord",
+            )
+        except Exception:
+            LOGGER.exception(
+                "Falha ao remover instrutor ausente da guild %s", member.guild.id
+            )
             return
+        try:
+            await self.refresh_course_surfaces(member.guild)
+        except Exception:
+            # The transactional change already marked the persistent surfaces
+            # dirty; the refresh loop can retry after a transient Discord/API
+            # failure without reactivating the instructor.
+            LOGGER.exception(
+                "Instrutor %s removido, mas as superfícies da guild %s aguardam atualização",
+                member.id,
+                member.guild.id,
+            )
 
     @commands.Cog.listener()
     async def on_ready(self) -> None:

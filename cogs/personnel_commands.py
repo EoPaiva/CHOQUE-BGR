@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import discord
 from discord.ext import commands, tasks
 
+from choque.blacklist import BLACKLIST_ROLE_SETTING_KEY
 from choque.embeds import branded_embed
 from choque.errors import NotFoundError, PermissionDenied, ValidationError
 from choque.models import PersonnelActionType, PunishmentType
@@ -1401,6 +1402,105 @@ class PersonnelServiceView(PersonnelCategoryView):
         await cog.open_admin(interaction)
 
 
+class BlacklistRevocationConfirmView(AdminView):
+    def __init__(self, entry) -> None:
+        super().__init__(timeout=300)
+        self.discord_id = int(entry["discord_id"])
+
+    @discord.ui.button(label="Confirmar remoção", emoji="✅", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        actor = await require_admin(interaction)
+        bot = get_bot(interaction)
+        result = await bot.services.blacklist.revoke(
+            actor.guild.id,
+            self.discord_id,
+            actor_id=actor.id,
+            reason="Remoção confirmada pela Central Administrativa",
+        )
+        role_warning = ""
+        member = actor.guild.get_member(self.discord_id)
+        role_id = await bot.services.settings.get(actor.guild.id, BLACKLIST_ROLE_SETTING_KEY)
+        role = actor.guild.get_role(int(role_id)) if role_id else None
+        if member is not None and role is not None and role in member.roles:
+            try:
+                await member.remove_roles(
+                    role,
+                    reason=f"Blacklist revogada por {actor} ({actor.id})",
+                )
+            except discord.DiscordException:
+                LOGGER.exception(
+                    "Blacklist revogada, mas o cargo não pôde ser removido de %s",
+                    self.discord_id,
+                )
+                role_warning = (
+                    "\n⚠️ O registro foi revogado, mas não foi possível remover o cargo agora."
+                )
+        personnel_cog = bot.get_cog("PersonnelCommands")
+        if personnel_cog is not None:
+            try:
+                await personnel_cog.refresh_admin_panel(actor.guild)
+            except Exception:
+                LOGGER.exception("Falha ao atualizar a Central Administrativa após revogar blacklist")
+        repeated = " O registro já estava revogado." if result["already_revoked"] else ""
+        await interaction.response.edit_message(
+            content=(
+                f"✅ <@{self.discord_id}> foi removido da blacklist.{repeated}{role_warning}"
+            ),
+            embed=None,
+            view=None,
+        )
+
+    @discord.ui.button(label="Cancelar", emoji="✖️", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.edit_message(
+            content="Remoção da blacklist cancelada.", embed=None, view=None
+        )
+
+
+class BlacklistEntrySelect(discord.ui.Select):
+    def __init__(self, entries) -> None:
+        self.entries = {int(entry["discord_id"]): dict(entry) for entry in entries}
+        super().__init__(
+            placeholder="Selecione o registro da blacklist",
+            min_values=1,
+            max_values=1,
+            options=[
+                discord.SelectOption(
+                    label=str(
+                        entry["mta_nick"] or entry["discord_nick"] or entry["discord_id"]
+                    )[:100],
+                    value=str(entry["discord_id"]),
+                    description=str(entry["reason"])[:100],
+                )
+                for entry in entries[:25]
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await require_admin(interaction)
+        entry = self.entries[int(self.values[0])]
+        await interaction.response.edit_message(
+            content=None,
+            embed=branded_embed(
+                get_bot(interaction).config.branding,
+                title="Remover da Blacklist",
+                description=(
+                    f"**Membro:** <@{entry['discord_id']}>\n"
+                    f"**ID:** `{entry['discord_id']}`\n"
+                    f"**Motivo original:** {entry['reason']}\n\n"
+                    "Confirme somente após revisar o registro. O histórico será preservado."
+                ),
+            ),
+            view=BlacklistRevocationConfirmView(entry),
+        )
+
+
+class BlacklistManagementView(AdminView):
+    def __init__(self, entries) -> None:
+        super().__init__(timeout=300)
+        self.add_item(BlacklistEntrySelect(entries))
+
+
 class PersonnelDisciplineView(PersonnelCategoryView):
     @discord.ui.button(label="Gestão disciplinar", emoji="⚖️", style=discord.ButtonStyle.primary)
     async def discipline(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
@@ -1415,6 +1515,20 @@ class PersonnelDisciplineView(PersonnelCategoryView):
         if cog is None or not hasattr(cog, "open_exoneration"):
             raise NotFoundError("O fluxo de exoneração não está disponível.")
         await cog.open_exoneration(interaction)
+
+    @discord.ui.button(label="Blacklist", emoji="⛔", style=discord.ButtonStyle.secondary)
+    async def blacklist(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        entries = await get_bot(interaction).services.blacklist.active_entries(interaction.guild.id)
+        if not entries:
+            await interaction.response.send_message(
+                "Não há registros ativos na blacklist.", ephemeral=True
+            )
+            return
+        await interaction.response.send_message(
+            "Selecione quem será removido da blacklist:",
+            view=BlacklistManagementView(entries),
+            ephemeral=True,
+        )
 
 
 class PersonnelAdminView(AdminView):
@@ -1459,6 +1573,7 @@ class PersonnelAdminView(AdminView):
                 actions=(
                     "⚖️ Gestão disciplinar completa",
                     "🚪 Exonerar sem expulsar do Discord",
+                    "⛔ Gerenciar blacklist",
                 ),
             ),
             view=PersonnelDisciplineView(),

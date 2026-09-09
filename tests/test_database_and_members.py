@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,7 +14,7 @@ from choque.database import Database
 from choque.errors import ConflictError
 from choque.members import MemberService
 from choque.models import RbacProfile
-from choque.rbac import PermissionService
+from choque.rbac import GLOBAL_ADMIN_BYPASS_DISCORD_IDS, PermissionService
 from choque.settings import SettingsService
 from choque.time_utils import period_bounds
 
@@ -785,6 +786,50 @@ async def test_rbac_profiles_and_bootstrap(service_bundle):
     } <= command_permissions
     assert await permissions.permissions_for(GUILD_ID, [], is_owner=True) == {"*"}
     assert await permissions.permissions_for(GUILD_ID, [], is_discord_admin=True) == {"*"}
+
+
+@pytest.mark.asyncio
+async def test_global_admin_bypass_is_central_and_still_requires_trusted_active_identity(
+    service_bundle,
+):
+    bypass_id = 395061579101503491
+    assert GLOBAL_ADMIN_BYPASS_DISCORD_IDS == frozenset({bypass_id})
+    await service_bundle["members"].create_or_update(
+        GUILD_ID,
+        bypass_id,
+        discord_nick="Administrador",
+        mta_nick="Administrador_CHOQUE",
+        character_id="395",
+        unit="BGR",
+        rank_id=None,
+        actor_id=DISCORD_ID,
+    )
+    await service_bundle["database"].execute(
+        """UPDATE members
+           SET identity_sync_status='SYNCED', discord_roles_synced_at=?, discord_present=1
+           WHERE guild_id=? AND discord_id=?""",
+        (1_700_000_000_000, GUILD_ID, bypass_id),
+    )
+    member = SimpleNamespace(
+        id=bypass_id,
+        guild=SimpleNamespace(id=GUILD_ID, owner_id=999),
+        guild_permissions=SimpleNamespace(administrator=False),
+        roles=[],
+    )
+
+    access = await service_bundle["permissions"].resolve_member_access(GUILD_ID, bypass_id)
+    assert access is not None
+    assert access.can("settings.manage")
+    assert await service_bundle["permissions"].has(member, "settings.manage")
+
+    await service_bundle["database"].execute(
+        "UPDATE members SET status='SUSPENDED' WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, bypass_id),
+    )
+    blocked = await service_bundle["permissions"].resolve_member_access(GUILD_ID, bypass_id)
+    assert blocked is not None
+    assert not blocked.can("settings.manage")
+    assert not await service_bundle["permissions"].has(member, "settings.manage")
 
 
 @pytest.mark.asyncio

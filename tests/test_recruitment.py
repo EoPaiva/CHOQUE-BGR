@@ -295,6 +295,95 @@ async def test_discord_identity_requires_submitted_application_and_matches_decla
 
 
 @pytest.mark.asyncio
+async def test_anonymous_application_without_declared_discord_can_be_submitted_and_reviewed(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    guest_id = 1_000_000_000_000_001
+    application = await service.start_application(
+        GUILD_ID,
+        guest_id,
+        discord_username="candidato-anonimo-test",
+        discord_global_name=None,
+        discord_avatar=None,
+        candidate_nick="Candidato sem Discord",
+        bgr_id="anonymous-1842",
+        age=19,
+        idempotency_key="anonymous-without-discord-key",
+        consent_accepted=True,
+        guild_membership_verified=False,
+        anonymous_entry=True,
+    )
+    await database.execute(
+        """
+        UPDATE recruitment_application_questions
+        SET status='SUBMITTED', final_answer_json='"Resposta anônima"', submitted_at=?
+        WHERE application_id=?
+        """,
+        (recruitment_bundle["clock"](), application["id"]),
+    )
+
+    submitted = await service.submit_application(
+        GUILD_ID, guest_id, int(application["id"]), 1
+    )
+    administrative = await service.list_applications(GUILD_ID, status="SUBMITTED")
+    dossier = await service.application_dossier(GUILD_ID, int(application["id"]))
+
+    assert submitted["status"] == "SUBMITTED"
+    assert submitted["anonymous_entry"] == 1
+    assert submitted["declared_discord_id"] is None
+    assert submitted["declared_discord_username"] is None
+    assert submitted["discord_account_verified_at"] is None
+    assert submitted["verification_code"]
+    assert [row["id"] for row in administrative] == [application["id"]]
+    assert dossier["application"]["candidate_nick"] == "Candidato sem Discord"
+
+    assigned = await service.assign(GUILD_ID, int(application["id"]), ADMIN_ID, 2)
+    with pytest.raises(ConflictError, match="Vincule a identidade Discord"):
+        await service.decide(
+            GUILD_ID,
+            int(application["id"]),
+            ADMIN_ID,
+            int(assigned["version"]),
+            approved=True,
+            internal_reason="Candidato apto para ingresso",
+            candidate_message="Candidatura aprovada pelo comando.",
+        )
+
+    linked_discord_id = CANDIDATE_ID + 99
+    linked = await service.link_application_identity(
+        GUILD_ID,
+        int(application["id"]),
+        ADMIN_ID,
+        linked_discord_id,
+        expected_version=int(assigned["version"]),
+        discord_username="candidato-confirmado",
+    )
+    approved = await service.decide(
+        GUILD_ID,
+        int(application["id"]),
+        ADMIN_ID,
+        int(linked["version"]),
+        approved=True,
+        internal_reason="Candidato apto para ingresso",
+        candidate_message="Candidatura aprovada pelo comando.",
+    )
+    member = await database.fetchone(
+        "SELECT discord_id FROM members WHERE origin_recruitment_application_id=?",
+        (application["id"],),
+    )
+    guest_member = await database.fetchone(
+        "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, guest_id),
+    )
+
+    assert approved["status"] == "APPROVED"
+    assert int(member["discord_id"]) == linked_discord_id
+    assert guest_member is None
+
+
+@pytest.mark.asyncio
 async def test_practical_assessment_is_scored_and_keeps_human_decision(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]

@@ -2892,6 +2892,10 @@ class RecruitmentService:
             if application["status"] not in {"UNDER_REVIEW", "INTERVIEW_COMPLETED", "FINAL_REVIEW"}:
                 raise ConflictError("A candidatura não está em decisão final.")
             if approved:
+                if int(application["anonymous_entry"] or 0):
+                    raise ConflictError(
+                        "Vincule a identidade Discord administrativamente antes de aprovar o ingresso."
+                    )
                 critical_cursor = await connection.execute(
                     """
                     SELECT

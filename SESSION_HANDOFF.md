@@ -1,5 +1,26 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — simplificação, cursos e candidatura pública — 2026-09-09
+
+- Trabalho isolado na branch `Desenvolvimento`, iniciado da base limpa `1ef700c6`; o checkout
+  original `CHOQUE-BGR` permaneceu intocado. O topo do Git após este checkpoint é o corte a usar.
+- `Gerenciar Curso` abre pelo catálogo mesmo sem turma; saída da guild desativa instrutor e atualiza
+  superfícies; a Central do Instrutor foi reduzida a uma ação principal e um seletor contextual.
+- Vagas principal/auxiliar podem ser assumidas por perfil habilitado com transação e CAS; corrida
+  simultânea tem um vencedor e a função pode ser liberada pelo próprio responsável.
+- O bypass de `395061579101503491` foi centralizado no RBAC, sem vencer identidade ausente,
+  suspensão/desligamento nem a proibição de atuar como equipe de curso.
+- Blacklist ganhou revogação transacional, confirmação, idempotência, preservação histórica e
+  remoção do cargo atual quando possível.
+- Recrutamento público não exige sessão, OAuth ou Discord ID. O commit `3da71a5` foi a origem da
+  regressão. O cookie guest assinado mantém a posse da ficha; a candidatura chega ao administrativo,
+  mas a aprovação de ingresso exige vínculo Discord feito pelo Comando para não criar membro falso.
+- Evidência até o checkpoint: 44 testes de cursos/treinamento, 89 de recrutamento/API e 130 Web;
+  typecheck, ESLint e Ruff focados aprovados. Conferir os gates finais no topo do histórico/diff.
+- Nenhum deploy, migration em produção, chamada ao Discord real, merge ou push foi executado.
+- Próxima ação: cenários restantes de blacklist (cancelar/inexistente), expiração/acesso direto da
+  candidatura e inventário seguro do legado conforme `docs/CHOQUE_SIMPLIFICATION_EXECPLAN.md`.
+
 ## Checkpoint operacional — API recuperada, corte parcial — 2026-09-02
 
 - Main8291f95 (PR36, hotfix95fdc55) publicado na Discloud após CI aprovado; schema85

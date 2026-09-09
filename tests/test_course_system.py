@@ -6,7 +6,7 @@ import json
 import pytest
 
 from choque.course_system import CourseManagementService
-from choque.errors import PermissionDenied
+from choque.errors import ConflictError, PermissionDenied
 
 
 async def test_course_system_generates_recurring_class_and_waitlist(service_bundle):
@@ -275,6 +275,97 @@ async def test_course_invitation_assignment_is_habilitated_and_single_winner(ser
     )
     assert repeated["status"] == "ACCEPTED"
     assert await courses.create_next_staff_invitation(123, class_id, role="PRIMARY") is None
+
+
+async def test_concurrent_self_service_primary_claim_has_one_winner(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        123, 456, internal_code="assumir-principal", name="Assumir Principal"
+    )
+    first = await courses.upsert_instructor(
+        123, 456, discord_id=791, display_name="Primeiro"
+    )
+    second = await courses.upsert_instructor(
+        123, 456, discord_id=792, display_name="Segundo"
+    )
+    for profile in (first, second):
+        await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 86_400_000,
+        capacity=10,
+    )
+
+    results = await asyncio.gather(
+        courses.claim_class_staff_role(123, cls["id"], 791, 791, role="PRIMARY"),
+        courses.claim_class_staff_role(123, cls["id"], 792, 792, role="PRIMARY"),
+        return_exceptions=True,
+    )
+    stored = await service_bundle["database"].fetchone(
+        "SELECT primary_instructor_id FROM course_classes WHERE id=?", (cls["id"],)
+    )
+    histories = await service_bundle["database"].fetchone(
+        "SELECT COUNT(*) AS total FROM course_class_history WHERE class_id=? AND action='STAFF_ROLE_CLAIMED'",
+        (cls["id"],),
+    )
+
+    assert sum(isinstance(result, dict) for result in results) == 1
+    assert sum(isinstance(result, ConflictError) for result in results) == 1
+    assert int(stored["primary_instructor_id"]) in {int(first["id"]), int(second["id"])}
+    assert int(histories["total"]) == 1
+
+
+async def test_concurrent_auxiliary_claim_can_be_released_by_the_owner(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        123, 456, internal_code="assumir-auxiliar", name="Assumir Auxiliar"
+    )
+    primary = await courses.upsert_instructor(
+        123, 456, discord_id=793, display_name="Principal"
+    )
+    first = await courses.upsert_instructor(
+        123, 456, discord_id=794, display_name="Auxiliar Um"
+    )
+    second = await courses.upsert_instructor(
+        123, 456, discord_id=795, display_name="Auxiliar Dois"
+    )
+    for profile in (primary, first, second):
+        await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 86_400_000,
+        capacity=10,
+        primary_instructor_id=primary["id"],
+    )
+
+    results = await asyncio.gather(
+        courses.claim_class_staff_role(123, cls["id"], 794, 794, role="AUXILIARY"),
+        courses.claim_class_staff_role(123, cls["id"], 795, 795, role="AUXILIARY"),
+        return_exceptions=True,
+    )
+    winner = next(result for result in results if isinstance(result, dict))
+    winner_discord_id = 794 if winner["instructor_id"] == first["id"] else 795
+    await courses.confirm_instructor(
+        123, cls["id"], winner_discord_id, role="AUXILIARY", available=False,
+        reason="Auxiliar liberou a própria função",
+    )
+    stored = await service_bundle["database"].fetchone(
+        "SELECT auxiliary_instructor_id FROM course_classes WHERE id=?", (cls["id"],)
+    )
+    auxiliaries = await courses.class_auxiliaries(123, cls["id"])
+
+    assert sum(isinstance(result, dict) for result in results) == 1
+    assert sum(isinstance(result, ConflictError) for result in results) == 1
+    assert stored["auxiliary_instructor_id"] is None
+    assert auxiliaries == []
 
 
 async def test_unallocated_instructor_can_be_invited_and_accept_primary(service_bundle):

@@ -86,28 +86,30 @@ P0 identidade OAuth comprovada
   -> revisão independente + rollout
 ```
 
-### ADR a produzir no primeiro corte funcional
+### ADR de identidade revisado
 
-Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
+`docs/adr/011-recruitment-discord-identity.md` registra a decisão vigente:
 
-- opção rejeitada: ID Discord digitado + cookie assinado;
-- opção escolhida: Auth.js Discord OAuth reutilizado para candidatos e administradores, com
-  autorização administrativa ainda revalidada separadamente;
-- compatibilidade com candidaturas ativas e cookies guest;
-- reconciliação segura apenas quando o Discord ID comprovado coincide;
-- ausência de exigência automática de membership na guild;
-- rollback e revogação dos cookies guest não comprovados.
+- opções rejeitadas: Discord ID autodeclarado como prova e OAuth obrigatório para candidatura;
+- opção escolhida: cookie guest opaco e assinado para posse da ficha pública, mantendo Auth.js
+  Discord para administração;
+- candidatura, revisão e envio permitidos sem Discord; vínculo administrativo exigido somente
+  antes da aprovação que cria o membro e aciona integrações Discord;
+- compatibilidade com candidaturas antigas e sessões OAuth existentes;
+- rollback sem apagar cookies, candidaturas ou histórico.
 
 ## Fases e critérios de aceite
 
-### P0 — identidade Discord e compatibilidade
+### P0 — identidade da candidatura e compatibilidade
 
-- [ ] Reproduzir por teste a criação de identidade arbitrária atual.
-- [ ] Fazer o início/retomada usar o Discord ID retornado pelo OAuth, sem campo editável de ID ou
-  username como autoridade.
-- [ ] Separar `account_ownership_verified_at` de `guild_membership_verified_at` no contrato e na
-  persistência; nunca gravar membership como verificada sem evidência.
-- [ ] Preservar candidatura ativa somente quando a identidade comprovada corresponder ao dono.
+- [x] Reproduzir por teste a regressão que obrigava OAuth.
+- [x] Fazer início/retomada sem sessão usar identidade guest aleatória e assinada, sem campo
+  editável de Discord ID ou username como autoridade.
+- [x] Manter `discord_account_verified_at` e `guild_membership_verified_at` nulos para guest;
+  nunca gravar account ownership ou membership sem evidência.
+- [x] Preservar candidatura ativa somente quando a sessão ou o cookie assinado corresponder ao
+  dono técnico da ficha.
+- [x] Impedir que a identidade guest seja promovida a membro Discord durante a aprovação.
 - [ ] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
 - [ ] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
 - [ ] Revisão de segurança independente antes do merge.
@@ -227,7 +229,7 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 - [x] Auditoria profunda dos dois prompts e do código atual.
 - [x] Identificação das lacunas públicas, administrativas, visuais e de segurança.
 - [x] Ordem de retomada e critérios completos persistidos neste ExecPlan.
-- [x] P0 identidade OAuth no início de novas candidaturas; compatibilidade guest preservada.
+- [x] P0 revisado: candidatura sem OAuth obrigatório, posse guest assinada e aprovação protegida.
 - [x] Primeiro corte P1: landing factual, etapa dedicada de requisitos e trilho acessível de cinco
   etapas implementados e validados localmente em Chromium/Firefox, desktop/mobile.
 - [x] Segundo corte P1: revisão read-only, confirmação explícita e tela de envio separada, com
@@ -236,5 +238,5 @@ Documentar em `docs/adr/011-recruitment-discord-account-ownership.md`:
 ## Próxima ação exata
 
 Próximo: endurecer autosave/retomada, implementar navegação anterior conforme `allow_back` e
-concluir a revisão de segurança do corte OAuth. Smoke humano OAuth continua obrigatório antes de
-marcar o rollout como encerrado.
+concluir a revisão de segurança da posse guest. Smoke humano do fluxo público sem sessão continua
+obrigatório antes de marcar qualquer rollout como encerrado.

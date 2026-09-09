@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => {
     redirect: vi.fn((location: string) => {
       throw new Error(`REDIRECT:${location}`);
     }),
+    guestIdentity: vi.fn(),
     revalidatePath: vi.fn(),
+    setGuestIdentity: vi.fn(),
     sessionIdentity: vi.fn(),
   };
 });
@@ -29,6 +31,8 @@ vi.mock("@/lib/api", () => ({
 }));
 vi.mock("@/lib/identity", () => ({
   getDiscordSessionIdentity: mocks.sessionIdentity,
+  getRecruitmentGuestIdentity: mocks.guestIdentity,
+  setRecruitmentGuestIdentity: mocks.setGuestIdentity,
 }));
 
 import { startRecruitmentApplication } from "./actions";
@@ -46,6 +50,17 @@ describe("candidate recruitment start", () => {
   beforeEach(() => {
     mocks.candidateFetch.mockReset();
     mocks.redirect.mockClear();
+    mocks.guestIdentity.mockReset();
+    mocks.guestIdentity.mockResolvedValue(null);
+    mocks.setGuestIdentity.mockReset();
+    mocks.setGuestIdentity.mockResolvedValue({
+      discordId: "1000000000000002",
+      sessionIssuedAt: 1_700_000_001,
+      guildVerified: false,
+      username: "candidato-anonimo-new",
+      globalName: null,
+      avatar: null,
+    });
     mocks.sessionIdentity.mockReset();
     mocks.sessionIdentity.mockResolvedValue({
       discordId: "123456789012345678",
@@ -66,16 +81,56 @@ describe("candidate recruitment start", () => {
     const body = mocks.candidateFetch.mock.calls[0][1].body as string;
     expect(body).not.toContain("declared_discord_id");
     expect(body).not.toContain("declared_discord_username");
-    expect(body).not.toContain("anonymous_entry");
-    expect(mocks.candidateFetch.mock.calls[0][2]).toBeUndefined();
+    expect(JSON.parse(body)).toMatchObject({ anonymous_entry: false });
+    expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({
+      identity: expect.objectContaining({ discordId: "123456789012345678" }),
+    });
+    expect(mocks.setGuestIdentity).not.toHaveBeenCalled();
   });
 
-  it("redirects to OAuth when no Discord session exists", async () => {
+  it("creates a signed guest identity and starts without Discord OAuth", async () => {
     mocks.sessionIdentity.mockResolvedValue(null);
+    mocks.candidateFetch.mockResolvedValue({ application_id: 1 });
+
     await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
-      "REDIRECT:/login?returnTo=%2Frecrutamento",
+      "REDIRECT:/recrutamento/requisitos",
     );
-    expect(mocks.candidateFetch).not.toHaveBeenCalled();
+    expect(mocks.setGuestIdentity).toHaveBeenCalledOnce();
+    expect(mocks.candidateFetch).toHaveBeenCalledOnce();
+    expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({
+      identity: expect.objectContaining({
+        discordId: "1000000000000002",
+        username: "candidato-anonimo-new",
+      }),
+    });
+    expect(JSON.parse(mocks.candidateFetch.mock.calls[0][1].body as string)).toMatchObject({
+      anonymous_entry: true,
+    });
+  });
+
+  it("reuses an existing guest identity instead of losing application ownership", async () => {
+    mocks.sessionIdentity.mockResolvedValue(null);
+    mocks.guestIdentity.mockResolvedValue({
+      discordId: "1000000000000001",
+      sessionIssuedAt: 1_700_000_000,
+      guildVerified: false,
+      username: "candidato-anonimo-existing",
+      globalName: null,
+      avatar: null,
+    });
+    mocks.candidateFetch.mockResolvedValue({ application_id: 1 });
+
+    await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
+      "REDIRECT:/recrutamento/requisitos",
+    );
+
+    expect(mocks.setGuestIdentity).not.toHaveBeenCalled();
+    expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({
+      identity: expect.objectContaining({ discordId: "1000000000000001" }),
+    });
+    expect(JSON.parse(mocks.candidateFetch.mock.calls[0][1].body as string)).toMatchObject({
+      anonymous_entry: true,
+    });
   });
 
   it("returns a cooldown conflict to the landing page instead of React error 441", async () => {

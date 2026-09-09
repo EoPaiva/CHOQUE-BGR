@@ -1,26 +1,46 @@
-# ADR 011 — Identidade Discord no recrutamento público
+# ADR 011 — Identidade no recrutamento público
 
-## Decisão
+## Decisão atual
 
-Novas candidaturas públicas exigem Discord OAuth pelo Auth.js. O ID e o nome retornados pela
-conta autenticada são a única identidade usada para iniciar, retomar e enviar a candidatura;
-campos editáveis não podem substituir essa prova. Membership na guild permanece fato separado:
-OAuth prova posse da conta, enquanto o backend só marca presença quando há evidência Discord.
+Uma nova candidatura pública não exige login, vínculo, ID manual ou OAuth Discord. Ao iniciar a
+ficha sem sessão, o servidor cria uma identidade técnica aleatória em cookie `httpOnly`, assinado
+por HMAC, com expiração de 30 dias. Essa identidade serve exclusivamente para autoria e retomada
+da candidatura; ela não representa uma conta Discord nem concede acesso administrativo.
 
-Candidaturas legadas anônimas continuam consultáveis e podem concluir o vínculo pelo fluxo
-existente de protocolo, código de uso único e conferência do ID declarado. Esse caminho é
-compatibilidade, não autoridade para novas fichas.
+O registro permanece explicitamente anônimo (`anonymous_entry=1`), sem Discord declarado e sem
+marcação de conta ou presença verificadas. O candidato pode concluir Identificação, Requisitos,
+Avaliação, Revisão e Envio nesse estado. A fila e o dossiê administrativos aceitam a ficha
+normalmente. Para aprovar o ingresso no efetivo e executar integrações de cargos/notificações, o
+Comando deve vincular administrativamente uma conta Discord real. Reprovação e análise não exigem
+esse vínculo.
+
+OAuth/Auth.js continua sendo a autoridade das áreas administrativas e permanece opcional no
+recrutamento. Quando já existe sessão Discord, a candidatura mantém o vínculo comprovado e o
+comportamento histórico.
 
 ## Motivos
 
-- Impede impersonação por ID/username digitados ou cookie guest.
-- Reutiliza OAuth já configurado para candidatos e administradores, com sessão curta.
-- Mantém posse da conta separada de membership na guild.
-- Preserva auditoria e permite concluir candidaturas antigas sem apagar histórico.
+- Cumpre o fluxo público sem criar barreira externa antes do envio.
+- Impede que ID ou nome digitados sejam tratados como prova de identidade.
+- Mantém a posse da ficha vinculada a um token não forjável, sem expô-lo ao JavaScript.
+- Evita projetar o identificador técnico anônimo como membro real do Discord.
+- Preserva candidaturas antigas e integrações legítimas do bot, dos cargos e do painel.
+
+## Regressão e prevenção
+
+O commit `3da71a5` (`fix: require Discord OAuth for new recruitment applications`) substituiu
+intencionalmente a criação da identidade guest por um redirecionamento obrigatório ao login e
+reintroduziu o bloco visual de OAuth. Não foi causado por migration, cache, feature flag ou
+fallback de ambiente.
+
+A prevenção é comportamental: testes da Server Action exigem criação/reuso do cookie guest sem
+redirecionar ao OAuth; testes da landing exigem o formulário público sem sessão; e teste de domínio
+garante envio e visibilidade administrativa sem Discord, bloqueando apenas a aprovação enquanto a
+identidade real ainda não tiver sido vinculada pelo Comando.
 
 ## Compatibilidade e reversão
 
-Os campos declarados e o nonce de confirmação são aditivos. Candidaturas legadas continuam
-consultáveis; novas ações usam sessão OAuth. Cookie guest incompatível não é autoridade e não
-apaga candidatura ou histórico. Se o OAuth estiver indisponível, o portal bloqueia o início e
-orienta o login; não cria identidade técnica nova.
+Os campos e índices atuais são preservados. O `discord_id` técnico continua sendo uma chave interna
+de propriedade para evitar uma migration destrutiva; `anonymous_entry=1` e os campos de verificação
+nulos distinguem inequivocamente esse valor de uma conta Discord. Candidaturas antigas com conta
+associada continuam válidas. Reverter a interface não apaga candidaturas, cookies ou histórico.

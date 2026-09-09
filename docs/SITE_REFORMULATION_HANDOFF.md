@@ -48,9 +48,9 @@ Arquivos do primeiro corte:
 | Item | Estado | Evidência atual | Trabalho restante |
 | --- | --- | --- | --- |
 | Identidade visual pública | CONCLUÍDO | Landing militar escura, brasão, tipografia e CTA existem | Preservar por baseline visual |
-| Posse da conta Discord | IMPLEMENTADO/P0 | Novas fichas exigem sessão Auth.js; ID/username removidos do formulário | Revisão independente e smoke OAuth |
-| Posse x membership | PARCIAL/P0 | Sessão carrega `guildVerified` separado da posse; backend mantém campos distintos | Validar conta fora da guild e contrato final |
-| Compatibilidade de candidaturas ativas | PARCIAL/P0 | Sessão OAuth retoma pela mesma conta; cookie guest só atende legado | Testar conta trocada sem apagar histórico |
+| Posse da candidatura | IMPLEMENTADO/P0 | Novas fichas sem sessão usam cookie guest aleatório, `httpOnly` e assinado; ID/username Discord não são solicitados | Revisão independente e smoke público |
+| Posse x membership | IMPLEMENTADO/P0 | Guest mantém verificação de conta e guild nulas; sessão OAuth preserva `guildVerified` separado | Validar expiração e conta fora da guild |
+| Compatibilidade de candidaturas ativas | IMPLEMENTADO/P0 | Sessão OAuth e cookie guest continuam retomando suas respectivas fichas sem troca de dono | Testar cookie expirado sem apagar histórico |
 | Requisitos como etapa própria | PENDENTE | Requisitos aparecem comprimidos no hero | Checklist e mínimo de idade vindo da campanha |
 | Dados reais da campanha | PARCIAL | Status é real; contagem/duração têm valores fixos | DTO factual ou remoção dos números não comprovados |
 | Stepper completo | PENDENTE | Avaliação só mostra posição da questão | Identificação, Requisitos, Avaliação, Revisão, Envio |
@@ -63,7 +63,7 @@ Arquivos do primeiro corte:
 | Revisão de respostas | CONCLUÍDO/P1 | Rota read-only contém identificação, requisitos e todas as respostas | Smoke OAuth humano antes do rollout |
 | Confirmação final | CONCLUÍDO/P1 | Aceite explícito e envio irreversível em componente separado | Smoke OAuth humano antes do rollout |
 | Tela de sucesso | CONCLUÍDO/P1 | Estado persistido, protocolo, data, próxima etapa e CTAs | Smoke OAuth humano antes do rollout |
-| Retomada em outro dispositivo | PARCIAL | Sessão OAuth permite retomada pela mesma conta; legados usam guest compatível | Testar conta trocada e candidatura ativa |
+| Retomada em outro dispositivo | LIMITADA/EXPLÍCITA | Guest retoma no mesmo navegador; protocolo permanece visível, mas não concede posse sozinho | Definir recuperação segura sem reintroduzir OAuth obrigatório |
 | Status/timeline | PARCIAL | Estados reais e stepper básico existem | Linguagem pública, próxima etapa e semântica `aria-current` |
 | Mobile público | PARCIAL | 390 px e overflow básico testados | 320/tablet/ultrawide/zoom/safe-area |
 

@@ -9,6 +9,7 @@ import pytest
 
 import cogs.training_commands as training_commands
 from choque.config import Branding
+from choque.course_system import CourseManagementService
 from choque.errors import ConflictError
 from cogs.training_commands import (
     CourseInstructorAdminView,
@@ -79,6 +80,105 @@ async def test_instructor_admin_actions_are_shown_only_after_permission_check(mo
         "course.central.add_auxiliary",
         "course.central.remove_instructor",
     }
+
+
+def _class_management_row(*, status: str = "SCHEDULED") -> dict[str, object]:
+    return {
+        "id": 801,
+        "course_id": 71,
+        "course_name": "Operador de Choque",
+        "status": status,
+        "version": 4,
+        "primary_instructor_id": 31,
+        "primary_instructor_discord_id": 321,
+        "auxiliary_instructor_id": 32,
+        "auxiliary_instructor_discord_id": 322,
+        "auxiliary_instructor_discord_ids": "322",
+    }
+
+
+def test_class_actions_are_one_contextual_select_by_state_and_actor():
+    scheduled = training_commands.CourseClassActionsView(
+        801,
+        class_row=_class_management_row(),
+        actor_discord_id=321,
+        is_admin=False,
+    )
+    assert isinstance(scheduled, training_commands.ErrorView)
+    assert len(scheduled.children) == 1
+    scheduled_values = {option.value for option in scheduled.children[0].options}
+    assert "course.class.start" in scheduled_values
+    assert "course.class.finish" not in scheduled_values
+    assert "course.class.confirm_presence" in scheduled_values
+    assert "release:PRIMARY:321" in scheduled_values
+
+    active = training_commands.CourseClassActionsView(
+        801,
+        class_row=_class_management_row(status="IN_PROGRESS"),
+        actor_discord_id=321,
+        is_admin=False,
+    )
+    active_values = {option.value for option in active.children[0].options}
+    assert active_values == {
+        "course.class.finish",
+        "course.class.approve_present",
+        "course.class.release_entry",
+        "course.class.view_candidates",
+    }
+
+
+@pytest.mark.asyncio
+async def test_class_action_select_reuses_existing_handler():
+    view = training_commands.CourseClassActionsView(
+        801,
+        class_row=_class_management_row(),
+        actor_discord_id=321,
+        is_admin=False,
+    )
+    handler = AsyncMock()
+    view._action_items["course.class.start"].callback = handler
+    select = view.children[0]
+    select._values = ["course.class.start"]
+    interaction = SimpleNamespace()
+
+    await select.callback(interaction)
+
+    handler.assert_awaited_once_with(interaction)
+
+
+@pytest.mark.asyncio
+async def test_course_view_reports_controlled_conflict_instead_of_timing_out():
+    view = training_commands.CourseClassActionsView(
+        801,
+        class_row=_class_management_row(),
+        actor_discord_id=321,
+        is_admin=False,
+    )
+    response = SimpleNamespace(is_done=lambda: False, send_message=AsyncMock())
+    interaction = SimpleNamespace(response=response, followup=SimpleNamespace(send=AsyncMock()))
+
+    await view.on_error(
+        interaction,
+        ConflictError("A turma foi alterada por outra pessoa."),
+        view.children[0],
+    )
+
+    response.send_message.assert_awaited_once_with(
+        "❌ A turma foi alterada por outra pessoa.", ephemeral=True
+    )
+    interaction.followup.send.assert_not_awaited()
+
+
+def test_class_management_select_never_lists_terminal_classes():
+    rows = [
+        _class_management_row(),
+        {**_class_management_row(status="COMPLETED"), "id": 802},
+        {**_class_management_row(status="CANCELLED"), "id": 803},
+    ]
+    view = training_commands.CourseClassManagementView(rows)
+
+    assert isinstance(view, training_commands.ErrorView)
+    assert [option.value for option in view.children[0].options] == ["801"]
 
 
 @pytest.mark.asyncio
@@ -193,8 +293,7 @@ async def test_manage_course_opens_active_catalog_without_operational_class(monk
 async def test_manage_course_selection_explains_when_course_has_no_operational_class(monkeypatch):
     courses = [{"id": 71, "name": "Operador de Choque", "enrollment_status": "OPEN"}]
     course_system = SimpleNamespace(
-        classes=AsyncMock(return_value=[]),
-        clock=lambda: 1_700_000_000_000,
+        manageable_classes=AsyncMock(return_value=[]),
         instruction_courses=AsyncMock(return_value=courses),
     )
     bot = SimpleNamespace(
@@ -211,7 +310,7 @@ async def test_manage_course_selection_explains_when_course_has_no_operational_c
 
     await course_select.callback(interaction)
 
-    course_system.classes.assert_awaited_once_with(123, starts_at=1_700_000_000_000)
+    course_system.manageable_classes.assert_awaited_once_with(123, course_id=71)
     call = response.edit_message.await_args
     assert call.kwargs["view"] is None
     assert "curso ativo, sem turma operacional vinculada" in call.kwargs["embed"].description
@@ -240,8 +339,7 @@ async def test_manage_course_selection_keeps_operational_class_actions(monkeypat
         },
     ]
     course_system = SimpleNamespace(
-        classes=AsyncMock(return_value=classes),
-        clock=lambda: 1_700_000_000_000,
+        manageable_classes=AsyncMock(return_value=classes[:1]),
     )
     bot = SimpleNamespace(services=SimpleNamespace(course_system=course_system))
     monkeypatch.setattr(training_commands, "require_member", AsyncMock())
@@ -287,6 +385,213 @@ async def test_member_leave_deactivates_manual_instructor_and_refreshes_surfaces
         reason="Saída automática do servidor Discord",
     )
     cog.refresh_course_surfaces.assert_awaited_once_with(member.guild)
+
+
+@pytest.mark.asyncio
+async def test_member_leave_ignores_non_instructor_and_is_idempotent(monkeypatch):
+    monkeypatch.setattr(
+        training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
+    )
+    database = SimpleNamespace(fetchone=AsyncMock(return_value=None))
+    course_system = SimpleNamespace(deactivate_instructor=AsyncMock())
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(check_mode=False, user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(database=database, course_system=course_system),
+        refresh_course_surfaces=AsyncMock(),
+    )
+    member = SimpleNamespace(id=321, guild=SimpleNamespace(id=123))
+
+    await TrainingCommands.on_member_remove(cog, member)
+    await TrainingCommands.on_member_remove(cog, member)
+
+    assert database.fetchone.await_count == 2
+    course_system.deactivate_instructor.assert_not_awaited()
+    cog.refresh_course_surfaces.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_instructor_roster_reconciliation_retries_after_transient_failure():
+    message = SimpleNamespace(id=701)
+    publish = AsyncMock(side_effect=[RuntimeError("Discord indisponível"), message])
+    cog = SimpleNamespace(publish_instructor_roster_panel=publish)
+    guild = SimpleNamespace(id=123)
+
+    first = await TrainingCommands.reconcile_instructor_roster(cog, guild)
+    second = await TrainingCommands.reconcile_instructor_roster(cog, guild)
+
+    assert first is False
+    assert second is True
+    assert publish.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_instructor_roster_recreates_deleted_message_and_persists_new_id(monkeypatch):
+    class MissingMessage(Exception):
+        pass
+
+    class FakeTextChannel:
+        def __init__(self) -> None:
+            self.id = 700
+            self.fetch_message = AsyncMock(side_effect=MissingMessage())
+            self.send = AsyncMock(return_value=SimpleNamespace(id=702))
+
+        def history(self, *, limit: int):
+            async def empty_history():
+                if False:
+                    yield None
+
+            return empty_history()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    monkeypatch.setattr(training_commands.discord, "NotFound", MissingMessage)
+    channel = FakeTextChannel()
+
+    async def get_setting(_guild_id, key, default=None):
+        if key == "course_instructor_roster_channel_id":
+            return channel.id
+        if key == "course_instructor_roster_message_id":
+            return 701
+        return default
+
+    settings = SimpleNamespace(get=AsyncMock(side_effect=get_setting), set=AsyncMock())
+    services = SimpleNamespace(
+        settings=settings,
+        database=SimpleNamespace(fetchall=AsyncMock(return_value=[])),
+    )
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+    )
+    cog = SimpleNamespace(services=services, bot=bot)
+    guild = SimpleNamespace(id=123, get_channel=lambda _channel_id: channel)
+
+    recreated = await TrainingCommands.publish_instructor_roster_panel(cog, guild)
+
+    assert recreated.id == 702
+    channel.fetch_message.assert_awaited_once_with(701)
+    channel.send.assert_awaited_once()
+    assert any(
+        call.args[:4] == (123, "course_instructor_roster_message_id", 702, 900)
+        for call in settings.set.await_args_list
+    )
+
+
+@pytest.mark.asyncio
+async def test_operational_course_message_retries_after_failure():
+    row = {"id": 801, "status": "SCHEDULED", "message_id": 701}
+    publisher = AsyncMock(side_effect=[RuntimeError("API indisponível"), SimpleNamespace(id=702)])
+    cog = SimpleNamespace(
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(classes=AsyncMock(return_value=[row]))
+        ),
+        publish_course_class_message=publisher,
+    )
+    guild = SimpleNamespace(id=123)
+
+    first = await TrainingCommands.reconcile_course_class_messages(cog, guild)
+    second = await TrainingCommands.reconcile_course_class_messages(cog, guild)
+
+    assert first == []
+    assert second == [801]
+    assert publisher.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_operational_course_message_is_persistent_recreated_and_terminally_closed(
+    service_bundle, monkeypatch
+):
+    class MissingMessage(Exception):
+        pass
+
+    class FakeTextChannel:
+        def __init__(self) -> None:
+            self.id = 7_100
+            self.message = SimpleNamespace(id=7_102, edit=AsyncMock())
+            self.fetch_message = AsyncMock(side_effect=MissingMessage())
+            self.send = AsyncMock(return_value=self.message)
+
+        def history(self, *, limit: int):
+            async def empty_history():
+                if False:
+                    yield None
+
+            return empty_history()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    monkeypatch.setattr(training_commands.discord, "NotFound", MissingMessage)
+    channel = FakeTextChannel()
+    training = service_bundle["training"]
+    imported = await import_course(service_bundle)
+    course_id = int(imported["course_id"])
+    course_system = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    primary = await course_system.upsert_instructor(
+        GUILD_ID, 900, discord_id=7_101, display_name="Instrutor"
+    )
+    auxiliary = await course_system.upsert_instructor(
+        GUILD_ID, 900, discord_id=7_103, display_name="Auxiliar"
+    )
+    for profile in (primary, auxiliary):
+        await course_system.set_instructor_habilitation(GUILD_ID, 900, profile["id"], course_id)
+    cls = await course_system.create_extra_class(
+        GUILD_ID,
+        900,
+        course_id=course_id,
+        scheduled_at=service_bundle["clock"]() + DAY_MS,
+        capacity=10,
+        primary_instructor_id=primary["id"],
+        auxiliary_instructor_id=auxiliary["id"],
+        channel_id=channel.id,
+    )
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            training=training,
+            database=service_bundle["database"],
+            course_system=course_system,
+        ),
+    )
+    cog = SimpleNamespace(bot=bot, services=bot.services)
+    guild = SimpleNamespace(id=GUILD_ID, get_channel=lambda _channel_id: channel)
+
+    recreated = await TrainingCommands.publish_course_class_message(cog, guild, cls["id"])
+
+    assert recreated.id == 7_102
+    sent = channel.send.await_args.kwargs
+    assert next(field for field in sent["embed"].fields if field.name == "Responsável").value == (
+        "<@7101>"
+    )
+    assert next(field for field in sent["embed"].fields if field.name == "Auxiliar(es)").value == (
+        "<@7103>"
+    )
+    assert (
+        "Agendado"
+        in next(field for field in sent["embed"].fields if field.name == "Situação").value
+    )
+    assert isinstance(sent["view"], training_commands.CourseClassEnrollmentView)
+    assert sent["view"].timeout is None
+    assert [item.custom_id for item in sent["view"].children] == [
+        f"course.class.enroll.{cls['id']}",
+        f"course.class.manage.{cls['id']}",
+    ]
+    stored = await service_bundle["database"].fetchone(
+        "SELECT channel_id,message_id FROM course_classes WHERE id=?", (cls["id"],)
+    )
+    assert dict(stored) == {"channel_id": channel.id, "message_id": 7_102}
+
+    await course_system.start_class(GUILD_ID, cls["id"], 900, [])
+    await course_system.finish_class(GUILD_ID, cls["id"], 900)
+    channel.fetch_message = AsyncMock(return_value=channel.message)
+    await TrainingCommands.publish_course_class_message(cog, guild, cls["id"])
+
+    terminal = channel.message.edit.await_args.kwargs
+    assert terminal["view"] is None
+    assert (
+        "Concluído"
+        in next(field for field in terminal["embed"].fields if field.name == "Situação").value
+    )
 
 
 async def create_event(service_bundle, *, capacity: int = 20, name: str = "Treinamento de Choque"):
@@ -465,9 +770,7 @@ async def test_training_completion_queues_exactly_one_course_role_sync(service_b
 
     await training.complete_training(GUILD_ID, event_id, actor_id=900)
 
-    changes = await database.fetchall(
-        "SELECT * FROM qualification_changes WHERE source='TRAINING'"
-    )
+    changes = await database.fetchall("SELECT * FROM qualification_changes WHERE source='TRAINING'")
     outbox = await database.fetchall(
         "SELECT * FROM web_action_outbox WHERE action_type='QUALIFICATION_SYNC'"
     )
@@ -548,9 +851,7 @@ async def test_course_application_checks_roles_and_pending_duplicate(service_bun
     await import_course(service_bundle)
     with pytest.raises(ConflictError, match="requisitos de cargo"):
         await training.apply_to_course(GUILD_ID, DISCORD_ID, "abordagem_basica", [])
-    applied = await training.apply_to_course(
-        GUILD_ID, DISCORD_ID, "abordagem_basica", [111]
-    )
+    applied = await training.apply_to_course(GUILD_ID, DISCORD_ID, "abordagem_basica", [111])
     assert applied["status"] == "PENDING"
     with pytest.raises(ConflictError, match="solicitação pendente"):
         await training.apply_to_course(GUILD_ID, DISCORD_ID, "abordagem_basica", [111])
@@ -601,9 +902,7 @@ async def test_satellite_course_uses_canonical_service_history(service_bundle):
             18_000_000,
         ),
     )
-    await settings.set(
-        target_guild_id, "identity_source_guild_id", source_guild_id, actor_id=900
-    )
+    await settings.set(target_guild_id, "identity_source_guild_id", source_guild_id, actor_id=900)
     imported = await training.import_catalog_course(
         target_guild_id,
         actor_id=900,
@@ -626,9 +925,7 @@ async def test_satellite_course_uses_canonical_service_history(service_bundle):
         (14_400_000, int(imported["course_id"])),
     )
 
-    applied = await training.apply_to_course(
-        target_guild_id, DISCORD_ID, "curso_rec", [444]
-    )
+    applied = await training.apply_to_course(target_guild_id, DISCORD_ID, "curso_rec", [444])
 
     assert applied["status"] == "PENDING"
 
@@ -649,9 +946,7 @@ async def test_rejected_course_application_enforces_cooldown(service_bundle):
     training = service_bundle["training"]
     clock = service_bundle["clock"]
     await import_course(service_bundle)
-    application = await training.apply_to_course(
-        GUILD_ID, DISCORD_ID, "abordagem_basica", [111]
-    )
+    application = await training.apply_to_course(GUILD_ID, DISCORD_ID, "abordagem_basica", [111])
     await training.decide_course_application(
         GUILD_ID,
         int(application["application_id"]),
@@ -662,9 +957,7 @@ async def test_rejected_course_application_enforces_cooldown(service_bundle):
     with pytest.raises(ConflictError, match="nova solicitação disponível"):
         await training.apply_to_course(GUILD_ID, DISCORD_ID, "abordagem_basica", [111])
     clock.advance(14 * DAY_MS)
-    second = await training.apply_to_course(
-        GUILD_ID, DISCORD_ID, "abordagem_basica", [111]
-    )
+    second = await training.apply_to_course(GUILD_ID, DISCORD_ID, "abordagem_basica", [111])
     assert int(second["application_id"]) > int(application["application_id"])
 
 
@@ -672,9 +965,7 @@ async def test_rejected_course_application_enforces_cooldown(service_bundle):
 async def test_course_application_decision_is_concurrency_safe(service_bundle):
     training = service_bundle["training"]
     await import_course(service_bundle)
-    application = await training.apply_to_course(
-        GUILD_ID, DISCORD_ID, "abordagem_basica", [111]
-    )
+    application = await training.apply_to_course(GUILD_ID, DISCORD_ID, "abordagem_basica", [111])
     results = await asyncio.gather(
         training.decide_course_application(
             GUILD_ID,

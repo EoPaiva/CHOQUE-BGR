@@ -45,16 +45,17 @@ não autoriza deploy, migration em produção, alteração no Discord real ou pr
 - [x] Cobrir Discord e API sem ignorar presença, status bloqueado ou auditoria.
 - [x] Criar revogação transacional da blacklist, preservando registro e motivo histórico.
 - [x] Adicionar confirmação visual e atualização idempotente do cargo/mensagem.
-- [ ] Cobrir explicitamente registro inexistente e cancelamento; concorrência/duplo clique já
+- [x] Cobrir explicitamente registro inexistente e cancelamento; concorrência/duplo clique já
   possuem regressão.
 
 ### Fase 3 — candidatura pública sem OAuth obrigatório
 
 - [x] Confirmar pelo histórico Git a origem exata da regressão.
-- [x] Definir contrato público de criação/retomada sem Discord com token opaco e expiração.
+- [x] Definir contrato público de criação/retomada sem Discord com cookie assinado não forjável e
+  expiração de 30 dias.
 - [x] Manter os dados Discord reais opcionais no domínio/API sem apagar dados antigos.
 - [x] Remover a barreira OAuth das cinco etapas públicas e preservar OAuth administrativo.
-- [ ] Testar propriedade da ficha, acesso direto, refresh, sessão expirada e envio duplicado.
+- [x] Testar propriedade da ficha, acesso direto, refresh, sessão expirada e envio duplicado.
 
 ### Fase 4 — simplificação e legado
 

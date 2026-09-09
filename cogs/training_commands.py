@@ -311,12 +311,15 @@ def course_class_status_label(status: str) -> str:
         "CHANGED": "🟡 Horário alterado",
         "POSTPONED": "🟡 Adiado",
         "WAITING_INSTRUCTOR": "🟠 Aguardando instrutor",
+        "IN_PROGRESS": "🔵 Em andamento",
+        "COMPLETED": "✅ Concluído",
+        "CANCELLED": "🔴 Cancelado",
     }.get(status, status)
 
 
 async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int) -> discord.Embed:
-    rows = await bot.services.course_system.classes(guild_id)
-    row = next((item for item in rows if int(item["id"]) == class_id), None)
+    rows = await bot.services.course_system.classes(guild_id, class_id=class_id, limit=1)
+    row = rows[0] if rows else None
     if row is None:
         raise NotFoundError("Turma não encontrada no cronograma.")
     roster = await bot.services.course_system.class_roster(guild_id, class_id)
@@ -333,6 +336,8 @@ async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int)
         for item in str(row["auxiliary_instructor_discord_ids"] or "").split(",")
         if item.strip().isdigit()
     ]
+    if not auxiliary_ids and row["auxiliary_instructor_discord_id"]:
+        auxiliary_ids = [str(row["auxiliary_instructor_discord_id"])]
     auxiliary = ", ".join(f"<@{int(item)}>" for item in auxiliary_ids) or "`Não definido`"
     embed = branded_embed(
         bot.config.branding,
@@ -353,13 +358,18 @@ async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int)
     return embed
 
 
-class CourseClassEnrollmentView(MemberView):
-    def __init__(self, class_id: int) -> None:
-        super().__init__(timeout=300)
+class CourseClassEnrollmentButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, class_id: int, *, disabled: bool = False) -> None:
+        super().__init__(
+            label="Inscrever-me" if not disabled else "Inscrições encerradas",
+            emoji="✅",
+            style=discord.ButtonStyle.success,
+            custom_id=f"course.class.enroll.{int(class_id)}",
+            disabled=disabled,
+        )
         self.class_id = int(class_id)
 
-    @discord.ui.button(label="Inscrever-me", emoji="✅", style=discord.ButtonStyle.success)
-    async def enroll(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+    async def callback(self, interaction: discord.Interaction) -> None:
         member = await require_member(interaction)
         bot = get_bot(interaction)
         result = await bot.services.course_system.enroll_in_class(
@@ -379,6 +389,52 @@ class CourseClassEnrollmentView(MemberView):
         await interaction.response.send_message(
             f"✅ **{status.capitalize()}** na turma `#{self.class_id}`.", ephemeral=True
         )
+
+
+class CourseClassManageButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, class_id: int) -> None:
+        super().__init__(
+            label="Gerenciar",
+            emoji="⚙️",
+            style=discord.ButtonStyle.secondary,
+            custom_id=f"course.class.manage.{int(class_id)}",
+        )
+        self.class_id = int(class_id)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        member = await require_member(interaction)
+        bot = get_bot(interaction)
+        rows = await bot.services.course_system.classes(
+            interaction.guild.id,
+            class_id=self.class_id,
+            exclude_terminal=True,
+            limit=1,
+        )
+        row = rows[0] if rows else None
+        if row is None:
+            raise NotFoundError("Turma operacional não encontrada.")
+        is_admin = await bot.services.permissions.has(member, "training.manage")
+        view = CourseClassActionsView(
+            self.class_id,
+            class_row=row,
+            actor_discord_id=member.id,
+            is_admin=is_admin,
+        )
+        if not view.children:
+            raise PermissionDenied(
+                "Somente a equipe atribuída ou a coordenação pode gerenciar esta turma."
+            )
+        await interaction.response.send_message(
+            "Selecione uma ação disponível para a turma:", view=view, ephemeral=True
+        )
+
+
+class CourseClassEnrollmentView(MemberView):
+    def __init__(self, class_id: int, *, enrollment_open: bool = True) -> None:
+        super().__init__(timeout=None)
+        self.class_id = int(class_id)
+        self.add_item(CourseClassEnrollmentButton(class_id, disabled=not enrollment_open))
+        self.add_item(CourseClassManageButton(class_id))
 
 
 class OpenCourseClassSelect(discord.ui.Select):
@@ -537,7 +593,11 @@ class TrainingPanelView(MemberView):
         lines = [
             f"{'✅' if row['result'] == 'APPROVED' else '❌'} **{row['course_name']}** • "
             f"{discord_timestamp(row['recorded_at'], 'd')}\n└ Responsável: "
-            + (f"<@{row['responsible_id']}>" if row['responsible_id'] else "Sistema • sincronização")
+            + (
+                f"<@{row['responsible_id']}>"
+                if row["responsible_id"]
+                else "Sistema • sincronização"
+            )
             for row in rows
         ]
         embed = branded_embed(
@@ -1444,7 +1504,7 @@ class SubstituteCourseSelect(discord.ui.Select):
         await interaction.response.send_message("Instrutor substituto atribuído.", ephemeral=True)
 
 
-class SubstituteCourseView(discord.ui.View):
+class SubstituteCourseView(ErrorView):
     def __init__(self, class_id: int, rows):
         super().__init__(timeout=300)
         self.add_item(SubstituteCourseSelect(class_id, rows))
@@ -1460,9 +1520,7 @@ class ReserveClassSelect(discord.ui.Select):
                 discord.SelectOption(
                     label=str(row["course_name"])[:100],
                     description=(
-                        "Instrutor principal"
-                        if row["claim_role"] == "PRIMARY"
-                        else "Auxiliar"
+                        "Instrutor principal" if row["claim_role"] == "PRIMARY" else "Auxiliar"
                     ),
                     value=f"{row['id']}:{row['claim_role']}",
                 )
@@ -1490,12 +1548,10 @@ class ReserveClassSelect(discord.ui.Select):
             if result["status"] == "CLAIMED"
             else f"Você já está registrado como {role_label} desta turma."
         )
-        await interaction.response.send_message(
-            message, ephemeral=True
-        )
+        await interaction.response.send_message(message, ephemeral=True)
 
 
-class ReserveClassView(discord.ui.View):
+class ReserveClassView(ErrorView):
     def __init__(self, rows):
         super().__init__(timeout=300)
         self.add_item(ReserveClassSelect(rows))
@@ -1532,18 +1588,210 @@ class AuxiliaryInstructorSelect(discord.ui.Select):
         )
 
 
-class AuxiliaryInstructorView(discord.ui.View):
+class AuxiliaryInstructorView(ErrorView):
     def __init__(self, class_id: int, rows):
         super().__init__(timeout=300)
         self.add_item(AuxiliaryInstructorSelect(class_id, rows))
 
 
-class CourseClassActionsView(discord.ui.View):
-    def __init__(self, class_id: int):
+class CourseClassActionSelect(discord.ui.Select):
+    def __init__(self, actions: CourseClassActionsView, options: list[discord.SelectOption]):
+        self.actions = actions
+        super().__init__(
+            placeholder="Selecione uma ação disponível",
+            min_values=1,
+            max_values=1,
+            custom_id=f"course.class.actions.{actions.class_id}",
+            options=options,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        action = self.values[0]
+        if action.startswith("release:"):
+            _, role, target_discord_id = action.split(":", maxsplit=2)
+            await self.actions.release_staff_role(
+                interaction, role=role, target_discord_id=int(target_discord_id)
+            )
+            return
+        item = self.actions._action_items.get(action)
+        if item is None:
+            raise NotFoundError("Ação da turma não encontrada.")
+        await item.callback(interaction)
+
+
+class CourseClassActionsView(ErrorView):
+    def __init__(
+        self,
+        class_id: int,
+        *,
+        class_row,
+        actor_discord_id: int,
+        is_admin: bool,
+    ):
         super().__init__(timeout=300)
         self.class_id = class_id
+        self.expected_version = int(class_row["version"])
+        self._action_items: dict[str, discord.ui.Item] = {}
+        for item in tuple(self.children):
+            custom_id = getattr(item, "custom_id", None)
+            if custom_id:
+                self._action_items[custom_id] = item
+            self.remove_item(item)
+        options = self._context_options(
+            class_row, actor_discord_id=int(actor_discord_id), is_admin=bool(is_admin)
+        )
+        if options:
+            self.add_item(CourseClassActionSelect(self, options))
 
-    @discord.ui.button(label="Iniciar Curso", style=discord.ButtonStyle.success)
+    @staticmethod
+    def _context_options(
+        row, *, actor_discord_id: int, is_admin: bool
+    ) -> list[discord.SelectOption]:
+        status = str(row["status"])
+        primary_id = int(row["primary_instructor_discord_id"] or 0)
+        auxiliary_ids = {
+            int(item)
+            for item in str(row["auxiliary_instructor_discord_ids"] or "").split(",")
+            if item.strip().isdigit()
+        }
+        if row["auxiliary_instructor_discord_id"]:
+            auxiliary_ids.add(int(row["auxiliary_instructor_discord_id"]))
+        assigned = actor_discord_id == primary_id or actor_discord_id in auxiliary_ids
+        operator = is_admin or assigned
+        specs: list[tuple[str, str, str, str | None]] = []
+        if status in {"WAITING_INSTRUCTOR", "SCHEDULED", "CHANGED", "POSTPONED"}:
+            if operator:
+                specs.extend(
+                    [
+                        (
+                            "Iniciar curso",
+                            "course.class.start",
+                            "Abrir a aula e trancar a call",
+                            "▶️",
+                        ),
+                        (
+                            "Adiar / alterar horário",
+                            "course.class.reschedule",
+                            "Reagendar e pedir reconfirmação",
+                            "🗓️",
+                        ),
+                        (
+                            "Cancelar turma",
+                            "course.class.cancel",
+                            "Encerrar a turma com motivo",
+                            "🛑",
+                        ),
+                        (
+                            "Solicitar substituto",
+                            "course.class.substitute",
+                            "Trocar o instrutor principal",
+                            "🔁",
+                        ),
+                        (
+                            "Alterar auxiliar",
+                            "course.class.change_auxiliary",
+                            "Selecionar outro auxiliar",
+                            "👥",
+                        ),
+                        (
+                            "Liberar entrada",
+                            "course.class.release_entry",
+                            "Autorizar exceção na call",
+                            "🔓",
+                        ),
+                        (
+                            "Ver candidatos",
+                            "course.class.view_candidates",
+                            "Consultar inscritos da turma",
+                            "📋",
+                        ),
+                    ]
+                )
+            if assigned:
+                specs.append(
+                    (
+                        "Confirmar presença",
+                        "course.class.confirm_presence",
+                        "Confirmar participação na equipe",
+                        "✅",
+                    )
+                )
+            if actor_discord_id == primary_id:
+                specs.append(
+                    (
+                        "Liberar minha função",
+                        f"release:PRIMARY:{actor_discord_id}",
+                        "Sair como instrutor principal",
+                        "🚪",
+                    )
+                )
+            if actor_discord_id in auxiliary_ids:
+                specs.append(
+                    (
+                        "Liberar minha função",
+                        f"release:AUXILIARY:{actor_discord_id}",
+                        "Sair como auxiliar",
+                        "🚪",
+                    )
+                )
+            if is_admin:
+                if primary_id and primary_id != actor_discord_id:
+                    specs.append(
+                        (
+                            "Liberar instrutor principal",
+                            f"release:PRIMARY:{primary_id}",
+                            f"Remover o membro {primary_id} desta turma",
+                            "➖",
+                        )
+                    )
+                for auxiliary_id in sorted(auxiliary_ids - {actor_discord_id}):
+                    specs.append(
+                        (
+                            "Liberar auxiliar",
+                            f"release:AUXILIARY:{auxiliary_id}",
+                            f"Remover o membro {auxiliary_id} desta turma",
+                            "➖",
+                        )
+                    )
+        elif status == "IN_PROGRESS" and operator:
+            specs.extend(
+                [
+                    (
+                        "Finalizar curso",
+                        "course.class.finish",
+                        "Encerrar e calcular resultados",
+                        "🏁",
+                    ),
+                    (
+                        "Aprovar presentes",
+                        "course.class.approve_present",
+                        "Aprovar presentes e finalizar",
+                        "✅",
+                    ),
+                    (
+                        "Liberar entrada",
+                        "course.class.release_entry",
+                        "Autorizar exceção na call",
+                        "🔓",
+                    ),
+                    (
+                        "Ver candidatos",
+                        "course.class.view_candidates",
+                        "Consultar inscritos da turma",
+                        "📋",
+                    ),
+                ]
+            )
+        return [
+            discord.SelectOption(label=label, value=value, description=description, emoji=emoji)
+            for label, value, description, emoji in specs[:25]
+        ]
+
+    @discord.ui.button(
+        label="Iniciar Curso",
+        style=discord.ButtonStyle.success,
+        custom_id="course.class.start",
+    )
     async def start(self, interaction: discord.Interaction, _: discord.ui.Button):
         member = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
@@ -1572,7 +1820,11 @@ class CourseClassActionsView(discord.ui.View):
             "Curso iniciado. Call trancada para participantes autorizados.", ephemeral=True
         )
 
-    @discord.ui.button(label="Finalizar Curso", style=discord.ButtonStyle.primary)
+    @discord.ui.button(
+        label="Finalizar Curso",
+        style=discord.ButtonStyle.primary,
+        custom_id="course.class.finish",
+    )
     async def finish(self, interaction: discord.Interaction, _: discord.ui.Button):
         member = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
@@ -1587,17 +1839,32 @@ class CourseClassActionsView(discord.ui.View):
             f"Turma finalizada: {result['participants']} participante(s).", ephemeral=True
         )
 
-    @discord.ui.button(label="Adiar / Horário", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(
+        label="Adiar / Horário",
+        style=discord.ButtonStyle.secondary,
+        custom_id="course.class.reschedule",
+        row=1,
+    )
     async def reschedule(self, interaction: discord.Interaction, _: discord.ui.Button):
         await require_course_operator(interaction, self.class_id)
         await interaction.response.send_modal(RescheduleCourseModal(self.class_id))
 
-    @discord.ui.button(label="Cancelar", style=discord.ButtonStyle.danger, row=1)
+    @discord.ui.button(
+        label="Cancelar",
+        style=discord.ButtonStyle.danger,
+        custom_id="course.class.cancel",
+        row=1,
+    )
     async def cancel(self, interaction: discord.Interaction, _: discord.ui.Button):
         await require_course_operator(interaction, self.class_id)
         await interaction.response.send_modal(CancelCourseModal(self.class_id))
 
-    @discord.ui.button(label="Solicitar Substituto", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(
+        label="Solicitar Substituto",
+        style=discord.ButtonStyle.secondary,
+        custom_id="course.class.substitute",
+        row=1,
+    )
     async def substitute(self, interaction: discord.Interaction, _: discord.ui.Button):
         await require_course_operator(interaction, self.class_id)
         rows = await get_bot(interaction).services.course_system.available_substitutes(
@@ -1611,7 +1878,12 @@ class CourseClassActionsView(discord.ui.View):
             ephemeral=True,
         )
 
-    @discord.ui.button(label="Alterar Auxiliar", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(
+        label="Alterar Auxiliar",
+        style=discord.ButtonStyle.secondary,
+        custom_id="course.class.change_auxiliary",
+        row=1,
+    )
     async def change_auxiliary(self, interaction: discord.Interaction, _: discord.ui.Button):
         await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
@@ -1626,12 +1898,57 @@ class CourseClassActionsView(discord.ui.View):
             ephemeral=True,
         )
 
-    @discord.ui.button(label="Liberar Entrada", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(
+        label="Liberar Entrada",
+        style=discord.ButtonStyle.secondary,
+        custom_id="course.class.release_entry",
+        row=2,
+    )
     async def release_entry(self, interaction: discord.Interaction, _: discord.ui.Button):
         await require_course_operator(interaction, self.class_id)
         await interaction.response.send_modal(CallExceptionModal(self.class_id))
 
-    @discord.ui.button(label="Aprovar Presentes", style=discord.ButtonStyle.success, row=2)
+    async def release_staff_role(
+        self, interaction: discord.Interaction, *, role: str, target_discord_id: int
+    ) -> None:
+        actor = await require_member(interaction)
+        allow_third_party = int(actor.id) != int(target_discord_id)
+        if allow_third_party:
+            actor = await require_training_admin(interaction)
+        else:
+            await require_course_operator(interaction, self.class_id)
+        bot = get_bot(interaction)
+        result = await bot.services.course_system.release_class_staff_role(
+            interaction.guild.id,
+            self.class_id,
+            actor.id,
+            target_discord_id,
+            role=role,
+            expected_version=self.expected_version,
+            allow_third_party=allow_third_party,
+            reason=(
+                "Liberação administrativa pela Central do Instrutor"
+                if allow_third_party
+                else "Liberação solicitada pelo próprio integrante"
+            ),
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.dispatch_class_volunteers(interaction.guild, self.class_id)
+            await cog.refresh_course_surfaces(interaction.guild)
+        message = (
+            "A função já estava liberada; nenhuma alteração foi repetida."
+            if result["status"] == "ALREADY_RELEASED"
+            else "Função liberada e registrada na auditoria."
+        )
+        await interaction.response.send_message(message, ephemeral=True)
+
+    @discord.ui.button(
+        label="Aprovar Presentes",
+        style=discord.ButtonStyle.success,
+        custom_id="course.class.approve_present",
+        row=2,
+    )
     async def approve_present(self, interaction: discord.Interaction, _: discord.ui.Button):
         actor = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
@@ -1647,7 +1964,12 @@ class CourseClassActionsView(discord.ui.View):
             ephemeral=True,
         )
 
-    @discord.ui.button(label="Ver Candidatos", style=discord.ButtonStyle.secondary, row=2)
+    @discord.ui.button(
+        label="Ver Candidatos",
+        style=discord.ButtonStyle.secondary,
+        custom_id="course.class.view_candidates",
+        row=2,
+    )
     async def view_candidates(self, interaction: discord.Interaction, _: discord.ui.Button):
         await require_course_operator(interaction, self.class_id)
         rows = await get_bot(interaction).services.course_system.class_roster(
@@ -1670,7 +1992,12 @@ class CourseClassActionsView(discord.ui.View):
             ephemeral=True,
         )
 
-    @discord.ui.button(label="Confirmar presença", style=discord.ButtonStyle.success, row=3)
+    @discord.ui.button(
+        label="Confirmar presença",
+        style=discord.ButtonStyle.success,
+        custom_id="course.class.confirm_presence",
+        row=3,
+    )
     async def confirm_presence(self, interaction: discord.Interaction, _: discord.ui.Button):
         member = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
@@ -1692,7 +2019,12 @@ class CourseClassActionsView(discord.ui.View):
         await bot.get_cog("TrainingCommands").refresh_course_surfaces(interaction.guild)
         await interaction.response.send_message("Presença confirmada.", ephemeral=True)
 
-    @discord.ui.button(label="Não poderei comparecer", style=discord.ButtonStyle.danger, row=3)
+    @discord.ui.button(
+        label="Não poderei comparecer",
+        style=discord.ButtonStyle.danger,
+        custom_id="course.class.decline_presence",
+        row=3,
+    )
     async def decline_presence(self, interaction: discord.Interaction, _: discord.ui.Button):
         member = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
@@ -1708,47 +2040,50 @@ class CourseClassActionsView(discord.ui.View):
         if not row or not profile:
             raise PermissionDenied("Perfil de instrutor não encontrado para esta turma.")
         role = "PRIMARY" if row["primary_instructor_id"] == profile["id"] else "AUXILIARY"
-        await bot.services.course_system.confirm_instructor(
-            interaction.guild.id,
-            self.class_id,
-            member.id,
-            role=role,
-            available=False,
-            reason="Indisponibilidade informada pelo instrutor",
-        )
-        cog = bot.get_cog("TrainingCommands")
-        if cog:
-            await cog.dispatch_class_volunteers(interaction.guild, self.class_id)
-            await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
-            "Indisponibilidade registrada; a coordenação será acionada.", ephemeral=True
-        )
+        await self.release_staff_role(interaction, role=role, target_discord_id=member.id)
 
 
 class CourseClassSelect(discord.ui.Select):
     def __init__(self, rows):
+        active_rows = [row for row in rows if str(row["status"]) not in {"COMPLETED", "CANCELLED"}]
+        self.rows = {int(row["id"]): row for row in active_rows}
         options = [
             discord.SelectOption(
                 label=str(row["course_name"])[:100],
                 description=str(row["status"])[:100],
                 value=str(row["id"]),
             )
-            for row in rows[:25]
+            for row in active_rows[:25]
         ]
         super().__init__(
             placeholder="Selecione uma turma", min_values=1, max_values=1, options=options
         )
 
     async def callback(self, interaction: discord.Interaction):
-        await require_member(interaction)
+        member = await require_member(interaction)
+        row = self.rows.get(int(self.values[0]))
+        if row is None:
+            raise NotFoundError("Turma operacional não encontrada.")
+        bot = get_bot(interaction)
+        is_admin = await bot.services.permissions.has(member, "training.manage")
+        view = CourseClassActionsView(
+            int(row["id"]),
+            class_row=row,
+            actor_discord_id=member.id,
+            is_admin=is_admin,
+        )
+        if not view.children:
+            raise PermissionDenied(
+                "Somente a equipe atribuída ou a coordenação pode gerenciar esta turma."
+            )
         await interaction.response.send_message(
             "Ações disponíveis para turma:",
-            view=CourseClassActionsView(int(self.values[0])),
+            view=view,
             ephemeral=True,
         )
 
 
-class CourseClassManagementView(discord.ui.View):
+class CourseClassManagementView(ErrorView):
     def __init__(self, rows):
         super().__init__(timeout=300)
         self.add_item(CourseClassSelect(rows))
@@ -2302,15 +2637,9 @@ class CourseManagementCourseSelect(discord.ui.Select):
         bot = get_bot(interaction)
         course_id = int(self.values[0])
         course = self.courses[course_id]
-        rows = await bot.services.course_system.classes(
-            interaction.guild.id, starts_at=bot.services.course_system.clock()
+        operational = await bot.services.course_system.manageable_classes(
+            interaction.guild.id, course_id=course_id
         )
-        operational = [
-            row
-            for row in rows
-            if int(row["course_id"]) == course_id
-            and (row["primary_instructor_id"] or row["auxiliary_instructor_id"])
-        ]
         if not operational:
             await interaction.response.edit_message(
                 content=None,
@@ -2333,7 +2662,7 @@ class CourseManagementCourseSelect(discord.ui.Select):
         )
 
 
-class CourseManagementCourseView(discord.ui.View):
+class CourseManagementCourseView(ErrorView):
     def __init__(self, courses) -> None:
         super().__init__(timeout=300)
         self.add_item(CourseManagementCourseSelect(courses))
@@ -2442,13 +2771,13 @@ class CourseInstructorAdminActionSelect(discord.ui.Select):
         await self.central.dispatch_action(self.values[0], interaction)
 
 
-class CourseInstructorAdminView(discord.ui.View):
+class CourseInstructorAdminView(ErrorView):
     def __init__(self, central: CourseInstructorCentralView) -> None:
         super().__init__(timeout=300)
         self.add_item(CourseInstructorAdminActionSelect(central))
 
 
-class CourseInstructorCentralView(discord.ui.View):
+class CourseInstructorCentralView(ErrorView):
     """Single persistent instructor control surface; operations stay private."""
 
     def __init__(self):
@@ -2461,9 +2790,7 @@ class CourseInstructorCentralView(discord.ui.View):
                 self.remove_item(item)
         self.add_item(CourseInstructorActionSelect(self))
 
-    async def dispatch_action(
-        self, custom_id: str, interaction: discord.Interaction
-    ) -> None:
+    async def dispatch_action(self, custom_id: str, interaction: discord.Interaction) -> None:
         action = self._action_items.get(custom_id)
         if action is None:
             raise NotFoundError("Ação da Central do Instrutor não encontrada.")
@@ -2566,15 +2893,9 @@ class CourseInstructorCentralView(discord.ui.View):
     async def assume(self, interaction: discord.Interaction, _: discord.ui.Button):
         member = await require_member(interaction)
         bot = get_bot(interaction)
-        rows = await bot.services.course_system.instructors(
-            interaction.guild.id, active_only=True
-        )
+        rows = await bot.services.course_system.instructors(interaction.guild.id, active_only=True)
         profile = next(
-            (
-                row
-                for row in rows
-                if int(row["discord_id"]) == member.id and row["can_assume"]
-            ),
+            (row for row in rows if int(row["discord_id"]) == member.id and row["can_assume"]),
             None,
         )
         if not profile:
@@ -2867,6 +3188,20 @@ class TrainingCommands(commands.Cog):
                 ),
                 message_id=int(row["message_id"]),
             )
+        operational_rows = await self.services.database.fetchall(
+            """SELECT id,message_id,status FROM course_classes
+               WHERE message_id IS NOT NULL
+                 AND status NOT IN ('COMPLETED','CANCELLED')"""
+        )
+        for row in operational_rows:
+            self.bot.add_view(
+                CourseClassEnrollmentView(
+                    int(row["id"]),
+                    enrollment_open=str(row["status"])
+                    in {"WAITING_INSTRUCTOR", "SCHEDULED", "CHANGED", "POSTPONED"},
+                ),
+                message_id=int(row["message_id"]),
+            )
 
     async def cog_unload(self) -> None:
         self._refresh_course_schedule_loop.cancel()
@@ -2900,6 +3235,11 @@ class TrainingCommands(commands.Cog):
             await self.dispatch_unfilled_course_volunteers(
                 guild, start=start, end=start + 7 * 86_400_000
             )
+            await self.reconcile_course_class_messages(guild)
+            # Reconcile on every pass. The stored message id survives restarts;
+            # a transient API failure or deleted message is retried/recreated
+            # without depending on the shared instructor panel dirty flag.
+            await self.reconcile_instructor_roster(guild)
             if (
                 sync
                 and sync["schedule_status"] == "SYNCED"
@@ -2931,6 +3271,7 @@ class TrainingCommands(commands.Cog):
         elif int(rollout_week) != int(start):
             return
         rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
+        rows = [row for row in rows if str(row["status"]) not in {"COMPLETED", "CANCELLED"}]
         rows = [
             row
             for row in rows
@@ -3367,6 +3708,7 @@ class TrainingCommands(commands.Cog):
         self, guild: discord.Guild, *, start: int, end: int
     ) -> None:
         rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
+        rows = [row for row in rows if str(row["status"]) not in {"COMPLETED", "CANCELLED"}]
         for row in rows:
             if (
                 row["status"] == "WAITING_INSTRUCTOR"
@@ -3529,6 +3871,111 @@ class TrainingCommands(commands.Cog):
             published.append(int(course["id"]))
         return published
 
+    async def publish_course_class_message(
+        self,
+        guild: discord.Guild,
+        class_id: int,
+        channel: discord.TextChannel | None = None,
+    ) -> discord.Message | None:
+        """Maintain the persistent operational message for one materialized class."""
+        rows = await self.services.course_system.classes(guild.id, class_id=class_id, limit=1)
+        row = rows[0] if rows else None
+        if row is None:
+            return None
+        if channel is None and row["channel_id"]:
+            candidate = guild.get_channel(int(row["channel_id"]))
+            channel = candidate if isinstance(candidate, discord.TextChannel) else None
+        if channel is None:
+            configured = await self.services.database.fetchone(
+                "SELECT panel_channel_id,source_channel_id FROM course_catalog WHERE guild_id=? AND id=?",
+                (guild.id, row["course_id"]),
+            )
+            channel_id = (
+                configured["panel_channel_id"] or configured["source_channel_id"]
+                if configured
+                else None
+            )
+            candidate = guild.get_channel(int(channel_id)) if channel_id else None
+            channel = candidate if isinstance(candidate, discord.TextChannel) else None
+        if channel is None:
+            return None
+
+        embed = await build_course_class_embed(self.bot, guild.id, int(class_id))
+        status = str(row["status"])
+        active = status not in {"COMPLETED", "CANCELLED"}
+        enrollment_open = status in {
+            "WAITING_INSTRUCTOR",
+            "SCHEDULED",
+            "CHANGED",
+            "POSTPONED",
+        }
+        view = (
+            CourseClassEnrollmentView(int(class_id), enrollment_open=enrollment_open)
+            if active
+            else None
+        )
+        message = None
+        if row["message_id"]:
+            try:
+                message = await channel.fetch_message(int(row["message_id"]))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                message = None
+        if message is None:
+            expected_footer = f"CHOQUE BGR  •  Turma #{int(class_id)}"
+            async for candidate in channel.history(limit=50):
+                if self.bot.user is None or candidate.author.id != self.bot.user.id:
+                    continue
+                if candidate.embeds and candidate.embeds[0].footer.text == expected_footer:
+                    message = candidate
+                    break
+        allowed_mentions = discord.AllowedMentions(users=True, roles=False)
+        if message:
+            await message.edit(embed=embed, view=view, allowed_mentions=allowed_mentions)
+        else:
+            message = await channel.send(embed=embed, view=view, allowed_mentions=allowed_mentions)
+        if int(row["channel_id"] or 0) != channel.id or int(row["message_id"] or 0) != message.id:
+            await self.services.database.execute(
+                "UPDATE course_classes SET channel_id=?,message_id=?,updated_at=? WHERE guild_id=? AND id=?",
+                (
+                    channel.id,
+                    message.id,
+                    self.services.course_system.clock(),
+                    guild.id,
+                    class_id,
+                ),
+            )
+        return message
+
+    async def reconcile_course_class_messages(self, guild: discord.Guild) -> list[int]:
+        """Retry/recreate every active or previously published operational message."""
+        try:
+            rows = await self.services.course_system.classes(guild.id)
+        except Exception:
+            LOGGER.exception(
+                "Falha ao buscar turmas para reconciliar mensagens operacionais na guild %s",
+                guild.id,
+            )
+            return []
+        targets = [
+            row
+            for row in rows
+            if str(row["status"]) not in {"COMPLETED", "CANCELLED"} or row["message_id"]
+        ]
+        reconciled: list[int] = []
+        for row in targets:
+            try:
+                message = await self.publish_course_class_message(guild, int(row["id"]))
+            except Exception:
+                LOGGER.exception(
+                    "Falha ao reconciliar a mensagem operacional da turma %s na guild %s",
+                    row["id"],
+                    guild.id,
+                )
+                continue
+            if message is not None:
+                reconciled.append(int(row["id"]))
+        return reconciled
+
     @staticmethod
     def _week_window(now_ms: int) -> tuple[int, int]:
         current = datetime.fromtimestamp(now_ms / 1000, tz=ZoneInfo("UTC"))
@@ -3610,6 +4057,7 @@ class TrainingCommands(commands.Cog):
             guild.id, 0, starts_at=start, ends_at=end
         )
         rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
+        rows = [row for row in rows if str(row["status"]) not in {"COMPLETED", "CANCELLED"}]
         fields: list[dict[str, object]] = []
         last_day = None
         for row in rows:
@@ -3725,6 +4173,7 @@ class TrainingCommands(commands.Cog):
     ) -> discord.Message:
         start, end = self._week_window(self.services.course_system.clock())
         rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
+        rows = [row for row in rows if str(row["status"]) not in {"COMPLETED", "CANCELLED"}]
         fields: list[dict[str, object]] = [
             {
                 "name": "📌 Grade operacional",
@@ -3889,6 +4338,17 @@ class TrainingCommands(commands.Cog):
             self.bot.user.id if self.bot.user else None,
         )
         return message
+
+    async def reconcile_instructor_roster(self, guild: discord.Guild) -> bool:
+        """Retry the durable roster projection without stopping the scheduler."""
+        try:
+            return await self.publish_instructor_roster_panel(guild) is not None
+        except Exception:
+            LOGGER.exception(
+                "Falha ao reconciliar o quadro de instrutores da guild %s; nova tentativa no próximo ciclo",
+                guild.id,
+            )
+            return False
 
     async def publish_event(self, guild: discord.Guild, training_id: int) -> discord.Message:
         channel_id = await self.services.settings.get(guild.id, "training_panel_channel_id")
@@ -4110,6 +4570,7 @@ class TrainingCommands(commands.Cog):
         )
         if instructor:
             await self.publish_instructor_course_panel(guild, instructor)
+        await self.reconcile_course_class_messages(guild)
         await self.publish_instructor_roster_panel(guild)
         await self.dispatch_course_notifications(guild)
 
@@ -4214,9 +4675,7 @@ class TrainingCommands(commands.Cog):
                 reason="Saída automática do servidor Discord",
             )
         except Exception:
-            LOGGER.exception(
-                "Falha ao remover instrutor ausente da guild %s", member.guild.id
-            )
+            LOGGER.exception("Falha ao remover instrutor ausente da guild %s", member.guild.id)
             return
         try:
             await self.refresh_course_surfaces(member.guild)
@@ -4312,6 +4771,8 @@ class TrainingCommands(commands.Cog):
                 await self.publish_configured_course_panels(guild)
             except discord.DiscordException:
                 pass
+            await self.reconcile_course_class_messages(guild)
+            await self.reconcile_instructor_roster(guild)
             try:
                 await self.restore_active_course_calls(guild)
             except discord.DiscordException:

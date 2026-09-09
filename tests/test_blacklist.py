@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import discord
 import pytest
 
 import cogs.personnel_commands as personnel_commands
@@ -11,7 +12,7 @@ from choque.audit import AuditService
 from choque.blacklist import BlacklistService
 from choque.config import Branding
 from choque.database import Database
-from choque.errors import ConflictError
+from choque.errors import ConflictError, NotFoundError
 from choque.members import MemberService
 from choque.registration_gate import RegistrationGateService
 from choque.settings import SettingsService
@@ -181,9 +182,7 @@ async def test_revoke_blacklist_preserves_history_and_is_idempotent(tmp_path):
         rank_id=None,
         actor_id=999,
     )
-    applied = await service.apply_departure(
-        123, 456, actor_id=999, reason="Motivo original"
-    )
+    applied = await service.apply_departure(123, 456, actor_id=999, reason="Motivo original")
 
     revoked, repeated = await asyncio.gather(
         service.revoke(
@@ -230,6 +229,29 @@ async def test_revoke_blacklist_preserves_history_and_is_idempotent(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_revoke_blacklist_rejects_unknown_record_without_audit(tmp_path):
+    database = Database(tmp_path / "blacklist-missing.db")
+    await database.open()
+    settings = SettingsService(database)
+    audit = AuditService(database, settings, Branding())
+    service = BlacklistService(database, audit)
+
+    with pytest.raises(NotFoundError, match="não encontrado"):
+        await service.revoke(
+            123,
+            456,
+            actor_id=777,
+            reason="Revisão administrativa",
+        )
+
+    logs = await database.fetchall(
+        "SELECT * FROM audit_logs WHERE action='MEMBER_BLACKLIST_REVOKED'"
+    )
+    assert logs == []
+    await database.close()
+
+
+@pytest.mark.asyncio
 async def test_blacklist_management_is_available_inside_discipline_area(monkeypatch):
     entries = [
         {
@@ -264,13 +286,12 @@ async def test_blacklist_confirmation_revokes_entry_and_removes_current_role(mon
         get_role=lambda role_id: role if role_id == 81 else None,
     )
     actor = SimpleNamespace(id=777, guild=guild)
-    blacklist = SimpleNamespace(
-        revoke=AsyncMock(return_value={"already_revoked": False})
-    )
+    blacklist = SimpleNamespace(revoke=AsyncMock(return_value={"already_revoked": False}))
     settings = SimpleNamespace(get=AsyncMock(return_value=81))
+    personnel_cog = SimpleNamespace(refresh_admin_panel=AsyncMock())
     bot = SimpleNamespace(
         services=SimpleNamespace(blacklist=blacklist, settings=settings),
-        get_cog=lambda _name: None,
+        get_cog=lambda name: personnel_cog if name == "PersonnelCommands" else None,
     )
     monkeypatch.setattr(personnel_commands, "require_admin", AsyncMock(return_value=actor))
     monkeypatch.setattr(personnel_commands, "get_bot", lambda _interaction: bot)
@@ -292,4 +313,72 @@ async def test_blacklist_confirmation_revokes_entry_and_removes_current_role(mon
         reason="Remoção confirmada pela Central Administrativa",
     )
     member.remove_roles.assert_awaited_once()
+    personnel_cog.refresh_admin_panel.assert_awaited_once_with(guild)
     assert response.edit_message.await_args.kwargs["view"] is None
+
+
+@pytest.mark.asyncio
+async def test_blacklist_revocation_can_be_cancelled_without_mutation():
+    response = SimpleNamespace(edit_message=AsyncMock())
+    interaction = SimpleNamespace(response=response)
+    view = BlacklistRevocationConfirmView({"discord_id": 456})
+    cancel = next(item for item in view.children if item.label == "Cancelar")
+
+    await cancel.callback(interaction)
+
+    response.edit_message.assert_awaited_once_with(
+        content="Remoção da blacklist cancelada.", embed=None, view=None
+    )
+
+
+@pytest.mark.asyncio
+async def test_blacklist_role_failure_keeps_revocation_success_and_reports_warning(monkeypatch):
+    role = SimpleNamespace(id=81)
+    member = SimpleNamespace(
+        id=456,
+        roles=[role],
+        remove_roles=AsyncMock(side_effect=discord.DiscordException("indisponível")),
+    )
+    guild = SimpleNamespace(
+        id=123,
+        get_member=lambda discord_id: member if discord_id == 456 else None,
+        get_role=lambda role_id: role if role_id == 81 else None,
+    )
+    actor = SimpleNamespace(id=777, guild=guild)
+    blacklist = SimpleNamespace(revoke=AsyncMock(return_value={"already_revoked": False}))
+    settings = SimpleNamespace(get=AsyncMock(return_value=81))
+    bot = SimpleNamespace(
+        services=SimpleNamespace(blacklist=blacklist, settings=settings),
+        get_cog=lambda _name: None,
+    )
+    monkeypatch.setattr(personnel_commands, "require_admin", AsyncMock(return_value=actor))
+    monkeypatch.setattr(personnel_commands, "get_bot", lambda _interaction: bot)
+    response = SimpleNamespace(edit_message=AsyncMock())
+    confirm = next(
+        item
+        for item in BlacklistRevocationConfirmView({"discord_id": 456}).children
+        if item.label == "Confirmar remoção"
+    )
+
+    await confirm.callback(SimpleNamespace(response=response))
+
+    blacklist.revoke.assert_awaited_once()
+    content = response.edit_message.await_args.kwargs["content"]
+    assert "foi removido da blacklist" in content
+    assert "não foi possível remover o cargo" in content
+
+
+@pytest.mark.asyncio
+async def test_blacklist_management_denies_unauthorized_actor(monkeypatch):
+    denied = personnel_commands.PermissionDenied("sem permissão")
+    monkeypatch.setattr(personnel_commands, "require_admin", AsyncMock(side_effect=denied))
+    responder = AsyncMock()
+    monkeypatch.setattr(personnel_commands, "respond_error", responder)
+    interaction = SimpleNamespace()
+
+    allowed = await BlacklistRevocationConfirmView({"discord_id": 456}).interaction_check(
+        interaction
+    )
+
+    assert allowed is False
+    responder.assert_awaited_once_with(interaction, denied)

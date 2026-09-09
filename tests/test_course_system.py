@@ -82,6 +82,71 @@ async def test_open_classes_uses_future_weekly_schedule_projection(service_bundl
     assert await courses.open_classes(123) == []
 
 
+async def test_manageable_classes_excludes_completed_and_cancelled(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    clock = service_bundle["clock"]
+    course = await courses.create_course(123, 456, internal_code="gestao", name="Gestão")
+    active = await courses.create_extra_class(
+        123, 456, course_id=course["id"], scheduled_at=clock() + 3_600_000, capacity=10
+    )
+    cancelled = await courses.create_extra_class(
+        123, 456, course_id=course["id"], scheduled_at=clock() + 7_200_000, capacity=10
+    )
+    completed = await courses.create_extra_class(
+        123, 456, course_id=course["id"], scheduled_at=clock() + 10_800_000, capacity=10
+    )
+    await courses.cancel_class(123, cancelled["id"], 456, "Cancelamento de teste")
+    await courses.start_class(123, completed["id"], 456, [])
+    await courses.finish_class(123, completed["id"], 456)
+
+    rows = await courses.manageable_classes(123, course_id=course["id"])
+
+    assert [int(row["id"]) for row in rows] == [int(active["id"])]
+
+
+async def test_course_class_integrated_open_claim_confirm_start_finish_flow(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    clock = service_bundle["clock"]
+    course = await courses.create_course(
+        123, 456, internal_code="ciclo-completo", name="Ciclo Completo"
+    )
+    instructor = await courses.upsert_instructor(
+        123, 456, discord_id=789, display_name="Instrutor do Ciclo"
+    )
+    await courses.set_instructor_habilitation(123, 456, instructor["id"], course["id"])
+    opened = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=clock() + 86_400_000,
+        capacity=10,
+    )
+    assert opened["status"] == "WAITING_INSTRUCTOR"
+
+    claimed = await courses.claim_class_staff_role(123, opened["id"], 789, 789, role="PRIMARY")
+    confirmed = await courses.confirm_instructor(
+        123, opened["id"], 789, role="PRIMARY", available=True
+    )
+    started = await courses.start_class(123, opened["id"], 789, [])
+    finished = await courses.finish_class(123, opened["id"], 789)
+
+    assert claimed["status"] == "CLAIMED"
+    assert confirmed["status"] == "CONFIRMED"
+    assert started["total"] == 0
+    assert finished["status"] == "COMPLETED"
+    stored = await service_bundle["database"].fetchone(
+        "SELECT status,primary_instructor_id FROM course_classes WHERE id=?", (opened["id"],)
+    )
+    assert dict(stored) == {
+        "status": "COMPLETED",
+        "primary_instructor_id": instructor["id"],
+    }
+
+
 async def test_course_system_reschedule_requires_reconfirmation_and_booster_is_idempotent(
     service_bundle,
 ):
@@ -284,12 +349,8 @@ async def test_concurrent_self_service_primary_claim_has_one_winner(service_bund
     course = await courses.create_course(
         123, 456, internal_code="assumir-principal", name="Assumir Principal"
     )
-    first = await courses.upsert_instructor(
-        123, 456, discord_id=791, display_name="Primeiro"
-    )
-    second = await courses.upsert_instructor(
-        123, 456, discord_id=792, display_name="Segundo"
-    )
+    first = await courses.upsert_instructor(123, 456, discord_id=791, display_name="Primeiro")
+    second = await courses.upsert_instructor(123, 456, discord_id=792, display_name="Segundo")
     for profile in (first, second):
         await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
     cls = await courses.create_extra_class(
@@ -326,15 +387,9 @@ async def test_concurrent_auxiliary_claim_can_be_released_by_the_owner(service_b
     course = await courses.create_course(
         123, 456, internal_code="assumir-auxiliar", name="Assumir Auxiliar"
     )
-    primary = await courses.upsert_instructor(
-        123, 456, discord_id=793, display_name="Principal"
-    )
-    first = await courses.upsert_instructor(
-        123, 456, discord_id=794, display_name="Auxiliar Um"
-    )
-    second = await courses.upsert_instructor(
-        123, 456, discord_id=795, display_name="Auxiliar Dois"
-    )
+    primary = await courses.upsert_instructor(123, 456, discord_id=793, display_name="Principal")
+    first = await courses.upsert_instructor(123, 456, discord_id=794, display_name="Auxiliar Um")
+    second = await courses.upsert_instructor(123, 456, discord_id=795, display_name="Auxiliar Dois")
     for profile in (primary, first, second):
         await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
     cls = await courses.create_extra_class(
@@ -354,7 +409,11 @@ async def test_concurrent_auxiliary_claim_can_be_released_by_the_owner(service_b
     winner = next(result for result in results if isinstance(result, dict))
     winner_discord_id = 794 if winner["instructor_id"] == first["id"] else 795
     await courses.confirm_instructor(
-        123, cls["id"], winner_discord_id, role="AUXILIARY", available=False,
+        123,
+        cls["id"],
+        winner_discord_id,
+        role="AUXILIARY",
+        available=False,
         reason="Auxiliar liberou a própria função",
     )
     stored = await service_bundle["database"].fetchone(
@@ -366,6 +425,119 @@ async def test_concurrent_auxiliary_claim_can_be_released_by_the_owner(service_b
     assert sum(isinstance(result, ConflictError) for result in results) == 1
     assert stored["auxiliary_instructor_id"] is None
     assert auxiliaries == []
+
+
+async def test_staff_release_is_permissioned_versioned_audited_and_idempotent(service_bundle):
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=service_bundle["clock"])
+    course = await courses.create_course(123, 456, internal_code="liberar", name="Liberar")
+    primary = await courses.upsert_instructor(123, 456, discord_id=796, display_name="Instrutor")
+    await courses.set_instructor_habilitation(123, 456, primary["id"], course["id"])
+    own = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 86_400_000,
+        capacity=10,
+        primary_instructor_id=primary["id"],
+    )
+
+    with pytest.raises(PermissionDenied, match="coordenação"):
+        await courses.release_class_staff_role(
+            123,
+            own["id"],
+            999,
+            796,
+            role="PRIMARY",
+            expected_version=int(own["version"]),
+        )
+    with pytest.raises(ConflictError, match="alterada"):
+        await courses.release_class_staff_role(
+            123,
+            own["id"],
+            796,
+            796,
+            role="PRIMARY",
+            expected_version=int(own["version"]) + 1,
+        )
+
+    released = await courses.release_class_staff_role(
+        123,
+        own["id"],
+        796,
+        796,
+        role="PRIMARY",
+        expected_version=int(own["version"]),
+    )
+    repeated = await courses.release_class_staff_role(
+        123,
+        own["id"],
+        796,
+        796,
+        role="PRIMARY",
+        expected_version=int(own["version"]),
+    )
+
+    assert released["status"] == "RELEASED"
+    assert repeated["status"] == "ALREADY_RELEASED"
+    stored = await db.fetchone(
+        "SELECT primary_instructor_id,status,version FROM course_classes WHERE id=?",
+        (own["id"],),
+    )
+    assert stored["primary_instructor_id"] is None
+    assert stored["status"] == "WAITING_INSTRUCTOR"
+    assert int(stored["version"]) == int(own["version"]) + 1
+    history = await db.fetchall(
+        "SELECT action,actor_id FROM course_class_history WHERE class_id=? AND action='STAFF_ROLE_RELEASED'",
+        (own["id"],),
+    )
+    audits = await db.fetchall(
+        "SELECT action,actor_id,target_id FROM audit_logs WHERE action='COURSE_STAFF_ROLE_RELEASED'"
+    )
+    assert [dict(row) for row in history] == [{"action": "STAFF_ROLE_RELEASED", "actor_id": 796}]
+    assert [dict(row) for row in audits] == [
+        {"action": "COURSE_STAFF_ROLE_RELEASED", "actor_id": 796, "target_id": 796}
+    ]
+
+
+async def test_admin_can_release_third_party_staff(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(123, 456, internal_code="liberar-admin", name="Admin")
+    primary = await courses.upsert_instructor(
+        123, 456, discord_id=797, display_name="Instrutor administrado"
+    )
+    await courses.set_instructor_habilitation(123, 456, primary["id"], course["id"])
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 86_400_000,
+        capacity=10,
+        primary_instructor_id=primary["id"],
+    )
+
+    result = await courses.release_class_staff_role(
+        123,
+        cls["id"],
+        900,
+        797,
+        role="PRIMARY",
+        expected_version=int(cls["version"]),
+        allow_third_party=True,
+        reason="Liberação administrativa",
+    )
+
+    assert result["status"] == "RELEASED"
+    audit = await service_bundle["database"].fetchone(
+        "SELECT actor_id,target_id,reason FROM audit_logs WHERE action='COURSE_STAFF_ROLE_RELEASED'"
+    )
+    assert dict(audit) == {
+        "actor_id": 900,
+        "target_id": 797,
+        "reason": "Liberação administrativa",
+    }
 
 
 async def test_unallocated_instructor_can_be_invited_and_accept_primary(service_bundle):

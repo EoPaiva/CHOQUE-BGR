@@ -84,6 +84,7 @@ def test_command_center_runs_in_the_hosting_process(
     run_combined._run_command_center()
 
     assert observed["app"] == "command_center.app:app"
+    assert observed["app_dir"] == str(Path(run_combined.__file__).resolve().parents[1])
     assert observed["host"] == "0.0.0.0"
     assert observed["port"] == 8080
     assert observed["reload"] is False

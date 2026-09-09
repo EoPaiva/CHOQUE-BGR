@@ -81,8 +81,10 @@ def _supervise_process(
 
 def _run_command_center() -> None:
     """Run Uvicorn in the hosting process so Discloud owns the HTTP listener."""
+    project_root = Path(__file__).resolve().parents[1]
     uvicorn.run(
         "command_center.app:app",
+        app_dir=str(project_root),
         host=os.getenv("HOST", "0.0.0.0"),
         port=int(os.getenv("PORT", "8080")),
         reload=False,

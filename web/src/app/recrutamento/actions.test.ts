@@ -41,6 +41,7 @@ function validFormData() {
   const formData = new FormData();
   formData.set("candidateNick", "Candidato BGR");
   formData.set("bgrId", "3270");
+  formData.set("discordId", "123456789012345678");
   formData.set("age", "18");
   formData.set("consent", "accepted");
   return formData;
@@ -79,9 +80,11 @@ describe("candidate recruitment start", () => {
       "REDIRECT:/recrutamento/requisitos",
     );
     const body = mocks.candidateFetch.mock.calls[0][1].body as string;
-    expect(body).not.toContain("declared_discord_id");
-    expect(body).not.toContain("declared_discord_username");
-    expect(JSON.parse(body)).toMatchObject({ anonymous_entry: false });
+    expect(JSON.parse(body)).toMatchObject({
+      anonymous_entry: false,
+      declared_discord_id: "123456789012345678",
+      declared_discord_username: "Candidato#0001",
+    });
     expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({
       identity: expect.objectContaining({ discordId: "123456789012345678" }),
     });
@@ -105,6 +108,7 @@ describe("candidate recruitment start", () => {
     });
     expect(JSON.parse(mocks.candidateFetch.mock.calls[0][1].body as string)).toMatchObject({
       anonymous_entry: true,
+      declared_discord_id: "123456789012345678",
     });
   });
 
@@ -131,6 +135,7 @@ describe("candidate recruitment start", () => {
     expect(mocks.sessionIdentity).not.toHaveBeenCalled();
     expect(JSON.parse(mocks.candidateFetch.mock.calls[0][1].body as string)).toMatchObject({
       anonymous_entry: true,
+      declared_discord_id: "123456789012345678",
     });
   });
 
@@ -148,13 +153,13 @@ describe("candidate recruitment start", () => {
     await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
       "REDIRECT:/recrutamento/requisitos",
     );
-
     expect(mocks.candidateFetch.mock.calls[0][2]).toEqual({
       identity: expect.objectContaining({ discordId: "1000000000000001" }),
     });
     expect(mocks.sessionIdentity).not.toHaveBeenCalled();
     expect(JSON.parse(mocks.candidateFetch.mock.calls[0][1].body as string)).toMatchObject({
       anonymous_entry: true,
+      declared_discord_id: "123456789012345678",
     });
   });
 

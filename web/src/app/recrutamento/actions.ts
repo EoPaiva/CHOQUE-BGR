@@ -16,6 +16,7 @@ import {
 const startSchema = z.object({
   candidateNick: z.string().trim().min(2).max(80),
   bgrId: z.string().trim().min(1).max(40),
+  discordId: z.string().trim().regex(/^\d{15,22}$/, "Informe um ID Discord válido."),
   age: z.coerce.number().int().min(13).max(100),
   consent: z.literal("accepted"),
 });
@@ -36,6 +37,8 @@ export async function startRecruitmentApplication(formData: FormData) {
         body: JSON.stringify({
           candidate_nick: input.candidateNick,
           bgr_id: input.bgrId,
+          declared_discord_id: input.discordId,
+          declared_discord_username: sessionIdentity?.username ?? null,
           age: input.age,
           consent_accepted: true,
           idempotency_key: randomUUID(),

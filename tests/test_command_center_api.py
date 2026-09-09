@@ -1162,6 +1162,7 @@ def test_candidate_flow_uses_signed_guest_identity_and_does_not_require_member_r
         json={
             "candidate_nick": "Candidato_API",
             "bgr_id": "5501",
+            "declared_discord_id": CANDIDATE_DISCORD_ID,
             "age": 20,
             "consent_accepted": True,
             "idempotency_key": "candidate-api-idempotency-key",
@@ -1173,6 +1174,7 @@ def test_candidate_flow_uses_signed_guest_identity_and_does_not_require_member_r
     assert eligibility.json()["eligible"] is True
     assert started.status_code == 200
     assert started.json()["discord_id"] == CANDIDATE_DISCORD_ID
+    assert started.json()["declared_discord_id"] == CANDIDATE_DISCORD_ID
     mine = client.get("/v1/me/recruitment/application", headers=headers)
     assert mine.status_code == 200
     assert mine.json()["application"]["id"] == started.json()["id"]

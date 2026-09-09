@@ -45,6 +45,7 @@ test("candidate completes all five stages without Discord OAuth and keeps the ap
   await page.goto("/recrutamento");
   await page.getByLabel("Nick no servidor BGR").fill("Candidato_E2E");
   await page.getByLabel("ID no servidor BGR").fill("3270");
+  await page.getByLabel("ID Discord").fill("123456789012345678");
   await page.getByLabel("Idade").fill("18");
   await page.getByLabel(/Confirmo que os dados são verdadeiros/i).check();
   await page.getByRole("button", { name: /Avançar para os requisitos/i }).click();

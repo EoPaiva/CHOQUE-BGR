@@ -41,14 +41,18 @@ describe("public recruitment landing", () => {
 
   afterEach(() => vi.clearAllMocks());
 
-  it("shows the application form without requiring a Discord session", async () => {
+  it("shows the application form with a required Discord ID", async () => {
     render(await RecruitmentLandingPage());
 
     expect(screen.getByLabelText("Nick no servidor BGR")).toBeInTheDocument();
     expect(screen.getByLabelText("ID no servidor BGR")).toBeInTheDocument();
+    expect(screen.getByLabelText("ID Discord")).toHaveValue("");
+    expect(screen.getByLabelText("ID Discord")).toBeRequired();
+    expect(screen.getByRole("link", { name: /Discord oficial da CHOQUE/i })).toHaveAttribute(
+      "href",
+      "https://choquebgr.online/discord",
+    );
     expect(screen.getByRole("button", { name: /Avançar para os requisitos/i })).toBeInTheDocument();
-    expect(screen.queryByText("Conecte seu Discord")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Entrar com Discord/i })).not.toBeInTheDocument();
     expect(mocks.candidateFetch).not.toHaveBeenCalled();
   });
 

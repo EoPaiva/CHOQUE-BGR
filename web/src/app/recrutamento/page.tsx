@@ -194,6 +194,7 @@ export default async function RecruitmentLandingPage() {
               Comando; no Discord público aparece apenas o protocolo e a etapa.
             </p>
             <div className="intake-trust-line"><ShieldCheck size={18} /><span>Decisão final sempre realizada por pessoa autorizada.</span></div>
+            <div className="intake-trust-line"><ShieldCheck size={18} /><span>É obrigatório estar no <a href="https://choquebgr.online/discord">Discord oficial da CHOQUE - BGR</a> para iniciar.</span></div>
           </div>
 
           <div className="intake-operation">
@@ -215,6 +216,7 @@ export default async function RecruitmentLandingPage() {
               <form action={startRecruitmentApplication} className="candidate-start-form">
                 <label>Nick no servidor BGR<input autoComplete="nickname" name="candidateNick" placeholder="Seu nick no jogo" required minLength={2} maxLength={80} /></label>
                 <label>ID no servidor BGR<input inputMode="numeric" name="bgrId" placeholder="Seu ID" required maxLength={40} /></label>
+                <label>ID Discord<input autoComplete="username" defaultValue={sessionIdentity?.discordId ?? ""} inputMode="numeric" name="discordId" pattern="[0-9]{15,22}" placeholder="Seu ID Discord" required minLength={15} maxLength={22} /></label>
                 <label>Idade<input inputMode="numeric" name="age" required min={13} max={100} type="number" /></label>
                 <label className="consent-field"><input name="consent" required type="checkbox" value="accepted" /><span>Confirmo que os dados são verdadeiros e autorizo seu uso somente para recrutamento, auditoria e ingresso na CHOQUE - BGR.</span></label>
                 <button className="enlistment-primary-action" type="submit">Avançar para os requisitos <ArrowRight size={17} /></button>

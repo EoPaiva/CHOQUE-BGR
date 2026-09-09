@@ -75,25 +75,41 @@ class BlacklistService:
         )
 
     async def search_active_entries(self, guild_id: int, query: str, *, limit: int = 25):
-        """Find active entries by Discord/MTA name or identifier inside one guild."""
-        normalized = query.strip().lower()
-        if not normalized:
+        """Find active entries using the same identity sources as the registration directory."""
+        normalized_query = query.strip()[:100]
+        if not normalized_query:
             raise ValidationError("Informe um nome ou ID para pesquisar na blacklist.")
         safe_limit = max(1, min(int(limit), 25))
+        pattern = f"%{normalized_query}%"
         return await self.database.fetchall(
-            """SELECT b.*, m.discord_nick, m.mta_nick, m.character_id,
+            """SELECT b.*, m.discord_nick,
+                      COALESCE(NULLIF(TRIM(rg.mta_nick), ''), m.mta_nick) AS mta_nick,
+                      COALESCE(NULLIF(TRIM(rg.bgr_id), ''), m.character_id) AS character_id,
                       m.status AS member_status, r.name AS rank_name
                FROM member_blacklists b
                LEFT JOIN members m ON m.id=b.member_id
                LEFT JOIN ranks r ON r.id=m.rank_id
+               LEFT JOIN registration_gate_records rg
+                 ON rg.guild_id=b.guild_id AND rg.discord_id=b.discord_id
                WHERE b.guild_id=? AND b.status='ACTIVE' AND (
-                   INSTR(LOWER(COALESCE(m.discord_nick, '')), ?) > 0
-                   OR INSTR(LOWER(COALESCE(m.mta_nick, '')), ?) > 0
-                   OR INSTR(CAST(b.discord_id AS TEXT), ?) > 0
-                   OR INSTR(LOWER(COALESCE(m.character_id, '')), ?) > 0
+                   CAST(b.discord_id AS TEXT) LIKE ?
+                   OR COALESCE(m.discord_nick, '') LIKE ? COLLATE NOCASE
+                   OR COALESCE(rg.mta_nick, '') LIKE ? COLLATE NOCASE
+                   OR COALESCE(m.mta_nick, '') LIKE ? COLLATE NOCASE
+                   OR COALESCE(rg.bgr_id, '') LIKE ? COLLATE NOCASE
+                   OR COALESCE(m.character_id, '') LIKE ? COLLATE NOCASE
                )
                ORDER BY b.created_at, b.id LIMIT ?""",
-            (guild_id, normalized, normalized, normalized, normalized, safe_limit),
+            (
+                guild_id,
+                pattern,
+                pattern,
+                pattern,
+                pattern,
+                pattern,
+                pattern,
+                safe_limit,
+            ),
         )
 
     async def revoke(
@@ -182,7 +198,6 @@ class BlacklistService:
         if actor_id <= 0:
             raise ValueError("actor_id inválido")
         now = utc_now_ms()
-        correlation = f"member-departure-{guild_id}-{discord_id}"
         async with self.database.transaction() as connection:
             member = await (
                 await connection.execute(
@@ -231,6 +246,7 @@ class BlacklistService:
                     (guild_id, discord_id, int(member["id"]), reason, source, actor_id, now),
                 )
                 blacklist_id = int(cursor.lastrowid)
+            correlation = f"member-departure-{guild_id}-{discord_id}-{blacklist_id}-{now}"
 
             previous_status = str(member["status"])
             punishment = await (
@@ -298,7 +314,10 @@ class BlacklistService:
                     actor_id=actor_id,
                     occurred_at=now,
                     source="PUNISHMENT",
-                    correlation_id=f"dismissal-notification-departure-{guild_id}-{discord_id}",
+                    correlation_id=(
+                        f"dismissal-notification-departure-{guild_id}-{discord_id}-"
+                        f"{punishment_id}"
+                    ),
                 )
             await self.audit.record(
                 guild_id,
@@ -307,7 +326,7 @@ class BlacklistService:
                 target_id=discord_id,
                 after={"blacklist_id": blacklist_id, "source": source},
                 reason=reason,
-                correlation_id=f"member-blacklist-{guild_id}-{discord_id}",
+                correlation_id=f"member-blacklist-{guild_id}-{discord_id}-{blacklist_id}-{now}",
                 connection=connection,
             )
             payload = json.dumps(
@@ -339,7 +358,7 @@ class BlacklistService:
                     BLACKLIST_CHANNEL_SETTING_KEY,
                     payload,
                     now,
-                    f"blacklist-notification-{guild_id}-{discord_id}",
+                    f"blacklist-notification-{guild_id}-{discord_id}-{blacklist_id}-{now}",
                     now,
                     now,
                 ),

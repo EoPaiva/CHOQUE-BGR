@@ -14,6 +14,7 @@ from choque.config import Branding
 from choque.database import Database
 from choque.errors import ConflictError, NotFoundError, ValidationError
 from choque.members import MemberService
+from choque.models import MemberStatus
 from choque.registration_gate import RegistrationGateService
 from choque.settings import SettingsService
 from cogs.personnel_commands import (
@@ -169,6 +170,277 @@ async def test_blacklist_blocks_registration_and_recruitment(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_active_blacklist_wins_over_idempotent_reactivation_snapshot(tmp_path):
+    database = Database(tmp_path / "blacklist-reactivation-race.db")
+    await database.open()
+    settings = SettingsService(database)
+    audit = AuditService(database, settings, Branding())
+    members = MemberService(database, audit)
+    gate = RegistrationGateService(database, settings, audit)
+    member = await members.create_or_update(
+        123,
+        456,
+        discord_nick="Pessoa",
+        mta_nick="Pessoa",
+        character_id="77",
+        unit="BGR",
+        rank_id=None,
+        actor_id=999,
+    )
+    record = await gate.reconcile_identity(123, 456)
+    await database.execute(
+        """
+        INSERT INTO member_blacklists(
+            guild_id, discord_id, member_id, reason, source, status, created_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+        """,
+        (123, 456, int(member["id"]), "Corrida simulada", "TEST", 999, 1),
+    )
+
+    with pytest.raises(ConflictError, match="Blacklist ativa"):
+        await gate.reactivate_by_discord_id(
+            123,
+            456,
+            actor_id=777,
+            reason="Clique repetido em snapshot antigo",
+            expected_version=int(record["version"]),
+        )
+    unchanged = await members.get(123, 456)
+    assert unchanged["status"] == "ACTIVE"
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_revoked_blacklist_allows_reviewed_reentry_without_silent_reactivation(tmp_path):
+    database = Database(tmp_path / "blacklist-reentry.db")
+    await database.open()
+    settings = SettingsService(database)
+    audit = AuditService(database, settings, Branding())
+    members = MemberService(database, audit)
+    blacklist = BlacklistService(database, audit)
+    gate = RegistrationGateService(database, settings, audit)
+    await members.create_or_update(
+        123,
+        456,
+        discord_nick="Pessoa",
+        mta_nick="Pessoa_Antiga",
+        character_id="77",
+        unit="BGR",
+        rank_id=None,
+        actor_id=999,
+    )
+    await settings.set(123, "registration_gate_enabled", True, 999)
+    await gate.reconcile_identity(123, 456)
+
+    await blacklist.apply_departure(123, 456, actor_id=999)
+    blocked = await gate.reconcile_identity(123, 456, source="REJOIN")
+    assert (blocked["status"], blocked["conflict_code"]) == (
+        "BLOCKED",
+        "BLACKLIST_ACTIVE",
+    )
+    await blacklist.revoke(
+        123,
+        456,
+        actor_id=777,
+        reason="Retirada administrativa para nova análise",
+    )
+
+    reopened = await gate.reconcile_identity(123, 456, source="REJOIN")
+    assert (reopened["status"], reopened["conflict_code"]) == (
+        "UNREGISTERED",
+        "BLACKLIST_REVOKED_REENTRY",
+    )
+    assert (await members.get(123, 456))["status"] == "DISMISSED"
+    intent = await gate.registration_intent(123, 456)
+    assert (intent["mode"], intent["kind"]) == (
+        "FORM",
+        "BLACKLIST_REVOKED_REENTRY",
+    )
+
+    submitted = await gate.submit(
+        123,
+        456,
+        mta_nick="Pessoa_Nova",
+        bgr_id="78",
+    )
+    assert (submitted["status"], submitted["conflict_code"]) == (
+        "REQUIRES_REVIEW",
+        "FORMER_OR_INACTIVE_MEMBER",
+    )
+    assert int(submitted["conflict_member_id"]) == int(submitted["member_id"])
+    assert (await members.get(123, 456))["status"] == "DISMISSED"
+
+    preserved = await gate.reconcile_identity(123, 456, source="REJOIN")
+    assert (preserved["id"], preserved["status"]) == (
+        submitted["id"],
+        "REQUIRES_REVIEW",
+    )
+    with pytest.raises(ConflictError, match="ficha mudou"):
+        await gate.reactivate_by_discord_id(
+            123,
+            456,
+            actor_id=777,
+            reason="Snapshot administrativo antigo",
+            expected_version=int(submitted["version"]) - 1,
+        )
+    still_dismissed = await members.get(123, 456)
+    active_dismissal = await database.fetchone(
+        """
+        SELECT status FROM punishments
+        WHERE guild_id=? AND discord_id=? AND punishment_type='DISMISSAL'
+        """,
+        (123, 456),
+    )
+    assert (still_dismissed["status"], active_dismissal["status"]) == (
+        "DISMISSED",
+        "ACTIVE",
+    )
+    await blacklist.apply_departure(
+        123,
+        456,
+        actor_id=999,
+        reason="Blacklist reativada durante a revisão",
+    )
+    with pytest.raises(ConflictError, match="Blacklist ativa"):
+        await gate.reactivate_by_discord_id(
+            123,
+            456,
+            actor_id=777,
+            reason="Aprovação concorrente não deve vencer a blacklist",
+            expected_version=int(submitted["version"]),
+        )
+    await blacklist.revoke(
+        123,
+        456,
+        actor_id=777,
+        reason="Nova retirada administrativa confirmada",
+    )
+    approved = await gate.reactivate_by_discord_id(
+        123,
+        456,
+        actor_id=777,
+        reason="Novo ingresso aprovado após revisão da blacklist",
+        expected_version=int(submitted["version"]),
+    )
+    member = await members.get(123, 456)
+    assert (approved["status"], approved["member_status"]) == ("REGISTERED", "ACTIVE")
+    assert (member["status"], member["mta_nick"], member["character_id"]) == (
+        "ACTIVE",
+        "Pessoa_Nova",
+        "78",
+    )
+    punishment = await database.fetchone(
+        "SELECT status, revoked_by FROM punishments WHERE guild_id=? AND discord_id=?",
+        (123, 456),
+    )
+    assert (punishment["status"], punishment["revoked_by"]) == ("REVOKED", 777)
+    assert not await blacklist.is_blacklisted(123, 456)
+
+    await members.change_status(
+        123,
+        456,
+        MemberStatus.DISMISSED,
+        888,
+        "Novo desligamento posterior à reentrada",
+    )
+    stale_revocation = await gate.registration_intent(123, 456)
+    assert (stale_revocation["mode"], stale_revocation["kind"]) == (
+        "BLOCKED",
+        "FORMER_MEMBER",
+    )
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_admin_deactivation_stays_blocked_after_blacklist_revocation(tmp_path):
+    database = Database(tmp_path / "blacklist-admin-block.db")
+    await database.open()
+    settings = SettingsService(database)
+    audit = AuditService(database, settings, Branding())
+    members = MemberService(database, audit)
+    blacklist = BlacklistService(database, audit)
+    gate = RegistrationGateService(database, settings, audit)
+    await members.create_or_update(
+        123,
+        456,
+        discord_nick="Pessoa",
+        mta_nick="Pessoa",
+        character_id="77",
+        unit="BGR",
+        rank_id=None,
+        actor_id=999,
+    )
+    await settings.set(123, "registration_gate_enabled", True, 999)
+    original = await gate.reconcile_identity(123, 456)
+    await gate.deactivate_directory_registration(
+        int(original["id"]),
+        actor_id=777,
+        reason="Bloqueio administrativo anterior ao desligamento",
+    )
+    await blacklist.apply_departure(123, 456, actor_id=999)
+    while_blacklisted = await gate.reconcile_identity(123, 456, source="REJOIN")
+    assert (while_blacklisted["status"], while_blacklisted["conflict_code"]) == (
+        "BLOCKED",
+        "ADMIN_DEACTIVATED",
+    )
+    await blacklist.revoke(123, 456, actor_id=777, reason="Blacklist revisada")
+
+    intent = await gate.registration_intent(123, 456)
+    assert (intent["mode"], intent["kind"]) == ("BLOCKED", "ADMIN_DEACTIVATED")
+    with pytest.raises(ConflictError, match="desativado"):
+        await gate.submit(123, 456, mta_nick="Pessoa", bgr_id="77")
+    reconciled = await gate.reconcile_identity(123, 456, source="REJOIN")
+    assert (reconciled["status"], reconciled["conflict_code"]) == (
+        "BLOCKED",
+        "ADMIN_DEACTIVATED",
+    )
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_rejected_blacklist_reentry_cannot_be_resubmitted(tmp_path):
+    database = Database(tmp_path / "blacklist-reentry-rejected.db")
+    await database.open()
+    settings = SettingsService(database)
+    audit = AuditService(database, settings, Branding())
+    members = MemberService(database, audit)
+    blacklist = BlacklistService(database, audit)
+    gate = RegistrationGateService(database, settings, audit)
+    await members.create_or_update(
+        123,
+        456,
+        discord_nick="Pessoa",
+        mta_nick="Pessoa",
+        character_id="77",
+        unit="BGR",
+        rank_id=None,
+        actor_id=999,
+    )
+    await settings.set(123, "registration_gate_enabled", True, 999)
+    await gate.reconcile_identity(123, 456)
+    await blacklist.apply_departure(123, 456, actor_id=999)
+    await gate.reconcile_identity(123, 456, source="REJOIN")
+    await blacklist.revoke(123, 456, actor_id=777, reason="Liberar para avaliação")
+    await gate.reconcile_identity(123, 456, source="REJOIN")
+    submitted = await gate.submit(123, 456, mta_nick="Pessoa_Nova", bgr_id="78")
+
+    rejected = await gate.reject(
+        int(submitted["id"]),
+        reviewer_id=777,
+        reason="Novo ingresso negado pelo Alto Comando",
+        expected_version=int(submitted["version"]),
+    )
+    assert (rejected["status"], rejected["reviewed_by"]) == ("BLOCKED", 777)
+    intent = await gate.registration_intent(123, 456)
+    assert (intent["mode"], intent["kind"]) == ("BLOCKED", "FORMER_MEMBER")
+    with pytest.raises(ConflictError, match="bloqueado"):
+        await gate.submit(123, 456, mta_nick="Outra_Tentativa", bgr_id="79")
+    reconciled = await gate.reconcile_identity(123, 456, source="REJOIN")
+    assert (reconciled["status"], reconciled["reviewed_by"]) == ("BLOCKED", 777)
+    await database.close()
+
+
+@pytest.mark.asyncio
 async def test_revoke_blacklist_preserves_history_and_is_idempotent(tmp_path):
     database = Database(tmp_path / "blacklist-revoke.db")
     await database.open()
@@ -263,7 +535,7 @@ async def test_search_active_blacklist_by_name_and_id_is_scoped_to_guild(tmp_pat
     audit = AuditService(database, settings, Branding())
     members = MemberService(database, audit)
     service = BlacklistService(database, audit)
-    await members.create_or_update(
+    member = await members.create_or_update(
         123,
         456,
         discord_nick="Pessoa Alfa",
@@ -274,6 +546,14 @@ async def test_search_active_blacklist_by_name_and_id_is_scoped_to_guild(tmp_pat
         actor_id=999,
     )
     await service.apply_departure(123, 456, actor_id=999, reason="Motivo principal")
+    await database.execute(
+        """INSERT INTO registration_gate_records(
+               guild_id,discord_id,status,access_tier,mta_nick,bgr_id,member_id,
+               source,sync_status,version,created_at,updated_at
+           ) VALUES (123,456,'REGISTERED','MEMBER','Nome_Da_Central','095',?,
+                     'SYSTEM_RECONCILIATION','SYNCED',1,1,1)""",
+        (member["id"],),
+    )
     await members.create_or_update(
         999,
         654,
@@ -290,13 +570,21 @@ async def test_search_active_blacklist_by_name_and_id_is_scoped_to_guild(tmp_pat
     by_mta_name = await service.search_active_entries(123, "operador")
     by_discord_id = await service.search_active_entries(123, "456")
     by_character_id = await service.search_active_entries(123, "77")
+    by_registration_name = await service.search_active_entries(123, "nome_da_central")
+    by_registration_id = await service.search_active_entries(123, "095")
 
     assert [int(row["discord_id"]) for row in by_discord_name] == [456]
     assert [int(row["discord_id"]) for row in by_mta_name] == [456]
     assert [int(row["discord_id"]) for row in by_discord_id] == [456]
     assert [int(row["discord_id"]) for row in by_character_id] == [456]
+    assert [int(row["discord_id"]) for row in by_registration_name] == [456]
+    assert [int(row["discord_id"]) for row in by_registration_id] == [456]
+    assert by_registration_name[0]["mta_nick"] == "Nome_Da_Central"
+    assert by_registration_id[0]["character_id"] == "095"
     with pytest.raises(ValidationError, match="nome ou ID"):
         await service.search_active_entries(123, "   ")
+    await service.revoke(123, 456, actor_id=999, reason="Retirada para teste")
+    assert await service.search_active_entries(123, "pessoa alfa") == []
     await database.close()
 
 

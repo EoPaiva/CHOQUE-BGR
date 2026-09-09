@@ -386,6 +386,25 @@ class RegistrationGateService:
         return await cursor.fetchone()
 
     @staticmethod
+    def _is_current_blacklist_reentry(blacklist, member, current) -> bool:
+        """Accept only the still-unconsumed revocation for this dismissed profile."""
+        if not (
+            blacklist
+            and blacklist["status"] == "REVOKED"
+            and blacklist["revoked_at"] is not None
+            and member
+            and member["status"] == "DISMISSED"
+            and int(blacklist["revoked_at"]) >= int(member["updated_at"] or 0)
+        ):
+            return False
+        return not bool(
+            current
+            and current["source"] == "ADMIN_APPROVAL"
+            and current["reviewed_at"] is not None
+            and int(current["reviewed_at"]) >= int(blacklist["revoked_at"])
+        )
+
+    @staticmethod
     def _normalize_identity(mta_nick: str, bgr_id: str) -> tuple[str, str]:
         nick = " ".join(mta_nick.split()).strip()
         normalized_id = normalize_bgr_id(bgr_id)
@@ -547,13 +566,17 @@ class RegistrationGateService:
         )
 
     async def registration_intent(self, guild_id: int, discord_id: int) -> dict[str, Any]:
-        blacklisted = await self.database.fetchone(
-            "SELECT id FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
-            (guild_id, discord_id),
-        )
-        if blacklisted:
-            return {"mode": "BLOCKED", "kind": "BLACKLIST", "current": None}
         async with self.database.transaction() as connection:
+            blacklist_cursor = await connection.execute(
+                """
+                SELECT id, status, revoked_at FROM member_blacklists
+                WHERE guild_id=? AND discord_id=?
+                """,
+                (guild_id, discord_id),
+            )
+            blacklist = await blacklist_cursor.fetchone()
+            if blacklist and blacklist["status"] == "ACTIVE":
+                return {"mode": "BLOCKED", "kind": "BLACKLIST", "current": None}
             member = await self._member_by_discord(connection, guild_id, discord_id)
             recruitment = await self._recruitment_by_discord(connection, guild_id, discord_id)
             current_cursor = await connection.execute(
@@ -609,6 +632,15 @@ class RegistrationGateService:
                 if current and current["status"] == "REGISTERED" and current["reviewed_at"]:
                     return {"mode": "STATUS", "kind": "REGISTERED", "current": current}
                 return {"mode": "FORM", "kind": "MEMBER_REVIEW", "current": current}
+            current_blacklist_reentry = self._is_current_blacklist_reentry(
+                blacklist, member, current
+            )
+            if current_blacklist_reentry:
+                return {
+                    "mode": "FORM",
+                    "kind": "BLACKLIST_REVOKED_REENTRY",
+                    "current": current,
+                }
             return {"mode": "BLOCKED", "kind": "FORMER_MEMBER", "current": current}
         if recruitment:
             return {"mode": "CONFIRM_EXISTING", "kind": "CANDIDATE", "current": current}
@@ -894,6 +926,7 @@ class RegistrationGateService:
         *,
         actor_id: int,
         reason: str,
+        expected_version: int | None = None,
     ):
         """Restaura um cadastro desligado, preservando sua identidade histórica.
 
@@ -907,23 +940,12 @@ class RegistrationGateService:
         normalized_reason = reason.strip()
         if len(normalized_reason) < 3:
             raise ValidationError("Informe o motivo da reativação do cadastro.")
-        initial = await self.status(guild_id, discord_id)
-        if not initial:
-            raise NotFoundError("Nenhum cadastro encontrado para este ID Discord.")
-        if initial["member_id"] is None:
-            # A record without a member is a candidate cycle, not a former
-            # member. Keep the existing, safe re-open semantics for it.
-            return await self.reopen_for_review(
-                int(initial["id"]), actor_id=actor_id, reason=normalized_reason
-            )
-        if initial["member_status"] == "ACTIVE" and initial["status"] == "REGISTERED":
-            # A repetição da ação administrativa é segura e idempotente.
-            return initial
         now = utc_now_ms()
         async with self.database.transaction() as connection:
             cursor = await connection.execute(
                 """
                 SELECT r.*, m.id AS linked_member_id, m.status AS linked_member_status,
+                       m.status AS member_status,
                        m.rank_id, m.mta_nick AS member_mta_nick,
                        m.character_id AS member_character_id, rnk.name AS rank_name
                 FROM registration_gate_records r
@@ -937,10 +959,25 @@ class RegistrationGateService:
             if not record:
                 raise NotFoundError("Nenhum cadastro encontrado para este ID Discord.")
 
+            blacklist_cursor = await connection.execute(
+                """
+                SELECT status, revoked_at FROM member_blacklists
+                WHERE guild_id=? AND discord_id=?
+                """,
+                (guild_id, discord_id),
+            )
+            blacklist = await blacklist_cursor.fetchone()
+            if blacklist and blacklist["status"] == "ACTIVE":
+                raise ConflictError("Blacklist ativa: este cadastro não pode ser reativado.")
+            if expected_version is not None:
+                self._check_review_version(record, expected_version)
+
             member_id = record["linked_member_id"]
+            if member_id is None:
+                raise ConflictError("Este cadastro não possui um ex-membro vinculado para reativar.")
             previous_member_status = str(record["linked_member_status"] or "")
             if previous_member_status == "ACTIVE" and record["status"] == "REGISTERED":
-                raise ConflictError("Este cadastro já está ativo.")
+                return record
             if previous_member_status not in {"DISMISSED", "SUSPENDED", "AWAY", "RESERVE", "PENDING"}:
                 raise ConflictError("O perfil não está em um estado que possa ser reativado.")
 
@@ -979,9 +1016,28 @@ class RegistrationGateService:
                     deliver_immediately=False,
                 )
 
+            approved_nick = str(record["member_mta_nick"])
+            approved_bgr_id = record["member_character_id"]
+            reviewed_reentry = (
+                record["status"] == "REQUIRES_REVIEW"
+                and record["conflict_code"] == "FORMER_OR_INACTIVE_MEMBER"
+            )
+            if reviewed_reentry:
+                approved_nick, approved_bgr_id = self._normalize_identity(
+                    str(record["mta_nick"] or ""), str(record["bgr_id"] or "")
+                )
+                identity_owner = await self._member_by_bgr(
+                    connection, guild_id, approved_bgr_id
+                )
+                if identity_owner and int(identity_owner["id"]) != int(member_id):
+                    raise ConflictError("O ID BGR informado pertence a outro membro.")
             await connection.execute(
-                "UPDATE members SET status='ACTIVE', updated_at=? WHERE id=?",
-                (now, int(member_id)),
+                """
+                UPDATE members
+                SET status='ACTIVE', mta_nick=?, character_id=?, updated_at=?
+                WHERE id=?
+                """,
+                (approved_nick, approved_bgr_id, now, int(member_id)),
             )
             access_tier = self._tier_for_member(record)
             await connection.execute(
@@ -999,8 +1055,8 @@ class RegistrationGateService:
                 (
                     access_tier,
                     int(member_id),
-                    record["member_mta_nick"],
-                    record["member_character_id"],
+                    approved_nick,
+                    approved_bgr_id,
                     now,
                     now,
                     actor_id,
@@ -1751,11 +1807,15 @@ class RegistrationGateService:
             raise ValidationError("A Portaria Digital ainda não foi ativada pela Administração.")
         now = utc_now_ms()
         async with self.database.transaction() as connection:
-            blacklisted = await connection.execute(
-                "SELECT id FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+            blacklist_cursor = await connection.execute(
+                """
+                SELECT id, status, revoked_at FROM member_blacklists
+                WHERE guild_id=? AND discord_id=?
+                """,
                 (guild_id, discord_id),
             )
-            if await blacklisted.fetchone():
+            blacklist = await blacklist_cursor.fetchone()
+            if blacklist and blacklist["status"] == "ACTIVE":
                 raise ConflictError(
                     "Este usuário está em blacklist e não pode iniciar novo cadastro."
                 )
@@ -1764,15 +1824,21 @@ class RegistrationGateService:
                 (guild_id, discord_id),
             )
             current = await current_cursor.fetchone()
+            member = await self._member_by_discord(connection, guild_id, discord_id)
+            recruitment = await self._recruitment_by_discord(connection, guild_id, discord_id)
+            blacklist_reentry = self._is_current_blacklist_reentry(
+                blacklist, member, current
+            )
             if current and current["status"] == "BLOCKED":
                 if current["conflict_code"] == "ADMIN_DEACTIVATED":
                     raise ConflictError(
                         "Este cadastro foi desativado pela Administração. "
                         "Procure a Administração para orientação."
                     )
-                raise ConflictError(
-                    "Este cadastro está bloqueado. Procure a Administração para orientação."
-                )
+                if not blacklist_reentry:
+                    raise ConflictError(
+                        "Este cadastro está bloqueado. Procure a Administração para orientação."
+                    )
 
             # Um segundo envio nunca reinicia nem sobrescreve a ficha que já está
             # aguardando decisão humana, mesmo se o usuário digitar outro ID.
@@ -1781,8 +1847,6 @@ class RegistrationGateService:
                 result["submission_outcome"] = "PENDING_EXISTING"
                 return result
 
-            member = await self._member_by_discord(connection, guild_id, discord_id)
-            recruitment = await self._recruitment_by_discord(connection, guild_id, discord_id)
             compliance_cursor = await connection.execute(
                 """
                 SELECT * FROM rank_registration_compliance
@@ -1794,7 +1858,7 @@ class RegistrationGateService:
             )
             compliance = await compliance_cursor.fetchone()
 
-            if member and member["status"] != "ACTIVE":
+            if member and member["status"] != "ACTIVE" and not blacklist_reentry:
                 raise ConflictError(
                     "Este vínculo não está ativo. Procure a Administração para orientação."
                 )
@@ -1836,6 +1900,7 @@ class RegistrationGateService:
             )
             if (
                 member
+                and member["status"] == "ACTIVE"
                 and submitted_matches_member
                 and not reopened_cycle
                 and not approved_recruitment_needs_registration
@@ -1864,7 +1929,12 @@ class RegistrationGateService:
                 result["submission_outcome"] = "ALREADY_REGISTERED"
                 return result
 
-            key = idempotency_key or f"self:{guild_id}:{discord_id}:{normalized_id.lower()}"
+            default_key_prefix = (
+                f"blacklist-reentry:{blacklist['id']}" if blacklist_reentry else "self"
+            )
+            key = idempotency_key or (
+                f"{default_key_prefix}:{guild_id}:{discord_id}:{normalized_id.lower()}"
+            )
             attempts_cursor = await connection.execute(
                 """
                 SELECT COUNT(*) AS total FROM registration_gate_events e
@@ -1919,8 +1989,9 @@ class RegistrationGateService:
                         conflict_member_id = member_id
                         event_type = "REGISTRATION_REVIEW_REQUIRED"
                 else:
-                    status = "BLOCKED"
+                    status = "REQUIRES_REVIEW" if blacklist_reentry else "BLOCKED"
                     conflict_code = "FORMER_OR_INACTIVE_MEMBER"
+                    conflict_member_id = member_id
                     event_type = "REGISTRATION_REVIEW_REQUIRED"
             elif conflicting_member:
                 status = "REQUIRES_REVIEW"
@@ -2113,11 +2184,28 @@ class RegistrationGateService:
         if source not in {"SYSTEM_RECONCILIATION", "REJOIN"}:
             raise ValueError("Origem de reconciliação inválida.")
         async with self.database.transaction() as connection:
-            blacklisted = await connection.execute(
-                "SELECT id FROM member_blacklists WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+            current_cursor = await connection.execute(
+                "SELECT * FROM registration_gate_records WHERE guild_id=? AND discord_id=?",
                 (guild_id, discord_id),
             )
-            if await blacklisted.fetchone():
+            current = await current_cursor.fetchone()
+            reviewed_block = bool(
+                current
+                and current["status"] == "BLOCKED"
+                and current["source"] == "ADMIN_APPROVAL"
+                and current["reviewed_at"] is not None
+            )
+            blacklist_cursor = await connection.execute(
+                """
+                SELECT id, status, revoked_at FROM member_blacklists
+                WHERE guild_id=? AND discord_id=?
+                """,
+                (guild_id, discord_id),
+            )
+            blacklist = await blacklist_cursor.fetchone()
+            if blacklist and blacklist["status"] == "ACTIVE":
+                if reviewed_block:
+                    return current
                 return await self._upsert(
                     connection,
                     guild_id=guild_id,
@@ -2130,7 +2218,17 @@ class RegistrationGateService:
                 )
             member = await self._member_by_discord(connection, guild_id, discord_id)
             recruitment = await self._recruitment_by_discord(connection, guild_id, discord_id)
-            current = await self.status(guild_id, discord_id)
+            if reviewed_block:
+                return current
+            blacklist_reentry = self._is_current_blacklist_reentry(
+                blacklist, member, current
+            )
+            if (
+                blacklist_reentry
+                and current
+                and current["status"] in {"PENDING", "REQUIRES_REVIEW"}
+            ):
+                return current
             if (current and current["last_reset_at"] is not None
                     and current["status"] in {"UNREGISTERED", "PENDING", "REQUIRES_REVIEW"}
                     and (member is None or member["status"] == "ACTIVE")):
@@ -2145,14 +2243,18 @@ class RegistrationGateService:
                 bgr_id = str(member["character_id"] or "") or None
                 conflict = None
             elif member:
-                status = "BLOCKED"
+                status = "UNREGISTERED" if blacklist_reentry else "BLOCKED"
                 tier = "CANDIDATE"
-                sync_status = "PENDING"
+                sync_status = "NOT_REQUIRED" if blacklist_reentry else "PENDING"
                 member_id = int(member["id"])
                 recruitment_id = None
                 nick = str(member["mta_nick"])
                 bgr_id = str(member["character_id"] or "") or None
-                conflict = "FORMER_OR_INACTIVE_MEMBER"
+                conflict = (
+                    "BLACKLIST_REVOKED_REENTRY"
+                    if blacklist_reentry
+                    else "FORMER_OR_INACTIVE_MEMBER"
+                )
             elif recruitment and recruitment["status"] == "APPROVED":
                 member_id, tier = await self._create_effective_member(
                     connection,

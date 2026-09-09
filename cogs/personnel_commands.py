@@ -920,7 +920,23 @@ class GateApprovalModal(ErrorModal, title="Decisão da Portaria Digital"):
                     or int(record["conflict_member_id"]) == int(record["member_id"])
                 )
             )
-            if can_confirm_existing:
+            reactivating_former = bool(
+                can_confirm_existing
+                and record["status"] == "REQUIRES_REVIEW"
+                and record["conflict_code"] == "FORMER_OR_INACTIVE_MEMBER"
+            )
+            if reactivating_former:
+                actor = await require_registration_permission(
+                    interaction, "registration.directory.manage"
+                )
+                updated = await bot.services.registration_gate.reactivate_by_discord_id(
+                    actor.guild.id,
+                    int(record["discord_id"]),
+                    actor_id=actor.id,
+                    reason=str(self.reason),
+                    expected_version=self.expected_version,
+                )
+            elif can_confirm_existing:
                 updated = await bot.services.registration_gate.link_existing_member(
                     self.registration_id,
                     member_id=int(record["member_id"]),
@@ -1036,13 +1052,33 @@ class GateLinkReasonModal(ErrorModal, title="Vincular identidade existente"):
         await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_registration_permission(interaction, "registration.review")
         bot = get_bot(interaction)
-        record = await bot.services.registration_gate.link_existing_member(
-            self.registration_id,
-            member_id=self.member_id,
-            reviewer_id=actor.id,
-            reason=str(self.reason),
-            expected_version=self.expected_version,
+        pending = await bot.services.registration_gate.get(self.registration_id)
+        if not pending or int(pending["guild_id"]) != actor.guild.id:
+            raise NotFoundError("Cadastro não encontrado.")
+        reactivating_former = bool(
+            pending["status"] == "REQUIRES_REVIEW"
+            and pending["conflict_code"] == "FORMER_OR_INACTIVE_MEMBER"
+            and int(pending["member_id"] or 0) == self.member_id
         )
+        if reactivating_former:
+            actor = await require_registration_permission(
+                interaction, "registration.directory.manage"
+            )
+            record = await bot.services.registration_gate.reactivate_by_discord_id(
+                actor.guild.id,
+                int(pending["discord_id"]),
+                actor_id=actor.id,
+                reason=str(self.reason),
+                expected_version=self.expected_version,
+            )
+        else:
+            record = await bot.services.registration_gate.link_existing_member(
+                self.registration_id,
+                member_id=self.member_id,
+                reviewer_id=actor.id,
+                reason=str(self.reason),
+                expected_version=self.expected_version,
+            )
         target = actor.guild.get_member(int(record["discord_id"]))
         gate_cog = bot.get_cog("RegistrationGateSystem")
         synced = bool(

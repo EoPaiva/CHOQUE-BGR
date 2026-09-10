@@ -1,5 +1,26 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — SPEED e migração GOA para GRAER — 2026-09-09
+
+- Trabalho exclusivamente local na branch `Desenvolvimento`, sobre `e99a5e53`; sem commit, push,
+  deploy, migration em banco real, restart ou alteração no Discord.
+- O catálogo de unidades especiais foi centralizado: `GRAER` substitui `GOA` e `SPEED` foi incluída
+  com os cargos fixos de comando `1547345142967566438`, auxiliar `1547345391295533196` e membro
+  `1547345684074598441`. O prefixo de comando da SPEED é `[CMD-S]`.
+- A migration 86 move referências persistidas de `GOA` para `GRAER`, mescla recursos sem perda,
+  renomeia chaves de painel e adiciona `SPEED`. Ela aceita snapshots legados sem projeções opcionais,
+  é idempotente e mantém integridade referencial.
+- Botões persistentes antigos e entradas `GOA` continuam aceitos, mas toda operação e apresentação
+  nova usa `GRAER`. IDs de recursos já persistidos são reutilizados para não duplicar cargos ou
+  categorias durante o futuro rollout.
+- Evidência fresca: suíte integral com **953 testes aprovados**; repetição focada final com **97
+  testes aprovados**; Ruff, compileall, `main.py --check` isolado na migration 86, scanner de segredos
+  e `git diff --check` aprovados.
+- Próxima ação: revisar o diff final e, somente após autorização, criar um commit de teste na branch
+  `Desenvolvimento`. O rollout exige máquina principal, backup verificável, ensaio da migration em
+  cópia, aplicação com escritor único e smoke humano das unidades. Não promover para `main` nem
+  alterar produção sem autorização explícita separada.
+
 ## Checkpoint local — simplificação, cursos e candidatura pública — 2026-09-09
 
 - Trabalho isolado na branch `Desenvolvimento`, iniciado da base limpa `1ef700c6`; o checkout

@@ -4284,7 +4284,7 @@ class TrainingCommands(commands.Cog):
                 "**CENTRAL DE FORMAÇÃO // EFETIVO ATIVO**\n"
                 "Equipe habilitada para conduzir cursos e apoiar as instruções.\n\n"
                 "Cargo operacional: <@&1541938739146920028>\n"
-                "GOA permanece como subunidade e não aparece como curso."
+                "GRAER permanece como subunidade e não aparece como curso."
             ),
             color=0x1F3A5F,
         )

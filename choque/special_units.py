@@ -10,7 +10,60 @@ from .errors import ConflictError, NotFoundError, ValidationError
 from .settings import SettingsService
 from .time_utils import utc_now_ms
 
-UNIT_CODES = frozenset({"ROCAM", "TATICO", "ELITE", "CORREGEDORIA", "GOA"})
+UNIT_DISPLAY_NAMES = {
+    "ROCAM": "ROCAM",
+    "TATICO": "TÁTICO",
+    "ELITE": "ELITE",
+    "CORREGEDORIA": "CORREGEDORIA",
+    "GRAER": "GRUPAMENTO DE OPERAÇÕES AÉREAS — GRAER",
+    "SPEED": "SPEED",
+}
+UNIT_ROLE_LABELS = {
+    "ROCAM": "ROCAM",
+    "TATICO": "TÁTICO",
+    "ELITE": "ELITE",
+    "CORREGEDORIA": "CORREGEDORIA",
+    "GRAER": "GRAER",
+    "SPEED": "SPEED",
+}
+UNIT_COLORS = {
+    "ROCAM": 0x1F6FEB,
+    "TATICO": 0xC0392B,
+    "ELITE": 0x8E44AD,
+    "CORREGEDORIA": 0xD4AC0D,
+    "GRAER": 0x3498DB,
+    "SPEED": 0x2ECC71,
+}
+UNIT_EMOJIS = {
+    "ROCAM": "🏍️",
+    "TATICO": "🚓",
+    "ELITE": "💀",
+    "CORREGEDORIA": "⚖️",
+    "GRAER": "🚁",
+    "SPEED": "⚡",
+}
+COMMAND_UNIT_NICKNAME_ABBREVIATIONS = {
+    "TATICO": "CMD-T",
+    "GRAER": "CMD-A",
+    "ELITE": "CMD-E",
+    "CORREGEDORIA": "CMD-C",
+    "ROCAM": "CMD-R",
+    "SPEED": "CMD-S",
+}
+UNIT_FIXED_ROLE_IDS = {
+    "GRAER": {
+        "COMMAND": 1543417837362749510,
+        "ASSISTANT": 1543418000986742865,
+        "MEMBER": 1543418116829347982,
+    },
+    "SPEED": {
+        "COMMAND": 1547345142967566438,
+        "ASSISTANT": 1547345391295533196,
+        "MEMBER": 1547345684074598441,
+    },
+}
+LEGACY_UNIT_CODE_ALIASES = {"GOA": "GRAER"}
+UNIT_CODES = frozenset(UNIT_DISPLAY_NAMES)
 ROLE_LEVELS = {"MEMBER": 1, "ASSISTANT": 2, "COMMAND": 3}
 
 
@@ -33,6 +86,7 @@ class SpecialUnitService:
     @staticmethod
     def normalize_unit(value: str) -> str:
         code = value.strip().upper().replace("Á", "A")
+        code = LEGACY_UNIT_CODE_ALIASES.get(code, code)
         if code not in UNIT_CODES:
             raise ValidationError("Unidade especial inválida.")
         return code

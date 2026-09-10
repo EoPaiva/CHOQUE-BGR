@@ -16,22 +16,13 @@ from .audit import AuditService
 from .database import Database
 from .rbac import PROFILE_METADATA
 from .settings import SettingsService
+from .special_units import COMMAND_UNIT_NICKNAME_ABBREVIATIONS, UNIT_FIXED_ROLE_IDS
 from .time_utils import utc_now_ms
 
-COMMAND_UNIT_NICKNAME_ABBREVIATIONS = {
-    "TATICO": "CMD-T",
-    # CMD-C is reserved for the Corregedoria command. GOA uses CMD-A
-    # (Aéreas) so every command unit keeps a unique nickname prefix.
-    "GOA": "CMD-A",
-    "ELITE": "CMD-E",
-    "CORREGEDORIA": "CMD-C",
-    "ROCAM": "CMD-R",
-}
-
-# The GOA command role is an existing fixed Discord role. Keep the identity
-# sync functional even when guild-resource provisioning has not completed yet.
+# Fixed command roles keep identity sync functional even before guild-resource
+# provisioning has completed.
 COMMAND_UNIT_FIXED_ROLE_IDS = {
-    "GOA": 1543417837362749510,
+    unit_code: role_ids["COMMAND"] for unit_code, role_ids in UNIT_FIXED_ROLE_IDS.items()
 }
 
 # A career promotion writes the canonical rank before the Discord role update

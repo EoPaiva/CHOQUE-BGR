@@ -92,7 +92,7 @@ async def main() -> None:
         ]
         panel_fields.append({
             "name": "⚠️ Ajustes de equipe",
-            "value": "Os sete cursos aguardam seleção da nova equipe. GOA é uma subunidade e não integra esta grade de cursos.",
+            "value": "Os sete cursos aguardam seleção da nova equipe. GRAER é uma subunidade e não integra esta grade de cursos.",
             "inline": False,
         })
         for day, course, time, primary, auxiliary in COURSES:

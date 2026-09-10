@@ -388,21 +388,28 @@ async def test_special_unit_command_role_projects_nickname_abbreviation(service_
 def test_special_unit_command_abbreviations_reserve_cmd_g_for_general() -> None:
     assert COMMAND_UNIT_NICKNAME_ABBREVIATIONS == {
         "TATICO": "CMD-T",
-        "GOA": "CMD-A",
+        "GRAER": "CMD-A",
         "ELITE": "CMD-E",
         "CORREGEDORIA": "CMD-C",
         "ROCAM": "CMD-R",
+        "SPEED": "CMD-S",
     }
     assert "CMD-G" not in COMMAND_UNIT_NICKNAME_ABBREVIATIONS.values()
 
 
 @pytest.mark.asyncio
-async def test_fixed_goa_command_role_projects_nickname_without_resource_row(service_bundle):
+@pytest.mark.parametrize(
+    ("unit_code", "expected_prefix"),
+    (("GRAER", "CMD-A"), ("SPEED", "CMD-S")),
+)
+async def test_fixed_unit_command_role_projects_nickname_without_resource_row(
+    service_bundle, unit_code, expected_prefix
+):
     prefix = await service_bundle["rank_sync"]._nickname_prefix_for_roles(
-        GUILD_ID, "[CEL]", {COMMAND_UNIT_FIXED_ROLE_IDS["GOA"]}
+        GUILD_ID, "[CEL]", {COMMAND_UNIT_FIXED_ROLE_IDS[unit_code]}
     )
 
-    assert prefix == "CMD-A"
+    assert prefix == expected_prefix
 
 
 @pytest.mark.asyncio

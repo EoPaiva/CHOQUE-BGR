@@ -10,50 +10,26 @@ from discord.ext import commands
 from choque.channel_names import format_small_caps_text, normalize_stylized_label
 from choque.embeds import branded_embed
 from choque.errors import PermissionDenied, ValidationError
-from choque.special_units import UNIT_CODES
+from choque.special_units import (
+    LEGACY_UNIT_CODE_ALIASES,
+    UNIT_CODES,
+    UNIT_COLORS,
+    UNIT_DISPLAY_NAMES,
+    UNIT_EMOJIS,
+    UNIT_FIXED_ROLE_IDS,
+    UNIT_ROLE_LABELS,
+    SpecialUnitService,
+)
 
 from .config_ui import respond_error
 
 LOGGER = logging.getLogger(__name__)
-UNIT_DISPLAY = {
-    "ROCAM": "ROCAM",
-    "TATICO": "TÁTICO",
-    "ELITE": "ELITE",
-    "CORREGEDORIA": "CORREGEDORIA",
-    "GOA": "GRUPAMENTO DE OPERAÇÕES AÉREAS — GOA",
-}
-# Rótulo curto dos cargos; o nome institucional completo fica nos painéis e na categoria.
-UNIT_ROLE_LABELS = {
-    "ROCAM": "ROCAM",
-    "TATICO": "TÁTICO",
-    "ELITE": "ELITE",
-    "CORREGEDORIA": "CORREGEDORIA",
-    "GOA": "GOA",
-}
-UNIT_COLORS = {
-    "ROCAM": 0x1F6FEB,
-    "TATICO": 0xC0392B,
-    "ELITE": 0x8E44AD,
-    "CORREGEDORIA": 0xD4AC0D,
-    "GOA": 0x3498DB,
-}
-UNIT_EMOJIS = {
-    "ROCAM": "🏍️",
-    "TATICO": "🚓",
-    "ELITE": "💀",
-    "CORREGEDORIA": "⚖️",
-    "GOA": "🚁",
-}
-
-GOA_ROLE_IDS = {
-    "COMMAND": 1543417837362749510,
-    "ASSISTANT": 1543418000986742865,
-    "MEMBER": 1543418116829347982,
-}
+UNIT_DISPLAY = UNIT_DISPLAY_NAMES
 
 
 def special_unit_role_name(code: str, level: str) -> str:
     """Return the canonical emoji + Small Caps name for a unit role."""
+    code = SpecialUnitService.normalize_unit(code)
     prefix = {"MEMBER": "", "ASSISTANT": "AUXILIAR • ", "COMMAND": "COMANDO • "}[level]
     return f"{UNIT_EMOJIS[code]} {format_small_caps_text(prefix + UNIT_ROLE_LABELS[code])}"
 
@@ -99,7 +75,9 @@ async def require_unit_staff(
     bot = get_bot(interaction)
     if await bot.services.permissions.has(member, "recruitment.approve"):
         return member
-    codes = [unit_code] if unit_code else sorted(UNIT_CODES)
+    codes = (
+        [SpecialUnitService.normalize_unit(unit_code)] if unit_code else sorted(UNIT_CODES)
+    )
     for code in codes:
         row = await bot.services.database.fetchone(
             """
@@ -144,6 +122,7 @@ def admin_panel_embed(bot: ChoqueBot, pending: int) -> discord.Embed:
 
 
 def central_embed(bot: ChoqueBot, unit_code: str) -> discord.Embed:
+    unit_code = SpecialUnitService.normalize_unit(unit_code)
     display = UNIT_DISPLAY[unit_code]
     embed = branded_embed(
         bot.config.branding,
@@ -178,8 +157,9 @@ class UnitApplicationSelect(discord.ui.Select):
         result = await get_bot(interaction).services.special_units.submit_application(
             interaction.guild.id, interaction.user.id, self.values[0]
         )
+        unit_code = str(result["unit_code"])
         await interaction.response.send_message(
-            f"✅ Candidatura `#{result['id']}` para **{UNIT_DISPLAY[self.values[0]]}** enviada.",
+            f"✅ Candidatura `#{result['id']}` para **{UNIT_DISPLAY[unit_code]}** enviada.",
             ephemeral=True,
         )
         cog = get_bot(interaction).get_cog("SpecialUnitCommands")
@@ -415,9 +395,10 @@ class UnitMemberManagementView(ErrorView):
 
 
 class UnitCentralView(ErrorView):
-    def __init__(self, unit_code: str) -> None:
+    def __init__(self, unit_code: str, *, custom_id_code: str | None = None) -> None:
         super().__init__(timeout=None)
-        self.unit_code = unit_code
+        self.unit_code = SpecialUnitService.normalize_unit(unit_code)
+        custom_id_code = custom_id_code or self.unit_code
         for label, emoji, action in (
             ("Membros", "👥", "members"),
             ("Tags", "🏷️", "tags"),
@@ -428,7 +409,7 @@ class UnitCentralView(ErrorView):
             button = discord.ui.Button(
                 label=label,
                 emoji=emoji,
-                custom_id=f"choque:special-unit:{unit_code.lower()}:{action}:v1",
+                custom_id=f"choque:special-unit:{custom_id_code.lower()}:{action}:v1",
                 style=(
                     discord.ButtonStyle.danger
                     if action == "admin"
@@ -492,6 +473,8 @@ class SpecialUnitCommands(commands.Cog):
         self.bot.add_view(UnitAdminPanelView())
         for code in UNIT_CODES:
             self.bot.add_view(UnitCentralView(code))
+        for legacy_code, canonical_code in LEGACY_UNIT_CODE_ALIASES.items():
+            self.bot.add_view(UnitCentralView(canonical_code, custom_id_code=legacy_code))
 
     async def _ensure_role(self, guild: discord.Guild, name: str, color: int) -> discord.Role:
         canonical_key = normalize_stylized_label(name)
@@ -537,7 +520,7 @@ class SpecialUnitCommands(commands.Cog):
             return await self._ensure_role(guild, name, color)
         if role.permissions.value != 0:
             LOGGER.warning(
-                "Removendo permissões globais do cargo GOA gerenciado `%s` (%s).",
+                "Removendo permissões globais do cargo fixo gerenciado `%s` (%s).",
                 name,
                 role.id,
             )
@@ -546,19 +529,44 @@ class SpecialUnitCommands(commands.Cog):
                 reason="Cargos de Unidade Especial usam apenas RBAC e overwrites",
             )
         if role.name != name:
-            await role.edit(name=name, reason="Padronização visual do cargo GOA")
+            await role.edit(name=name, reason="Padronização visual do cargo de Unidade Especial")
         return role
 
+    async def _ensure_unit_role(
+        self,
+        guild: discord.Guild,
+        unit_code: str,
+        level: str,
+        color: int,
+        existing_role_id: int | None = None,
+    ) -> discord.Role:
+        name = special_unit_role_name(unit_code, level)
+        role_id = existing_role_id or UNIT_FIXED_ROLE_IDS.get(unit_code, {}).get(level)
+        if role_id is not None:
+            return await self._ensure_fixed_role(guild, role_id, name, color)
+        return await self._ensure_role(guild, name, color)
+
     async def _ensure_category(
-        self, guild: discord.Guild, name: str, overwrites: dict
+        self,
+        guild: discord.Guild,
+        name: str,
+        overwrites: dict,
+        *,
+        category_id: int | None = None,
     ) -> discord.CategoryChannel:
-        category = discord.utils.get(guild.categories, name=name)
+        category = guild.get_channel(category_id) if category_id else None
+        if not isinstance(category, discord.CategoryChannel):
+            category = discord.utils.get(guild.categories, name=name)
         if category is None:
             category = await guild.create_category(
                 name, overwrites=overwrites, reason="Unidades Especiais"
             )
         else:
-            await category.edit(overwrites=overwrites, reason="Permissões das Unidades Especiais")
+            await category.edit(
+                name=name,
+                overwrites=overwrites,
+                reason="Nome e permissões das Unidades Especiais",
+            )
         return category
 
     async def _ensure_channel(
@@ -597,37 +605,44 @@ class SpecialUnitCommands(commands.Cog):
 
     async def _provision_roles(self, guild: discord.Guild) -> dict[str, tuple[discord.Role, ...]]:
         roles: dict[str, tuple[discord.Role, ...]] = {}
+        resource_rows = await self.services.database.fetchall(
+            """
+            SELECT unit_code, member_role_id, assistant_role_id, command_role_id
+            FROM special_unit_guild_resources WHERE guild_id=?
+            """,
+            (guild.id,),
+        )
+        existing_ids = {str(row["unit_code"]): row for row in resource_rows}
         for code in UNIT_CODES:
             color = UNIT_COLORS[code]
-            if code == "GOA":
-                member = await self._ensure_fixed_role(
-                    guild,
-                    GOA_ROLE_IDS["MEMBER"],
-                    special_unit_role_name(code, "MEMBER"),
-                    color,
-                )
-                assistant = await self._ensure_fixed_role(
-                    guild,
-                    GOA_ROLE_IDS["ASSISTANT"],
-                    special_unit_role_name(code, "ASSISTANT"),
-                    color,
-                )
-                command = await self._ensure_fixed_role(
-                    guild,
-                    GOA_ROLE_IDS["COMMAND"],
-                    special_unit_role_name(code, "COMMAND"),
-                    color,
-                )
-            else:
-                member = await self._ensure_role(
-                    guild, special_unit_role_name(code, "MEMBER"), color
-                )
-                assistant = await self._ensure_role(
-                    guild, special_unit_role_name(code, "ASSISTANT"), color
-                )
-                command = await self._ensure_role(
-                    guild, special_unit_role_name(code, "COMMAND"), color
-                )
+            resource = existing_ids.get(code)
+            member = await self._ensure_unit_role(
+                guild,
+                code,
+                "MEMBER",
+                color,
+                int(resource["member_role_id"])
+                if resource is not None and resource["member_role_id"] is not None
+                else None,
+            )
+            assistant = await self._ensure_unit_role(
+                guild,
+                code,
+                "ASSISTANT",
+                color,
+                int(resource["assistant_role_id"])
+                if resource is not None and resource["assistant_role_id"] is not None
+                else None,
+            )
+            command = await self._ensure_unit_role(
+                guild,
+                code,
+                "COMMAND",
+                color,
+                int(resource["command_role_id"])
+                if resource is not None and resource["command_role_id"] is not None
+                else None,
+            )
             roles[code] = (member, assistant, command)
         # A ordem dos cargos é administrada manualmente no Discord. O bot não
         # reposiciona cargos no provisionamento para não interferir na hierarquia
@@ -649,7 +664,20 @@ class SpecialUnitCommands(commands.Cog):
                 overwrites[guild.me] = discord.PermissionOverwrite(
                     view_channel=True, send_messages=True, manage_messages=True
                 )
-            category = await self._ensure_category(guild, f"╭─ {UNIT_DISPLAY[code]}", overwrites)
+            resource = await self.services.database.fetchone(
+                "SELECT category_id FROM special_unit_guild_resources WHERE unit_code=? AND guild_id=?",
+                (code, guild.id),
+            )
+            category = await self._ensure_category(
+                guild,
+                f"╭─ {UNIT_DISPLAY[code]}",
+                overwrites,
+                category_id=(
+                    int(resource["category_id"])
+                    if resource is not None and resource["category_id"] is not None
+                    else None
+                ),
+            )
             channel = await self._ensure_channel(category, "central")
             await self.services.special_units.upsert_guild_resource(
                 code,

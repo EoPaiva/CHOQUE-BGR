@@ -203,6 +203,34 @@ async def test_direct_indication_skips_form_reuses_approval_and_blocks_duplicate
     assert decision_after["requested_unit_code"] == "ROCAM"
 
 
+@pytest.mark.asyncio
+async def test_direct_indication_canonicalizes_legacy_goa_and_accepts_speed(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    graer = await service.submit_direct_indication(
+        GUILD_ID,
+        CANDIDATE_ID + 10,
+        discord_username="legacy-goa",
+        candidate_nick="Legacy_GOA",
+        bgr_id="7789",
+        indicated_by=2002,
+        requested_unit_code="GOA",
+    )
+    speed = await service.submit_direct_indication(
+        GUILD_ID,
+        CANDIDATE_ID + 11,
+        discord_username="speed",
+        candidate_nick="Candidate_SPEED",
+        bgr_id="7790",
+        indicated_by=2002,
+        requested_unit_code="speed",
+    )
+
+    assert graer["requested_unit_code"] == "GRAER"
+    assert speed["requested_unit_code"] == "SPEED"
+
+
 async def _start(
     service: RecruitmentService,
     discord_id: int = CANDIDATE_ID,

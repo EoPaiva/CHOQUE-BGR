@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from choque.database import Database
+from choque.database import MIGRATIONS, Database
 
 from .conftest import GUILD_ID
 from .test_adv_publication import environment, warning
@@ -49,7 +49,7 @@ async def test_upgrade_v83_preserves_messages_history_and_reuses_discord_card(se
     assert upgraded["updated_at"] == 456
     assert upgraded["rendered_status"] is None
     assert tuple(await db.fetchone("SELECT * FROM discipline_adv_messages_legacy_v83")) == original
-    assert (await db.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 85
+    assert (await db.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == MIGRATIONS[-1][0]
     assert not await db.fetchall("PRAGMA foreign_key_check")
     await cog.publish_adv_dashboard(guild, channel)
     assert len(channel.sent) == sent_before
@@ -117,7 +117,7 @@ async def test_missing_projection_upgrades_empty_database(tmp_path):
     db = Database(tmp_path / "empty.db")
     await db.open()
     try:
-        assert (await db.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 85
+        assert (await db.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == MIGRATIONS[-1][0]
         assert not await db.fetchall("SELECT * FROM discipline_adv_messages")
     finally:
         await db.close()

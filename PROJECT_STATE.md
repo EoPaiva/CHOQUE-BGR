@@ -17,8 +17,8 @@ continuam humanas; toda mutação relevante é autorizada no backend, persistida
 sincronizada com o Discord de forma recuperável.
 
 **Status geral:** sistema amplo já operado em produção, com evolução incremental. Código e produção
-foram confirmados na migration 80 em 2026-09-01 após o rollout do prazo durável das convocações de
-cursos.
+foram confirmados na migration 86 em 2026-09-09 após o rollout da unidade SPEED e da migração de
+GOA para GRAER.
 
 ## 2. Stack
 

@@ -479,6 +479,7 @@ class SubstituteBody(StrictBody):
     instructor_id: int
     force: bool = False
     reason: str = ""
+    expected_version: int | None = None
 
 
 class AttendanceSnapshotBody(StrictBody):
@@ -2850,6 +2851,7 @@ async def assign_course_substitute(
             actor.discord_id,
             force=body.force,
             reason=body.reason,
+            expected_version=body.expected_version,
         )
     )
 

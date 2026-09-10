@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
+import choque.database as database_module
 from choque.course_system import CourseManagementService
+from choque.database import Database
 from choque.errors import ConflictError, PermissionDenied
 
 
@@ -302,6 +307,408 @@ async def test_deactivate_instructor_keeps_profile_history_but_removes_habilitat
     )
     assert stored["active"] == 0
     assert not await courses.habilitated_instructors(123, course["id"])
+
+
+@pytest.mark.asyncio
+async def test_departed_instructor_reconciliation_removes_future_allocations(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(123, 456, internal_code="saida", name="Saída")
+    present = await courses.upsert_instructor(
+        123, 456, discord_id=789, display_name="Presente"
+    )
+    departed = await courses.upsert_instructor(
+        123, 456, discord_id=790, display_name="Ausente"
+    )
+    await courses.set_instructor_habilitation(123, 456, departed["id"], course["id"])
+    rule = await courses.create_schedule_rule(
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=10,
+        primary_instructor_id=departed["id"],
+    )
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 86_400_000,
+        capacity=10,
+        primary_instructor_id=departed["id"],
+    )
+
+    removed = await courses.deactivate_departed_instructors(
+        123,
+        {int(present["discord_id"])},
+        900,
+        reason="Saiu do Discord",
+    )
+
+    assert [int(item["discord_id"]) for item in removed] == [790]
+    assert (await service_bundle["database"].fetchone(
+        "SELECT active FROM course_instructor_profiles WHERE id=?", (departed["id"],)
+    ))["active"] == 0
+    assert (await service_bundle["database"].fetchone(
+        "SELECT primary_instructor_id FROM course_schedule_rules WHERE id=?", (rule["id"],)
+    ))["primary_instructor_id"] is None
+    stored_class = await service_bundle["database"].fetchone(
+        "SELECT primary_instructor_id,status FROM course_classes WHERE id=?", (cls["id"],)
+    )
+    assert dict(stored_class) == {
+        "primary_instructor_id": None,
+        "status": "WAITING_INSTRUCTOR",
+    }
+    assert await courses.deactivate_departed_instructors(
+        123, {789}, 900, reason="Saiu do Discord"
+    ) == []
+
+
+@pytest.mark.asyncio
+async def test_migration_87_converts_initial_week_to_recurring_schedule(tmp_path, monkeypatch):
+    original_migrations = database_module.MIGRATIONS
+    monkeypatch.setattr(
+        database_module,
+        "MIGRATIONS",
+        tuple(migration for migration in original_migrations if migration[0] <= 86),
+    )
+    path = tmp_path / "weekly-course-migration-87.db"
+    database = Database(path)
+    await database.open()
+    guild_id = 1541908574463070311
+    initial_at = int(datetime(2026, 9, 5, 22, tzinfo=UTC).timestamp() * 1000)
+    service = CourseManagementService(
+        database,
+        SimpleNamespace(record=AsyncMock()),
+        clock=lambda: initial_at - 86_400_000,
+    )
+    course = await service.create_course(
+        guild_id,
+        456,
+        internal_code="dirigibilidade_p1",
+        name="Dirigibilidade P1",
+    )
+    extra_course = await service.create_course(
+        guild_id,
+        456,
+        internal_code="curso_extra_legitimo",
+        name="Curso extra legítimo",
+    )
+    primary = await service.upsert_instructor(
+        guild_id, 456, discord_id=789, display_name="Instrutor"
+    )
+    auxiliary = await service.upsert_instructor(
+        guild_id, 456, discord_id=790, display_name="Auxiliar"
+    )
+    await service.set_instructor_habilitation(guild_id, 456, primary["id"], course["id"])
+    await service.set_instructor_habilitation(guild_id, 456, auxiliary["id"], course["id"])
+    initial_class = await service.create_extra_class(
+        guild_id,
+        456,
+        course_id=course["id"],
+        scheduled_at=initial_at,
+        capacity=20,
+        primary_instructor_id=primary["id"],
+        auxiliary_instructor_id=auxiliary["id"],
+        channel_id=999,
+    )
+    unrelated_class = await service.create_extra_class(
+        guild_id,
+        456,
+        course_id=extra_course["id"],
+        scheduled_at=initial_at,
+        capacity=20,
+    )
+    duplicate_target = await service.create_extra_class(
+        guild_id,
+        456,
+        course_id=course["id"],
+        scheduled_at=initial_at,
+        capacity=20,
+    )
+    different_time_target = await service.create_extra_class(
+        guild_id,
+        456,
+        course_id=course["id"],
+        scheduled_at=initial_at - 60_000,
+        capacity=20,
+    )
+    unrelated_auxiliary = await service.upsert_instructor(
+        guild_id, 456, discord_id=791, display_name="Auxiliar fora da grade"
+    )
+    class_only_auxiliary = await service.upsert_instructor(
+        guild_id, 456, discord_id=792, display_name="Auxiliar só desta turma"
+    )
+    for profile in (unrelated_auxiliary, class_only_auxiliary):
+        await service.set_instructor_habilitation(
+            guild_id, 456, profile["id"], extra_course["id"]
+        )
+    unrelated_rule = await service.create_schedule_rule(
+        guild_id,
+        456,
+        course_id=extra_course["id"],
+        weekday=5,
+        start_minute=21 * 60,
+        duration_minute=60,
+        capacity=20,
+        auxiliary_instructor_id=unrelated_auxiliary["id"],
+    )
+    unrelated_generated = await service.generate_classes(
+        guild_id,
+        456,
+        starts_at=int(datetime(2026, 8, 31, tzinfo=UTC).timestamp() * 1000),
+        ends_at=int(datetime(2026, 9, 7, tzinfo=UTC).timestamp() * 1000),
+    )
+    await service.assign_auxiliary(
+        guild_id,
+        unrelated_generated[0]["id"],
+        class_only_auxiliary["id"],
+        456,
+    )
+    await database.close()
+
+    monkeypatch.setattr(database_module, "MIGRATIONS", original_migrations)
+    upgraded = Database(path)
+    await upgraded.open()
+    linked = await upgraded.fetchone(
+        "SELECT schedule_rule_id FROM course_classes WHERE id=?", (initial_class["id"],)
+    )
+    assert linked["schedule_rule_id"] is not None
+    unrelated = await upgraded.fetchone(
+        "SELECT schedule_rule_id FROM course_classes WHERE id=?", (unrelated_class["id"],)
+    )
+    assert unrelated["schedule_rule_id"] is None
+    duplicate = await upgraded.fetchone(
+        "SELECT schedule_rule_id FROM course_classes WHERE id=?", (duplicate_target["id"],)
+    )
+    assert duplicate["schedule_rule_id"] is None
+    different_time = await upgraded.fetchone(
+        "SELECT schedule_rule_id FROM course_classes WHERE id=?",
+        (different_time_target["id"],),
+    )
+    assert different_time["schedule_rule_id"] is None
+    unrelated_rule_auxiliaries = await upgraded.fetchall(
+        "SELECT instructor_id FROM course_schedule_rule_auxiliaries "
+        "WHERE rule_id=? ORDER BY instructor_id",
+        (unrelated_rule["id"],),
+    )
+    assert [row["instructor_id"] for row in unrelated_rule_auxiliaries] == [
+        unrelated_auxiliary["id"]
+    ]
+    rule = await upgraded.fetchone(
+        "SELECT weekday,start_minute,primary_instructor_id,auxiliary_instructor_id "
+        "FROM course_schedule_rules WHERE id=?",
+        (linked["schedule_rule_id"],),
+    )
+    assert dict(rule) == {
+        "weekday": 5,
+        "start_minute": 22 * 60,
+        "primary_instructor_id": primary["id"],
+        "auxiliary_instructor_id": auxiliary["id"],
+    }
+    copied_auxiliary = await upgraded.fetchone(
+        "SELECT instructor_id FROM course_schedule_rule_auxiliaries WHERE rule_id=?",
+        (linked["schedule_rule_id"],),
+    )
+    assert copied_auxiliary["instructor_id"] == auxiliary["id"]
+
+    future_start = int(datetime(2026, 9, 7, tzinfo=UTC).timestamp() * 1000)
+    future_service = CourseManagementService(
+        upgraded,
+        SimpleNamespace(record=AsyncMock()),
+        clock=lambda: future_start,
+    )
+    generated = await future_service.generate_classes(
+        guild_id,
+        0,
+        starts_at=future_start,
+        ends_at=future_start + 7 * 86_400_000,
+    )
+    target_generated = [row for row in generated if row["course_id"] == course["id"]]
+    assert len(target_generated) == 1
+    assert target_generated[0]["scheduled_at"] == initial_at + 7 * 86_400_000
+    assert target_generated[0]["channel_id"] == 999
+    assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 87
+    assert not await upgraded.fetchall("PRAGMA foreign_key_check")
+    await upgraded.close()
+
+    reopened = Database(path)
+    await reopened.open()
+    assert (
+        await reopened.fetchone(
+            "SELECT COUNT(*) FROM course_schedule_rules r "
+            "JOIN course_catalog c ON c.id=r.course_id "
+            "WHERE c.internal_code='dirigibilidade_p1'"
+        )
+    )[0] == 1
+    assert not await reopened.fetchall("PRAGMA foreign_key_check")
+    await reopened.close()
+
+
+async def test_assign_auxiliary_can_replace_existing_staff_without_leaving_old_allocation(
+    service_bundle,
+):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        123, 456, internal_code="troca-auxiliar", name="Troca de auxiliar"
+    )
+    old = await courses.upsert_instructor(
+        123, 456, discord_id=789, display_name="Auxiliar antigo"
+    )
+    new = await courses.upsert_instructor(
+        123, 456, discord_id=790, display_name="Auxiliar novo"
+    )
+    for profile in (old, new):
+        await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 86_400_000,
+        capacity=20,
+    )
+    await courses.assign_auxiliary(123, cls["id"], old["id"], 456)
+
+    await courses.assign_auxiliary(
+        123, cls["id"], new["id"], 456, replace_existing=True
+    )
+
+    stored = await service_bundle["database"].fetchone(
+        "SELECT auxiliary_instructor_id FROM course_classes WHERE id=?", (cls["id"],)
+    )
+    assert stored["auxiliary_instructor_id"] == new["id"]
+    auxiliaries = await service_bundle["database"].fetchall(
+        "SELECT instructor_id FROM course_class_auxiliaries WHERE class_id=?", (cls["id"],)
+    )
+    assert [row["instructor_id"] for row in auxiliaries] == [new["id"]]
+    replaced = await service_bundle["database"].fetchone(
+        "SELECT status FROM course_class_confirmations "
+        "WHERE class_id=? AND instructor_id=? AND role='AUXILIARY'",
+        (cls["id"], old["id"]),
+    )
+    assert replaced["status"] == "SUBSTITUTED"
+
+    without_confirmation = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 2 * 86_400_000,
+        capacity=20,
+        auxiliary_instructor_id=old["id"],
+    )
+    result = await courses.assign_auxiliary(
+        123,
+        without_confirmation["id"],
+        new["id"],
+        456,
+        replace_existing=True,
+        expected_version=without_confirmation["version"],
+    )
+    assert result["auxiliary_instructor_id"] == new["id"]
+
+
+async def test_staff_replacement_is_versioned_and_closes_previous_primary_confirmation(
+    service_bundle,
+):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        123, 456, internal_code="troca-versionada", name="Troca versionada"
+    )
+    old = await courses.upsert_instructor(
+        123, 456, discord_id=789, display_name="Instrutor antigo"
+    )
+    new = await courses.upsert_instructor(
+        123, 456, discord_id=790, display_name="Instrutor novo"
+    )
+    another = await courses.upsert_instructor(
+        123, 456, discord_id=791, display_name="Terceiro instrutor"
+    )
+    disabled = await courses.upsert_instructor(
+        123,
+        456,
+        discord_id=792,
+        display_name="Instrutor desabilitado",
+        can_assume=False,
+    )
+    for profile in (old, new, another, disabled):
+        await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 86_400_000,
+        capacity=20,
+        primary_instructor_id=old["id"],
+    )
+    await service_bundle["database"].execute(
+        "INSERT INTO course_class_confirmations(class_id,instructor_id,role,status) "
+        "VALUES(?,?,'PRIMARY','PENDING')",
+        (cls["id"], old["id"]),
+    )
+
+    with pytest.raises(PermissionDenied, match="não habilitado"):
+        await courses.assign_substitute(
+            123, cls["id"], disabled["id"], 456, expected_version=cls["version"]
+        )
+
+    result = await courses.assign_substitute(
+        123, cls["id"], new["id"], 456, expected_version=cls["version"]
+    )
+
+    assert result["version"] == cls["version"] + 1
+    confirmations = await service_bundle["database"].fetchall(
+        "SELECT instructor_id,status FROM course_class_confirmations "
+        "WHERE class_id=? AND role='PRIMARY' ORDER BY instructor_id",
+        (cls["id"],),
+    )
+    assert [dict(row) for row in confirmations] == [
+        {"instructor_id": old["id"], "status": "SUBSTITUTED"},
+        {"instructor_id": new["id"], "status": "PENDING"},
+    ]
+    with pytest.raises(ConflictError, match="alterada por outra pessoa"):
+        await courses.assign_substitute(
+            123, cls["id"], another["id"], 456, expected_version=cls["version"]
+        )
+
+
+async def test_staff_replacement_rejects_terminal_class(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        123, 456, internal_code="troca-terminal", name="Troca terminal"
+    )
+    profile = await courses.upsert_instructor(
+        123, 456, discord_id=789, display_name="Equipe"
+    )
+    await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
+    cls = await courses.create_extra_class(
+        123,
+        456,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + 86_400_000,
+        capacity=20,
+    )
+    await service_bundle["database"].execute(
+        "UPDATE course_classes SET status='CANCELLED' WHERE id=?", (cls["id"],)
+    )
+
+    with pytest.raises(ConflictError, match="não aceita mais"):
+        await courses.assign_auxiliary(
+            123,
+            cls["id"],
+            profile["id"],
+            456,
+            replace_existing=True,
+            expected_version=cls["version"],
+        )
 
 
 async def test_course_invitation_assignment_is_habilitated_and_single_winner(service_bundle):

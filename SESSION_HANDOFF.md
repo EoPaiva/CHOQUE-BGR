@@ -1,5 +1,25 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — grade semanal e equipe de cursos — 2026-09-10
+
+- Trabalho na branch `Desenvolvimento`, sobre `c65745d`; nenhuma alteração deste checkpoint foi
+  enviada para `main`, produção, banco real ou Discord real.
+- A migration 87 converte exclusivamente as sete turmas da grade inicial de 2026-08-31 a
+  2026-09-06 em regras semanais, preservando horários, capacidade, equipe e canais. Turmas extras
+  alheias à grade continuam avulsas. O worker materializa a semana atual e a seguinte e não encerra
+  caso apenas uma guild falhe.
+- A saída do Discord continua removendo o instrutor imediatamente. Além disso, startup e worker
+  reconciliam perfis que saíram enquanto o bot estava offline, mas somente após confirmar cache
+  completo de membros; cache incompleto nunca autoriza remoção em massa.
+- Substituições de instrutor e auxiliar reconhecem a interação antes do trabalho demorado, evitando
+  o timeout do Discord. A ação administrativa de auxiliar agora substitui o anterior de fato e
+  preserva confirmação histórica como `SUBSTITUTED`.
+- Evidência final após os últimos reparos: **137 testes focais aprovados**; Ruff, compileall,
+  `main.py --check` isolado na migration 87, scanner de segredos e `git diff --check` aprovados.
+  Revisão independente encerrada sem achados P1/P2.
+- Próxima ação após publicar este checkpoint em `Desenvolvimento`: promover para `main`, executar a
+  migration e fazer deploy somente mediante autorização explícita separada e backup verificável.
+
 ## Checkpoint de produção — SPEED e migração GOA para GRAER — 2026-09-09
 
 - Commit funcional `ee96c29` publicado em `Desenvolvimento`; PR `#37` promovida para `main` no merge

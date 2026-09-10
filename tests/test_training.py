@@ -410,6 +410,164 @@ async def test_member_leave_ignores_non_instructor_and_is_idempotent(monkeypatch
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("view_factory", "service_method", "expected_message"),
+    (
+        (
+            lambda: training_commands.SubstituteCourseView(
+                801,
+                [{"id": 44, "display_name": "Novo instrutor", "priority": 1}],
+                expected_version=7,
+            ),
+            "assign_substitute",
+            "Instrutor substituto atribuído.",
+        ),
+        (
+            lambda: training_commands.AuxiliaryInstructorView(
+                801,
+                [{"id": 45, "display_name": "Novo auxiliar", "priority": 1}],
+                expected_version=7,
+            ),
+            "assign_auxiliary",
+            "Auxiliar atualizado e aguardando confirmação.",
+        ),
+    ),
+)
+async def test_staff_replacement_acknowledges_before_database_and_surface_refresh(
+    monkeypatch, view_factory, service_method, expected_message
+):
+    events: list[str] = []
+
+    async def defer(**_kwargs):
+        events.append("defer")
+
+    async def require_operator(_interaction, _class_id):
+        events.append("permission")
+        return SimpleNamespace(id=900)
+
+    async def assign(*_args, **_kwargs):
+        events.append("assign")
+
+    async def refresh(_guild):
+        events.append("refresh")
+
+    async def send(message, **_kwargs):
+        events.append("followup")
+        assert message == expected_message
+
+    course_system = SimpleNamespace(**{service_method: AsyncMock(side_effect=assign)})
+    cog = SimpleNamespace(refresh_course_surfaces=AsyncMock(side_effect=refresh))
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=course_system),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(training_commands, "require_course_operator", require_operator)
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123),
+        response=SimpleNamespace(defer=AsyncMock(side_effect=defer)),
+        followup=SimpleNamespace(send=AsyncMock(side_effect=send)),
+    )
+    select = view_factory().children[0]
+    select._values = ["44" if service_method == "assign_substitute" else "45"]
+
+    await select.callback(interaction)
+
+    assert events == ["defer", "permission", "assign", "refresh", "followup"]
+    if service_method == "assign_auxiliary":
+        course_system.assign_auxiliary.assert_awaited_once_with(
+            123, 801, 45, 900, replace_existing=True, expected_version=7
+        )
+    else:
+        course_system.assign_substitute.assert_awaited_once_with(
+            123, 801, 44, 900, expected_version=7
+        )
+
+
+@pytest.mark.asyncio
+async def test_startup_reconciliation_deactivates_profiles_missing_from_complete_guild_cache(
+    monkeypatch,
+):
+    course_system = SimpleNamespace(
+        instructors=AsyncMock(
+            return_value=[
+                {"id": 41, "discord_id": 321},
+                {"id": 42, "discord_id": 322},
+            ]
+        ),
+        deactivate_departed_instructors=AsyncMock(return_value=[{"id": 42}]),
+    )
+    guild = SimpleNamespace(
+        id=123,
+        chunked=True,
+        members=[SimpleNamespace(id=321)],
+        member_count=1,
+    )
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(course_system=course_system),
+    )
+
+    result = await TrainingCommands.reconcile_departed_instructors(cog, guild)
+
+    assert result == [{"id": 42}]
+    course_system.deactivate_departed_instructors.assert_awaited_once_with(
+        123,
+        {321},
+        900,
+        reason="Membro ausente da lista completa do servidor Discord",
+    )
+
+
+@pytest.mark.asyncio
+async def test_departed_reconciliation_skips_destructive_change_when_cache_stays_incomplete():
+    course_system = SimpleNamespace(deactivate_departed_instructors=AsyncMock())
+    guild = SimpleNamespace(
+        id=123,
+        chunked=False,
+        members=[SimpleNamespace(id=321)],
+        member_count=2,
+        chunk=AsyncMock(),
+    )
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(course_system=course_system),
+    )
+
+    result = await TrainingCommands.reconcile_departed_instructors(cog, guild)
+
+    assert result == []
+    guild.chunk.assert_awaited_once_with(cache=True)
+    course_system.deactivate_departed_instructors.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_departed_reconciliation_times_out_incomplete_member_chunk(monkeypatch):
+    async def never_finishes(*, cache):
+        assert cache is True
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(training_commands, "COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS", 0.01)
+    course_system = SimpleNamespace(deactivate_departed_instructors=AsyncMock())
+    guild = SimpleNamespace(
+        id=123,
+        chunked=False,
+        members=[],
+        member_count=1,
+        chunk=never_finishes,
+    )
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(course_system=course_system),
+    )
+
+    result = await TrainingCommands.reconcile_departed_instructors(cog, guild)
+
+    assert result == []
+    course_system.deactivate_departed_instructors.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_instructor_roster_reconciliation_retries_after_transient_failure():
     message = SimpleNamespace(id=701)
     publish = AsyncMock(side_effect=[RuntimeError("Discord indisponível"), message])

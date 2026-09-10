@@ -5466,6 +5466,186 @@ ON CONFLICT(code) DO UPDATE SET
     updated_at=excluded.updated_at;
 """
 
+MIGRATION_087 = """
+-- A primeira grade operacional foi materializada como turmas avulsas. Converta
+-- somente os sete cursos conhecidos daquela semana em regras semanais, sem
+-- transformar cursos extras legítimos em recorrentes.
+DROP TABLE IF EXISTS temp.migration_087_target_slots;
+CREATE TEMP TABLE migration_087_target_slots(
+    guild_id INTEGER NOT NULL,
+    internal_code TEXT NOT NULL,
+    scheduled_at INTEGER NOT NULL,
+    PRIMARY KEY(guild_id, internal_code, scheduled_at)
+);
+INSERT INTO migration_087_target_slots(guild_id, internal_code, scheduled_at) VALUES
+    (1541908574463070311, 'regras_gerais_corporativas', 1788213600000),
+    (1541908574463070311, 'codigos_q', 1788300000000),
+    (1541908574463070311, 'copom', 1788386400000),
+    (1541908574463070311, 'abordagem', 1788472800000),
+    (1541908574463070311, 'drop_posicionamento', 1788559200000),
+    (1541908574463070311, 'dirigibilidade_p1', 1788645600000),
+    (1541908574463070311, 'dosimetria', 1788735600000);
+
+INSERT INTO course_schedule_rules(
+    guild_id, course_id, weekday, start_minute, duration_minute, capacity,
+    primary_instructor_id, auxiliary_instructor_id, recurrence,
+    channel_id, voice_channel_id, active, version, created_by, created_at, updated_at
+)
+SELECT
+    c.guild_id,
+    c.course_id,
+    (CAST(strftime('%w', c.scheduled_at / 1000, 'unixepoch') AS INTEGER) + 6) % 7,
+    CAST(strftime('%H', c.scheduled_at / 1000, 'unixepoch') AS INTEGER) * 60
+        + CAST(strftime('%M', c.scheduled_at / 1000, 'unixepoch') AS INTEGER),
+    c.duration_minute,
+    c.capacity,
+    c.primary_instructor_id,
+    c.auxiliary_instructor_id,
+    'WEEKLY',
+    c.channel_id,
+    c.voice_channel_id,
+    1,
+    1,
+    c.created_by,
+    c.created_at,
+    CAST(strftime('%s','now') AS INTEGER) * 1000
+FROM course_classes c
+JOIN course_catalog catalog ON catalog.id=c.course_id AND catalog.guild_id=c.guild_id
+WHERE c.schedule_rule_id IS NULL
+  AND c.extra=1
+  AND c.scheduled_at >= 1788134400000
+  AND c.scheduled_at < 1788739200000
+  AND EXISTS (
+      SELECT 1 FROM migration_087_target_slots target
+      WHERE target.guild_id=c.guild_id
+        AND target.internal_code=catalog.internal_code
+        AND target.scheduled_at=c.scheduled_at
+  )
+  AND c.id=(
+      SELECT MIN(c2.id) FROM course_classes c2
+      WHERE c2.guild_id=c.guild_id
+        AND c2.course_id=c.course_id
+        AND c2.scheduled_at=c.scheduled_at
+        AND c2.extra=1
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM course_schedule_rules r
+      WHERE r.guild_id=c.guild_id
+        AND r.course_id=c.course_id
+        AND r.weekday=(CAST(strftime('%w', c.scheduled_at / 1000, 'unixepoch') AS INTEGER) + 6) % 7
+        AND r.start_minute=(
+            CAST(strftime('%H', c.scheduled_at / 1000, 'unixepoch') AS INTEGER) * 60
+            + CAST(strftime('%M', c.scheduled_at / 1000, 'unixepoch') AS INTEGER)
+        )
+        AND r.active=1
+  );
+
+UPDATE course_classes
+SET schedule_rule_id=(
+    SELECT MIN(r.id) FROM course_schedule_rules r
+    WHERE r.guild_id=course_classes.guild_id
+      AND r.course_id=course_classes.course_id
+      AND r.weekday=(CAST(strftime('%w', course_classes.scheduled_at / 1000, 'unixepoch') AS INTEGER) + 6) % 7
+      AND r.start_minute=(
+          CAST(strftime('%H', course_classes.scheduled_at / 1000, 'unixepoch') AS INTEGER) * 60
+          + CAST(strftime('%M', course_classes.scheduled_at / 1000, 'unixepoch') AS INTEGER)
+      )
+      AND r.active=1
+)
+WHERE schedule_rule_id IS NULL
+  AND extra=1
+  AND scheduled_at >= 1788134400000
+  AND scheduled_at < 1788739200000
+  AND EXISTS (
+      SELECT 1
+      FROM course_catalog catalog
+      JOIN migration_087_target_slots target
+        ON target.guild_id=course_classes.guild_id
+       AND target.internal_code=catalog.internal_code
+       AND target.scheduled_at=course_classes.scheduled_at
+      WHERE catalog.id=course_classes.course_id
+        AND catalog.guild_id=course_classes.guild_id
+  )
+  AND id=(
+      SELECT MIN(c2.id) FROM course_classes c2
+      WHERE c2.guild_id=course_classes.guild_id
+        AND c2.course_id=course_classes.course_id
+        AND c2.scheduled_at=course_classes.scheduled_at
+        AND c2.extra=1
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM course_classes occupied
+      WHERE occupied.guild_id=course_classes.guild_id
+        AND occupied.scheduled_at=course_classes.scheduled_at
+        AND occupied.schedule_rule_id=(
+            SELECT MIN(r2.id) FROM course_schedule_rules r2
+            WHERE r2.guild_id=course_classes.guild_id
+              AND r2.course_id=course_classes.course_id
+              AND r2.weekday=(CAST(strftime('%w', course_classes.scheduled_at / 1000, 'unixepoch') AS INTEGER) + 6) % 7
+              AND r2.start_minute=(
+                  CAST(strftime('%H', course_classes.scheduled_at / 1000, 'unixepoch') AS INTEGER) * 60
+                  + CAST(strftime('%M', course_classes.scheduled_at / 1000, 'unixepoch') AS INTEGER)
+              )
+              AND r2.active=1
+        )
+  );
+
+INSERT OR IGNORE INTO course_schedule_rule_auxiliaries(
+    rule_id, instructor_id, assigned_by, assigned_at
+)
+SELECT c.schedule_rule_id, a.instructor_id, a.assigned_by, a.assigned_at
+FROM course_classes c
+JOIN course_class_auxiliaries a ON a.class_id=c.id
+JOIN course_catalog catalog ON catalog.id=c.course_id AND catalog.guild_id=c.guild_id
+WHERE c.schedule_rule_id IS NOT NULL
+  AND c.extra=1
+  AND c.scheduled_at >= 1788134400000
+  AND c.scheduled_at < 1788739200000
+  AND EXISTS (
+      SELECT 1 FROM migration_087_target_slots target
+      WHERE target.guild_id=c.guild_id
+        AND target.internal_code=catalog.internal_code
+        AND target.scheduled_at=c.scheduled_at
+  );
+
+INSERT OR IGNORE INTO course_schedule_rule_auxiliaries(
+    rule_id, instructor_id, assigned_by, assigned_at
+)
+SELECT c.schedule_rule_id, c.auxiliary_instructor_id, c.created_by, c.created_at
+FROM course_classes c
+JOIN course_catalog catalog ON catalog.id=c.course_id AND catalog.guild_id=c.guild_id
+WHERE c.schedule_rule_id IS NOT NULL
+  AND c.extra=1
+  AND c.auxiliary_instructor_id IS NOT NULL
+  AND c.scheduled_at >= 1788134400000
+  AND c.scheduled_at < 1788739200000
+  AND EXISTS (
+      SELECT 1 FROM migration_087_target_slots target
+      WHERE target.guild_id=c.guild_id
+        AND target.internal_code=catalog.internal_code
+        AND target.scheduled_at=c.scheduled_at
+  );
+
+INSERT INTO course_panel_sync(guild_id, schedule_status, instructor_status)
+SELECT DISTINCT c.guild_id, 'DIRTY', 'DIRTY'
+FROM course_classes c
+JOIN course_catalog catalog ON catalog.id=c.course_id AND catalog.guild_id=c.guild_id
+WHERE c.schedule_rule_id IS NOT NULL
+  AND c.extra=1
+  AND c.scheduled_at >= 1788134400000
+  AND c.scheduled_at < 1788739200000
+  AND EXISTS (
+      SELECT 1 FROM migration_087_target_slots target
+      WHERE target.guild_id=c.guild_id
+        AND target.internal_code=catalog.internal_code
+        AND target.scheduled_at=c.scheduled_at
+  )
+ON CONFLICT(guild_id) DO UPDATE SET
+    schedule_status='DIRTY', instructor_status='DIRTY';
+
+DROP TABLE migration_087_target_slots;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5553,6 +5733,7 @@ MIGRATIONS = (
     (84, MIGRATION_084),
     (85, MIGRATION_085),
     (86, MIGRATION_086),
+    (87, MIGRATION_087),
 )
 
 

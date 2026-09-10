@@ -760,6 +760,31 @@ class CourseManagementService:
             "active": False,
         }
 
+    async def deactivate_departed_instructors(
+        self,
+        guild_id: int,
+        present_discord_ids: set[int],
+        actor_id: int,
+        *,
+        reason: str = "",
+    ) -> list[dict[str, object]]:
+        """Deactivate active profiles absent from a complete Discord snapshot."""
+        rows = await self.database.fetchall(
+            "SELECT id,discord_id FROM course_instructor_profiles "
+            "WHERE guild_id=? AND active=1 ORDER BY id",
+            (guild_id,),
+        )
+        removed: list[dict[str, object]] = []
+        for row in rows:
+            if int(row["discord_id"]) in present_discord_ids:
+                continue
+            removed.append(
+                await self.deactivate_instructor(
+                    guild_id, int(row["id"]), actor_id, reason=reason
+                )
+            )
+        return removed
+
     @block_source_cutover_writes("Habilitações")
     async def set_instructor_habilitation(
         self,
@@ -1095,7 +1120,7 @@ class CourseManagementService:
                     if exists:
                         continue
                     cur = await db.execute(
-                        "INSERT INTO course_classes(guild_id,course_id,schedule_rule_id,scheduled_at,duration_minute,capacity,primary_instructor_id,auxiliary_instructor_id,status,original_scheduled_at,original_primary_instructor_id,original_auxiliary_instructor_id,next_action,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "INSERT INTO course_classes(guild_id,course_id,schedule_rule_id,scheduled_at,duration_minute,capacity,primary_instructor_id,auxiliary_instructor_id,status,original_scheduled_at,original_primary_instructor_id,original_auxiliary_instructor_id,next_action,channel_id,voice_channel_id,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (
                             guild_id,
                             rule["course_id"],
@@ -1112,6 +1137,8 @@ class CourseManagementService:
                             "Aguardar confirmação do instrutor"
                             if rule["primary_instructor_id"]
                             else "Encontrar instrutor",
+                            rule["channel_id"],
+                            rule["voice_channel_id"],
                             actor_id,
                             self.clock(),
                             self.clock(),
@@ -2002,7 +2029,8 @@ class CourseManagementService:
             """SELECT i.*, h.priority FROM course_instructor_profiles i
                LEFT JOIN course_instructor_habilitations h
                  ON h.instructor_id=i.id AND h.active=1 AND h.course_id=?
-               WHERE i.guild_id=? AND i.active=1 AND i.can_assume=1 AND i.discord_id<>?
+               WHERE i.guild_id=? AND i.active=1 AND i.can_assume=1 AND i.can_primary=1
+                 AND i.discord_id<>?
                  AND (h.course_id IS NOT NULL OR i.role_scope IN ('INSTRUCTOR','BOTH'))
                  AND i.id<>COALESCE(?,0)
                  AND NOT EXISTS (SELECT 1 FROM course_class_confirmations refused
@@ -2427,6 +2455,7 @@ class CourseManagementService:
         volunteer: bool = False,
         reason: str = "",
         _invitation_claimed: bool = False,
+        expected_version: int | None = None,
     ):
         if volunteer and not _invitation_claimed:
             raise ValidationError("O aceite voluntário exige uma convocação pendente válida.")
@@ -2435,6 +2464,16 @@ class CourseManagementService:
             cls = await self._class_with_course(db, guild_id, class_id)
             if not cls:
                 raise NotFoundError("Turma não encontrada.")
+            if cls["status"] not in {
+                "WAITING_INSTRUCTOR",
+                "SCHEDULED",
+                "CHANGED",
+                "POSTPONED",
+            }:
+                raise ConflictError("Esta turma não aceita mais alteração de instrutor.")
+            current_version = int(cls["version"])
+            if expected_version is not None and current_version != int(expected_version):
+                raise ConflictError("Turma foi alterada por outra pessoa.")
             profile = await (
                 await db.execute(
                     "SELECT * FROM course_instructor_profiles WHERE guild_id=? AND id=? AND active=1",
@@ -2443,8 +2482,25 @@ class CourseManagementService:
             ).fetchone()
             if not profile:
                 raise NotFoundError("Instrutor substituto não encontrado.")
+            if not bool(profile["can_primary"]) or (
+                not force and not bool(profile["can_assume"])
+            ):
+                raise PermissionDenied("Instrutor não habilitado para assumir esta turma.")
             self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
-            if int(cls["auxiliary_instructor_id"] or 0) == int(instructor_id):
+            if int(cls["primary_instructor_id"] or 0) == int(instructor_id):
+                return {
+                    "class_id": class_id,
+                    "primary_instructor_id": instructor_id,
+                    "status": "ALREADY_ASSIGNED",
+                    "version": current_version,
+                }
+            is_auxiliary = await (
+                await db.execute(
+                    "SELECT 1 FROM course_class_auxiliaries WHERE class_id=? AND instructor_id=?",
+                    (class_id, instructor_id),
+                )
+            ).fetchone()
+            if int(cls["auxiliary_instructor_id"] or 0) == int(instructor_id) or is_auxiliary:
                 raise ConflictError(
                     "O auxiliar da turma não pode assumir também como instrutor principal."
                 )
@@ -2464,12 +2520,55 @@ class CourseManagementService:
                     db, profile, int(cls["course_id"]), "PRIMARY"
                 ):
                     raise PermissionDenied("Instrutor não habilitado neste curso.")
+            if not self._availability_allows(
+                profile, int(cls["scheduled_at"]), int(cls["duration_minute"])
+            ):
+                raise ConflictError("Instrutor está fora da disponibilidade cadastrada.")
+            conflict = await (
+                await db.execute(
+                    """SELECT 1 FROM course_classes other
+                       WHERE other.guild_id=? AND other.id<>?
+                         AND other.status IN ('SCHEDULED','CHANGED','POSTPONED','WAITING_INSTRUCTOR','IN_PROGRESS')
+                         AND (other.primary_instructor_id=? OR other.auxiliary_instructor_id=?
+                              OR EXISTS (SELECT 1 FROM course_class_auxiliaries auxiliary
+                                         WHERE auxiliary.class_id=other.id
+                                           AND auxiliary.instructor_id=?))
+                         AND other.scheduled_at < ? + ?*60000
+                         AND other.scheduled_at + other.duration_minute*60000 > ?
+                       LIMIT 1""",
+                    (
+                        guild_id,
+                        class_id,
+                        instructor_id,
+                        instructor_id,
+                        instructor_id,
+                        cls["scheduled_at"],
+                        cls["duration_minute"],
+                        cls["scheduled_at"],
+                    ),
+                )
+            ).fetchone()
+            if conflict:
+                raise ConflictError("Instrutor possui conflito de horário.")
+            cursor = await db.execute(
+                """UPDATE course_classes
+                   SET primary_instructor_id=?,status='CHANGED',
+                       next_action='Instrutor substituto deve confirmar',
+                       version=version+1,updated_at=?
+                   WHERE guild_id=? AND id=? AND version=?
+                     AND status IN ('WAITING_INSTRUCTOR','SCHEDULED','CHANGED','POSTPONED')""",
+                (instructor_id, now, guild_id, class_id, current_version),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("Turma foi alterada por outra pessoa.")
             await db.execute(
-                "UPDATE course_classes SET primary_instructor_id=?,status='CHANGED',next_action='Instrutor substituto deve confirmar',version=version+1,updated_at=? WHERE id=?",
-                (instructor_id, now, class_id),
+                """UPDATE course_class_confirmations
+                   SET status='SUBSTITUTED',responded_at=?,reason='Instrutor substituído pela coordenação'
+                   WHERE class_id=? AND role='PRIMARY' AND instructor_id<>?""",
+                (now, class_id, instructor_id),
             )
             await db.execute(
-                "INSERT INTO course_class_confirmations(class_id,instructor_id,role,status) VALUES(?,?, 'PRIMARY','PENDING') ON CONFLICT(class_id,instructor_id,role) DO UPDATE SET status='PENDING',responded_at=NULL",
+                "INSERT INTO course_class_confirmations(class_id,instructor_id,role,status) VALUES(?,?, 'PRIMARY','PENDING') ON CONFLICT(class_id,instructor_id,role) DO UPDATE SET status='PENDING',responded_at=NULL,reason=NULL",
                 (class_id, instructor_id),
             )
             await db.execute(
@@ -2486,7 +2585,12 @@ class CourseManagementService:
                     now,
                 ),
             )
-        return {"class_id": class_id, "primary_instructor_id": instructor_id, "status": "CHANGED"}
+        return {
+            "class_id": class_id,
+            "primary_instructor_id": instructor_id,
+            "status": "CHANGED",
+            "version": current_version + 1,
+        }
 
     async def available_auxiliaries(self, guild_id: int, class_id: int):
         """Return habilitated auxiliary instructors without schedule conflicts."""
@@ -3004,6 +3108,8 @@ class CourseManagementService:
         volunteer: bool = False,
         reason: str = "",
         _invitation_claimed: bool = False,
+        replace_existing: bool = False,
+        expected_version: int | None = None,
     ):
         if volunteer and not _invitation_claimed:
             raise ValidationError("O aceite voluntário exige uma convocação pendente válida.")
@@ -3012,6 +3118,16 @@ class CourseManagementService:
             cls = await self._class_with_course(db, guild_id, class_id)
             if not cls:
                 raise NotFoundError("Turma não encontrada.")
+            if cls["status"] not in {
+                "WAITING_INSTRUCTOR",
+                "SCHEDULED",
+                "CHANGED",
+                "POSTPONED",
+            }:
+                raise ConflictError("Esta turma não aceita mais alteração de auxiliar.")
+            current_version = int(cls["version"])
+            if expected_version is not None and current_version != int(expected_version):
+                raise ConflictError("Turma foi alterada por outra pessoa.")
             if volunteer and cls["auxiliary_instructor_id"]:
                 unavailable = await (
                     await db.execute(
@@ -3038,24 +3154,77 @@ class CourseManagementService:
                 db, profile, int(cls["course_id"]), "AUXILIARY"
             ):
                 raise PermissionDenied("Instrutor não habilitado neste curso.")
+            if not self._availability_allows(
+                profile, int(cls["scheduled_at"]), int(cls["duration_minute"])
+            ):
+                raise ConflictError("Auxiliar está fora da disponibilidade cadastrada.")
+            conflict = await (
+                await db.execute(
+                    """SELECT 1 FROM course_classes other
+                       WHERE other.guild_id=? AND other.id<>?
+                         AND other.status IN ('SCHEDULED','CHANGED','POSTPONED','WAITING_INSTRUCTOR','IN_PROGRESS')
+                         AND (other.primary_instructor_id=? OR other.auxiliary_instructor_id=?
+                              OR EXISTS (SELECT 1 FROM course_class_auxiliaries auxiliary
+                                         WHERE auxiliary.class_id=other.id
+                                           AND auxiliary.instructor_id=?))
+                         AND other.scheduled_at < ? + ?*60000
+                         AND other.scheduled_at + other.duration_minute*60000 > ?
+                       LIMIT 1""",
+                    (
+                        guild_id,
+                        class_id,
+                        instructor_id,
+                        instructor_id,
+                        instructor_id,
+                        cls["scheduled_at"],
+                        cls["duration_minute"],
+                        cls["scheduled_at"],
+                    ),
+                )
+            ).fetchone()
+            if conflict:
+                raise ConflictError("Auxiliar possui conflito de horário.")
             already = await (
                 await db.execute(
                     "SELECT 1 FROM course_class_auxiliaries WHERE class_id=? AND instructor_id=?",
                     (class_id, instructor_id),
                 )
             ).fetchone()
-            if already:
+            if already and not replace_existing:
                 return {
                     "class_id": class_id,
                     "auxiliary_instructor_id": instructor_id,
                     "status": "ALREADY_ASSIGNED",
                 }
+            if replace_existing:
+                await db.execute(
+                    """UPDATE course_class_confirmations
+                       SET status='SUBSTITUTED',responded_at=?,reason='Auxiliar substituído pela coordenação'
+                       WHERE class_id=? AND role='AUXILIARY' AND instructor_id<>?""",
+                    (now, class_id, instructor_id),
+                )
+                await db.execute(
+                    "DELETE FROM course_class_auxiliaries WHERE class_id=? AND instructor_id<>?",
+                    (class_id, instructor_id),
+                )
+                cursor = await db.execute(
+                    """UPDATE course_classes
+                       SET auxiliary_instructor_id=?,
+                           status=CASE WHEN status IN ('SCHEDULED','WAITING_INSTRUCTOR','POSTPONED') THEN 'CHANGED' ELSE status END,
+                           next_action='Auxiliar deve confirmar',version=version+1,updated_at=?
+                       WHERE guild_id=? AND id=? AND version=?
+                         AND status IN ('WAITING_INSTRUCTOR','SCHEDULED','CHANGED','POSTPONED')""",
+                    (instructor_id, now, guild_id, class_id, current_version),
+                )
+            else:
+                cursor = await db.execute(
+                    "UPDATE course_classes SET auxiliary_instructor_id=COALESCE(auxiliary_instructor_id,?),status=CASE WHEN status='WAITING_INSTRUCTOR' THEN 'CHANGED' ELSE status END,next_action='Auxiliar(es) deve(m) confirmar',version=version+1,updated_at=? WHERE guild_id=? AND id=? AND version=? AND status IN ('WAITING_INSTRUCTOR','SCHEDULED','CHANGED','POSTPONED')",
+                    (instructor_id, now, guild_id, class_id, current_version),
+                )
+            if cursor.rowcount != 1:
+                raise ConflictError("Turma foi alterada por outra pessoa.")
             await db.execute(
-                "UPDATE course_classes SET auxiliary_instructor_id=COALESCE(auxiliary_instructor_id,?),status=CASE WHEN status='WAITING_INSTRUCTOR' THEN 'CHANGED' ELSE status END,next_action='Auxiliar(es) deve(m) confirmar',version=version+1,updated_at=? WHERE guild_id=? AND id=?",
-                (instructor_id, now, guild_id, class_id),
-            )
-            await db.execute(
-                "INSERT INTO course_class_auxiliaries(class_id,instructor_id,assigned_by,assigned_at) VALUES(?,?,?,?)",
+                "INSERT OR IGNORE INTO course_class_auxiliaries(class_id,instructor_id,assigned_by,assigned_at) VALUES(?,?,?,?)",
                 (class_id, instructor_id, actor_id, now),
             )
             await db.execute(
@@ -3076,7 +3245,11 @@ class CourseManagementService:
                     now,
                 ),
             )
-        return {"class_id": class_id, "auxiliary_instructor_id": instructor_id}
+        return {
+            "class_id": class_id,
+            "auxiliary_instructor_id": instructor_id,
+            "version": current_version + 1,
+        }
 
     async def authorized_call_members(self, guild_id: int, class_id: int):
         return await self.database.fetchall(

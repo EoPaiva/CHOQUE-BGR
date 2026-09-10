@@ -148,12 +148,29 @@ async def test_synced_panels_do_not_skip_reminders_and_reminder_failure_keeps_st
         dispatch=AsyncMock(side_effect=RuntimeError("indisponível"))
     )
     cog.sync_role_based_staff = AsyncMock()
+    cog.reconcile_departed_instructors = AsyncMock()
     cog.process_expired_staff_invitations = AsyncMock()
     cog.dispatch_weekly_instructor_agenda = AsyncMock()
     cog.dispatch_unfilled_course_volunteers = AsyncMock()
+    cog.reconcile_course_class_messages = AsyncMock()
+    cog.reconcile_instructor_roster = AsyncMock()
     await TrainingCommands._refresh_course_schedule_loop.coro(cog)
     cog._start_reminders.dispatch.assert_awaited_once_with(cog.bot, guild)
     cog.dispatch_unfilled_course_volunteers.assert_awaited_once()
+
+
+async def test_schedule_worker_continues_after_one_guild_fails():
+    cog = TrainingCommands.__new__(TrainingCommands)
+    guilds = [SimpleNamespace(id=123), SimpleNamespace(id=456)]
+    cog.bot = SimpleNamespace(check_mode=False, guilds=guilds)
+    cog._refresh_course_schedule_for_guild = AsyncMock(
+        side_effect=[RuntimeError("guild indisponível"), None]
+    )
+
+    await TrainingCommands._refresh_course_schedule_loop.coro(cog)
+
+    assert cog._refresh_course_schedule_for_guild.await_count == 2
+    assert [call.args[0] for call in cog._refresh_course_schedule_for_guild.await_args_list] == guilds
 
 
 @pytest.mark.parametrize("action", ["create", "accept", "decline"])

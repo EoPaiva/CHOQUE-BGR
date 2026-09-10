@@ -671,7 +671,7 @@ async def test_migration_86_preserves_goa_data_and_adds_speed(tmp_path, monkeypa
     assert recruitment_application["requested_unit_code"] == "GRAER"
     assert not await upgraded.fetchall("PRAGMA foreign_key_check")
     assert (await upgraded.fetchone("PRAGMA quick_check"))[0] == "ok"
-    assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 86
+    assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == database_module.MIGRATIONS[-1][0]
     await upgraded.close()
 
     await upgraded.open()

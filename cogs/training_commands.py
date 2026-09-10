@@ -21,6 +21,7 @@ from cogs.config_ui import respond_error
 
 COURSE_FALLBACK_CHANNEL_NAME = format_channel_name("Convocações de cursos", "📣")
 COURSE_FALLBACK_SETTING = "course_instructor_fallback_channel_id"
+COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS = 15
 LOGGER = logging.getLogger(__name__)
 
 
@@ -1476,8 +1477,9 @@ class CallExceptionModal(ErrorModal, title="Liberar entrada excepcional"):
 
 
 class SubstituteCourseSelect(discord.ui.Select):
-    def __init__(self, class_id: int, rows):
+    def __init__(self, class_id: int, rows, *, expected_version: int):
         self.class_id = class_id
+        self.expected_version = expected_version
         super().__init__(
             placeholder="Selecione o substituto",
             min_values=1,
@@ -1493,21 +1495,26 @@ class SubstituteCourseSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         await bot.services.course_system.assign_substitute(
-            interaction.guild.id, self.class_id, int(self.values[0]), actor.id
+            interaction.guild.id,
+            self.class_id,
+            int(self.values[0]),
+            actor.id,
+            expected_version=self.expected_version,
         )
         cog = bot.get_cog("TrainingCommands")
         if cog:
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message("Instrutor substituto atribuído.", ephemeral=True)
+        await interaction.followup.send("Instrutor substituto atribuído.", ephemeral=True)
 
 
 class SubstituteCourseView(ErrorView):
-    def __init__(self, class_id: int, rows):
+    def __init__(self, class_id: int, rows, *, expected_version: int):
         super().__init__(timeout=300)
-        self.add_item(SubstituteCourseSelect(class_id, rows))
+        self.add_item(SubstituteCourseSelect(class_id, rows, expected_version=expected_version))
 
 
 class ReserveClassSelect(discord.ui.Select):
@@ -1558,8 +1565,9 @@ class ReserveClassView(ErrorView):
 
 
 class AuxiliaryInstructorSelect(discord.ui.Select):
-    def __init__(self, class_id: int, rows):
+    def __init__(self, class_id: int, rows, *, expected_version: int):
         self.class_id = class_id
+        self.expected_version = expected_version
         super().__init__(
             placeholder="Selecione o novo auxiliar",
             min_values=1,
@@ -1575,23 +1583,29 @@ class AuxiliaryInstructorSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         await bot.services.course_system.assign_auxiliary(
-            interaction.guild.id, self.class_id, int(self.values[0]), actor.id
+            interaction.guild.id,
+            self.class_id,
+            int(self.values[0]),
+            actor.id,
+            replace_existing=True,
+            expected_version=self.expected_version,
         )
         cog = bot.get_cog("TrainingCommands")
         if cog:
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Auxiliar atualizado e aguardando confirmação.", ephemeral=True
         )
 
 
 class AuxiliaryInstructorView(ErrorView):
-    def __init__(self, class_id: int, rows):
+    def __init__(self, class_id: int, rows, *, expected_version: int):
         super().__init__(timeout=300)
-        self.add_item(AuxiliaryInstructorSelect(class_id, rows))
+        self.add_item(AuxiliaryInstructorSelect(class_id, rows, expected_version=expected_version))
 
 
 class CourseClassActionSelect(discord.ui.Select):
@@ -1874,7 +1888,9 @@ class CourseClassActionsView(ErrorView):
             raise ValidationError("Nenhum instrutor habilitado e sem conflito está disponível.")
         await interaction.response.send_message(
             "Selecione um instrutor habilitado:",
-            view=SubstituteCourseView(self.class_id, rows),
+            view=SubstituteCourseView(
+                self.class_id, rows, expected_version=self.expected_version
+            ),
             ephemeral=True,
         )
 
@@ -1894,7 +1910,9 @@ class CourseClassActionsView(ErrorView):
             raise ValidationError("Nenhum auxiliar habilitado e sem conflito está disponível.")
         await interaction.response.send_message(
             "Selecione o novo auxiliar:",
-            view=AuxiliaryInstructorView(self.class_id, rows),
+            view=AuxiliaryInstructorView(
+                self.class_id, rows, expected_version=self.expected_version
+            ),
             ephemeral=True,
         )
 
@@ -3211,52 +3229,65 @@ class TrainingCommands(commands.Cog):
         if self.bot.check_mode:
             return
         for guild in self.bot.guilds:
-            if await source_cutover_is_read_only(self.services.database, guild.id):
-                continue
-            await self.sync_role_based_staff(guild)
-            now = self.services.course_system.clock()
-            start, _ = self._week_window(now)
-            await self.services.course_system.generate_classes(
-                guild.id, 0, starts_at=start, ends_at=start + 14 * 86_400_000
-            )
-            await self.process_expired_staff_invitations(guild)
             try:
-                await self._start_reminders.dispatch(self.bot, guild)
+                await self._refresh_course_schedule_for_guild(guild)
+            except asyncio.CancelledError:
+                raise
             except Exception:
-                # A reminder permission/network failure must not stop staff queues.
-                LOGGER.exception("Falha nos avisos de inicio de curso da guild %s", guild.id)
-            sync = await self.services.database.fetchone(
-                "SELECT schedule_status,instructor_status FROM course_panel_sync WHERE guild_id=?",
-                (guild.id,),
-            )
-            await self.dispatch_weekly_instructor_agenda(
-                guild, start=start, end=start + 7 * 86_400_000
-            )
-            await self.dispatch_unfilled_course_volunteers(
-                guild, start=start, end=start + 7 * 86_400_000
-            )
-            await self.reconcile_course_class_messages(guild)
-            # Reconcile on every pass. The stored message id survives restarts;
-            # a transient API failure or deleted message is retried/recreated
-            # without depending on the shared instructor panel dirty flag.
-            await self.reconcile_instructor_roster(guild)
-            if (
-                sync
-                and sync["schedule_status"] == "SYNCED"
-                and sync["instructor_status"] == "SYNCED"
-            ):
-                continue
-            channel = await self._configured_surface(
-                guild, "course_schedule_channel_id", ("📅・", "cronograma-cursos")
-            )
-            if channel:
-                await self.publish_weekly_course_schedule(guild, channel)
-            instructor = await self._configured_surface(
-                guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
-            )
-            if instructor:
-                await self.publish_instructor_course_panel(guild, instructor)
-            await self.dispatch_course_notifications(guild)
+                # One unavailable guild must not stop the recurring worker for
+                # every other guild or for the next minute.
+                LOGGER.exception(
+                    "Falha ao atualizar a agenda automática da guild %s", guild.id
+                )
+
+    async def _refresh_course_schedule_for_guild(self, guild: discord.Guild) -> None:
+        if await source_cutover_is_read_only(self.services.database, guild.id):
+            return
+        await self.sync_role_based_staff(guild)
+        await self.reconcile_departed_instructors(guild)
+        now = self.services.course_system.clock()
+        start, _ = self._week_window(now)
+        await self.services.course_system.generate_classes(
+            guild.id, 0, starts_at=start, ends_at=start + 14 * 86_400_000
+        )
+        await self.process_expired_staff_invitations(guild)
+        try:
+            await self._start_reminders.dispatch(self.bot, guild)
+        except Exception:
+            # A reminder permission/network failure must not stop staff queues.
+            LOGGER.exception("Falha nos avisos de inicio de curso da guild %s", guild.id)
+        sync = await self.services.database.fetchone(
+            "SELECT schedule_status,instructor_status FROM course_panel_sync WHERE guild_id=?",
+            (guild.id,),
+        )
+        await self.dispatch_weekly_instructor_agenda(
+            guild, start=start, end=start + 7 * 86_400_000
+        )
+        await self.dispatch_unfilled_course_volunteers(
+            guild, start=start, end=start + 7 * 86_400_000
+        )
+        await self.reconcile_course_class_messages(guild)
+        # Reconcile on every pass. The stored message id survives restarts;
+        # a transient API failure or deleted message is retried/recreated
+        # without depending on the shared instructor panel dirty flag.
+        await self.reconcile_instructor_roster(guild)
+        if (
+            sync
+            and sync["schedule_status"] == "SYNCED"
+            and sync["instructor_status"] == "SYNCED"
+        ):
+            return
+        channel = await self._configured_surface(
+            guild, "course_schedule_channel_id", ("📅・", "cronograma-cursos")
+        )
+        if channel:
+            await self.publish_weekly_course_schedule(guild, channel)
+        instructor = await self._configured_surface(
+            guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
+        )
+        if instructor:
+            await self.publish_instructor_course_panel(guild, instructor)
+        await self.dispatch_course_notifications(guild)
 
     async def dispatch_weekly_instructor_agenda(
         self, guild: discord.Guild, *, start: int, end: int
@@ -4689,6 +4720,42 @@ class TrainingCommands(commands.Cog):
                 member.guild.id,
             )
 
+    async def reconcile_departed_instructors(
+        self, guild: discord.Guild
+    ) -> list[dict[str, object]]:
+        """Remove stale staff only after Discord supplied a complete member cache."""
+        member_count = guild.member_count
+        complete = bool(guild.chunked) and (
+            member_count is None or len(guild.members) >= int(member_count)
+        )
+        if not complete:
+            try:
+                await asyncio.wait_for(
+                    guild.chunk(cache=True), timeout=COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS
+                )
+            except (TimeoutError, discord.DiscordException):
+                LOGGER.exception(
+                    "Não foi possível completar a lista de membros da guild %s",
+                    guild.id,
+                )
+                return []
+            member_count = guild.member_count
+            complete = bool(guild.chunked) and (
+                member_count is None or len(guild.members) >= int(member_count)
+            )
+        if not complete:
+            LOGGER.warning(
+                "Reconciliação de instrutores ignorada por cache incompleto na guild %s",
+                guild.id,
+            )
+            return []
+        return await self.services.course_system.deactivate_departed_instructors(
+            guild.id,
+            {int(member.id) for member in guild.members},
+            self.bot.user.id if self.bot.user else 0,
+            reason="Membro ausente da lista completa do servidor Discord",
+        )
+
     @commands.Cog.listener()
     async def on_ready(self) -> None:
         if self.bot.check_mode:
@@ -4700,6 +4767,7 @@ class TrainingCommands(commands.Cog):
                 continue
             try:
                 await self.sync_role_based_staff(guild)
+                await self.reconcile_departed_instructors(guild)
                 # The bot can be connected to more than the configured source
                 # guild (the active course server is the DC2 target). Reconcile
                 # the canonical catalog for each writable guild before role

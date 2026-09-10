@@ -17,6 +17,7 @@ from .audit import AuditService
 from .database import Database
 from .errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from .source_cutover import block_source_cutover_writes
+from .special_units import SpecialUnitService
 from .time_utils import utc_now_ms
 
 ACTIVE_APPLICATION_STATUSES = {
@@ -912,14 +913,13 @@ class RecruitmentService:
         """Open a review-ready application without the traditional form."""
         nick = candidate_nick.strip()
         bgr = bgr_id.strip()
-        unit = (requested_unit_code or "").strip().upper() or None
+        raw_unit = (requested_unit_code or "").strip()
+        unit = SpecialUnitService.normalize_unit(raw_unit) if raw_unit else None
         detail = (notes or "").strip() or None
         if not nick or not bgr:
             raise ValidationError("Nick e ID BGR são obrigatórios.")
         if indicated_by <= 0 or indicated_by == discord_id:
             raise ValidationError("Informe um indicador válido diferente do candidato.")
-        if unit not in {None, "ROCAM", "TATICO", "ELITE", "CORREGEDORIA"}:
-            raise ValidationError("Unidade especial inválida.")
         active = await self.database.fetchone(
             f"""
             SELECT * FROM recruitment_applications

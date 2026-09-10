@@ -22,7 +22,7 @@ def build_embed(config: AppConfig) -> dict[str, Any]:
     embed: dict[str, Any] = {
         "title": "✅ Unidades Especiais integradas",
         "description": (
-            "ROCAM, TÁTICO, ELITE e CORREGEDORIA agora possuem candidaturas, "
+            "ROCAM, TÁTICO, ELITE, CORREGEDORIA, GRAER e SPEED agora possuem candidaturas, "
             "cargos e centrais integrados ao sistema oficial da CHOQUE."
         ),
         "color": config.branding.embed_color,

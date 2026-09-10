@@ -1,18 +1,25 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
+import choque.database as database_module
 from choque.audit import AuditService
 from choque.config import Branding
 from choque.database import Database
 from choque.errors import ConflictError, ValidationError
 from choque.members import MemberService
 from choque.settings import SettingsService
-from choque.special_units import SpecialUnitService
+from choque.special_units import UNIT_CODES, UNIT_FIXED_ROLE_IDS, SpecialUnitService
 from choque.web_outbox import WebActionWorker
-from cogs.special_unit_commands import special_unit_role_name
+from cogs.special_unit_commands import (
+    SpecialUnitCommands,
+    UnitApplicationSelect,
+    UnitCentralView,
+    special_unit_role_name,
+)
 
 PRIMARY = 1146622062895579186
 REC = 1541908574463070311
@@ -255,6 +262,103 @@ async def test_command_level_is_hierarchical_and_leave_revokes_every_managed_rol
 
 
 @pytest.mark.asyncio
+async def test_speed_member_assistant_command_and_no_role_states(tmp_path):
+    database, _, service = await _bundle(tmp_path, rank_level=5)
+    await service.upsert_guild_resource(
+        "SPEED",
+        PRIMARY,
+        category_id=10,
+        central_channel_id=11,
+        member_role_id=301,
+        assistant_role_id=302,
+        command_role_id=303,
+    )
+    application = await service.submit_application(REC, MEMBER, "SPEED")
+    await service.decide(
+        int(application["id"]),
+        ACTOR,
+        approved=True,
+        reason="Aprovado.",
+        expected_version=1,
+    )
+
+    _, desired_member = await service.desired_role_ids(PRIMARY, PRIMARY, MEMBER)
+    assert desired_member == {301}
+    await service.set_role_level(
+        PRIMARY, "SPEED", MEMBER, "ASSISTANT", actor_id=ACTOR, reason="Designação."
+    )
+    _, desired_assistant = await service.desired_role_ids(PRIMARY, PRIMARY, MEMBER)
+    assert desired_assistant == {301, 302}
+    await service.set_role_level(
+        PRIMARY, "SPEED", MEMBER, "COMMAND", actor_id=ACTOR, reason="Designação."
+    )
+    managed, desired_command = await service.desired_role_ids(PRIMARY, PRIMARY, MEMBER)
+    assert managed == {301, 302, 303}
+    assert desired_command == {301, 302, 303}
+
+    await service.leave(PRIMARY, "SPEED", MEMBER, actor_id=ACTOR, reason="Saída formal.")
+    _, desired_none = await service.desired_role_ids(PRIMARY, PRIMARY, MEMBER)
+    assert desired_none == set()
+    events = await database.fetchall(
+        "SELECT event_type FROM special_unit_events WHERE unit_code='SPEED' ORDER BY id"
+    )
+    assert [row["event_type"] for row in events] == [
+        "APPLICATION_SUBMITTED",
+        "APPLICATION_APPROVED",
+        "ROLE_LEVEL_CHANGED",
+        "ROLE_LEVEL_CHANGED",
+        "MEMBER_LEFT",
+    ]
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_transfer_from_legacy_goa_to_speed_keeps_one_active_unit(tmp_path):
+    database, _, service = await _bundle(tmp_path, rank_level=5)
+    for unit_code, base in (("GRAER", 400), ("SPEED", 500)):
+        await service.upsert_guild_resource(
+            unit_code,
+            PRIMARY,
+            category_id=base,
+            central_channel_id=base + 1,
+            member_role_id=base + 2,
+            assistant_role_id=base + 3,
+            command_role_id=base + 4,
+        )
+
+    graer_application = await service.submit_application(REC, MEMBER, "GOA")
+    await service.decide(
+        int(graer_application["id"]),
+        ACTOR,
+        approved=True,
+        reason="Aprovado.",
+        expected_version=1,
+    )
+    speed_application = await service.submit_application(REC, MEMBER, "SPEED")
+    await service.decide(
+        int(speed_application["id"]),
+        ACTOR,
+        approved=True,
+        reason="Transferência aprovada.",
+        expected_version=1,
+    )
+
+    memberships = await database.fetchall(
+        "SELECT unit_code, status FROM special_unit_memberships ORDER BY id"
+    )
+    assert [dict(row) for row in memberships] == [
+        {"unit_code": "GRAER", "status": "TRANSFERRED"},
+        {"unit_code": "SPEED", "status": "ACTIVE"},
+    ]
+    managed, desired = await service.desired_role_ids(PRIMARY, PRIMARY, MEMBER)
+    assert managed == {402, 403, 404, 502, 503, 504}
+    assert desired == {502}
+    member = await database.fetchone("SELECT unit FROM members WHERE discord_id=?", (MEMBER,))
+    assert member["unit"] == "SPEED"
+    await database.close()
+
+
+@pytest.mark.asyncio
 async def test_worker_converges_roles_without_touching_unmanaged_roles(tmp_path):
     database, settings, service = await _bundle(tmp_path, rank_level=5)
     await service.upsert_guild_resource(
@@ -331,6 +435,251 @@ def test_special_unit_roles_use_function_emoji_and_project_small_caps_font():
     assert special_unit_role_name("TATICO", "COMMAND") == "🚓 ᴄᴏᴍᴀɴᴅᴏ • ᴛᴀᴛɪᴄᴏ"
     assert special_unit_role_name("ELITE", "ASSISTANT") == "💀 ᴀᴜxɪʟɪᴀʀ • ᴇʟɪᴛᴇ"
     assert special_unit_role_name("CORREGEDORIA", "COMMAND") == "⚖️ ᴄᴏᴍᴀɴᴅᴏ • ᴄᴏʀʀᴇɢᴇᴅᴏʀɪᴀ"
-    assert special_unit_role_name("GOA", "MEMBER") == "🚁 ɢᴏᴀ"
-    assert special_unit_role_name("GOA", "ASSISTANT") == "🚁 ᴀᴜxɪʟɪᴀʀ • ɢᴏᴀ"
-    assert special_unit_role_name("GOA", "COMMAND") == "🚁 ᴄᴏᴍᴀɴᴅᴏ • ɢᴏᴀ"
+    assert special_unit_role_name("GRAER", "MEMBER") == "🚁 ɢʀᴀᴇʀ"
+    assert special_unit_role_name("GRAER", "ASSISTANT") == "🚁 ᴀᴜxɪʟɪᴀʀ • ɢʀᴀᴇʀ"
+    assert special_unit_role_name("GRAER", "COMMAND") == "🚁 ᴄᴏᴍᴀɴᴅᴏ • ɢʀᴀᴇʀ"
+    assert special_unit_role_name("SPEED", "MEMBER") == "⚡ ꜱᴘᴇᴇᴅ"
+    assert special_unit_role_name("SPEED", "ASSISTANT") == "⚡ ᴀᴜxɪʟɪᴀʀ • ꜱᴘᴇᴇᴅ"
+    assert special_unit_role_name("SPEED", "COMMAND") == "⚡ ᴄᴏᴍᴀɴᴅᴏ • ꜱᴘᴇᴇᴅ"
+
+
+def test_special_unit_catalog_accepts_legacy_goa_as_graer_and_includes_speed():
+    assert SpecialUnitService.normalize_unit("GOA") == "GRAER"
+    assert SpecialUnitService.normalize_unit("graer") == "GRAER"
+    assert SpecialUnitService.normalize_unit("speed") == "SPEED"
+    assert "GOA" not in UNIT_CODES
+    assert {"GRAER", "SPEED"} <= UNIT_CODES
+    assert UNIT_FIXED_ROLE_IDS["SPEED"] == {
+        "COMMAND": 1547345142967566438,
+        "ASSISTANT": 1547345391295533196,
+        "MEMBER": 1547345684074598441,
+    }
+
+
+def test_unit_panels_list_speed_and_graer_and_keep_legacy_buttons_compatible():
+    select = UnitApplicationSelect()
+    values = {option.value for option in select.options}
+    assert values == UNIT_CODES
+    assert "SPEED" in values
+    assert "GRAER" in values
+    assert "GOA" not in values
+
+    legacy_view = UnitCentralView("GOA", custom_id_code="GOA")
+    assert legacy_view.unit_code == "GRAER"
+    assert {item.custom_id for item in legacy_view.children} == {
+        "choque:special-unit:goa:members:v1",
+        "choque:special-unit:goa:tags:v1",
+        "choque:special-unit:goa:records:v1",
+        "choque:special-unit:goa:courses:v1",
+        "choque:special-unit:goa:admin:v1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_role_provisioning_uses_fixed_ids_through_the_shared_path():
+    fixed_role = AsyncMock(side_effect=lambda _guild, role_id, name, _color: (role_id, name))
+    dynamic_role = AsyncMock(side_effect=lambda _guild, name, _color: (0, name))
+    cog = object.__new__(SpecialUnitCommands)
+    cog._ensure_fixed_role = fixed_role
+    cog._ensure_role = dynamic_role
+    cog.services = SimpleNamespace(
+        database=SimpleNamespace(fetchall=AsyncMock(return_value=[]))
+    )
+
+    provisioned = await SpecialUnitCommands._provision_roles(cog, SimpleNamespace(id=PRIMARY))
+
+    assert set(provisioned) == UNIT_CODES
+    fixed_calls = {(call.args[1], call.args[2]) for call in fixed_role.await_args_list}
+    for unit_code in ("GRAER", "SPEED"):
+        for level, role_id in UNIT_FIXED_ROLE_IDS[unit_code].items():
+            assert (role_id, special_unit_role_name(unit_code, level)) in fixed_calls
+    assert fixed_role.await_count == 6
+    assert dynamic_role.await_count == 12
+
+
+@pytest.mark.asyncio
+async def test_graer_provisioning_reuses_migrated_resource_role_ids():
+    fixed_role = AsyncMock(side_effect=lambda _guild, role_id, name, _color: (role_id, name))
+    dynamic_role = AsyncMock(side_effect=lambda _guild, name, _color: (0, name))
+    cog = object.__new__(SpecialUnitCommands)
+    cog._ensure_fixed_role = fixed_role
+    cog._ensure_role = dynamic_role
+    cog.services = SimpleNamespace(
+        database=SimpleNamespace(
+            fetchall=AsyncMock(
+                return_value=[
+                    {
+                        "unit_code": "GRAER",
+                        "member_role_id": 21,
+                        "assistant_role_id": 22,
+                        "command_role_id": 23,
+                    }
+                ]
+            )
+        )
+    )
+
+    await SpecialUnitCommands._provision_roles(cog, SimpleNamespace(id=REC))
+
+    fixed_ids = {call.args[1] for call in fixed_role.await_args_list}
+    assert {21, 22, 23} <= fixed_ids
+    assert not set(UNIT_FIXED_ROLE_IDS["GRAER"].values()).intersection(fixed_ids)
+
+
+@pytest.mark.asyncio
+async def test_migration_86_preserves_goa_data_and_adds_speed(tmp_path, monkeypatch):
+    original_migrations = database_module.MIGRATIONS
+    monkeypatch.setattr(
+        database_module,
+        "MIGRATIONS",
+        tuple(migration for migration in original_migrations if migration[0] <= 85),
+    )
+    path = tmp_path / "special-unit-migration-86.db"
+    database = Database(path)
+    await database.open()
+    now = 1_700_000_000_000
+    member_id = await database.execute(
+        """
+        INSERT INTO members(
+            guild_id, discord_id, mta_nick, unit, joined_at, created_at, updated_at
+        ) VALUES (?, ?, 'Legacy_GOA', 'GOA', ?, ?, ?)
+        """,
+        (PRIMARY, MEMBER, now, now, now),
+    )
+    await database.execute(
+        """
+        INSERT INTO special_unit_guild_resources(
+            unit_code, guild_id, category_id, central_channel_id, panel_message_id,
+            member_role_id, assistant_role_id, command_role_id, updated_at
+        ) VALUES ('GOA', ?, 11, 12, 13, 14, 15, 16, ?)
+        """,
+        (PRIMARY, now),
+    )
+    application_id = await database.execute(
+        """
+        INSERT INTO special_unit_applications(
+            recruitment_guild_id, canonical_guild_id, member_id, discord_id,
+            unit_code, status, submitted_at, updated_at
+        ) VALUES (?, ?, ?, ?, 'GOA', 'APPROVED', ?, ?)
+        """,
+        (REC, PRIMARY, member_id, MEMBER, now, now),
+    )
+    await database.execute(
+        """
+        INSERT INTO special_unit_memberships(
+            canonical_guild_id, member_id, discord_id, unit_code, role_level,
+            status, joined_at, updated_at
+        ) VALUES (?, ?, ?, 'GOA', 'COMMAND', 'ACTIVE', ?, ?)
+        """,
+        (PRIMARY, member_id, MEMBER, now, now),
+    )
+    await database.execute(
+        """
+        INSERT INTO special_unit_events(
+            canonical_guild_id, unit_code, member_id, application_id,
+            event_type, correlation_id, created_at
+        ) VALUES (?, 'GOA', ?, ?, 'APPLICATION_APPROVED', 'legacy-goa-event', ?)
+        """,
+        (PRIMARY, member_id, application_id, now),
+    )
+    await database.execute(
+        """
+        INSERT INTO panels(guild_id, panel_type, channel_id, message_id, updated_at)
+        VALUES (?, 'special_unit_central:GOA', 12, 13, ?)
+        """,
+        (PRIMARY, now),
+    )
+    await database.execute(
+        """
+        INSERT INTO activity_absence_alerts(
+            guild_id, member_id, discord_id, unit_code, cycle_started_at,
+            threshold_days, status, created_at, updated_at
+        ) VALUES (?, ?, ?, 'GOA', ?, 3, 'PENDING', ?, ?)
+        """,
+        (PRIMARY, member_id, MEMBER, now, now, now),
+    )
+    form_id = await database.execute(
+        """
+        INSERT INTO recruitment_form_versions(
+            guild_id, version_number, status, created_at
+        ) VALUES (?, 1, 'PUBLISHED', ?)
+        """,
+        (REC, now),
+    )
+    campaign_id = await database.execute(
+        """
+        INSERT INTO recruitment_campaigns(
+            guild_id, public_id, name, status, form_version_id, created_at, updated_at
+        ) VALUES (?, 'legacy-campaign', 'Legacy campaign', 'ARCHIVED', ?, ?, ?)
+        """,
+        (REC, form_id, now, now),
+    )
+    recruitment_application_id = await database.execute(
+        """
+        INSERT INTO recruitment_applications(
+            guild_id, public_id, campaign_id, form_version_id, discord_id,
+            bgr_id, candidate_nick, age, status, idempotency_key, started_at,
+            created_at, updated_at, requested_unit_code
+        ) VALUES (
+            ?, 'legacy-unit-application', ?, ?, ?, 'legacy-bgr', 'Legacy_GOA',
+            18, 'APPROVED', 'legacy-unit-idempotency', ?, ?, ?, 'GOA'
+        )
+        """,
+        (REC, campaign_id, form_id, MEMBER + 1, now, now, now),
+    )
+    await database.close()
+
+    monkeypatch.setattr(database_module, "MIGRATIONS", original_migrations)
+    upgraded = Database(path)
+    await upgraded.open()
+
+    catalog = await upgraded.fetchall(
+        "SELECT code, sort_order FROM special_units WHERE code IN ('GOA','GRAER','SPEED') ORDER BY code"
+    )
+    assert [dict(row) for row in catalog] == [
+        {"code": "GRAER", "sort_order": 50},
+        {"code": "SPEED", "sort_order": 60},
+    ]
+    for table in (
+        "special_unit_guild_resources",
+        "special_unit_applications",
+        "special_unit_memberships",
+        "special_unit_events",
+    ):
+        rows = await upgraded.fetchall(f"SELECT unit_code FROM {table}")
+        assert [row["unit_code"] for row in rows] == ["GRAER"]
+    resource = await upgraded.fetchone(
+        "SELECT * FROM special_unit_guild_resources WHERE unit_code='GRAER'"
+    )
+    assert (resource["category_id"], resource["member_role_id"], resource["command_role_id"]) == (
+        11,
+        14,
+        16,
+    )
+    member = await upgraded.fetchone("SELECT unit FROM members WHERE id=?", (member_id,))
+    assert member["unit"] == "GRAER"
+    absence = await upgraded.fetchone(
+        "SELECT unit_code FROM activity_absence_alerts WHERE member_id=?", (member_id,)
+    )
+    assert absence["unit_code"] == "GRAER"
+    panel = await upgraded.fetchone("SELECT panel_type FROM panels WHERE guild_id=?", (PRIMARY,))
+    assert panel["panel_type"] == "special_unit_central:GRAER"
+    recruitment_application = await upgraded.fetchone(
+        "SELECT requested_unit_code FROM recruitment_applications WHERE id=?",
+        (recruitment_application_id,),
+    )
+    assert recruitment_application["requested_unit_code"] == "GRAER"
+    assert not await upgraded.fetchall("PRAGMA foreign_key_check")
+    assert (await upgraded.fetchone("PRAGMA quick_check"))[0] == "ok"
+    assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 86
+    await upgraded.close()
+
+    await upgraded.open()
+    assert (await upgraded.fetchone("SELECT COUNT(*) FROM special_units WHERE code='GRAER'"))[0] == 1
+    assert (await upgraded.fetchone("SELECT COUNT(*) FROM special_units WHERE code='SPEED'"))[0] == 1
+    assert not await upgraded.fetchall(
+        "SELECT code FROM special_units WHERE code='GOA'"
+    )
+    assert (await upgraded.fetchone("SELECT COUNT(*) FROM special_unit_memberships"))[0] == 1
+    assert not await upgraded.fetchall("PRAGMA foreign_key_check")
+    await upgraded.close()

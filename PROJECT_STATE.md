@@ -192,7 +192,9 @@ handoff.
 - **Recrutamento e análise:** candidatura pública versionada sem OAuth obrigatório, posse anônima
   por cookie assinado, OAuth administrativo e análise automática somente consultiva.
 - **Tickets e transferências:** salas privadas, fila, protocolo, timeline e integração ao cadastro.
-- **Unidades especiais:** candidaturas, vínculos e sincronização multi-servidor.
+- **Unidades especiais:** candidaturas, vínculos e sincronização multi-servidor. O catálogo canônico
+  usa `GRAER` no lugar do identificador legado `GOA` e inclui a `SPEED`; entradas persistidas e
+  componentes antigos com `GOA` são normalizados para `GRAER` durante a transição.
 - **Configuração, status e segurança:** painéis persistentes, módulos, auditoria e readiness.
 - **Centro de Comando Web:** superfícies públicas e administrativas sobre a API canônica.
 - **Módulos antigos:** Farm, Caixa, Resgate, RH e Ausência ficam em `legacy/` e não são carregados.
@@ -239,6 +241,9 @@ handoff.
 
 ### Em desenvolvimento / validação
 
+- A migration 86 centraliza o catálogo das unidades especiais, renomeia `GOA` para `GRAER`,
+  adiciona `SPEED` e preserva compatibilidade com dados e botões legados. Seu estado operacional e
+  de rollout deve ser consultado em `SESSION_HANDOFF.md`.
 - Promoção de `Desenvolvimento` para `main` concluída no SHA `f3e955f` após gates verdes; a produção já
   recebeu o corte funcional equivalente.
 - A fundação transversal da Fase 58 foi publicada, mas a auditoria integral dos Prompts Masters

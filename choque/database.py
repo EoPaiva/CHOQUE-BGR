@@ -5387,6 +5387,85 @@ MIGRATION_085 = """
 ALTER TABLE registration_gate_records ADD COLUMN last_reset_at INTEGER;
 """
 
+MIGRATION_086 = """
+-- GOA e GRAER representam a mesma unidade. Preserve todas as chaves filhas,
+-- IDs do Discord, mensagens de painel e a projeção legada em members.unit.
+INSERT OR IGNORE INTO special_units(
+    code, display_name, sort_order, enabled, created_at, updated_at
+)
+SELECT 'GRAER', 'GRUPAMENTO DE OPERAÇÕES AÉREAS — GRAER', 55,
+       enabled, created_at, CAST(strftime('%s','now') AS INTEGER)*1000
+FROM special_units
+WHERE code='GOA';
+
+INSERT OR IGNORE INTO special_units(
+    code, display_name, sort_order, enabled, created_at, updated_at
+)
+VALUES (
+    'GRAER', 'GRUPAMENTO DE OPERAÇÕES AÉREAS — GRAER', 55, 1,
+    CAST(strftime('%s','now') AS INTEGER)*1000,
+    CAST(strftime('%s','now') AS INTEGER)*1000
+);
+
+INSERT INTO special_unit_guild_resources(
+    unit_code, guild_id, category_id, central_channel_id, panel_message_id,
+    member_role_id, assistant_role_id, command_role_id, updated_by, updated_at
+)
+SELECT 'GRAER', guild_id, category_id, central_channel_id, panel_message_id,
+       member_role_id, assistant_role_id, command_role_id, updated_by, updated_at
+FROM special_unit_guild_resources
+WHERE unit_code='GOA'
+ON CONFLICT(unit_code, guild_id) DO UPDATE SET
+    category_id=COALESCE(excluded.category_id, special_unit_guild_resources.category_id),
+    central_channel_id=COALESCE(excluded.central_channel_id, special_unit_guild_resources.central_channel_id),
+    panel_message_id=COALESCE(excluded.panel_message_id, special_unit_guild_resources.panel_message_id),
+    member_role_id=COALESCE(excluded.member_role_id, special_unit_guild_resources.member_role_id),
+    assistant_role_id=COALESCE(excluded.assistant_role_id, special_unit_guild_resources.assistant_role_id),
+    command_role_id=COALESCE(excluded.command_role_id, special_unit_guild_resources.command_role_id),
+    updated_by=COALESCE(excluded.updated_by, special_unit_guild_resources.updated_by),
+    updated_at=MAX(excluded.updated_at, special_unit_guild_resources.updated_at);
+
+DELETE FROM special_unit_guild_resources WHERE unit_code='GOA';
+UPDATE special_unit_applications SET unit_code='GRAER' WHERE unit_code='GOA';
+UPDATE special_unit_memberships SET unit_code='GRAER' WHERE unit_code='GOA';
+UPDATE special_unit_events SET unit_code='GRAER' WHERE unit_code='GOA';
+UPDATE members SET unit='GRAER' WHERE UPPER(TRIM(unit))='GOA';
+UPDATE activity_absence_alerts SET unit_code='GRAER' WHERE UPPER(TRIM(unit_code))='GOA';
+UPDATE recruitment_applications
+SET requested_unit_code='GRAER'
+WHERE UPPER(TRIM(requested_unit_code))='GOA';
+
+-- Reuse o painel já publicado e permita que o próximo provisionamento apenas
+-- atualize sua mensagem e componentes, sem criar um painel duplicado.
+DELETE FROM panels
+WHERE panel_type='special_unit_central:GRAER'
+  AND guild_id IN (
+      SELECT guild_id FROM panels WHERE panel_type='special_unit_central:GOA'
+  );
+UPDATE panels
+SET panel_type='special_unit_central:GRAER'
+WHERE panel_type='special_unit_central:GOA';
+
+DELETE FROM special_units WHERE code='GOA';
+UPDATE special_units
+SET display_name='GRUPAMENTO DE OPERAÇÕES AÉREAS — GRAER',
+    sort_order=50,
+    updated_at=CAST(strftime('%s','now') AS INTEGER)*1000
+WHERE code='GRAER';
+
+INSERT INTO special_units(code, display_name, sort_order, created_at, updated_at)
+VALUES (
+    'SPEED', 'SPEED', 60,
+    CAST(strftime('%s','now') AS INTEGER)*1000,
+    CAST(strftime('%s','now') AS INTEGER)*1000
+)
+ON CONFLICT(code) DO UPDATE SET
+    display_name=excluded.display_name,
+    sort_order=excluded.sort_order,
+    enabled=1,
+    updated_at=excluded.updated_at;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5473,6 +5552,7 @@ MIGRATIONS = (
     (83, MIGRATION_083),
     (84, MIGRATION_084),
     (85, MIGRATION_085),
+    (86, MIGRATION_086),
 )
 
 
@@ -5558,6 +5638,8 @@ class Database:
                 try:
                     if migration_version == 84:
                         script = await self._adv_projection_migration_script(script)
+                    if migration_version == 86:
+                        script = await self._special_unit_catalog_migration_script(script)
                     await self.connection.executescript("BEGIN IMMEDIATE;\n" + script)
                     if migration_version in (76, 77):
                         # A production snapshot was observed with migration 60
@@ -5648,6 +5730,34 @@ class Database:
                 "Reparo aditivo aplicado: recruitment_applications "
                 "discord_account_verified_at ausente no snapshot"
             )
+
+    async def _special_unit_catalog_migration_script(self, script: str) -> str:
+        """Adapt the compatibility projection to supported legacy member schemas."""
+
+        assert self.connection is not None
+        async with self.connection.execute("PRAGMA table_info(members)") as cursor:
+            member_columns = {str(row["name"]) for row in await cursor.fetchall()}
+        if "unit" not in member_columns:
+            script = script.replace(
+                "UPDATE members SET unit='GRAER' WHERE UPPER(TRIM(unit))='GOA';\n",
+                "",
+            )
+        async with self.connection.execute("PRAGMA table_info(panels)") as cursor:
+            panel_columns = {str(row["name"]) for row in await cursor.fetchall()}
+        if "panel_type" not in panel_columns:
+            script = script.replace(
+                """DELETE FROM panels
+WHERE panel_type='special_unit_central:GRAER'
+  AND guild_id IN (
+      SELECT guild_id FROM panels WHERE panel_type='special_unit_central:GOA'
+  );
+UPDATE panels
+SET panel_type='special_unit_central:GRAER'
+WHERE panel_type='special_unit_central:GOA';
+""",
+                "",
+            )
+        return script
 
     async def _adv_projection_migration_script(self, script: str) -> str:
         """Upgrade the pre-versioned ADV projection without losing Discord IDs."""

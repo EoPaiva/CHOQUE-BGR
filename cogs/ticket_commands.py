@@ -15,6 +15,7 @@ from choque.channel_names import format_channel_name
 from choque.embeds import branded_embed
 from choque.errors import PermissionDenied, ValidationError
 from choque.source_cutover import source_cutover_is_read_only
+from choque.special_units import UNIT_CODES, SpecialUnitService
 from choque.tickets import (
     TICKET_LABELS,
     TICKET_PRIORITY_LABELS,
@@ -461,7 +462,7 @@ class DirectIndicationModal(ErrorModal, title="Entrada por indicação"):
     )
     unit_code = discord.ui.TextInput(
         label="Unidade especial (opcional)",
-        placeholder="ROCAM, TATICO, ELITE ou CORREGEDORIA",
+        placeholder=", ".join(sorted(UNIT_CODES)),
         required=False,
         max_length=20,
     )
@@ -1207,7 +1208,9 @@ class RecruitmentDecisionModal(ErrorModal):
                 and str(application.get("entry_method") or "FORM") == "INDICATION"
                 and application.get("requested_unit_code")
             ):
-                unit_code = str(application["requested_unit_code"])
+                unit_code = SpecialUnitService.normalize_unit(
+                    str(application["requested_unit_code"])
+                )
                 canonical_guild_id = await bot.services.special_units.canonical_guild_id(
                     actor.guild.id
                 )

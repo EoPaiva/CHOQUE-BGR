@@ -236,14 +236,14 @@ handoff.
 - Núcleo modular, migrations, RBAC, auditoria, outboxes, backup e recuperação.
 - Operação visual Discord e Centro de Comando Web com os principais domínios.
 - Unidades Especiais até a migration 46, documentadas como publicadas.
+- A migration 86 renomeou a unidade persistida `GOA` para `GRAER`, adicionou `SPEED` ao catálogo
+  canônico e preservou dados, IDs de recursos e componentes persistentes legados. O corte foi
+  publicado em produção em 2026-09-09 pela PR 37.
 - Blocos locais ADV (migration 49), Cursos (migration 50), Transferências (migration 51) e Registro
   de Desligamentos (migration 52), sem rollout segundo o último checkpoint.
 
 ### Em desenvolvimento / validação
 
-- A migration 86 centraliza o catálogo das unidades especiais, renomeia `GOA` para `GRAER`,
-  adiciona `SPEED` e preserva compatibilidade com dados e botões legados. Seu estado operacional e
-  de rollout deve ser consultado em `SESSION_HANDOFF.md`.
 - Promoção de `Desenvolvimento` para `main` concluída no SHA `f3e955f` após gates verdes; a produção já
   recebeu o corte funcional equivalente.
 - A fundação transversal da Fase 58 foi publicada, mas a auditoria integral dos Prompts Masters

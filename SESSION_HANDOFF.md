@@ -1,5 +1,21 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint de produção — SPEED e migração GOA para GRAER — 2026-09-09
+
+- Commit funcional `ee96c29` publicado em `Desenvolvimento`; PR `#37` promovida para `main` no merge
+  `63788af` após CodeQL e Security gate integral aprovados.
+- Backup consistente pré-corte preservado no volume persistente com migration 85, `integrity=ok` e
+  `fk=0`. Após o start, a migration 86 foi confirmada com novo backup consistente, `integrity=ok` e
+  `fk=0`.
+- O deploy staged preservou dependências remotas e foi aceito pela Discloud. O primeiro processo
+  encerrou após o start automático; uma reativação controlada voltou `Online`, manteve exit code 0,
+  `/health` 200 e permaneceu estável por mais de três minutos.
+- O `on_ready` reprovisiona catálogo, cargos, categorias e painéis das unidades. Compatibilidade dos
+  botões GOA antigos e reutilização de IDs foram mantidas; smoke humano no Discord ainda é uma
+  verificação externa recomendada.
+- Próxima ação autorizada: corrigir limpeza de instrutores ausentes do Discord, timeout ao substituir
+  equipe e avanço semanal automático das datas de cursos, novamente em `Desenvolvimento`.
+
 ## Checkpoint local — SPEED e migração GOA para GRAER — 2026-09-09
 
 - Trabalho exclusivamente local na branch `Desenvolvimento`, sobre `e99a5e53`; sem commit, push,

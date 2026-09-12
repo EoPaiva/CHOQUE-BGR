@@ -25,7 +25,8 @@ from .conftest import DISCORD_ID, GUILD_ID
 DAY_MS = 86_400_000
 
 
-def test_instructor_central_collapses_secondary_actions_into_one_context_menu():
+@pytest.mark.asyncio
+async def test_instructor_central_collapses_secondary_actions_into_one_context_menu():
     view = CourseInstructorCentralView()
 
     assert [item.custom_id for item in view.children] == [
@@ -156,7 +157,8 @@ def _class_management_row(*, status: str = "SCHEDULED") -> dict[str, object]:
     }
 
 
-def test_class_actions_are_one_contextual_select_by_state_and_actor():
+@pytest.mark.asyncio
+async def test_class_actions_are_one_contextual_select_by_state_and_actor():
     scheduled = training_commands.CourseClassActionsView(
         801,
         class_row=_class_management_row(),
@@ -228,7 +230,8 @@ async def test_course_view_reports_controlled_conflict_instead_of_timing_out():
     interaction.followup.send.assert_not_awaited()
 
 
-def test_class_management_select_never_lists_terminal_classes():
+@pytest.mark.asyncio
+async def test_class_management_select_never_lists_terminal_classes():
     rows = [
         _class_management_row(),
         {**_class_management_row(status="COMPLETED"), "id": 802},
@@ -541,6 +544,95 @@ async def test_staff_replacement_acknowledges_before_database_and_surface_refres
         course_system.assign_substitute.assert_awaited_once_with(
             123, 801, 44, 900, expected_version=7
         )
+
+
+@pytest.mark.asyncio
+async def test_course_team_removal_acknowledges_before_mutation_and_refresh(monkeypatch):
+    events: list[str] = []
+
+    async def require_admin(_interaction):
+        events.append("permission")
+        return SimpleNamespace(id=900)
+
+    async def deactivate(*_args, **_kwargs):
+        events.append("deactivate")
+
+    async def refresh(_guild):
+        events.append("refresh")
+
+    async def send(_message, **_kwargs):
+        events.append("followup")
+
+    selected = SimpleNamespace(id=321, mention="<@321>")
+    guild = SimpleNamespace(id=123, get_member=lambda _member_id: None, roles=[])
+    course_system = SimpleNamespace(
+        deactivate_instructor=AsyncMock(side_effect=deactivate),
+    )
+    database = SimpleNamespace(
+        fetchone=AsyncMock(return_value={"id": 44}),
+    )
+    cog = SimpleNamespace(refresh_course_surfaces=AsyncMock(side_effect=refresh))
+    bot = SimpleNamespace(
+        services=SimpleNamespace(database=database, course_system=course_system),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(training_commands, "require_training_admin", require_admin)
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(
+            defer=AsyncMock(side_effect=lambda **_kwargs: events.append("defer")),
+            send_message=AsyncMock(side_effect=send),
+        ),
+        followup=SimpleNamespace(send=AsyncMock(side_effect=send)),
+    )
+    select = training_commands.InstructorDeactivationView().children[0]
+    select._values = [selected]
+
+    await select.callback(interaction)
+
+    assert events == ["defer", "permission", "deactivate", "refresh", "followup"]
+    course_system.deactivate_instructor.assert_awaited_once_with(
+        123, 44, 900, reason="Removido pela Central do Instrutor."
+    )
+
+
+@pytest.mark.asyncio
+async def test_course_team_registration_acknowledges_before_catalog_lookup(monkeypatch):
+    events: list[str] = []
+
+    async def require_admin(_interaction):
+        events.append("permission")
+        return SimpleNamespace(id=900)
+
+    async def catalog(_guild_id):
+        events.append("catalog")
+        return [{"id": 71, "name": "Operador de Choque"}]
+
+    async def send(_message, **_kwargs):
+        events.append("followup")
+
+    selected = SimpleNamespace(id=321, bot=False)
+    member = SimpleNamespace(id=321, bot=False)
+    guild = SimpleNamespace(id=123, get_member=lambda _member_id: member)
+    bot = SimpleNamespace(
+        services=SimpleNamespace(training=SimpleNamespace(catalog=catalog)),
+    )
+    monkeypatch.setattr(training_commands, "require_training_admin", require_admin)
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(
+            defer=AsyncMock(side_effect=lambda **_kwargs: events.append("defer")),
+        ),
+        followup=SimpleNamespace(send=AsyncMock(side_effect=send)),
+    )
+    select = training_commands.InstructorRegistrationSelect(auxiliary_only=False)
+    select._values = [selected]
+
+    await select.callback(interaction)
+
+    assert events == ["defer", "permission", "catalog", "followup"]
 
 
 @pytest.mark.asyncio

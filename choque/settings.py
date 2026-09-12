@@ -94,6 +94,7 @@ class SettingsService:
         "course_reconfirmation_required": True,
         "course_change_notice_hours": 24,
         "activity_panel_channel_id": None,
+        "effective_management_panel_channel_id": None,
         "activity_absence_alert_destination_guild_id": None,
         "activity_absence_alert_channel_id": None,
         "activity_absence_alert_manager_role_ids": [],

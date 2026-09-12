@@ -10,6 +10,7 @@ from .course_system import CourseManagementService
 from .database import Database
 from .discipline import DisciplineService
 from .duty_patrols import DutyPatrolService
+from .effective_management import EffectiveManagementService
 from .financial_aid import FinancialAidService
 from .members import MemberService
 from .module_flags import ModuleFlagService
@@ -47,6 +48,7 @@ class Services:
     training: TrainingService
     course_system: CourseManagementService
     activity: ActivityService
+    effective_management: EffectiveManagementService
     requests: RequestService
     tickets: TicketService
     rank_sync: RankSyncService

@@ -60,14 +60,28 @@ class ShiftService:
         self.clock = clock
         self._locks = KeyedLockPool()
         self._grace_tasks: dict[tuple[int, int], asyncio.Task[None]] = {}
-        self._state_change_callback: Callable[[int, int, ShiftStatus], Awaitable[None]] | None = (
-            None
-        )
+        self._state_change_callbacks: list[
+            Callable[[int, int, ShiftStatus], Awaitable[None]]
+        ] = []
 
     def set_state_change_callback(
         self, callback: Callable[[int, int, ShiftStatus], Awaitable[None]]
     ) -> None:
-        self._state_change_callback = callback
+        """Replace listeners for compatibility with the original single callback API."""
+        self._state_change_callbacks = [callback]
+
+    def add_state_change_callback(
+        self, callback: Callable[[int, int, ShiftStatus], Awaitable[None]]
+    ) -> None:
+        if callback not in self._state_change_callbacks:
+            self._state_change_callbacks.append(callback)
+
+    def remove_state_change_callback(
+        self, callback: Callable[[int, int, ShiftStatus], Awaitable[None]]
+    ) -> None:
+        self._state_change_callbacks = [
+            candidate for candidate in self._state_change_callbacks if candidate != callback
+        ]
 
     async def start_shift(
         self,
@@ -582,6 +596,7 @@ class ShiftService:
                 reason=reason,
                 connection=connection,
             )
+        await self._notify(guild_id, int(shift["discord_id"]), ShiftStatus.CLOSED)
         return {
             "shift_id": shift_id,
             "discord_id": int(shift["discord_id"]),
@@ -631,6 +646,7 @@ class ShiftService:
                 reason=reason,
                 connection=connection,
             )
+        await self._notify(guild_id, int(shift["discord_id"]), ShiftStatus.CLOSED)
 
     async def review_shift(
         self,
@@ -1237,9 +1253,8 @@ class ShiftService:
             task.cancel()
 
     async def _notify(self, guild_id: int, discord_id: int, status: ShiftStatus) -> None:
-        if not self._state_change_callback:
-            return
-        try:
-            await self._state_change_callback(guild_id, discord_id, status)
-        except Exception:
-            LOGGER.exception("Falha no callback de mudança do ponto")
+        for callback in tuple(self._state_change_callbacks):
+            try:
+                await callback(guild_id, discord_id, status)
+            except Exception:
+                LOGGER.exception("Falha no callback de mudança do ponto")

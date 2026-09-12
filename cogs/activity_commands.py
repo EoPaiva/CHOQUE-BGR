@@ -941,6 +941,11 @@ class ActivityCommands(commands.Cog):
             return
         for guild in self.bot.guilds:
             channel_id = await self.services.settings.get(guild.id, "activity_panel_channel_id")
+            management_channel_id = await self.services.settings.get(
+                guild.id, "effective_management_panel_channel_id"
+            )
+            if channel_id and management_channel_id and int(channel_id) == int(management_channel_id):
+                continue
             layout = await self.services.settings.get(guild.id, "discord_layout_registry_v2", {})
             central_id = (
                 layout.get("channels", {}).get("member.central")

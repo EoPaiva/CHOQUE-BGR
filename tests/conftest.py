@@ -11,6 +11,7 @@ from choque.config import Branding
 from choque.database import Database
 from choque.discipline import DisciplineService
 from choque.duty_patrols import DutyPatrolService
+from choque.effective_management import EffectiveManagementService
 from choque.financial_aid import FinancialAidService
 from choque.members import MemberService
 from choque.module_flags import ModuleFlagService
@@ -58,6 +59,7 @@ async def service_bundle(tmp_path):
     discipline = DisciplineService(database, audit, clock=clock)
     training = TrainingService(database, audit, clock=clock)
     activity = ActivityService(database, settings, audit, shifts, clock=clock)
+    effective_management = EffectiveManagementService(database, settings, clock=clock)
     requests = RequestService(database, audit, clock=clock)
     tickets = TicketService(database, settings, audit, members, clock=clock)
     rank_sync = RankSyncService(database, settings, audit, clock=clock)
@@ -98,6 +100,7 @@ async def service_bundle(tmp_path):
         "discipline": discipline,
         "training": training,
         "activity": activity,
+        "effective_management": effective_management,
         "requests": requests,
         "tickets": tickets,
         "rank_sync": rank_sync,

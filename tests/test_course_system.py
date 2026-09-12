@@ -531,7 +531,7 @@ async def test_migration_87_converts_initial_week_to_recurring_schedule(tmp_path
     assert len(target_generated) == 1
     assert target_generated[0]["scheduled_at"] == initial_at + 7 * 86_400_000
     assert target_generated[0]["channel_id"] == 999
-    assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 87
+    assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 88
     assert not await upgraded.fetchall("PRAGMA foreign_key_check")
     await upgraded.close()
 

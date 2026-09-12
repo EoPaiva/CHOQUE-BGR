@@ -5646,6 +5646,20 @@ ON CONFLICT(guild_id) DO UPDATE SET
 DROP TABLE migration_087_target_slots;
 """
 
+MIGRATION_088 = """
+-- Índices aditivos para o painel agregado do efetivo. Nenhum dado canônico é
+-- reescrito; as chaves seguem as consultas por guild, membro e janela temporal.
+CREATE INDEX IF NOT EXISTS ix_effective_members_status_rank_name
+ON members(guild_id, status, rank_id, mta_nick COLLATE NOCASE);
+
+CREATE INDEX IF NOT EXISTS ix_effective_shifts_guild_member_started
+ON shifts(guild_id, member_id, started_at);
+
+CREATE INDEX IF NOT EXISTS ix_effective_segments_guild_started_shift
+ON shift_segments(started_at, shift_id);
+
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5734,6 +5748,7 @@ MIGRATIONS = (
     (85, MIGRATION_085),
     (86, MIGRATION_086),
     (87, MIGRATION_087),
+    (88, MIGRATION_088),
 )
 
 

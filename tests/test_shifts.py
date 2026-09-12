@@ -169,6 +169,12 @@ async def test_08_two_finalizations_create_only_one_close_audit(service_bundle):
 async def test_09_append_only_adjustment_changes_total_and_audits(service_bundle):
     shifts = service_bundle["shifts"]
     clock = service_bundle["clock"]
+    notifications = []
+
+    async def listener(guild_id, discord_id, status):
+        notifications.append((guild_id, discord_id, status))
+
+    shifts.add_state_change_callback(listener)
     result = await shifts.start_shift(GUILD_ID, DISCORD_ID, CALL_A, has_authorized_role=True)
     clock.advance(60_000)
     await shifts.stop_shift(GUILD_ID, DISCORD_ID)
@@ -185,6 +191,7 @@ async def test_09_append_only_adjustment_changes_total_and_audits(service_bundle
         "SELECT * FROM audit_logs WHERE action='SHIFT_TIME_ADJUSTED'"
     )
     assert audit and audit["reason"] == "Correção aprovada"
+    assert notifications[-1] == (GUILD_ID, DISCORD_ID, ShiftStatus.CLOSED)
 
 
 @pytest.mark.asyncio

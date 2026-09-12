@@ -456,7 +456,8 @@ def test_special_unit_catalog_accepts_legacy_goa_as_graer_and_includes_speed():
     }
 
 
-def test_unit_panels_list_speed_and_graer_and_keep_legacy_buttons_compatible():
+@pytest.mark.asyncio
+async def test_unit_panels_list_speed_and_graer_and_keep_legacy_buttons_compatible():
     select = UnitApplicationSelect()
     values = {option.value for option in select.options}
     assert values == UNIT_CODES

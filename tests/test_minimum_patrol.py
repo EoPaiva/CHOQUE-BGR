@@ -275,6 +275,12 @@ async def test_call_classification_is_snapshotted_per_segment(service_bundle):
 async def test_admin_override_is_append_only_audited_and_concurrency_safe(service_bundle):
     shifts = service_bundle["shifts"]
     clock = service_bundle["clock"]
+    notifications = []
+
+    async def listener(guild_id, discord_id, status):
+        notifications.append((guild_id, discord_id, status))
+
+    shifts.add_state_change_callback(listener)
     result = await start(service_bundle)
     clock.advance(10 * 60_000)
     await shifts.stop_shift(GUILD_ID, DISCORD_ID, confirm_short=True)
@@ -302,6 +308,7 @@ async def test_admin_override_is_append_only_audited_and_concurrency_safe(servic
     assert row["validation_source"] == "ADMIN_OVERRIDE"
     assert override and audit
     assert await shifts.total_for_member(GUILD_ID, DISCORD_ID) == 10 * 60_000
+    assert notifications[-1] == (GUILD_ID, DISCORD_ID, ShiftStatus.CLOSED)
 
 
 @pytest.mark.asyncio

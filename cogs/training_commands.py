@@ -2117,6 +2117,7 @@ class InstructorRegistrationSelect(discord.ui.UserSelect):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await require_training_admin(interaction)
         selected = self.values[0]
         member = interaction.guild.get_member(selected.id)
@@ -2127,7 +2128,7 @@ class InstructorRegistrationSelect(discord.ui.UserSelect):
         courses = await get_bot(interaction).services.training.catalog(interaction.guild.id)
         if not courses:
             raise ValidationError("Nenhum curso ativo está disponível para habilitação.")
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Agora selecione os cursos em que o membro poderá atuar:",
             view=InstructorCourseRegistrationView(
                 member=member,
@@ -2162,13 +2163,13 @@ class InstructorCourseSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await (
             require_course_staff(interaction)
             if self.self_service
             else require_training_admin(interaction)
         )
         bot = get_bot(interaction)
-        await interaction.response.defer(ephemeral=True)
         existing = await bot.services.database.fetchone(
             "SELECT * FROM course_instructor_profiles WHERE guild_id=? AND discord_id=?",
             (interaction.guild.id, self.member.id),
@@ -2255,6 +2256,7 @@ class InstructorCourseRegistrationView(ErrorView):
 
     @discord.ui.button(label="Limpar seleções", style=discord.ButtonStyle.danger, row=1)
     async def clear(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await (
             require_course_staff(interaction)
             if self.children[0].self_service
@@ -2282,7 +2284,7 @@ class InstructorCourseRegistrationView(ErrorView):
                 role_status = "Seleções removidas; não consegui sincronizar os cargos no Discord."
         if cog:
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Seleções removidas. {role_status}", ephemeral=True
         )
 
@@ -2296,6 +2298,7 @@ class InstructorDeactivationSelect(discord.ui.UserSelect):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_training_admin(interaction)
         bot = get_bot(interaction)
         selected = self.values[0]
@@ -2332,7 +2335,7 @@ class InstructorDeactivationSelect(discord.ui.UserSelect):
         cog = bot.get_cog("TrainingCommands")
         if cog:
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"✅ Perfil de {selected.mention} removido da equipe de cursos.{role_status}",
             ephemeral=True,
         )
@@ -2624,10 +2627,6 @@ class InstructorRegistrationView(ErrorView):
     def __init__(self, *, auxiliary_only: bool):
         super().__init__(timeout=300)
         self.add_item(InstructorRegistrationSelect(auxiliary_only=auxiliary_only))
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        await require_training_admin(interaction)
-        return True
 
 
 class CourseManagementCourseSelect(discord.ui.Select):

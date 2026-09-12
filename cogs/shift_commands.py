@@ -330,7 +330,7 @@ class ShiftCommands(commands.Cog):
         self._recovery_lock = asyncio.Lock()
         self._panel_lock = asyncio.Lock()
         self._recovered = False
-        self.services.shifts.set_state_change_callback(self.on_shift_state_change)
+        self.services.shifts.add_state_change_callback(self.on_shift_state_change)
         self.bot.add_view(PointPanelView())
         if not bot.check_mode:
             self.heartbeat_loop.start()
@@ -369,6 +369,7 @@ class ShiftCommands(commands.Cog):
             return message
 
     def cog_unload(self) -> None:
+        self.services.shifts.remove_state_change_callback(self.on_shift_state_change)
         for loop in (self.heartbeat_loop, self.audit_retry_loop, self.service_panel_loop):
             loop.cancel()
 

@@ -18,6 +18,7 @@ from .course_system import CourseManagementService
 from .database import Database
 from .discipline import DisciplineService
 from .duty_patrols import DutyPatrolService
+from .effective_management import EffectiveManagementService
 from .errors import ChoqueError
 from .financial_aid import FinancialAidService
 from .members import MemberService
@@ -57,6 +58,7 @@ COGS = (
     "cogs.training_commands",
     "cogs.course_bridge_system",
     "cogs.activity_commands",
+    "cogs.effective_management_commands",
     "cogs.ticket_commands",
     "cogs.tag_commands",
     "cogs.status_commands",
@@ -108,6 +110,7 @@ class ChoqueBot(commands.Bot):
         training = TrainingService(database, audit, settings=settings)
         course_system = CourseManagementService(database, audit)
         activity = ActivityService(database, settings, audit, shifts)
+        effective_management = EffectiveManagementService(database, settings)
         requests = RequestService(database, audit, clock=utc_now_ms)
         tickets = TicketService(database, settings, audit, members)
         rank_sync = RankSyncService(database, settings, audit)
@@ -144,6 +147,7 @@ class ChoqueBot(commands.Bot):
             training=training,
             course_system=course_system,
             activity=activity,
+            effective_management=effective_management,
             requests=requests,
             tickets=tickets,
             rank_sync=rank_sync,

@@ -55,7 +55,7 @@ ele não promove, rebaixa, pune ou desliga automaticamente.
       paginação, busca, permissões, cache, concorrência e recuperação de mensagem.
 - [x] Rodar Ruff, compile, `main.py --check`, testes focados e suíte completa.
 - [x] Revisar diff, segurança, desempenho e compatibilidade.
-- [ ] Commit e push em `private/Desenvolvimento` após gates verdes.
+- [x] Commit e push em `private/Desenvolvimento` após gates verdes.
 - [ ] Aguardar autorização explícita antes de qualquer publicação na Discloud.
 
 ## Critérios observáveis de aceite
@@ -91,6 +91,8 @@ ele não promove, rebaixa, pune ou desliga automaticamente.
   do requisito significa faltar até 10% ou uma hora, o que for maior.
 - A migration 88 permaneceu estritamente aditiva e foi validada tanto em banco
   atual quanto no fixture legado iniciado na versão 8.
+- Gate final em 12/09/2026: 1.010 testes aprovados; Ruff, compilação, carregamento
+  dos 23 cogs, `main.py --check` e `git diff --check` aprovados.
 
 ## Rollback
 

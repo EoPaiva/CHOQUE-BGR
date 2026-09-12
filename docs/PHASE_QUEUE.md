@@ -1,11 +1,19 @@
 # Fila de Fases — CHOQUE BGR
 
-Atualizada em 2026-09-02.
+Atualizada em 2026-09-12.
 
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 
 ## Corte publicado nesta continuidade
+
+- 🟡 **Fechamento dos pedidos de 12/09 — validado localmente, sem rollout**:
+  valores financeiros ambíguos são recusados e contribuições confirmadas só são corrigidas por
+  estorno auditado; interações administrativas de equipe reconhecem o clique antes das operações
+  lentas; o Painel Geral de Horas e Gestão do Efetivo está completo, persistente e consultivo. O
+  worker de cursos permanece apenas na materialização das turmas, sem escalar equipe. Gate final:
+  1.015 testes, Ruff, compilação, 23 cogs, `main.py --check`, diff-check e scanner de segredos.
+  Nenhuma dessas alterações foi publicada na Discloud.
 
 - 🟡 **Equipe de cursos assumida manualmente — validada localmente, sem rollout**:
   a Central do Instrutor foi convertida em painel-resumo ligado às mensagens individuais; novas

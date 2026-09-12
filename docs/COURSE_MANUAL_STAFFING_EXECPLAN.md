@@ -46,7 +46,7 @@ Este documento acompanha a substituição definitiva da escalação automática 
 - Code Review Graph: risco médio no conjunto alterado; os pontos prioritários foram revisados e
   receberam cobertura focada para UI, worker, domínio, migração e compatibilidade.
 - Testes focados: 95 aprovados.
-- Suíte completa: 1.014 aprovados, 22 avisos de depreciação preexistentes.
+- Suíte completa: 1.015 aprovados, 22 avisos de depreciação preexistentes.
 - O código morto dos dois scripts históricos de escala/painel agregado foi removido; ambos agora
   encerram imediatamente com orientação para o fluxo atual.
 - Nenhuma publicação na Discloud ou mutação no Discord foi realizada.

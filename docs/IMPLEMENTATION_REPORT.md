@@ -1,5 +1,24 @@
 # Relatório vivo — Primeira entrega CHOQUE - BGR
 
+## 2026-09-12 — Fechamento integrado dos pedidos do dia
+
+- Financeiro: o valor textual passa por um parser único, `50` vira 5.000 centavos e entradas longas
+  sem separador, como `50000000`, são recusadas por ambiguidade. Um lançamento confirmado não é
+  apagado nem reescrito; a correção administrativa cria estorno auditado e idempotente.
+- Administração de cursos: cadastro, seleção e remoção de equipe reconhecem imediatamente o clique
+  antes de operações de banco e Discord, eliminando o falso aviso de falta de resposta.
+- Operação dos cursos: a grade agregada antiga ficou aposentada; cada turma possui sua mensagem
+  persistente e a equipe assume manualmente a vaga. Geração, duplicação, worker, recusa e liberação
+  não escalam substitutos automaticamente.
+- Efetivo: o novo painel agrega horas canônicas em lote, inclui zero hora, suporta períodos, busca,
+  filtros, paginação, perfil, consistência, atenção e dados administrativos sob RBAC. Ele encaminha a
+  análise ao fluxo de carreira existente e não toma decisões automáticas.
+- Evidência fresca: 53 testes financeiros, 184 de cursos e 78 do painel/integrações passaram; a
+  suíte completa encerrou com 1.015 testes aprovados e 22 avisos de depreciação conhecidos. Ruff,
+  compileall, 23 cogs, `main.py --check`, `git diff --check` e scanner de segredos ficaram verdes.
+- Estado operacional: validado localmente e preparado para Git privado. Nenhuma publicação na
+  Discloud, reinício de produção ou mutação no Discord foi realizada.
+
 ## 2026-09-12 — Cursos com equipe assumida manualmente
 
 - A Central do Instrutor deixou de repetir a grade completa e agora resume vagas e aponta para as
@@ -10,7 +29,7 @@
   nas regras recorrentes, sem retirar responsáveis das turmas já existentes.
 - O worker não cria nem avança convocações. Convocações antigas pendentes são encerradas e seus
   botões são desativados, sem alterar a equipe das turmas.
-- Gates locais: 95 testes focados e 1.014 testes completos aprovados, além de Ruff, compilação,
+- Gates locais: 95 testes focados e 1.015 testes completos aprovados, além de Ruff, compilação,
   carregamento dos 23 cogs, `main.py --check` e `git diff --check`.
 - Estado operacional: implementação validada e versionada; sem publicação na Discloud.
 

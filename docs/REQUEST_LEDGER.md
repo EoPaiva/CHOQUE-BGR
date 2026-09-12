@@ -1,6 +1,16 @@
 # Registro consolidado de pedidos — CHOQUE BGR
 
-Atualizado em 2026-09-03.
+Atualizado em 2026-09-12.
+
+## Pedidos concluídos localmente em 2026-09-12
+
+| Pedido | Estado | Evidência |
+|---|---|---|
+| Impedir que R$ 50 seja interpretado como R$ 50.000.000 | VALIDADO LOCALMENTE; SEM ROLLOUT | Parser monetário canônico converte `50` em 5.000 centavos, rejeita inteiro longo ambíguo e respeita o limite do SQLite. Correção de contribuição confirmada usa lançamento de estorno append-only. 53 testes financeiros passaram. |
+| Remover o falso timeout ao adicionar/remover equipe de cursos | VALIDADO LOCALMENTE; SEM ROLLOUT | Seletores de cadastro, habilitação, auxiliar e desativação reconhecem a interação antes de consulta, fetch, mutação de cargo ou atualização das superfícies. 47 testes de apresentação/entrega passaram. |
+| Substituir grade semanal agregada por mensagens individuais e assunção manual | VALIDADO LOCALMENTE; SEM ROLLOUT | Painel central é somente resumo; turmas mantêm mensagem persistente própria; geração e duplicação não copiam equipe; convocações automáticas foram aposentadas e a vaga é assumida manualmente com controle concorrente. 184 testes de cursos passaram. |
+| Painel Geral de Horas e Gestão do Efetivo | VALIDADO LOCALMENTE; SEM ROLLOUT | Ranking, períodos, busca, filtros, detalhes, consistência, atenção, RBAC e recuperação da mensagem foram cobertos por 78 testes focados. O painel informa fatos e nunca promove, rebaixa, pune ou desliga automaticamente. |
+| Gate integrado dos pedidos do dia | APROVADO LOCALMENTE | 1.015 testes, Ruff, compileall, carregamento dos 23 cogs, `main.py --check`, diff-check e scanner de segredos aprovados. Produção permanece inalterada até autorização explícita. |
 
 ## Requisitos de horas da progressão automática — desenvolvimento local
 

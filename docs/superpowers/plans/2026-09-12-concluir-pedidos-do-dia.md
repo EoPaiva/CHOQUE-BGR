@@ -214,7 +214,7 @@ Run: `git diff --name-only`
 
 Expected: nenhum `.env`, `*.db*`, `*.zip`, backup, log ou `.serena` está preparado para commit.
 
-- [ ] **Step 5: Criar commit atômico**
+- [x] **Step 5: Criar commit atômico**
 
 Run: `git add -- <somente arquivos listados e revisados>`
 
@@ -224,7 +224,7 @@ Run: `git commit -m "chore: concluir validacao dos pedidos do dia"`
 
 Expected: commit criado na branch `Desenvolvimento`.
 
-- [ ] **Step 6: Enviar ao repositório privado e confirmar sincronização**
+- [x] **Step 6: Enviar ao repositório privado e confirmar sincronização**
 
 Run: `git push private Desenvolvimento`
 
@@ -232,6 +232,6 @@ Run: `git rev-list --left-right --count HEAD...private/Desenvolvimento`
 
 Expected: `0 0`.
 
-- [ ] **Step 7: Parar antes da produção**
+- [x] **Step 7: Parar antes da produção**
 
 Apresentar os resultados locais e do Git. Não executar pacote, backup remoto, deploy, migration de produção, restart, mutação Discord ou smoke real sem nova autorização explícita.

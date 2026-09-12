@@ -56,7 +56,7 @@ ele não promove, rebaixa, pune ou desliga automaticamente.
 - [x] Rodar Ruff, compile, `main.py --check`, testes focados e suíte completa.
 - [x] Revisar diff, segurança, desempenho e compatibilidade.
 - [x] Commit e push em `private/Desenvolvimento` após gates verdes.
-- [ ] Aguardar autorização explícita antes de qualquer publicação na Discloud.
+- [x] Publicar na Discloud após autorização explícita e validar o runtime técnico.
 
 ## Critérios observáveis de aceite
 

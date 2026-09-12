@@ -6,11 +6,11 @@ Atualizado em 2026-09-12.
 
 | Pedido | Estado | Evidência |
 |---|---|---|
-| Impedir que R$ 50 seja interpretado como R$ 50.000.000 | VALIDADO LOCALMENTE; SEM ROLLOUT | Parser monetário canônico converte `50` em 5.000 centavos, rejeita inteiro longo ambíguo e respeita o limite do SQLite. Correção de contribuição confirmada usa lançamento de estorno append-only. 53 testes financeiros passaram. |
-| Remover o falso timeout ao adicionar/remover equipe de cursos | VALIDADO LOCALMENTE; SEM ROLLOUT | Seletores de cadastro, habilitação, auxiliar e desativação reconhecem a interação antes de consulta, fetch, mutação de cargo ou atualização das superfícies. 47 testes de apresentação/entrega passaram. |
-| Substituir grade semanal agregada por mensagens individuais e assunção manual | VALIDADO LOCALMENTE; SEM ROLLOUT | Painel central é somente resumo; turmas mantêm mensagem persistente própria; geração e duplicação não copiam equipe; convocações automáticas foram aposentadas e a vaga é assumida manualmente com controle concorrente. 184 testes de cursos passaram. |
-| Painel Geral de Horas e Gestão do Efetivo | VALIDADO LOCALMENTE; SEM ROLLOUT | Ranking, períodos, busca, filtros, detalhes, consistência, atenção, RBAC e recuperação da mensagem foram cobertos por 78 testes focados. O painel informa fatos e nunca promove, rebaixa, pune ou desliga automaticamente. |
-| Gate integrado dos pedidos do dia | APROVADO LOCALMENTE | 1.015 testes, Ruff, compileall, carregamento dos 23 cogs, `main.py --check`, diff-check e scanner de segredos aprovados. Produção permanece inalterada até autorização explícita. |
+| Impedir que R$ 50 seja interpretado como R$ 50.000.000 | PUBLICADO TECNICAMENTE; SMOKE HUMANO PENDENTE | Parser monetário canônico converte `50` em 5.000 centavos, rejeita inteiro longo ambíguo e respeita o limite do SQLite. Correção de contribuição confirmada usa lançamento de estorno append-only. 53 testes financeiros passaram. |
+| Remover o falso timeout ao adicionar/remover equipe de cursos | PUBLICADO TECNICAMENTE; SMOKE HUMANO PENDENTE | Seletores de cadastro, habilitação, auxiliar e desativação reconhecem a interação antes de consulta, fetch, mutação de cargo ou atualização das superfícies. 47 testes de apresentação/entrega passaram. |
+| Substituir grade semanal agregada por mensagens individuais e assunção manual | PUBLICADO TECNICAMENTE; SMOKE HUMANO PENDENTE | Painel central é somente resumo; turmas mantêm mensagem persistente própria; geração e duplicação não copiam equipe; convocações automáticas foram aposentadas e a vaga é assumida manualmente com controle concorrente. 184 testes de cursos passaram. |
+| Painel Geral de Horas e Gestão do Efetivo | PUBLICADO TECNICAMENTE; SMOKE HUMANO PENDENTE | Ranking, períodos, busca, filtros, detalhes, consistência, atenção, RBAC e recuperação da mensagem foram cobertos por 78 testes focados. O painel informa fatos e nunca promove, rebaixa, pune ou desliga automaticamente. |
+| Gate integrado dos pedidos do dia | PUBLICADO SOB EXCEÇÃO EXPRESSA | 1.015 testes e gates estáticos aprovados; backup/restore drill v87 íntegro; runtime v89 com health 200, SQLite íntegro, aplicação combinada Online, um processo do bot e standalone Offline. O gate global de segurança segue `FAIL`; falta smoke humano no Discord. |
 
 ## Requisitos de horas da progressão automática — desenvolvimento local
 
@@ -30,7 +30,7 @@ Atualizado em 2026-09-12.
 | Pedido | Estado | Fonte e garantia de escopo |
 |---|---|---|
 | Expirar convocação sem resposta em duas horas e chamar o próximo | PUBLICADO EM PRODUÇÃO; SMOKE HUMANO PENDENTE | Migration 80, prazo durável no SQLite, timestamps Discord, filas independentes de principal/auxiliar, CAS da decisão e worker por minuto. 667 testes completos; Discloud Online, Gateway conectado, health 200 e banco pós-corte íntegro. |
-| Aposentar toda escalação automática e exigir assunção manual por turma | IMPLEMENTADO LOCALMENTE; SEM ROLLOUT | Novo contrato substitui a fila anterior: painel central limpo, uma mensagem por turma, botão `Assumir função`, geração/duplicação sem copiar equipe e encerramento idempotente de convocações pendentes. Produção só muda após autorização explícita. |
+| Aposentar toda escalação automática e exigir assunção manual por turma | PUBLICADO TECNICAMENTE; SMOKE HUMANO PENDENTE | Novo contrato substitui a fila anterior: painel central limpo, uma mensagem por turma, botão `Assumir função`, geração/duplicação sem copiar equipe e encerramento idempotente de convocações pendentes. |
 
 ## Prompts Master recebidos em 2026-08-26
 

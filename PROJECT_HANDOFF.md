@@ -1,5 +1,23 @@
 # PROJECT HANDOFF
 
+## Rollout integrado dos pedidos do dia — 2026-09-12
+
+- Commits funcionais até `3ad35a8` foram publicados na aplicação combinada `choque-bgr-api`
+  após autorização explícita do proprietário; a instância standalone `1787438463932` permanece
+  Offline.
+- Backup SQLite pré-corte em migration 87 passou restore drill, `integrity=ok` e FK=0. O pacote
+  sanitizado excluiu `.env`, bancos, backups e logs.
+- O runtime pós-corte confirmou `CHECK_OK`, migration 89, 23 cogs, 46 comandos, 61 views,
+  `/health` 200, SQLite íntegro e exatamente um processo combinado e um processo do bot.
+- Entraram no corte: parser financeiro seguro e estorno append-only; ACK antecipado das ações
+  administrativas de cursos; aposentadoria da grade/convocação automática; assunção manual por
+  turma; e Painel Geral de Horas/Gestão do Efetivo consultivo.
+- Gates: 53 testes financeiros, 184 de cursos, 78 de efetivo e 1.015 testes Python completos;
+  Ruff, compileall, `main.py --check`, diff-check e scanner de segredos. Web sem diff neste corte:
+  141 testes, lint, typecheck, build, auditoria sem vulnerabilidades e 19 E2E aprovados (1 pulado).
+- Falta apenas o smoke humano das interações no Discord. O veredito global de segurança continua
+  `FAIL`; este rollout foi feito exclusivamente sob a exceção expressa do proprietário.
+
 ## Recuperação da API e publicação parcial — 2026-09-02
 
 - Checkpoint operacional prevalece sobre os registros locais abaixo: PR35 e PR36

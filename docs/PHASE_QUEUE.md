@@ -7,19 +7,21 @@ validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 
 ## Corte publicado nesta continuidade
 
-- 🟡 **Fechamento dos pedidos de 12/09 — validado localmente, sem rollout**:
+- 🟢 **Fechamento dos pedidos de 12/09 — publicado tecnicamente; smoke humano pendente**:
   valores financeiros ambíguos são recusados e contribuições confirmadas só são corrigidas por
   estorno auditado; interações administrativas de equipe reconhecem o clique antes das operações
   lentas; o Painel Geral de Horas e Gestão do Efetivo está completo, persistente e consultivo. O
   worker de cursos permanece apenas na materialização das turmas, sem escalar equipe. Gate final:
   1.015 testes, Ruff, compilação, 23 cogs, `main.py --check`, diff-check e scanner de segredos.
-  Nenhuma dessas alterações foi publicada na Discloud.
+  O rollout autorizado preservou backup íntegro v87, aplicou migration 89 e confirmou health 200,
+  SQLite íntegro, um processo do bot, aplicação combinada Online e standalone Offline. O gate global
+  de segurança permanece `FAIL`; a publicação ocorreu sob exceção expressa do proprietário.
 
-- 🟡 **Equipe de cursos assumida manualmente — validada localmente, sem rollout**:
+- 🟢 **Equipe de cursos assumida manualmente — publicada tecnicamente; smoke humano pendente**:
   a Central do Instrutor foi convertida em painel-resumo ligado às mensagens individuais; novas
   turmas recorrentes e duplicadas não copiam equipe; o worker encerra convocações pendentes e não
   chama substitutos. Instrutor ou auxiliar habilitado escolhe a vaga pela própria turma ou pela
-  Central. A publicação na Discloud depende de autorização explícita.
+  Central. A publicação na Discloud foi autorizada e concluída no corte integrado de 12/09.
 
 - ✅ **Boletim diário de cursos e convite nos avisos — publicado em 2026-09-02**:
   PR #31, migration 82, entrega real do dia confirmada em uma tentativa. Às 00:01 no fuso

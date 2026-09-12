@@ -24,6 +24,7 @@ Este documento acompanha a substituição definitiva da escalação automática 
 - [x] Cobrir o novo contrato com testes de domínio, UI, worker e recuperação.
 - [x] Executar gates focados, suíte completa e revisão de impacto.
 - [x] Criar commit e enviar para `private/Desenvolvimento`.
+- [x] Publicar na Discloud após autorização explícita e validar runtime técnico.
 
 ## Restrições operacionais
 
@@ -49,4 +50,6 @@ Este documento acompanha a substituição definitiva da escalação automática 
 - Suíte completa: 1.015 aprovados, 22 avisos de depreciação preexistentes.
 - O código morto dos dois scripts históricos de escala/painel agregado foi removido; ambos agora
   encerram imediatamente com orientação para o fluxo atual.
-- Nenhuma publicação na Discloud ou mutação no Discord foi realizada.
+- Publicação técnica concluída em 2026-09-12: migration 89, health 200, SQLite íntegro,
+  aplicação combinada Online com um processo do bot e standalone Offline. O smoke humano das
+  interações permanece pendente.

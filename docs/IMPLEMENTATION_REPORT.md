@@ -16,8 +16,13 @@
 - Evidência fresca: 53 testes financeiros, 184 de cursos e 78 do painel/integrações passaram; a
   suíte completa encerrou com 1.015 testes aprovados e 22 avisos de depreciação conhecidos. Ruff,
   compileall, 23 cogs, `main.py --check`, `git diff --check` e scanner de segredos ficaram verdes.
-- Estado operacional: validado localmente e preparado para Git privado. Nenhuma publicação na
-  Discloud, reinício de produção ou mutação no Discord foi realizada.
+- Estado operacional: publicado na Discloud em 2026-09-12 após autorização explícita do
+  proprietário. O backup remoto pré-corte (migration 87) passou restore drill, `integrity=ok` e
+  FK=0. Após o corte, `main.py --check` confirmou migration 89, 23 cogs, 46 comandos e 61 views;
+  `/health` respondeu 200, o banco permaneceu íntegro, a aplicação combinada ficou Online com um
+  processo do bot e a instância standalone permaneceu Offline. O smoke humano das interações no
+  Discord ainda é a confirmação final; o gate global de segurança continua em `FAIL`, com o rollout
+  realizado somente pela exceção expressa do proprietário.
 
 ## 2026-09-12 — Cursos com equipe assumida manualmente
 
@@ -31,7 +36,8 @@
   botões são desativados, sem alterar a equipe das turmas.
 - Gates locais: 95 testes focados e 1.015 testes completos aprovados, além de Ruff, compilação,
   carregamento dos 23 cogs, `main.py --check` e `git diff --check`.
-- Estado operacional: implementação validada e versionada; sem publicação na Discloud.
+- Estado operacional: implementação publicada na Discloud no corte integrado acima; smoke humano
+  de `Assumir função` e das ações administrativas de equipe permanece pendente.
 
 ## 2026-09-03 — Requisitos de horas dobrados na progressão automática
 

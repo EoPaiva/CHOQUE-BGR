@@ -37,4 +37,8 @@ com resposta substancial.
 1. Testes focados e suíte completa verdes.
 2. Ruff, compilação, `main.py --check`, scanner de segredos e `git diff --check` verdes.
 3. Commit e push apenas no repositório privado de desenvolvimento.
-4. Sem deploy na Discloud até autorização explícita e smoke real aprovado.
+4. Publicação autorizada em 2026-09-12: stage sanitizado aceito pela Discloud, aplicação
+   `choque-bgr-api` reiniciada, Online e `/health` HTTP 200; logs confirmaram `CHECK_OK`,
+   migration 89 e Gateway conectado. O backup API pré-corte respondeu 524 sem criar arquivo
+   local; o backup íntegro anterior v87 permanece a referência de restauração. O smoke humano
+   de uma candidatura nova ainda é recomendado.

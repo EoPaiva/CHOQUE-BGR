@@ -9,7 +9,19 @@
   de cada candidato, enquanto respostas esperadas e critérios permanecem server-side.
 - Candidaturas já iniciadas não são reescritas: seus snapshots continuam imutáveis.
 - Validação focada: 61 testes passaram, Ruff focado e diff-check verdes. Ainda falta suíte
-  completa e commit/push privado. Não houve deploy na Discloud; aguardar autorização explícita.
+  completa e commit/push privado. Suíte completa fechou em 1.019 testes; commit `2ff6c9f`
+  foi enviado para `private/Desenvolvimento`.
+
+### Publicação autorizada — 2026-09-12
+
+- Stage sanitizado foi aceito pela Discloud; após iniciar a aplicação, `choque-bgr-api` ficou
+  Online e `/health` respondeu 200. O log confirmou `CHECK_OK`, migration 89, servidor HTTP
+  iniciado e Gateway conectado.
+- O endpoint de backup respondeu 524 neste corte e não produziu arquivo local; o backup íntegro
+  anterior v87 continua sendo a referência operacional. Nenhum banco, `.env`, log ou backup foi
+  incluído no artefato de deploy.
+- O log também registrou falhas pré-existentes de recuperação de carreira/ticket para membros
+  ausentes; são fora do escopo do banco de recrutamento e ficam como pendência separada.
 
 ## Operação
 

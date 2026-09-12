@@ -878,6 +878,17 @@ def test_money_parser_rejects_values_outside_sqlite_signed_integer_range():
         FinancialAidService.parse_amount_to_cents("92233720368547759,00")
 
 
+def test_money_parser_rejects_ambiguous_large_unformatted_input():
+    with pytest.raises(ValidationError, match="separadores"):
+        FinancialAidService.parse_amount_to_cents("50000000")
+
+    assert FinancialAidService.parse_amount_to_cents("50.000.000,00") == 5_000_000_000
+
+
+def test_money_formatter_uses_brazilian_decimal_separator():
+    assert FinancialAidService.format_cents(4_999_973_558) == "R$ 49.999.735,58"
+
+
 @pytest.mark.asyncio
 async def test_certificate_snapshot_has_only_symbolic_profile_data_and_validation_code(service_bundle):
     finance = service_bundle["financial_aid"]

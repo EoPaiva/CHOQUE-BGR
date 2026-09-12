@@ -61,6 +61,36 @@ async def test_financial_admin_panel_exposes_only_operational_areas_not_member_a
 
 
 @pytest.mark.asyncio
+async def test_financial_admin_lists_confirmed_contributions_for_safe_reversal(monkeypatch):
+    contribution_page = AsyncMock(return_value=[])
+    guild = SimpleNamespace(id=GUILD_ID)
+    admin = SimpleNamespace(guild=guild)
+    interaction = SimpleNamespace(response=SimpleNamespace(send_message=AsyncMock()))
+    monkeypatch.setattr(
+        financial_commands, "require_financial_member", AsyncMock(return_value=admin)
+    )
+    monkeypatch.setattr(
+        financial_commands,
+        "get_bot",
+        lambda _: SimpleNamespace(
+            services=SimpleNamespace(
+                financial_aid=SimpleNamespace(contribution_page=contribution_page)
+            )
+        ),
+    )
+    button = next(
+        item for item in FinancialAdminPanelView().children if item.label == "Contribuições"
+    )
+
+    await button.callback(interaction)
+
+    contribution_page.assert_awaited_once_with(
+        GUILD_ID, statuses=("PENDENTE", "CONFIRMADA")
+    )
+    assert "estornar" in interaction.response.send_message.await_args.args[0].lower()
+
+
+@pytest.mark.asyncio
 async def test_financial_configuration_can_publish_or_move_panels_without_text_commands():
     assert _labels(FinancialConfigView()) == [
         "Configurar PIX",
@@ -211,7 +241,7 @@ def test_financial_highlight_shows_public_identity_but_amount_only_with_consent(
         member=member,
         notification_id=75,
     )
-    assert _embed_fields(disclosed_amount)["Valor"] == "R$ 25.00"
+    assert _embed_fields(disclosed_amount)["Valor"] == "R$ 25,00"
 
 
 @pytest.mark.asyncio

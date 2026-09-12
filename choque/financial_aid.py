@@ -119,6 +119,10 @@ class FinancialAidService:
         text = str(raw).strip().replace(" ", "")
         if not text:
             raise ValidationError("Informe um valor positivo.")
+        if text.isdecimal() and len(text) > 6:
+            raise ValidationError(
+                "Valores altos precisam usar separadores, por exemplo `50.000.000,00`."
+            )
         if "," in text:
             normalized = text.replace(".", "").replace(",", ".")
         else:
@@ -143,7 +147,8 @@ class FinancialAidService:
     def format_cents(cents: int) -> str:
         sign = "-" if cents < 0 else ""
         absolute = abs(int(cents))
-        return f"{sign}R$ {absolute // 100:,}.{absolute % 100:02d}".replace(",", ".")
+        reais = f"{absolute // 100:,}".replace(",", ".")
+        return f"{sign}R$ {reais},{absolute % 100:02d}"
 
     @staticmethod
     def _pix_text(value: str, label: str, *, minimum: int, maximum: int) -> str:

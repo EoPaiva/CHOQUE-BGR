@@ -1576,9 +1576,12 @@ class FinancialAdminPanelView(ErrorView):
     @discord.ui.button(label="Contribuições", emoji="💳", style=discord.ButtonStyle.primary, custom_id="choque:financial:admin:contributions:v1", row=0)
     async def contributions(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         admin = await require_financial_member(interaction, "financial.contribution.review")
-        rows = await get_bot(interaction).services.financial_aid.contribution_page(admin.guild.id, statuses=("PENDENTE",))
+        rows = await get_bot(interaction).services.financial_aid.contribution_page(
+            admin.guild.id, statuses=("PENDENTE", "CONFIRMADA")
+        )
         await interaction.response.send_message(
-            "Selecione uma declaração pendente. Confirme somente depois de conferir o recebimento fora do bot.",
+            "Selecione uma contribuição pendente para decidir ou uma confirmada para estornar. "
+            "Confirme somente depois de conferir o recebimento fora do bot.",
             view=ContributionSelectView(rows), ephemeral=True,
         )
 

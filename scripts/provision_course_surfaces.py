@@ -1,4 +1,4 @@
-"""Idempotently provision the two fixed Discord surfaces required by Courses."""
+"""Idempotently provision the course channel and fixed instructor surface."""
 
 from __future__ import annotations
 
@@ -34,23 +34,19 @@ async def _channel(api: DiscordRest, channels: list[dict], name: str, category_i
     return await api.request("POST", f"/guilds/{DEFAULT_TARGET_GUILD_ID}/channels", payload=payload)
 
 
-async def _fixed_message(api: DiscordRest, channel: dict, *, instructor: bool) -> str:
+async def _instructor_message(api: DiscordRest, channel: dict) -> str:
     messages = await api.request("GET", f"/channels/{channel['id']}/messages?limit=100")
-    marker = "Central do Instrutor" if instructor else "Cronograma de Cursos"
+    marker = "Central do Instrutor"
     message = next((m for m in messages if any(e.get("title") == marker for e in m.get("embeds", []))), None)
-    if instructor:
-        embed = {"title": "Central do Instrutor", "description": "Use os botões para operar suas turmas. As seleções e respostas são privadas."}
-        components = [{"type": 1, "components": [
-            {"type": 2, "style": 1, "label": "Gerenciar Curso", "custom_id": "course.central.manage"},
-            {"type": 2, "style": 1, "label": "Escolher cursos", "custom_id": "course.central.select_courses"},
-            {"type": 2, "style": 3, "label": "Abrir Curso Extra", "custom_id": "course.central.extra"},
-            {"type": 2, "style": 2, "label": "Cursos para Assumir", "custom_id": "course.central.assume"},
-            {"type": 2, "style": 2, "label": "Minha Disponibilidade", "custom_id": "course.central.availability"},
-            {"type": 2, "style": 2, "label": "Histórico", "custom_id": "course.central.history"},
-        ]}]
-    else:
-        embed = {"title": "Cronograma de Cursos", "description": "**CRONOGRAMA SEMANAL DE CURSOS**\n\nAguardando a sincronização automática das turmas."}
-        components = []
+    embed = {"title": "Central do Instrutor", "description": "Use os botões para operar suas turmas. As seleções e respostas são privadas."}
+    components = [{"type": 1, "components": [
+        {"type": 2, "style": 1, "label": "Gerenciar Curso", "custom_id": "course.central.manage"},
+        {"type": 2, "style": 1, "label": "Escolher cursos", "custom_id": "course.central.select_courses"},
+        {"type": 2, "style": 3, "label": "Abrir Curso Extra", "custom_id": "course.central.extra"},
+        {"type": 2, "style": 2, "label": "Cursos para Assumir", "custom_id": "course.central.assume"},
+        {"type": 2, "style": 2, "label": "Minha Disponibilidade", "custom_id": "course.central.availability"},
+        {"type": 2, "style": 2, "label": "Histórico", "custom_id": "course.central.history"},
+    ]}]
     payload = {"embeds": [embed], "components": components, "allowed_mentions": {"parse": []}}
     if message:
         await api.request("PATCH", f"/channels/{channel['id']}/messages/{message['id']}", payload=payload)
@@ -69,9 +65,8 @@ async def main() -> None:
             raise RuntimeError(f"Categoria {COURSES_CATEGORY!r} não encontrada")
         schedule = await _channel(api, channels, SCHEDULE_NAME, int(category["id"]), private=False)
         instructor = await _channel(api, channels, INSTRUCTOR_NAME, int(category["id"]), private=True)
-        schedule_message = await _fixed_message(api, schedule, instructor=False)
-        instructor_message = await _fixed_message(api, instructor, instructor=True)
-        print({"schedule_channel_id": schedule["id"], "schedule_message_id": schedule_message, "instructor_channel_id": instructor["id"], "instructor_message_id": instructor_message})
+        instructor_message = await _instructor_message(api, instructor)
+        print({"schedule_channel_id": schedule["id"], "instructor_channel_id": instructor["id"], "instructor_message_id": instructor_message})
     finally:
         await api.close()
 

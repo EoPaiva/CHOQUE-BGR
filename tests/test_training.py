@@ -74,12 +74,71 @@ async def test_instructor_admin_actions_are_shown_only_after_permission_check(mo
     assert call.kwargs["ephemeral"] is True
     assert isinstance(call.kwargs["view"], CourseInstructorAdminView)
     assert {option.value for option in call.kwargs["view"].children[0].options} == {
-        "course.central.weekly_schedule",
         "course.central.sync_roles",
         "course.central.add_instructor",
         "course.central.add_auxiliary",
         "course.central.remove_instructor",
     }
+
+
+@pytest.mark.asyncio
+async def test_course_refresh_keeps_individual_surfaces_without_weekly_schedule():
+    guild = SimpleNamespace(id=123)
+    instructor_channel = SimpleNamespace(id=456)
+    cog = SimpleNamespace(
+        _configured_surface=AsyncMock(return_value=instructor_channel),
+        publish_weekly_course_schedule=AsyncMock(),
+        publish_instructor_course_panel=AsyncMock(),
+        reconcile_course_class_messages=AsyncMock(),
+        publish_instructor_roster_panel=AsyncMock(),
+        dispatch_course_notifications=AsyncMock(),
+    )
+
+    await TrainingCommands.refresh_course_surfaces(cog, guild)
+
+    cog._configured_surface.assert_awaited_once_with(
+        guild,
+        "course_instructor_channel_id",
+        ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores"),
+    )
+    cog.publish_weekly_course_schedule.assert_not_awaited()
+    cog.publish_instructor_course_panel.assert_awaited_once_with(guild, instructor_channel)
+    cog.reconcile_course_class_messages.assert_awaited_once_with(guild)
+
+
+@pytest.mark.asyncio
+async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypatch):
+    guild = SimpleNamespace(id=123)
+    instructor_channel = SimpleNamespace(id=456)
+    database = SimpleNamespace(fetchone=AsyncMock(return_value={"instructor_status": "STALE"}))
+    course_system = SimpleNamespace(
+        clock=lambda: 1_800_000_000_000,
+        generate_classes=AsyncMock(),
+    )
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(database=database, course_system=course_system),
+        sync_role_based_staff=AsyncMock(),
+        reconcile_departed_instructors=AsyncMock(),
+        process_expired_staff_invitations=AsyncMock(),
+        _start_reminders=SimpleNamespace(dispatch=AsyncMock()),
+        dispatch_weekly_instructor_agenda=AsyncMock(),
+        dispatch_unfilled_course_volunteers=AsyncMock(),
+        reconcile_course_class_messages=AsyncMock(),
+        reconcile_instructor_roster=AsyncMock(),
+        _configured_surface=AsyncMock(return_value=instructor_channel),
+        publish_weekly_course_schedule=AsyncMock(),
+        publish_instructor_course_panel=AsyncMock(),
+        dispatch_course_notifications=AsyncMock(),
+        _week_window=TrainingCommands._week_window,
+    )
+    monkeypatch.setattr(training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False))
+
+    await TrainingCommands._refresh_course_schedule_for_guild(cog, guild)
+
+    cog.publish_weekly_course_schedule.assert_not_awaited()
+    cog.publish_instructor_course_panel.assert_awaited_once_with(guild, instructor_channel)
+    cog.reconcile_course_class_messages.assert_awaited_once_with(guild)
 
 
 def _class_management_row(*, status: str = "SCHEDULED") -> dict[str, object]:

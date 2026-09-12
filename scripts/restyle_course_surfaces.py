@@ -13,8 +13,6 @@ from choque.config import AppConfig  # noqa: E402
 from choque.course_catalog_seed import CURRENT_COURSES  # noqa: E402
 from scripts.migrate_rec_choque import DEFAULT_TARGET_GUILD_ID, DiscordRest  # noqa: E402
 
-SCHEDULE_CHANNEL = 1543694594443714610
-SCHEDULE_MESSAGE = 1543694598386483434
 INSTRUCTOR_CHANNEL = 1543694595819311234
 INSTRUCTOR_MESSAGE = 1543694605139050498
 
@@ -73,20 +71,6 @@ async def main() -> None:
     api = DiscordRest(AppConfig.load().token)
     try:
         role_ids = await ensure_roles(api)
-        fields = []
-        last_day = None
-        for day, course, time, primary, auxiliary in COURSES:
-            if day != last_day:
-                fields.append({"name": f"━━ {day} ━━", "value": "‎", "inline": False})
-                last_day = day
-            fields.append(course_field(course, time, primary, auxiliary, role_ids[course]))
-        schedule_embed = {
-            "title": "📅  CRONOGRAMA SEMANAL  •  CHOQUE BGR",
-            "description": "**31/08/2026 → 06/09/2026**\n\nAcompanhe a grade da semana. Alterações serão refletidas nesta mensagem.",
-            "color": 0xC0392B,
-            "fields": fields,
-            "footer": {"text": "CHOQUE BGR  •  Cursos  •  Confirmações pendentes"},
-        }
         panel_fields = [
             {"name": "📌 Grade operacional", "value": "As menções abaixo direcionam diretamente aos responsáveis e cargos de cada curso.", "inline": False}
         ]
@@ -114,9 +98,8 @@ async def main() -> None:
             {"type": 2, "style": 2, "label": "Histórico", "custom_id": "course.central.history"},
         ]}]
         allowed = {"parse": ["users", "roles"]}
-        await api.request("PATCH", f"/channels/{SCHEDULE_CHANNEL}/messages/{SCHEDULE_MESSAGE}", payload={"embeds": [schedule_embed], "components": [], "allowed_mentions": allowed})
         await api.request("PATCH", f"/channels/{INSTRUCTOR_CHANNEL}/messages/{INSTRUCTOR_MESSAGE}", payload={"embeds": [instructor_embed], "components": buttons, "allowed_mentions": allowed})
-        print({"roles": role_ids, "schedule_message": SCHEDULE_MESSAGE, "instructor_message": INSTRUCTOR_MESSAGE})
+        print({"roles": role_ids, "instructor_message": INSTRUCTOR_MESSAGE})
     finally:
         await api.close()
 

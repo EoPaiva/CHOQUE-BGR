@@ -2757,11 +2757,6 @@ class CourseInstructorAdminActionSelect(discord.ui.Select):
             max_values=1,
             options=[
                 discord.SelectOption(
-                    label="Enviar grade semanal",
-                    value="course.central.weekly_schedule",
-                    emoji="📅",
-                ),
-                discord.SelectOption(
                     label="Sincronizar cargos",
                     value="course.central.sync_roles",
                     emoji="🔄",
@@ -2994,45 +2989,6 @@ class CourseInstructorCentralView(ErrorView):
         )
 
     @discord.ui.button(
-        label="Enviar grade semanal",
-        style=discord.ButtonStyle.primary,
-        custom_id="course.central.weekly_schedule",
-        row=2,
-    )
-    async def weekly_schedule(self, interaction: discord.Interaction, _: discord.ui.Button):
-        await require_training_admin(interaction)
-        cog = get_bot(interaction).get_cog("TrainingCommands")
-        if cog is None:
-            await self._reply(
-                interaction, "Grade semanal", "Módulo de cursos indisponível no momento."
-            )
-            return
-        channel = await cog._configured_surface(
-            interaction.guild, "course_schedule_channel_id", ("📅・", "cronograma-cursos")
-        )
-        if channel is None:
-            await self._reply(
-                interaction,
-                "Grade semanal",
-                "Nenhum canal de cronograma configurado. Crie ou configure o canal antes de enviar.",
-            )
-            return
-        try:
-            message = await cog.publish_weekly_course_schedule(interaction.guild, channel)
-        except discord.DiscordException:
-            await self._reply(
-                interaction,
-                "Grade semanal",
-                "Não consegui publicar agora. Confira permissão de enviar mensagens e embeds no canal.",
-            )
-            return
-        await self._reply(
-            interaction,
-            "Grade semanal enviada",
-            f"Grade atualizada em {channel.mention}. [Abrir mensagem]({message.jump_url})",
-        )
-
-    @discord.ui.button(
         label="Sincronizar cargos",
         style=discord.ButtonStyle.secondary,
         custom_id="course.central.sync_roles",
@@ -3257,7 +3213,7 @@ class TrainingCommands(commands.Cog):
             # A reminder permission/network failure must not stop staff queues.
             LOGGER.exception("Falha nos avisos de inicio de curso da guild %s", guild.id)
         sync = await self.services.database.fetchone(
-            "SELECT schedule_status,instructor_status FROM course_panel_sync WHERE guild_id=?",
+            "SELECT instructor_status FROM course_panel_sync WHERE guild_id=?",
             (guild.id,),
         )
         await self.dispatch_weekly_instructor_agenda(
@@ -3271,17 +3227,8 @@ class TrainingCommands(commands.Cog):
         # a transient API failure or deleted message is retried/recreated
         # without depending on the shared instructor panel dirty flag.
         await self.reconcile_instructor_roster(guild)
-        if (
-            sync
-            and sync["schedule_status"] == "SYNCED"
-            and sync["instructor_status"] == "SYNCED"
-        ):
+        if sync and sync["instructor_status"] == "SYNCED":
             return
-        channel = await self._configured_surface(
-            guild, "course_schedule_channel_id", ("📅・", "cronograma-cursos")
-        )
-        if channel:
-            await self.publish_weekly_course_schedule(guild, channel)
         instructor = await self._configured_surface(
             guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
         )
@@ -4079,126 +4026,6 @@ class TrainingCommands(commands.Cog):
             "inline": False,
         }
 
-    async def publish_weekly_course_schedule(
-        self, guild: discord.Guild, channel: discord.TextChannel
-    ) -> discord.Message:
-        """Maintain one public weekly schedule message, recovering deleted messages."""
-        start, end = self._week_window(self.services.course_system.clock())
-        await self.services.course_system.generate_classes(
-            guild.id, 0, starts_at=start, ends_at=end
-        )
-        rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
-        rows = [row for row in rows if str(row["status"]) not in {"COMPLETED", "CANCELLED"}]
-        fields: list[dict[str, object]] = []
-        last_day = None
-        for row in rows:
-            scheduled_at = int(row["scheduled_at"])
-            day = (
-                datetime.fromtimestamp(scheduled_at / 1000, tz=ZoneInfo("UTC"))
-                .strftime("%A")
-                .upper()
-            )
-            if day != last_day:
-                fields.append({"name": f"━━ {day} ━━", "value": "‎", "inline": False})
-                last_day = day
-            fields.append(
-                self._course_surface_field(
-                    row,
-                    label=f"<t:{scheduled_at // 1000}:f>",
-                )
-            )
-        if not fields:
-            # Keep the weekly post useful even when no class instance was
-            # generated for the current window: list every active course
-            # instead of publishing an apparently empty schedule.
-            courses = await self.services.course_system.courses(guild.id, active_only=True)
-            if courses:
-                for course in courses[:25]:
-                    course_name = self._row_value(course, "name", "Curso")
-                    role_id = self._row_value(course, "course_role_id")
-                    role_name = (
-                        self._row_value(course, "course_role_name")
-                        or "Cargo do curso não configurado"
-                    )
-                    role = (
-                        f"<@&{int(role_id)}>" if role_id and int(role_id) > 0 else f"`{role_name}`"
-                    )
-                    instructors = await self.services.course_system.habilitated_instructors(
-                        guild.id, int(self._row_value(course, "id", 0) or 0)
-                    )
-                    responsible = instructors[0] if instructors else None
-                    auxiliary = instructors[1] if len(instructors) > 1 else None
-                    responsible_value = (
-                        f"<@{int(responsible['discord_id'])}>"
-                        if responsible and responsible["discord_id"]
-                        else "`Não definido`"
-                    )
-                    auxiliary_value = (
-                        f"<@{int(auxiliary['discord_id'])}>"
-                        if auxiliary and auxiliary["discord_id"]
-                        else "`Não definido`"
-                    )
-                    fields.append(
-                        {
-                            "name": f"🎓 {course_name}",
-                            "value": (
-                                f"**Cargo:** {role}\n"
-                                f"**Responsável:** {responsible_value}\n"
-                                f"**Auxiliar:** {auxiliary_value}\n"
-                                "**Data:** `Não agendada`\n"
-                                "**Hora:** `Não definida`\n"
-                                "🟡 Nenhuma turma agendada nesta semana."
-                            ),
-                            "inline": False,
-                        }
-                    )
-            else:
-                fields.append(
-                    {
-                        "name": "📭 Nenhuma turma",
-                        "value": "A grade desta semana ainda não foi gerada.",
-                        "inline": False,
-                    }
-                )
-        stored = await self.services.database.fetchone(
-            "SELECT schedule_channel_id,schedule_message_id FROM course_panel_sync WHERE guild_id=?",
-            (guild.id,),
-        )
-        message = None
-        if stored and stored["schedule_channel_id"] == channel.id and stored["schedule_message_id"]:
-            try:
-                message = await channel.fetch_message(int(stored["schedule_message_id"]))
-            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                message = None
-        embed = branded_embed(
-            self.bot.config.branding,
-            title="📅  CRONOGRAMA SEMANAL  •  CHOQUE BGR",
-            description=(
-                f"**<t:{start // 1000}:d> → <t:{(end - 1) // 1000}:d>**\n\n"
-                "Acompanhe a grade da semana. As menções apontam para o cargo, instrutor e auxiliar responsáveis."
-            ),
-            color=0xC0392B,
-        )
-        for field in fields[:25]:
-            embed.add_field(**field)
-        embed.set_footer(text="CHOQUE BGR  •  Cursos  •  Confirmações pendentes")
-        if message:
-            await message.edit(
-                embed=embed,
-                view=None,
-                allowed_mentions=discord.AllowedMentions(users=True, roles=True),
-            )
-        else:
-            message = await channel.send(
-                embed=embed,
-                allowed_mentions=discord.AllowedMentions(users=True, roles=True),
-            )
-        await self.services.database.execute(
-            "INSERT INTO course_panel_sync(guild_id,schedule_channel_id,schedule_message_id,last_schedule_sync_at,schedule_status) VALUES(?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET schedule_channel_id=excluded.schedule_channel_id,schedule_message_id=excluded.schedule_message_id,last_schedule_sync_at=excluded.last_schedule_sync_at,schedule_status='SYNCED'",
-            (guild.id, channel.id, message.id, self.services.course_system.clock(), "SYNCED"),
-        )
-        return message
-
     async def publish_instructor_course_panel(
         self, guild: discord.Guild, channel: discord.TextChannel
     ) -> discord.Message:
@@ -4590,12 +4417,7 @@ class TrainingCommands(commands.Cog):
         return f"Cargos específicos sincronizados: {len(add)} adicionados, {len(remove)} removidos."
 
     async def refresh_course_surfaces(self, guild: discord.Guild) -> None:
-        """Refresh both fixed course messages after any operational change."""
-        schedule = await self._configured_surface(
-            guild, "course_schedule_channel_id", ("📅・", "cronograma-cursos")
-        )
-        if schedule:
-            await self.publish_weekly_course_schedule(guild, schedule)
+        """Refresh the individual course surfaces after an operational change."""
         instructor = await self._configured_surface(
             guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
         )
@@ -4817,14 +4639,6 @@ class TrainingCommands(commands.Cog):
             if isinstance(catalog_channel, discord.TextChannel):
                 try:
                     await self.publish_course_catalog(guild, catalog_channel)
-                except discord.DiscordException:
-                    pass
-            schedule_channel = await self._configured_surface(
-                guild, "course_schedule_channel_id", ("📅・", "cronograma-cursos")
-            )
-            if schedule_channel:
-                try:
-                    await self.publish_weekly_course_schedule(guild, schedule_channel)
                 except discord.DiscordException:
                     pass
             instructor_channel = await self._configured_surface(

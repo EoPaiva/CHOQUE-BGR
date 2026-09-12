@@ -86,11 +86,19 @@ async def test_instructor_admin_actions_are_shown_only_after_permission_check(mo
 async def test_course_refresh_keeps_individual_surfaces_without_weekly_schedule():
     guild = SimpleNamespace(id=123)
     instructor_channel = SimpleNamespace(id=456)
+    events: list[str] = []
+
+    async def publish_hub(*_args):
+        events.append("hub")
+
+    async def reconcile_classes(*_args):
+        events.append("classes")
+
     cog = SimpleNamespace(
         _configured_surface=AsyncMock(return_value=instructor_channel),
         publish_weekly_course_schedule=AsyncMock(),
-        publish_instructor_course_panel=AsyncMock(),
-        reconcile_course_class_messages=AsyncMock(),
+        publish_instructor_course_panel=AsyncMock(side_effect=publish_hub),
+        reconcile_course_class_messages=AsyncMock(side_effect=reconcile_classes),
         publish_instructor_roster_panel=AsyncMock(),
         dispatch_course_notifications=AsyncMock(),
     )
@@ -105,6 +113,7 @@ async def test_course_refresh_keeps_individual_surfaces_without_weekly_schedule(
     cog.publish_weekly_course_schedule.assert_not_awaited()
     cog.publish_instructor_course_panel.assert_awaited_once_with(guild, instructor_channel)
     cog.reconcile_course_class_messages.assert_awaited_once_with(guild)
+    assert events == ["classes", "hub"]
 
 
 @pytest.mark.asyncio
@@ -115,16 +124,16 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     course_system = SimpleNamespace(
         clock=lambda: 1_800_000_000_000,
         generate_classes=AsyncMock(),
+        retire_pending_staff_invitations=AsyncMock(return_value=[]),
     )
     cog = SimpleNamespace(
         bot=SimpleNamespace(user=SimpleNamespace(id=900)),
         services=SimpleNamespace(database=database, course_system=course_system),
         sync_role_based_staff=AsyncMock(),
         reconcile_departed_instructors=AsyncMock(),
-        process_expired_staff_invitations=AsyncMock(),
+        _close_staff_invitation_message=AsyncMock(),
         _start_reminders=SimpleNamespace(dispatch=AsyncMock()),
         dispatch_weekly_instructor_agenda=AsyncMock(),
-        dispatch_unfilled_course_volunteers=AsyncMock(),
         reconcile_course_class_messages=AsyncMock(),
         reconcile_instructor_roster=AsyncMock(),
         _configured_surface=AsyncMock(return_value=instructor_channel),
@@ -140,6 +149,43 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     cog.publish_weekly_course_schedule.assert_not_awaited()
     cog.publish_instructor_course_panel.assert_awaited_once_with(guild, instructor_channel)
     cog.reconcile_course_class_messages.assert_awaited_once_with(guild)
+    course_system.retire_pending_staff_invitations.assert_awaited_once_with(123)
+
+
+@pytest.mark.asyncio
+async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
+    guild = SimpleNamespace(id=123)
+    course_system = SimpleNamespace(
+        clock=lambda: 1_800_000_000_000,
+        generate_classes=AsyncMock(),
+        retire_pending_staff_invitations=AsyncMock(return_value=[]),
+    )
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"instructor_status": "SYNCED"})),
+            course_system=course_system,
+        ),
+        sync_role_based_staff=AsyncMock(),
+        reconcile_departed_instructors=AsyncMock(),
+        _close_staff_invitation_message=AsyncMock(),
+        _start_reminders=SimpleNamespace(dispatch=AsyncMock()),
+        dispatch_weekly_instructor_agenda=AsyncMock(),
+        dispatch_class_volunteers=AsyncMock(),
+        dispatch_unfilled_course_volunteers=AsyncMock(),
+        reconcile_course_class_messages=AsyncMock(),
+        reconcile_instructor_roster=AsyncMock(),
+        _configured_surface=AsyncMock(),
+        publish_instructor_course_panel=AsyncMock(),
+        dispatch_course_notifications=AsyncMock(),
+        _week_window=TrainingCommands._week_window,
+    )
+    monkeypatch.setattr(training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False))
+
+    await TrainingCommands._refresh_course_schedule_for_guild(cog, guild)
+
+    cog.dispatch_class_volunteers.assert_not_awaited()
+    cog.dispatch_unfilled_course_volunteers.assert_not_awaited()
 
 
 def _class_management_row(*, status: str = "SCHEDULED") -> dict[str, object]:
@@ -280,6 +326,43 @@ async def test_courses_to_claim_show_primary_and_auxiliary_vacancies(monkeypatch
 
     claim_select = response.send_message.await_args.kwargs["view"].children[0]
     assert [option.value for option in claim_select.options] == ["71:PRIMARY", "71:AUXILIARY"]
+    assert response.send_message.await_args.kwargs["ephemeral"] is True
+
+
+@pytest.mark.asyncio
+async def test_individual_course_message_exposes_manual_claim(monkeypatch):
+    profile = {
+        "id": 44,
+        "discord_id": 321,
+        "can_assume": 1,
+        "can_primary": 1,
+        "can_auxiliary": 1,
+    }
+    row = {
+        "id": 71,
+        "course_name": "Operador de Choque",
+        "status": "WAITING_INSTRUCTOR",
+        "primary_instructor_id": None,
+        "auxiliary_instructor_id": None,
+    }
+    course_system = SimpleNamespace(
+        instructors=AsyncMock(return_value=[profile]),
+        classes=AsyncMock(return_value=[row]),
+        available_volunteers=AsyncMock(return_value=[profile]),
+    )
+    bot = SimpleNamespace(services=SimpleNamespace(course_system=course_system))
+    member = SimpleNamespace(id=321)
+    monkeypatch.setattr(training_commands, "require_course_staff", AsyncMock(return_value=member))
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    response = SimpleNamespace(send_message=AsyncMock())
+    interaction = SimpleNamespace(guild=SimpleNamespace(id=123), response=response)
+    view = training_commands.CourseClassEnrollmentView(71)
+    claim = next(item for item in view.children if item.custom_id == "course.class.claim.71")
+
+    await claim.callback(interaction)
+
+    choices = response.send_message.await_args.kwargs["view"].children[0].options
+    assert {option.value for option in choices} == {"71:PRIMARY", "71:AUXILIARY"}
     assert response.send_message.await_args.kwargs["ephemeral"] is True
 
 
@@ -806,6 +889,54 @@ async def test_operational_course_message_retries_after_failure():
 
 
 @pytest.mark.asyncio
+async def test_instructor_panel_is_a_clean_hub_for_individual_messages():
+    message = SimpleNamespace(id=702, edit=AsyncMock())
+    channel = SimpleNamespace(id=700, fetch_message=AsyncMock(return_value=message))
+    row = {
+        "id": 801,
+        "course_name": "Operador de Choque",
+        "scheduled_at": 1_800_086_400_000,
+        "status": "WAITING_INSTRUCTOR",
+        "primary_instructor_id": None,
+        "auxiliary_instructor_id": None,
+        "channel_id": 701,
+        "message_id": 703,
+    }
+    database = SimpleNamespace(
+        fetchone=AsyncMock(
+            return_value={"instructor_channel_id": channel.id, "instructor_message_id": message.id}
+        ),
+        execute=AsyncMock(),
+    )
+    course_system = SimpleNamespace(
+        clock=lambda: 1_800_000_000_000,
+        classes=AsyncMock(return_value=[row]),
+    )
+    bot = SimpleNamespace(config=SimpleNamespace(branding=Branding()))
+    cog = SimpleNamespace(
+        bot=bot,
+        services=SimpleNamespace(database=database, course_system=course_system),
+        _week_window=TrainingCommands._week_window,
+    )
+    guild = SimpleNamespace(id=123)
+
+    published = await TrainingCommands.publish_instructor_course_panel(cog, guild, channel)
+
+    assert published is message
+    embed = message.edit.await_args.kwargs["embed"]
+    assert "ninguém é escalado automaticamente" in embed.description
+    assert {field.name for field in embed.fields} >= {
+        "Turmas ativas",
+        "Equipe completa",
+        "Vagas abertas",
+        "Mensagens individuais",
+    }
+    rendered = "\n".join(str(field.value) for field in embed.fields)
+    assert "Candidatos:" not in rendered
+    assert "https://discord.com/channels/123/701/703" in rendered
+
+
+@pytest.mark.asyncio
 async def test_operational_course_message_is_persistent_recreated_and_terminally_closed(
     service_bundle, monkeypatch
 ):
@@ -883,6 +1014,7 @@ async def test_operational_course_message_is_persistent_recreated_and_terminally
     assert sent["view"].timeout is None
     assert [item.custom_id for item in sent["view"].children] == [
         f"course.class.enroll.{cls['id']}",
+        f"course.class.claim.{cls['id']}",
         f"course.class.manage.{cls['id']}",
     ]
     stored = await service_bundle["database"].fetchone(

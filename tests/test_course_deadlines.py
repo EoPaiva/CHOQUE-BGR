@@ -117,9 +117,9 @@ async def test_slow_channel_send_crossing_start_skips_dm_and_disables_controls(s
         {**dict(cls), "course_name": "Deadline"},
         role="PRIMARY",
     )
-    channel.send.assert_awaited_once()
+    channel.send.assert_not_awaited()
     member.send.assert_not_awaited()
-    cog._close_staff_invitation_message.assert_awaited_once()
+    cog._close_staff_invitation_message.assert_not_awaited()
 
 
 async def test_synced_panels_do_not_skip_reminders_and_reminder_failure_keeps_staff_worker(
@@ -133,7 +133,9 @@ async def test_synced_panels_do_not_skip_reminders_and_reminder_failure_keeps_st
     cog.bot = SimpleNamespace(check_mode=False, guilds=[guild])
     cog.services = SimpleNamespace(
         course_system=SimpleNamespace(
-            clock=lambda: 1_700_000_000_000, generate_classes=AsyncMock()
+            clock=lambda: 1_700_000_000_000,
+            generate_classes=AsyncMock(),
+            retire_pending_staff_invitations=AsyncMock(return_value=[]),
         ),
         database=SimpleNamespace(
             fetchone=AsyncMock(
@@ -149,14 +151,14 @@ async def test_synced_panels_do_not_skip_reminders_and_reminder_failure_keeps_st
     )
     cog.sync_role_based_staff = AsyncMock()
     cog.reconcile_departed_instructors = AsyncMock()
-    cog.process_expired_staff_invitations = AsyncMock()
+    cog._close_staff_invitation_message = AsyncMock()
     cog.dispatch_weekly_instructor_agenda = AsyncMock()
     cog.dispatch_unfilled_course_volunteers = AsyncMock()
     cog.reconcile_course_class_messages = AsyncMock()
     cog.reconcile_instructor_roster = AsyncMock()
     await TrainingCommands._refresh_course_schedule_loop.coro(cog)
     cog._start_reminders.dispatch.assert_awaited_once_with(cog.bot, guild)
-    cog.dispatch_unfilled_course_volunteers.assert_awaited_once()
+    cog.dispatch_unfilled_course_volunteers.assert_not_awaited()
 
 
 async def test_schedule_worker_continues_after_one_guild_fails():

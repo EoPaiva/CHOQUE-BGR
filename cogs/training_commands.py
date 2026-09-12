@@ -430,11 +430,73 @@ class CourseClassManageButton(discord.ui.Button[discord.ui.View]):
         )
 
 
+class CourseClassClaimButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, class_id: int, *, disabled: bool = False) -> None:
+        super().__init__(
+            label="Assumir função" if not disabled else "Equipe encerrada",
+            emoji="🎖️",
+            style=discord.ButtonStyle.primary,
+            custom_id=f"course.class.claim.{int(class_id)}",
+            disabled=disabled,
+        )
+        self.class_id = int(class_id)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        member = await require_course_staff(interaction)
+        bot = get_bot(interaction)
+        profiles = await bot.services.course_system.instructors(
+            interaction.guild.id, active_only=True
+        )
+        profile = next(
+            (
+                row
+                for row in profiles
+                if int(row["discord_id"]) == member.id and bool(row["can_assume"])
+            ),
+            None,
+        )
+        if profile is None:
+            raise PermissionDenied("Seu perfil não está habilitado para assumir cursos.")
+        rows = await bot.services.course_system.classes(
+            interaction.guild.id,
+            class_id=self.class_id,
+            exclude_terminal=True,
+            limit=1,
+        )
+        row = rows[0] if rows else None
+        if row is None:
+            raise NotFoundError("Turma operacional não encontrada.")
+        available: list[dict[str, object]] = []
+        for role, field, capability in (
+            ("PRIMARY", "primary_instructor_id", "can_primary"),
+            ("AUXILIARY", "auxiliary_instructor_id", "can_auxiliary"),
+        ):
+            if row[field] or not bool(profile[capability]):
+                continue
+            candidates = await bot.services.course_system.available_volunteers(
+                interaction.guild.id, self.class_id, role=role
+            )
+            if any(int(item["id"]) == int(profile["id"]) for item in candidates):
+                available.append({**dict(row), "claim_role": role})
+        if not available:
+            await interaction.response.send_message(
+                "Nenhuma função compatível está disponível para você nesta turma.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.send_message(
+            "Escolha a função que deseja assumir manualmente:",
+            view=ReserveClassView(available),
+            ephemeral=True,
+        )
+
+
 class CourseClassEnrollmentView(MemberView):
     def __init__(self, class_id: int, *, enrollment_open: bool = True) -> None:
         super().__init__(timeout=None)
         self.class_id = int(class_id)
         self.add_item(CourseClassEnrollmentButton(class_id, disabled=not enrollment_open))
+        self.add_item(CourseClassClaimButton(class_id, disabled=not enrollment_open))
         self.add_item(CourseClassManageButton(class_id))
 
 
@@ -1952,7 +2014,6 @@ class CourseClassActionsView(ErrorView):
         )
         cog = bot.get_cog("TrainingCommands")
         if cog:
-            await cog.dispatch_class_volunteers(interaction.guild, self.class_id)
             await cog.refresh_course_surfaces(interaction.guild)
         message = (
             "A função já estava liberada; nenhuma alteração foi repetida."
@@ -2422,27 +2483,15 @@ class InstructorVolunteerView(ErrorView):
 
     async def accept(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
-        bot, guild, profile = await self._guild_and_profile(interaction)
+        bot, guild, _profile = await self._guild_and_profile(interaction)
         cog = bot.get_cog("TrainingCommands")
-        result = await bot.services.course_system.accept_staff_invitation(
-            self.invitation_id, int(profile["discord_id"]), interaction.user.id
-        )
-        if result["status"] != "ACCEPTED":
-            if result["status"] == "EXPIRED":
-                message = (
-                    "⌛ Convocação encerrada. A fila só continua se a turma ainda não começou."
-                )
-            else:
-                message = "📋 Esta convocação já foi encerrada e não pode mais ser aceita."
-            await interaction.followup.send(message, ephemeral=True)
-            if cog:
-                await cog._close_staff_invitation_message(guild, result)
-                await cog.dispatch_class_volunteers(guild, self.class_id)
-            return
-        label = "instrutor principal" if self.role == "PRIMARY" else "auxiliar"
+        retired = await bot.services.course_system.retire_pending_staff_invitations(guild.id)
+        if cog:
+            for invitation in retired:
+                await cog._close_staff_invitation_message(guild, invitation)
         await interaction.followup.send(
-            f"✅ Missão aceita como **{label}** na turma `#{result['class_id']}`. "
-            "A coordenação foi atualizada.",
+            "📋 As convocações automáticas foram encerradas. Abra a mensagem individual "
+            "da turma e use **Assumir função** para escolher manualmente.",
             ephemeral=True,
         )
         try:
@@ -2457,33 +2506,20 @@ class InstructorVolunteerView(ErrorView):
             )
         except discord.DiscordException:
             pass
-        if cog:
-            await cog.refresh_course_surfaces(guild)
 
     async def refuse(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
-        bot, guild, profile = await self._guild_and_profile(interaction)
-        result = await bot.services.course_system.decline_staff_invitation(
-            self.invitation_id,
-            int(profile["discord_id"]),
-            reason="Indisponibilidade informada pelo convocado",
-        )
+        bot, guild, _profile = await self._guild_and_profile(interaction)
         cog = bot.get_cog("TrainingCommands")
-        if result["status"] == "EXPIRED":
-            message = "⌛ Convocação encerrada. A fila só continua se a turma ainda não começou."
-        elif result["status"] == "DECLINED":
-            message = (
-                "📋 Recusa registrada. O próximo instrutor da fila será convocado automaticamente."
-            )
-        elif result["status"] == "ACCEPTED":
-            message = "✅ Esta convocação já havia sido aceita e não pode mais ser recusada."
-        else:
-            message = "📋 Esta convocação já foi encerrada."
-        await interaction.followup.send(message, ephemeral=True)
+        retired = await bot.services.course_system.retire_pending_staff_invitations(guild.id)
         if cog:
-            await cog._close_staff_invitation_message(guild, result)
-            if result["status"] in {"DECLINED", "EXPIRED", "DELIVERY_FAILED"}:
-                await cog.dispatch_class_volunteers(guild, self.class_id)
+            for invitation in retired:
+                await cog._close_staff_invitation_message(guild, invitation)
+        await interaction.followup.send(
+            "📋 Esta convocação automática foi encerrada. Nenhuma outra pessoa será chamada. "
+            "As vagas agora são assumidas manualmente na mensagem da turma.",
+            ephemeral=True,
+        )
 
     async def on_error(
         self,
@@ -2568,10 +2604,6 @@ class InstructorAgendaView(ErrorView):
                     reason=reason,
                 )
                 affected += 1
-                if not available:
-                    cog = bot.get_cog("TrainingCommands")
-                    if cog:
-                        await cog.dispatch_class_volunteers(guild, int(row["id"]))
         cog = bot.get_cog("TrainingCommands")
         if cog:
             await cog.refresh_course_surfaces(guild)
@@ -2728,7 +2760,7 @@ class CourseInstructorActionSelect(discord.ui.Select):
                 discord.SelectOption(
                     label="Administração da equipe",
                     value="course.central.admin",
-                    description="Cadastro, remoção, cargos e grade semanal",
+                    description="Cadastro, remoção e cargos da equipe",
                     emoji="⚙️",
                 ),
             ],
@@ -3138,6 +3170,7 @@ class TrainingCommands(commands.Cog):
                     int(row["class_id"]),
                     role=str(row["role"]),
                     guild_id=int(row["guild_id"]),
+                    disabled=True,
                 ),
                 message_id=int(message_id),
             )
@@ -3205,7 +3238,11 @@ class TrainingCommands(commands.Cog):
         await self.services.course_system.generate_classes(
             guild.id, 0, starts_at=start, ends_at=start + 14 * 86_400_000
         )
-        await self.process_expired_staff_invitations(guild)
+        retired_invitations = await self.services.course_system.retire_pending_staff_invitations(
+            guild.id
+        )
+        for invitation in retired_invitations:
+            await self._close_staff_invitation_message(guild, invitation)
         try:
             await self._start_reminders.dispatch(self.bot, guild)
         except Exception:
@@ -3216,9 +3253,6 @@ class TrainingCommands(commands.Cog):
             (guild.id,),
         )
         await self.dispatch_weekly_instructor_agenda(
-            guild, start=start, end=start + 7 * 86_400_000
-        )
-        await self.dispatch_unfilled_course_volunteers(
             guild, start=start, end=start + 7 * 86_400_000
         )
         await self.reconcile_course_class_messages(guild)
@@ -3288,7 +3322,8 @@ class TrainingCommands(commands.Cog):
                     f"**<t:{start // 1000}:d> → <t:{(end - 1) // 1000}:d>**\n\n"
                     f"Olá, {member.mention}. Você está alocado(a) nas turmas abaixo.\n"
                     "Esta é a confirmação da primeira agenda materializada. "
-                    "Confirme a agenda ou recuse para que a coordenação convoque o próximo membro."
+                    "Confirme a agenda ou recuse; nesse caso, a vaga volta a ficar disponível "
+                    "para assunção manual na mensagem da turma."
                 ),
                 color=0x1F3A5F,
             )
@@ -3484,134 +3519,13 @@ class TrainingCommands(commands.Cog):
         *,
         role: str,
     ) -> None:
-        class_id = int(row["id"])
-        role_label = "INSTRUTOR PRINCIPAL" if role == "PRIMARY" else "AUXILIAR"
-        configured_timeout = await self.services.settings.get(
-            guild.id, "course_staff_invitation_timeout_minutes", 30
+        """Retired compatibility entrypoint; automatic staffing is forbidden."""
+        LOGGER.info(
+            "Convocação automática ignorada para a turma %s da guild %s (%s)",
+            row["id"],
+            guild.id,
+            role,
         )
-        try:
-            timeout_minutes = max(1, min(int(configured_timeout), 30))
-        except (TypeError, ValueError):
-            timeout_minutes = 30
-        channel = await self._course_fallback_channel(guild)
-        while True:
-            invitation = await self.services.course_system.create_next_staff_invitation(
-                guild.id,
-                class_id,
-                role=role,
-                timeout_minutes=timeout_minutes,
-            )
-            if invitation is None:
-                return
-            if not invitation["created"] and (
-                invitation["message_id"] or invitation["dm_message_id"]
-            ):
-                return
-
-            invitation_id = int(invitation["id"])
-            discord_id = int(invitation["discord_id"])
-            deadline = int(invitation["expires_at"]) // 1000
-            embed = branded_embed(
-                self.bot.config.branding,
-                title="⚠️  CONVOCAÇÃO OPERACIONAL  •  CURSO SEM EFETIVO",
-                description=(
-                    "ATENÇÃO, EFETIVO DE INSTRUÇÃO.\n\n"
-                    f"Você foi escalado para atuar como **{role_label}** na turma "
-                    f"**{row['course_name']}**.\n"
-                    f"**Data:** <t:{int(row['scheduled_at']) // 1000}:f>\n"
-                    f"**Prazo para responder:** <t:{deadline}:R>  •  <t:{deadline}:F>\n\n"
-                    "Clique em **Aceitar** para confirmar ou em **Recusar missão**. "
-                    "Sem resposta dentro do prazo, a convocação expira e o próximo nome da fila "
-                    "é chamado automaticamente, somente antes do início da turma. "
-                    "O prazo é de até 30 minutos, limitado ao horário do curso."
-                ),
-                color=0x8B1E1E,
-            )
-            embed.set_footer(
-                text="CHOQUE BGR  •  Prazo durável  •  Fila automática de substituição"
-            )
-            member = guild.get_member(discord_id)
-            view = InstructorVolunteerView(
-                invitation_id,
-                class_id,
-                role=role,
-                guild_id=guild.id,
-            )
-            channel_message: discord.Message | None = None
-            if not await self.services.course_system.staff_invitation_is_live(invitation_id):
-                return
-            if channel is not None:
-                try:
-                    channel_message = await channel.send(
-                        content=(
-                            f"━━━━━━━━━━━━━━  NOVA CONVOCAÇÃO  ━━━━━━━━━━━━━━\n📣 <@{discord_id}>"
-                        ),
-                        embed=embed,
-                        view=view,
-                        allowed_mentions=discord.AllowedMentions(users=True),
-                    )
-                except discord.DiscordException:
-                    pass
-            dm_message: discord.Message | None = None
-            if member is not None and await self.services.course_system.staff_invitation_is_live(
-                invitation_id
-            ):
-                try:
-                    # Channel message owns the controls; DM is a duplicate-free alert.
-                    sent = await member.send(
-                        content=(
-                            f"Sua convocação foi publicada em {channel.mention}. "
-                            "Responda pelos botões da mensagem no canal."
-                            if channel_message is not None and channel is not None
-                            else None
-                        ),
-                        embed=embed,
-                        view=None if channel_message is not None else view,
-                    )
-                    if channel_message is None:
-                        dm_message = sent
-                except (discord.Forbidden, discord.HTTPException):
-                    pass
-
-            if channel_message is None and dm_message is None:
-                await self.services.course_system.fail_staff_invitation_delivery(
-                    invitation_id,
-                    reason="Não foi possível entregar a convocação no canal nem no privado",
-                )
-                continue
-
-            recorded = await self.services.course_system.record_staff_invitation_delivery(
-                invitation_id,
-                channel_id=channel_message.channel.id if channel_message is not None else None,
-                message_id=channel_message.id if channel_message is not None else None,
-                dm_channel_id=dm_message.channel.id if dm_message is not None else None,
-                dm_message_id=dm_message.id if dm_message is not None else None,
-            )
-            if recorded:
-                if not await self.services.course_system.staff_invitation_is_live(invitation_id):
-                    await self._close_staff_invitation_message(
-                        guild,
-                        {
-                            **invitation,
-                            "channel_id": channel_message.channel.id if channel_message else None,
-                            "message_id": channel_message.id if channel_message else None,
-                            "dm_channel_id": dm_message.channel.id if dm_message else None,
-                            "dm_message_id": dm_message.id if dm_message else None,
-                        },
-                    )
-                return
-            await self._close_staff_invitation_message(
-                guild,
-                {
-                    **invitation,
-                    "channel_id": channel_message.channel.id
-                    if channel_message is not None
-                    else None,
-                    "message_id": channel_message.id if channel_message is not None else None,
-                    "dm_channel_id": dm_message.channel.id if dm_message is not None else None,
-                    "dm_message_id": dm_message.id if dm_message is not None else None,
-                },
-            )
 
     async def _close_staff_invitation_message(self, guild: discord.Guild, invitation) -> None:
         """Disable controls on the durable invitation projection, without changing domain state."""
@@ -3648,51 +3562,21 @@ class TrainingCommands(commands.Cog):
                 continue
 
     async def process_expired_staff_invitations(self, guild: discord.Guild) -> None:
-        """Advance every due staff queue; message failures never roll back expiry."""
-        expired = await self.services.course_system.expire_due_staff_invitations(guild.id)
-        for invitation in expired:
+        """Retire legacy queues; never advance to another instructor."""
+        retired = await self.services.course_system.retire_pending_staff_invitations(guild.id)
+        for invitation in retired:
             await self._close_staff_invitation_message(guild, invitation)
-            await self.dispatch_class_volunteers(guild, int(invitation["class_id"]))
 
     async def dispatch_class_volunteers(self, guild: discord.Guild, class_id: int) -> None:
-        row = await self.services.database.fetchone(
-            """SELECT c.*, cc.name AS course_name, cc.course_role_id, cc.course_role_name
-               FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id
-               WHERE c.guild_id=? AND c.id=?""",
-            (guild.id, class_id),
+        """Compatibility no-op: vacancies are claimed manually from class cards."""
+        LOGGER.info(
+            "Fila automática ignorada para a turma %s da guild %s", class_id, guild.id
         )
-        if not row or row["status"] not in {
-            "WAITING_INSTRUCTOR",
-            "SCHEDULED",
-            "CHANGED",
-            "POSTPONED",
-        }:
-            return
-        if (
-            not row["scheduled_at"]
-            or int(row["scheduled_at"]) <= self.services.course_system.clock()
-        ):
-            return
-        for role, field in (
-            ("PRIMARY", "primary_instructor_id"),
-            ("AUXILIARY", "auxiliary_instructor_id"),
-        ):
-            if row[field]:
-                continue
-            await self._send_volunteer_invite(guild, row, role=role)
 
     async def dispatch_unfilled_course_volunteers(
         self, guild: discord.Guild, *, start: int, end: int
     ) -> None:
-        rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
-        rows = [row for row in rows if str(row["status"]) not in {"COMPLETED", "CANCELLED"}]
-        for row in rows:
-            if (
-                row["status"] == "WAITING_INSTRUCTOR"
-                or not row["primary_instructor_id"]
-                or not row["auxiliary_instructor_id"]
-            ):
-                await self.dispatch_class_volunteers(guild, int(row["id"]))
+        """Compatibility no-op for the retired automatic vacancy worker."""
 
     @_refresh_course_schedule_loop.before_loop
     async def _wait_for_ready(self) -> None:
@@ -4031,35 +3915,37 @@ class TrainingCommands(commands.Cog):
         start, end = self._week_window(self.services.course_system.clock())
         rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
         rows = [row for row in rows if str(row["status"]) not in {"COMPLETED", "CANCELLED"}]
-        fields: list[dict[str, object]] = [
-            {
-                "name": "📌 Grade operacional",
-                "value": "As menções abaixo direcionam diretamente aos responsáveis e cargos de cada curso.",
-                "inline": False,
-            }
-        ]
-        for row in rows:
-            roster = await self.services.course_system.class_roster(guild.id, int(row["id"]))
-            field = self._course_surface_field(
-                row,
-                label=f"<t:{int(row['scheduled_at']) // 1000}:f>",
+        awaiting_primary = sum(not row["primary_instructor_id"] for row in rows)
+        awaiting_auxiliary = sum(not row["auxiliary_instructor_id"] for row in rows)
+        complete_staff = sum(
+            bool(row["primary_instructor_id"] and row["auxiliary_instructor_id"])
+            for row in rows
+        )
+        links: list[str] = []
+        for row in rows[:20]:
+            label = f"{row['course_name']} · turma #{int(row['id'])}"
+            details = (
+                f"<t:{int(row['scheduled_at']) // 1000}:f> · "
+                f"{course_class_status_label(str(row['status']))}"
             )
-            candidates = [
-                f"• {candidate['mta_nick'] or candidate['discord_nick'] or candidate['discord_id']} — {candidate['enrollment_status']}"
-                for candidate in roster[:20]
-            ]
-            field["value"] = f"{field['value']}\n**Candidatos:** {len(roster)}/{row['capacity']}"
-            if candidates:
-                field["value"] += "\n" + "\n".join(candidates)
-            if len(fields) > 1:
-                fields.append(
-                    {
-                        "name": "━━━━━━━━━━━━━━━━━━━━━━━━",
-                        "value": "‎",
-                        "inline": False,
-                    }
+            if row["channel_id"] and row["message_id"]:
+                links.append(
+                    f"• [{label}](https://discord.com/channels/{guild.id}/"
+                    f"{int(row['channel_id'])}/{int(row['message_id'])}) · {details}"
                 )
-            fields.append(field)
+            else:
+                links.append(f"• {label} · {details} · `mensagem em sincronização`")
+        link_chunks: list[str] = []
+        current_links: list[str] = []
+        for link in links:
+            candidate = "\n".join([*current_links, link])
+            if current_links and len(candidate) > 1000:
+                link_chunks.append("\n".join(current_links))
+                current_links = [link]
+            else:
+                current_links.append(link)
+        if current_links:
+            link_chunks.append("\n".join(current_links))
         stored = await self.services.database.fetchone(
             "SELECT instructor_channel_id,instructor_message_id FROM course_panel_sync WHERE guild_id=?",
             (guild.id,),
@@ -4078,15 +3964,44 @@ class TrainingCommands(commands.Cog):
             self.bot.config.branding,
             title="🧑‍🏫  CENTRAL DO INSTRUTOR",
             description=(
-                f"**GESTÃO DE CURSOS**\n"
-                f"Semana <t:{start // 1000}:d> → <t:{(end - 1) // 1000}:d>\n\n"
-                "Use os controles abaixo para gerenciar turmas. As ações são privadas."
+                f"**GESTÃO DE CURSOS · <t:{start // 1000}:d> → "
+                f"<t:{(end - 1) // 1000}:d>**\n\n"
+                "Esta central é apenas o ponto de controle. Cada turma possui sua própria "
+                "mensagem operacional, sem repetir a grade completa aqui.\n\n"
+                "**Equipe manual:** ninguém é escalado automaticamente. Instrutores e "
+                "auxiliares escolhem uma vaga e usam **Assumir função** na mensagem da turma "
+                "ou **Cursos para assumir** neste painel."
             ),
             color=0x2471A3,
         )
-        for field in fields[:25]:
-            embed.add_field(**field)
-        embed.set_footer(text="CHOQUE BGR  •  Painel operacional de instrutores")
+        embed.add_field(name="Turmas ativas", value=f"**{len(rows)}**", inline=True)
+        embed.add_field(name="Equipe completa", value=f"**{complete_staff}**", inline=True)
+        embed.add_field(
+            name="Vagas abertas",
+            value=(
+                f"Instrutor: **{awaiting_primary}**\n"
+                f"Auxiliar: **{awaiting_auxiliary}**"
+            ),
+            inline=True,
+        )
+        if link_chunks:
+            for index, chunk in enumerate(link_chunks, start=1):
+                embed.add_field(
+                    name=(
+                        "Mensagens individuais"
+                        if index == 1
+                        else f"Mensagens individuais · continuação {index}"
+                    ),
+                    value=chunk,
+                    inline=False,
+                )
+        else:
+            embed.add_field(
+                name="Mensagens individuais",
+                value="Nenhuma turma ativa nesta semana.",
+                inline=False,
+            )
+        embed.set_footer(text="CHOQUE BGR  •  Seleção manual  •  Uma mensagem por turma")
         if message:
             await message.edit(
                 embed=embed,
@@ -4417,12 +4332,14 @@ class TrainingCommands(commands.Cog):
 
     async def refresh_course_surfaces(self, guild: discord.Guild) -> None:
         """Refresh the individual course surfaces after an operational change."""
+        # Persist/recover every class message first so the central hub can link
+        # to the canonical projection in the same refresh cycle.
+        await self.reconcile_course_class_messages(guild)
         instructor = await self._configured_surface(
             guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
         )
         if instructor:
             await self.publish_instructor_course_panel(guild, instructor)
-        await self.reconcile_course_class_messages(guild)
         await self.publish_instructor_roster_panel(guild)
         await self.dispatch_course_notifications(guild)
 
@@ -4640,6 +4557,11 @@ class TrainingCommands(commands.Cog):
                     await self.publish_course_catalog(guild, catalog_channel)
                 except discord.DiscordException:
                     pass
+            try:
+                await self.publish_configured_course_panels(guild)
+            except discord.DiscordException:
+                pass
+            await self.reconcile_course_class_messages(guild)
             instructor_channel = await self._configured_surface(
                 guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
             )
@@ -4648,11 +4570,6 @@ class TrainingCommands(commands.Cog):
                     await self.publish_instructor_course_panel(guild, instructor_channel)
                 except discord.DiscordException:
                     pass
-            try:
-                await self.publish_configured_course_panels(guild)
-            except discord.DiscordException:
-                pass
-            await self.reconcile_course_class_messages(guild)
             await self.reconcile_instructor_roster(guild)
             try:
                 await self.restore_active_course_calls(guild)

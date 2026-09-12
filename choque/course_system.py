@@ -1128,15 +1128,13 @@ class CourseManagementService:
                             at,
                             rule["duration_minute"],
                             rule["capacity"],
-                            rule["primary_instructor_id"],
-                            rule["auxiliary_instructor_id"],
-                            "SCHEDULED" if rule["primary_instructor_id"] else "WAITING_INSTRUCTOR",
+                            None,
+                            None,
+                            "WAITING_INSTRUCTOR",
                             at,
-                            rule["primary_instructor_id"],
-                            rule["auxiliary_instructor_id"],
-                            "Aguardar confirmação do instrutor"
-                            if rule["primary_instructor_id"]
-                            else "Encontrar instrutor",
+                            None,
+                            None,
+                            "Equipe deve assumir manualmente",
                             rule["channel_id"],
                             rule["voice_channel_id"],
                             actor_id,
@@ -1145,29 +1143,6 @@ class CourseManagementService:
                         ),
                     )
                     class_id = int(cur.lastrowid)
-                    if rule["primary_instructor_id"]:
-                        await db.execute(
-                            "INSERT OR IGNORE INTO course_class_confirmations(class_id,instructor_id,role,status) VALUES(?,?, 'PRIMARY','PENDING')",
-                            (class_id, rule["primary_instructor_id"]),
-                        )
-                    rule_auxiliaries = await (
-                        await db.execute(
-                            "SELECT instructor_id FROM course_schedule_rule_auxiliaries WHERE rule_id=? ORDER BY assigned_at,instructor_id",
-                            (rule["id"],),
-                        )
-                    ).fetchall()
-                    if not rule_auxiliaries and rule["auxiliary_instructor_id"]:
-                        rule_auxiliaries = [{"instructor_id": rule["auxiliary_instructor_id"]}]
-                    for auxiliary in rule_auxiliaries:
-                        auxiliary_id = int(auxiliary["instructor_id"])
-                        await db.execute(
-                            "INSERT OR IGNORE INTO course_class_auxiliaries(class_id,instructor_id,assigned_by,assigned_at) VALUES(?,?,?,?)",
-                            (class_id, auxiliary_id, actor_id, self.clock()),
-                        )
-                        await db.execute(
-                            "INSERT OR IGNORE INTO course_class_confirmations(class_id,instructor_id,role,status) VALUES(?,?, 'AUXILIARY','PENDING')",
-                            (class_id, auxiliary_id),
-                        )
                     await db.execute(
                         "INSERT INTO course_class_history(guild_id,class_id,action,actor_id,after_json,origin,created_at) VALUES(?,?,?,?,?,?,?)",
                         (
@@ -1349,16 +1324,14 @@ class CourseManagementService:
                     at,
                     source["duration_minute"],
                     source["capacity"],
-                    source["primary_instructor_id"],
-                    source["auxiliary_instructor_id"],
-                    "SCHEDULED" if source["primary_instructor_id"] else "WAITING_INSTRUCTOR",
+                    None,
+                    None,
+                    "WAITING_INSTRUCTOR",
                     1,
                     at,
-                    source["primary_instructor_id"],
-                    source["auxiliary_instructor_id"],
-                    "Aguardar confirmação do instrutor"
-                    if source["primary_instructor_id"]
-                    else "Encontrar instrutor",
+                    None,
+                    None,
+                    "Equipe deve assumir manualmente",
                     source["channel_id"],
                     source["voice_channel_id"],
                     actor_id,
@@ -2897,6 +2870,41 @@ class CourseManagementService:
                 ORDER BY i.expires_at,i.id""",
             params,
         )
+
+    async def retire_pending_staff_invitations(
+        self,
+        guild_id: int,
+        *,
+        reason: str = "Convocação automática aposentada; equipe deve assumir manualmente",
+    ) -> list[dict[str, Any]]:
+        """Close legacy automatic invitations without changing class staffing.
+
+        The returned projections let Discord controls be disabled after the
+        durable state has already won. Repeated calls are intentionally empty.
+        """
+        now = self.clock()
+        retired: list[dict[str, Any]] = []
+        async with self.database.transaction() as db:
+            rows = await (
+                await db.execute(
+                    """SELECT * FROM course_staff_invitations
+                       WHERE guild_id=? AND status='PENDING'
+                       ORDER BY id""",
+                    (guild_id,),
+                )
+            ).fetchall()
+            for row in rows:
+                cursor = await db.execute(
+                    """UPDATE course_staff_invitations
+                       SET status='EXPIRED',reason=?,resolved_at=?,updated_at=?
+                       WHERE id=? AND status='PENDING'""",
+                    (reason, now, now, int(row["id"])),
+                )
+                if cursor.rowcount == 1:
+                    item = dict(row)
+                    item.update(status="EXPIRED", reason=reason, resolved_at=now, updated_at=now)
+                    retired.append(item)
+        return retired
 
     async def decline_staff_invitation(
         self,

@@ -38,15 +38,46 @@ async def _instructor_message(api: DiscordRest, channel: dict) -> str:
     messages = await api.request("GET", f"/channels/{channel['id']}/messages?limit=100")
     marker = "Central do Instrutor"
     message = next((m for m in messages if any(e.get("title") == marker for e in m.get("embeds", []))), None)
-    embed = {"title": "Central do Instrutor", "description": "Use os botões para operar suas turmas. As seleções e respostas são privadas."}
-    components = [{"type": 1, "components": [
-        {"type": 2, "style": 1, "label": "Gerenciar Curso", "custom_id": "course.central.manage"},
-        {"type": 2, "style": 1, "label": "Escolher cursos", "custom_id": "course.central.select_courses"},
-        {"type": 2, "style": 3, "label": "Abrir Curso Extra", "custom_id": "course.central.extra"},
-        {"type": 2, "style": 2, "label": "Cursos para Assumir", "custom_id": "course.central.assume"},
-        {"type": 2, "style": 2, "label": "Minha Disponibilidade", "custom_id": "course.central.availability"},
-        {"type": 2, "style": 2, "label": "Histórico", "custom_id": "course.central.history"},
-    ]}]
+    embed = {
+        "title": "Central do Instrutor",
+        "description": (
+            "Cada turma possui sua própria mensagem operacional. Ninguém é escalado "
+            "automaticamente; use Cursos para assumir e escolha a vaga manualmente."
+        ),
+    }
+    components = [
+        {
+            "type": 1,
+            "components": [
+                {
+                    "type": 2,
+                    "style": 1,
+                    "label": "Gerenciar Curso",
+                    "custom_id": "course.central.manage",
+                }
+            ],
+        },
+        {
+            "type": 1,
+            "components": [
+                {
+                    "type": 3,
+                    "custom_id": "course.central.actions.v1",
+                    "placeholder": "Outras ações da Central do Instrutor",
+                    "min_values": 1,
+                    "max_values": 1,
+                    "options": [
+                        {"label": "Escolher meus cursos", "value": "course.central.select_courses", "emoji": {"name": "📚"}},
+                        {"label": "Abrir curso extra", "value": "course.central.extra", "emoji": {"name": "➕"}},
+                        {"label": "Cursos para assumir", "value": "course.central.assume", "emoji": {"name": "🎖️"}},
+                        {"label": "Minha disponibilidade", "value": "course.central.availability", "emoji": {"name": "🗓️"}},
+                        {"label": "Meu histórico", "value": "course.central.history", "emoji": {"name": "📜"}},
+                        {"label": "Administração da equipe", "value": "course.central.admin", "emoji": {"name": "⚙️"}},
+                    ],
+                }
+            ],
+        },
+    ]
     payload = {"embeds": [embed], "components": components, "allowed_mentions": {"parse": []}}
     if message:
         await api.request("PATCH", f"/channels/{channel['id']}/messages/{message['id']}", payload=payload)

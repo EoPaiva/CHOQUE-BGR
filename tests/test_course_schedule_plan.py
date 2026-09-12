@@ -1,16 +1,14 @@
-from datetime import UTC, datetime
+import pytest
 
-from scripts.schedule_active_course_week import WEEK, planned_timestamp
-
-
-def test_agreed_week_has_one_complete_slot_per_active_course():
-    assert len(WEEK) == 7
-    assert len({item[1] for item in WEEK}) == 7
-    assert all(item[2] != item[3] for item in WEEK)
+from scripts.restyle_course_surfaces import main as restyle_main
+from scripts.schedule_active_course_week import main as schedule_main
 
 
-def test_default_slots_use_local_sao_paulo_conversion():
-    timestamp = planned_timestamp("2026-09-01", "19:00")
-    assert datetime.fromtimestamp(timestamp / 1000, UTC).strftime("%Y-%m-%d %H:%M") == (
-        "2026-09-01 22:00"
-    )
+def test_legacy_fixed_staff_schedule_script_is_retired():
+    with pytest.raises(SystemExit, match="assumir cada turma manualmente"):
+        schedule_main()
+
+
+def test_legacy_aggregate_panel_script_is_retired():
+    with pytest.raises(SystemExit, match="mensagens individuais"):
+        restyle_main()

@@ -7,6 +7,12 @@ validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 
 ## Corte publicado nesta continuidade
 
+- 🟡 **Equipe de cursos assumida manualmente — validada localmente, sem rollout**:
+  a Central do Instrutor foi convertida em painel-resumo ligado às mensagens individuais; novas
+  turmas recorrentes e duplicadas não copiam equipe; o worker encerra convocações pendentes e não
+  chama substitutos. Instrutor ou auxiliar habilitado escolhe a vaga pela própria turma ou pela
+  Central. A publicação na Discloud depende de autorização explícita.
+
 - ✅ **Boletim diário de cursos e convite nos avisos — publicado em 2026-09-02**:
   PR #31, migration 82, entrega real do dia confirmada em uma tentativa. Às 00:01 no fuso
   America/Sao_Paulo, com recuperação no mesmo dia, equipe, horários e paginação durável.

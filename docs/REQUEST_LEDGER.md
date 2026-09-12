@@ -20,6 +20,7 @@ Atualizado em 2026-09-03.
 | Pedido | Estado | Fonte e garantia de escopo |
 |---|---|---|
 | Expirar convocação sem resposta em duas horas e chamar o próximo | PUBLICADO EM PRODUÇÃO; SMOKE HUMANO PENDENTE | Migration 80, prazo durável no SQLite, timestamps Discord, filas independentes de principal/auxiliar, CAS da decisão e worker por minuto. 667 testes completos; Discloud Online, Gateway conectado, health 200 e banco pós-corte íntegro. |
+| Aposentar toda escalação automática e exigir assunção manual por turma | IMPLEMENTADO LOCALMENTE; SEM ROLLOUT | Novo contrato substitui a fila anterior: painel central limpo, uma mensagem por turma, botão `Assumir função`, geração/duplicação sem copiar equipe e encerramento idempotente de convocações pendentes. Produção só muda após autorização explícita. |
 
 ## Prompts Master recebidos em 2026-08-26
 

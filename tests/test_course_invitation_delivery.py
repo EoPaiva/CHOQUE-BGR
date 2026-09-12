@@ -19,7 +19,7 @@ class FakeChannel:
         return SimpleNamespace(id=900 + len(self.sent), channel=self)
 
 
-async def test_invitation_message_shows_durable_thirty_minute_timer_and_persists_projection(
+async def test_legacy_invitation_sender_cannot_create_or_deliver_new_projection(
     service_bundle,
 ):
     clock = service_bundle["clock"]
@@ -60,23 +60,12 @@ async def test_invitation_message_shows_durable_thirty_minute_timer_and_persists
         role="PRIMARY",
     )
 
-    assert len(channel.sent) == 1
+    assert channel.sent == []
     invitation = await service_bundle["database"].fetchone(
         "SELECT * FROM course_staff_invitations WHERE class_id=? AND role='PRIMARY'",
         (cls["id"],),
     )
-    deadline = int(invitation["expires_at"]) // 1000
-    description = channel.sent[0]["embed"].description
-    assert f"<t:{deadline}:R>" in description
-    assert f"<t:{deadline}:F>" in description
-    assert invitation["expires_at"] == clock() + 30 * 60_000
-    assert invitation["channel_id"] == channel.id
-    assert invitation["message_id"] == 901
-    custom_ids = {item.custom_id for item in channel.sent[0]["view"].children}
-    assert custom_ids == {
-        f"course.staff_invitation.accept.{invitation['id']}",
-        f"course.staff_invitation.decline.{invitation['id']}",
-    }
+    assert invitation is None
 
 
 async def test_cog_load_restores_pending_invitation_view_before_guild_cache_is_ready():
@@ -109,10 +98,11 @@ async def test_cog_load_restores_pending_invitation_view_before_guild_cache_is_r
     assert view.class_id == 52
     assert view.guild_id == 63
     assert view.role == "AUXILIARY"
+    assert all(item.disabled for item in view.children)
     assert add_view.call_args.kwargs["message_id"] == 74
 
 
-async def test_accept_invitation_acknowledges_discord_before_domain_and_panel_work():
+async def test_legacy_invitation_click_retires_queue_without_assigning_staff():
     events: list[str] = []
 
     async def record(name: str, *args, **kwargs):
@@ -124,12 +114,15 @@ async def test_accept_invitation_acknowledges_discord_before_domain_and_panel_wo
 
         return callback
 
-    async def accept_result(*args, **kwargs):
-        await record("domain", *args, **kwargs)
-        return {"status": "ACCEPTED", "class_id": 52}
+    async def retire_result(*args, **kwargs):
+        await record("retire", *args, **kwargs)
+        return []
 
-    course_system = SimpleNamespace(accept_staff_invitation=AsyncMock(side_effect=accept_result))
-    cog = SimpleNamespace(refresh_course_surfaces=AsyncMock(side_effect=recorder("refresh")))
+    course_system = SimpleNamespace(
+        accept_staff_invitation=AsyncMock(),
+        retire_pending_staff_invitations=AsyncMock(side_effect=retire_result),
+    )
+    cog = SimpleNamespace(_close_staff_invitation_message=AsyncMock())
     bot = SimpleNamespace(
         services=SimpleNamespace(course_system=course_system),
         get_cog=lambda _name: cog,
@@ -148,7 +141,7 @@ async def test_accept_invitation_acknowledges_discord_before_domain_and_panel_wo
     await view.accept(interaction)
 
     assert events[0] == "defer"
-    assert events.index("defer") < events.index("domain")
-    assert events.index("followup") < events.index("refresh")
+    assert events.index("defer") < events.index("retire")
     interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
     interaction.followup.send.assert_awaited_once()
+    course_system.accept_staff_invitation.assert_not_awaited()

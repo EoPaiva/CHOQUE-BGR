@@ -5660,6 +5660,21 @@ ON shift_segments(started_at, shift_id);
 
 """
 
+MIGRATION_089 = """
+-- Regras recorrentes definem somente curso, data e capacidade. A equipe de
+-- cada turma passa a ser assumida manualmente na mensagem operacional.
+UPDATE course_schedule_rules
+SET primary_instructor_id=NULL,
+    auxiliary_instructor_id=NULL
+WHERE primary_instructor_id IS NOT NULL
+   OR auxiliary_instructor_id IS NOT NULL;
+
+DELETE FROM course_schedule_rule_auxiliaries;
+
+UPDATE course_panel_sync
+SET instructor_status='DIRTY';
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5749,6 +5764,7 @@ MIGRATIONS = (
     (86, MIGRATION_086),
     (87, MIGRATION_087),
     (88, MIGRATION_088),
+    (89, MIGRATION_089),
 )
 
 

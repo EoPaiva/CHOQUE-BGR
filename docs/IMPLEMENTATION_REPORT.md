@@ -1,5 +1,19 @@
 # Relatório vivo — Primeira entrega CHOQUE - BGR
 
+## 2026-09-12 — Cursos com equipe assumida manualmente
+
+- A Central do Instrutor deixou de repetir a grade completa e agora resume vagas e aponta para as
+  mensagens individuais das turmas.
+- Cada mensagem ativa oferece `Assumir função`; a escolha revalida habilitação, disponibilidade,
+  conflito de horário e ocupa a vaga com controle concorrente.
+- Novas turmas recorrentes ou duplicadas nascem sem equipe. A migration 89 limpa a equipe gravada
+  nas regras recorrentes, sem retirar responsáveis das turmas já existentes.
+- O worker não cria nem avança convocações. Convocações antigas pendentes são encerradas e seus
+  botões são desativados, sem alterar a equipe das turmas.
+- Gates locais: 95 testes focados e 1.014 testes completos aprovados, além de Ruff, compilação,
+  carregamento dos 23 cogs, `main.py --check` e `git diff --check`.
+- Estado operacional: implementação validada e versionada; sem publicação na Discloud.
+
 ## 2026-09-03 — Requisitos de horas dobrados na progressão automática
 
 - Todos os sete níveis automáticos de Recruta até Cadete tiveram os requisitos canônicos dobrados.

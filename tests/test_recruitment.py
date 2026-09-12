@@ -254,30 +254,79 @@ async def _start(
 
 
 @pytest.mark.asyncio
-async def test_defaults_seed_short_roleplay_form(recruitment_bundle) -> None:
+async def test_defaults_seed_hard_roleplay_form(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]
-    assert len(DEFAULT_QUESTIONS) == 20
-    assert sum(group[3] for group in GROUPS) == 20
+    assert len(DEFAULT_QUESTIONS) == 40
+    assert sum(group[3] for group in GROUPS) == 30
     questions = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_questions WHERE guild_id=?",
         (GUILD_ID,),
     )
+    published_version = await database.fetchone(
+        """
+        SELECT settings_json FROM recruitment_form_versions
+        WHERE guild_id=? AND status='PUBLISHED'
+        """,
+        (GUILD_ID,),
+    )
+    settings = json.loads(published_version["settings_json"])
     application = await _start(service)
     assigned = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (application["id"],),
     )
-    assert int(questions["total"]) == 20
-    assert int(assigned["total"]) == 20
+    assert int(questions["total"]) == 40
+    assert int(assigned["total"]) == 30
+    assert settings["seed_revision"] == 4
+    assert settings["question_count"] == 40
     assert all(
-        question["min_length"] in {None, 10}
+        question["difficulty"] == "HARD"
+        and question["security_level"] == "STRICT"
+        and question["allow_back"] is False
         for question in DEFAULT_QUESTIONS
     )
+    assert all(question["description"].startswith("Base normativa:") for question in DEFAULT_QUESTIONS)
+    assert all(question["expected_answer"] for question in DEFAULT_QUESTIONS)
     assert application["protocol"].startswith("AL-")
     assert application["discord_account_verified_at"]
     assert application["guild_membership_verified_at"]
     assert application["consent_accepted_at"]
+
+
+@pytest.mark.asyncio
+async def test_default_multiple_choice_options_are_shuffled_per_application(
+    recruitment_bundle, monkeypatch
+) -> None:
+    class ReversingRandom:
+        @staticmethod
+        def sample(items, count):
+            return list(items)[:count]
+
+        @staticmethod
+        def shuffle(items) -> None:
+            items.reverse()
+
+    monkeypatch.setattr("choque.recruitment.secrets.SystemRandom", ReversingRandom)
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service)
+    rows = await database.fetchall(
+        """
+        SELECT question_snapshot_json
+        FROM recruitment_application_questions
+        WHERE application_id=?
+        """,
+        (application["id"],),
+    )
+    choices = []
+    for row in rows:
+        snapshot = json.loads(row["question_snapshot_json"])
+        if snapshot["question_type"] == "SINGLE_SELECT":
+            choices.append(snapshot)
+
+    assert choices
+    assert all(json.loads(item["options_json"])[-1] == item["expected_answer"] for item in choices)
 
 
 @pytest.mark.asyncio
@@ -604,9 +653,9 @@ async def test_candidate_review_only_returns_owned_completed_answers(recruitment
         "minimum_age": 16,
         "declared_age": 19,
         "identity_verified": True,
-        "questions_completed": len(DEFAULT_QUESTIONS),
+        "questions_completed": sum(group[3] for group in GROUPS),
     }
-    assert len(review["questions"]) == len(DEFAULT_QUESTIONS)
+    assert len(review["questions"]) == sum(group[3] for group in GROUPS)
     assert review["questions"][0]["answer"] == "Resposta do candidato"
     assert "expected_answer" not in review["questions"][0]
     with pytest.raises(NotFoundError):
@@ -628,7 +677,11 @@ async def test_double_question_submit_is_idempotent(recruitment_bundle) -> None:
         CANDIDATE_ID,
         int(application["id"]),
         int(ready["id"]),
-        answer="Quero atuar com disciplina na CHOQUE.",
+        answer=(
+            "Quero atuar com disciplina, responsabilidade e respeito às regras da CHOQUE. "
+            "Durante a ocorrência preservarei o Roleplay e, depois dela, assumirei meus erros, "
+            "registrarei os fatos e seguirei a orientação da cadeia de comando."
+        ),
         question_token=str(started["question_token"]),
         submit=True,
     )
@@ -1964,8 +2017,9 @@ async def test_group_distribution_is_versioned_and_new_form_changes_only_new_app
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (second["id"],),
     )
-    assert int(first_total["total"]) == 20
-    assert int(second_total["total"]) == 19
+    assert int(first_total["total"]) == 30
+    roleplay_default_count = next(group[3] for group in GROUPS if group[0] == "ROLEPLAY")
+    assert int(second_total["total"]) == 30 - roleplay_default_count + 1
 
 
 @pytest.mark.asyncio

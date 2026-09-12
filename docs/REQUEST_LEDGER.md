@@ -2,6 +2,12 @@
 
 Atualizado em 2026-09-12.
 
+## Banco difícil de recrutamento — desenvolvimento local
+
+| Pedido | Estado | Evidência |
+|---|---|---|
+| Substituir as perguntas fáceis por pelo menos 30 questões difíceis pesquisadas na Wiki BGR | IMPLEMENTADO LOCALMENTE; GATE FINAL PENDENTE | Banco revisionado 4 com 40 questões e quotas para 30 por candidatura; cobre Roleplay, conduta, corporação, comunicação, integridade e caráter. Fontes oficiais e critérios server-side; 61 testes focados passaram. Sem deploy ou alteração de produção neste corte. |
+
 ## Pedidos concluídos localmente em 2026-09-12
 
 | Pedido | Estado | Evidência |

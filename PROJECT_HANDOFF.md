@@ -1,5 +1,18 @@
 # PROJECT HANDOFF
 
+## Banco difícil de recrutamento — implementação local — 2026-09-12
+
+- O formulário foi elevado para a revisão 4: banco canônico de 40 questões difíceis,
+  com 30 selecionadas por nova candidatura em quotas por grupo.
+- A base usa as páginas oficiais de regras básicas, Discord, organizações e punições do BGR.
+  Há questões objetivas e discursivas de caráter; alternativas são embaralhadas no snapshot
+  de cada candidato, enquanto respostas esperadas e critérios permanecem server-side.
+- Candidaturas já iniciadas não são reescritas: seus snapshots continuam imutáveis.
+- Validação focada: 61 testes passaram, Ruff focado e diff-check verdes. Ainda falta suíte
+  completa e commit/push privado. Não houve deploy na Discloud; aguardar autorização explícita.
+
+## Operação
+
 ## Rollout integrado dos pedidos do dia — 2026-09-12
 
 - Commits funcionais até `3ad35a8` foram publicados na aplicação combinada `choque-bgr-api`

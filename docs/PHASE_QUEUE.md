@@ -5,6 +5,15 @@ Atualizada em 2026-09-12.
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 
+## Fase atual — formulário de recrutamento difícil (local)
+
+- 🟡 **Banco difícil baseado na Wiki BGR — implementação local validada em foco**: revisão 4,
+  40 questões canônicas e 30 sorteadas por nova candidatura; perguntas de Roleplay, conduta,
+  integridade, regras de corporação, procedimentos e avaliação de caráter. Alternativas são
+  embaralhadas por candidatura; respostas e critérios ficam server-side; candidaturas já iniciadas
+  preservam seus snapshots. Suíte completa, commit/push e autorização de produção ainda pendentes.
+- ExecPlan: `docs/RECRUITMENT_HARD_QUESTION_BANK_EXECPLAN.md`.
+
 ## Corte publicado nesta continuidade
 
 - 🟢 **Fechamento dos pedidos de 12/09 — publicado tecnicamente; smoke humano pendente**:

@@ -16,6 +16,7 @@ import aiosqlite
 from .audit import AuditService
 from .database import Database
 from .errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
+from .recruitment_question_bank import DEFAULT_FORM_REVISION, DEFAULT_QUESTIONS, GROUPS
 from .source_cutover import block_source_cutover_writes
 from .special_units import SpecialUnitService
 from .time_utils import utc_now_ms
@@ -62,7 +63,6 @@ QUESTION_TYPES = {
     "MULTI_SELECT",
 }
 
-DEFAULT_FORM_REVISION = 3
 LEGACY_DEFAULT_GROUP_CODES = (
     "IDENTIFICATION",
     "AVAILABILITY",
@@ -77,73 +77,6 @@ LEGACY_DEFAULT_GROUP_CODES = (
     "CHOQUE",
     "SELF_ASSESSMENT",
     "Q_CODES",
-)
-GROUPS = (
-    ("MOTIVATION", "Motivação", 1, 1),
-    ("ROLEPLAY", "Conhecimento de Roleplay", 2, 2),
-    ("Q_CODES", "Códigos Q", 3, 4),
-    ("COMMUNICATION", "Comunicação operacional", 4, 1),
-    ("CONDUCT", "Conduta policial", 5, 1),
-    ("CHOQUE", "Postura CHOQUE", 6, 1),
-    ("BGR", "Regras específicas do BGR", 7, 5),
-    ("MENTALITY", "Mentalidade policial", 8, 5),
-)
-
-
-def _question(
-    number: int,
-    group: str,
-    title: str,
-    *,
-    question_type: str = "LONG_TEXT",
-    security: str = "CONTROLLED",
-    minimum: int | None = 10,
-    maximum: int | None = 300,
-    options: tuple[str, ...] = (),
-    enabled: bool = True,
-    condition: Mapping[str, object] | None = None,
-) -> dict[str, object]:
-    return {
-        "stable_key": f"Q{number:02d}",
-        "group": group,
-        "title": title,
-        "question_type": question_type,
-        "security_level": security,
-        "min_length": minimum,
-        "max_length": maximum,
-        "expected_min_length": minimum,
-        "expected_max_length": maximum,
-        "options": list(options),
-        "enabled": enabled,
-        "condition": dict(condition) if condition else None,
-        "timer_enabled": security != "NORMAL",
-        "allow_back": security != "STRICT",
-        "shuffle_position": group not in {"IDENTIFICATION", "AVAILABILITY"},
-        "difficulty": "HARD" if security == "STRICT" else "EASY" if security == "NORMAL" else "MEDIUM",
-    }
-
-
-DEFAULT_QUESTIONS = (
-    _question(1, "MOTIVATION", "Por que você deseja ingressar na CHOQUE?", security="NORMAL"),
-    _question(2, "ROLEPLAY", "Explique o que é Roleplay e por que ele deve ser preservado em uma ação policial.", security="NORMAL"),
-    _question(3, "ROLEPLAY", "Qual situação representa Meta Gaming?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Usar no personagem uma informação obtida fora do RP", "Pedir apoio pelo rádio durante uma ocorrência", "Registrar uma denúncia após a ação", "Seguir a ordem de um superior")),
-    _question(4, "Q_CODES", "No rádio policial, o código QAP significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Na escuta ou disponível", "Localização atual", "Mensagem entendida", "Pedido de apoio urgente")),
-    _question(5, "Q_CODES", "No rádio policial, o código QSL significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Mensagem entendida", "Na escuta ou disponível", "Localização atual", "Encerrar comunicação")),
-    _question(6, "Q_CODES", "No rádio policial, o código QTH significa:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Localização atual", "Mensagem entendida", "Aguardar no local", "Abordagem iniciada")),
-    _question(7, "Q_CODES", "No rádio policial, o código QRR é usado para:", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Solicitar apoio urgente", "Informar localização", "Confirmar entendimento", "Permanecer em silêncio")),
-    _question(8, "COMMUNICATION", "Durante uma ocorrência, vários policiais falam ao mesmo tempo no rádio. Qual é a conduta correta?", question_type="SINGLE_SELECT", security="NORMAL", minimum=None, maximum=None, options=("Manter objetividade e respeitar a prioridade da comunicação", "Falar mais alto para ser ouvido", "Ignorar o comandante da patrulha", "Usar o chat externo para decidir a ação")),
-    _question(9, "CONDUCT", "Um jogador provoca a equipe e tenta quebrar o Roleplay durante uma abordagem. Como você agiria?", security="NORMAL"),
-    _question(10, "CHOQUE", "Como você deve agir ao discordar de uma ordem durante a operação, sem quebrar a hierarquia nem o Roleplay?", security="NORMAL"),
-    _question(11, "BGR", "Você encontra um veículo circulando sem infração ou indício de crime. Pode abordá-lo apenas por rotina? Explique."),
-    _question(12, "BGR", "Um suspeito desarmado abandona o veículo e foge a pé. Como deve proceder e quais limitações observar?"),
-    _question(13, "BGR", "Um veículo fura uma blitz em alta velocidade. Você pode abrir fogo imediatamente? Explique a conduta correta."),
-    _question(14, "BGR", "Quais condições e cuidados devem ser respeitados para utilizar ROCAM ou helicóptero durante o patrulhamento?"),
-    _question(15, "BGR", "Um cidadão oferece dinheiro para você ignorar uma ocorrência. Como deve proceder?"),
-    _question(16, "MENTALITY", "Durante uma abordagem, o cidadão provoca e xinga, mas cumpre todas as ordens. Como você reage?"),
-    _question(17, "MENTALITY", "Um superior determina algo que viola regra do servidor. O que você faz e como comunica?"),
-    _question(18, "MENTALITY", "Você presencia um policial abusando da autoridade e ele pede silêncio por ser seu amigo. Como procede?"),
-    _question(19, "MENTALITY", "Você percebe que tomou uma decisão errada e prejudicou sua equipe. Como reage depois da ocorrência?"),
-    _question(20, "MENTALITY", "Qual é a principal função de um policial dentro de um servidor de RP?"),
 )
 
 DEFAULT_INTERVIEW_QUESTIONS = (
@@ -284,6 +217,24 @@ class RecruitmentService:
                         json.dumps(question["condition"], ensure_ascii=False) if question["condition"] else None,
                         now,
                         now,
+                    ),
+                )
+                await connection.execute(
+                    """
+                    UPDATE recruitment_questions
+                    SET description=?, weight=?, eliminatory=?,
+                        evaluation_criteria=?, expected_answer=?, updated_at=?
+                    WHERE guild_id=? AND stable_key=?
+                    """,
+                    (
+                        question.get("description"),
+                        int(question.get("weight", 1)),
+                        int(bool(question.get("eliminatory", False))),
+                        question.get("evaluation_criteria"),
+                        question.get("expected_answer"),
+                        now,
+                        guild_id,
+                        question["stable_key"],
                     ),
                 )
             for stable_key, prompt, category in DEFAULT_INTERVIEW_QUESTIONS:
@@ -1111,13 +1062,23 @@ class RecruitmentService:
             selected.sort(key=lambda item: int(item["snapshot"]["position"]))
             chosen.extend(selected)
         for ordinal, row in enumerate(chosen, start=1):
+            question_snapshot = dict(row["snapshot"])
+            if question_snapshot.get("question_type") in {"SINGLE_SELECT", "MULTI_SELECT"}:
+                options = json.loads(str(question_snapshot.get("options_json") or "[]"))
+                randomizer.shuffle(options)
+                question_snapshot["options_json"] = json.dumps(options, ensure_ascii=False)
             await connection.execute(
                 """
                 INSERT INTO recruitment_application_questions(
                     application_id, question_id, ordinal, question_snapshot_json
                 ) VALUES (?, ?, ?, ?)
                 """,
-                (application_id, row["question_id"], ordinal, row["snapshot_json"]),
+                (
+                    application_id,
+                    row["question_id"],
+                    ordinal,
+                    json.dumps(question_snapshot, ensure_ascii=False),
+                ),
             )
 
     async def my_application(self, guild_id: int, discord_id: int) -> dict[str, object] | None:

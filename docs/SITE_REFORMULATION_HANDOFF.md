@@ -69,7 +69,7 @@ segurança continuam pendentes.
 | Rotas autenticadas no visual gate | PARCIAL | Portaria, Tickets e Configurações usam identidade/API sintéticas isoladas | Dashboard e demais módulos administrativos |
 | Matriz de viewports | CONCLUÍDO/PÚBLICO | 320, 390, 768, 1024, 1440 e 1920 com capturas e overflow medido | Adicionar rotas autenticadas e zoom 125% |
 | Auditoria a11y automática | PARCIAL | Público e primeiro lote administrativo passam Axe; admin cobre contraste, reduced motion e drawer por teclado | Leitor de tela manual e demais rotas autenticadas |
-| Orçamento de performance | PENDENTE | Sem limite comprovado | LCP, CLS, JS inicial, polling, charts e 3D |
+| Orçamento de performance | IMPLEMENTADO/P2 | Gate público local mede LCP, CLS, JS, bytes, recursos e polling | Acrescentar p75 de campo e orçamento GPU antes de charts/3D |
 
 ## Fila integral — superfícies administrativas
 
@@ -272,3 +272,16 @@ seguintes para gates, revisão, correções finais, commit e push.
 - A execução encontrou e corrigiu controles de decisão sem nome na Portaria e contraste insuficiente
   nos cabeçalhos das tabelas. O próximo corte é orçamento de performance e expansão gradual para as
   demais rotas administrativas. Nenhum rollout foi autorizado.
+
+## Orçamento público de performance — 2026-09-13
+
+- `/login`, `/recrutamento` e `/access-denied` possuem um gate Chromium contra build de produção
+  local para LCP `<= 2.500 ms`, CLS `<= 0,10`, JS inicial `<= 250 KiB`, carga inicial `<= 750 KiB`,
+  no máximo 32 sub-recursos e zero `fetch`/`xhr` nos 5,5 s posteriores a `networkidle`.
+- O gate revelou que o skeleton baixava a imagem original de 2,10 MB por CSS. Ele agora usa o
+  otimizador interno `/_next/image` sem componente cliente; `/recrutamento` caiu de aproximadamente
+  2,40 MB para 314 KB incluindo o documento HTML no baseline local, mantendo a CSP estrita.
+- Método e baseline estão em `docs/SITE_PERFORMANCE_BUDGET.md`. Medição p75 real continua bloqueada
+  até rollout autorizado; nenhum deploy foi realizado.
+- Gates: 179 testes Web, typecheck, ESLint, build e 28 E2E passaram; os 20 skips são esperados pela
+  divisão dos testes entre Chromium desktop/mobile/tablet e Firefox.

@@ -144,7 +144,7 @@ P0 identidade OAuth comprovada
   conteúdo factual; ampliar a mesma proteção para superfícies administrativas no corte autenticado.
 - [ ] Cobrir rotas públicas e administrativas autenticadas em desktop/mobile/tablet/ultrawide.
 - [ ] Executar axe/contraste, navegação por teclado, reduced motion e verificação de overflow.
-- [ ] Definir orçamento de LCP, CLS, JS inicial e polling antes de introduzir charts ou 3D.
+- [x] Definir orçamento de LCP, CLS, JS inicial e polling antes de introduzir charts ou 3D.
 
 ### P3 — comando, prontidão, efetivo e carreira
 
@@ -306,12 +306,26 @@ P0 identidade OAuth comprovada
 - [x] A sessão OAuth agora conserva somente os IDs dos servidores operacionais relevantes e a
   evidência de ingresso é calculada contra o servidor REC configurado, sem reutilizar por engano
   o booleano do servidor principal.
+- [x] Orçamento público automatizado para LCP, CLS, JavaScript inicial, bytes, recursos e polling;
+  o skeleton passou a otimizar a mesma marca visual sem introduzir componente cliente.
 
 ## Próxima ação exata
 
-Próximo: definir e automatizar os orçamentos de performance públicos antes de introduzir charts/3D e
-ampliar progressivamente a matriz autenticada para as demais superfícies, com fixtures sintéticas por
+Próximo: ampliar progressivamente a matriz autenticada para as demais superfícies, com fixtures sintéticas por
 contrato em vez de respostas genéricas. Depois vêm a revisão independente de segurança e o smoke
 humano do fluxo público. A retomada em outro dispositivo permanece como decisão de produto pendente
 porque o modelo guest deliberadamente não oferece busca pública por protocolo. Nenhum rollout é
 autorizado por este plano; publicação continua condicionada à autorização explícita do proprietário.
+
+### Orçamento público de performance — 2026-09-13
+
+- O gate de produção local cobre `/login`, `/recrutamento` e `/access-denied` com limites de LCP,
+  CLS, JavaScript inicial, bytes codificados, quantidade de recursos e polling após estabilização.
+- O skeleton de recrutamento carregava o PNG bruto de aproximadamente 2,10 MB por CSS. A mesma
+  marca agora usa diretamente o otimizador interno de imagens do Next; a transferência observada da
+  rota caiu de aproximadamente 2,40 MB para cerca de 314 KB incluindo o documento HTML, sem trocar
+  o arquivo visual fornecido nem introduzir chunk cliente incompatível com a CSP.
+- Os limites, método, baseline e pré-condições para charts/3D estão em
+  `docs/SITE_PERFORMANCE_BUDGET.md`. O gate de laboratório não substitui p75 de campo após rollout.
+- Evidência fresca: 179 testes Web, typecheck, ESLint e build passaram; a matriz pública completa
+  fechou com 28 E2E aprovados e 20 skips intencionais por projeto.

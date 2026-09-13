@@ -185,6 +185,8 @@ code { font-family: var(--font-mono), monospace; }
 .queue-list > li { grid-template-columns: 43px 1fr auto; }.queue-list code { color: var(--khaki); }.queue-list span { color: var(--text-dim); font: 10px var(--font-mono); }
 .briefing-lines { margin: 0; padding: 0; list-style: none; }
 .briefing-lines > li { grid-template-columns: 28px 1fr auto; }.briefing-lines svg { color: var(--olive-active); }.briefing-lines span { color: var(--text-muted); text-transform: capitalize; }
+.readiness-alert { margin: 0; padding: 14px 17px; color: var(--text-muted); line-height: 1.55; }
+.readiness-members > li { grid-template-columns: max-content minmax(0,1fr); gap: 12px; }.readiness-members strong { min-width: 0; overflow-wrap: anywhere; }
 .status-label { display: inline-flex; width: fit-content; align-items: center; gap: 6px; color: var(--text-muted); font: 600 9px var(--font-mono); letter-spacing: .04em; white-space: nowrap; }
 .status-label i { width: 6px; height: 6px; border-radius: 50%; background: var(--steel); }
 .status-label.success { color: var(--color-success-text); }.status-label.success i { background: var(--success); }

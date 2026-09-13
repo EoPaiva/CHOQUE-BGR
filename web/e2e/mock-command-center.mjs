@@ -67,6 +67,8 @@ const registryResources = {
   categories: discordResources.filter((item) => item.resource_type === "CATEGORY"),
 };
 
+const now = Date.UTC(2026, 8, 13, 13, 0, 0);
+
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", `http://${host}:${port}`);
@@ -203,6 +205,103 @@ const server = http.createServer(async (request, response) => {
         maintenance: [],
         discord_resources: discordResources,
       });
+      return;
+    }
+
+    if (path === "/v1/dashboard" && request.method === "GET") {
+      respond(response, 200, {
+        generated_at: now,
+        readiness: {
+          counts: {
+            ON_PATROL: 7,
+            QUEUED: 3,
+            AVAILABLE_FOR_PATROL: 18,
+            AWAY: 2,
+            IN_TRAINING: 4,
+            SUSPENDED: 1,
+          },
+        },
+        patrols: [{
+          id: 12,
+          sequence_number: 12,
+          status: "ACTIVE",
+          voice_channel_name: "PATRULHA ALFA",
+          member_names: "[CMD] OPERADOR E2E | [SGT] SENTINELA",
+          member_count: 2,
+          started_at: now - 4_320_000,
+        }],
+        queue: [
+          { id: 31, mta_nick: "MILITAR ALFA", queue_entered_at: now - 1_200_000 },
+          { id: 32, mta_nick: "MILITAR BRAVO", queue_entered_at: now - 720_000 },
+        ],
+        inbox: [{
+          id: 41,
+          type: "TRANSFER_REQUEST",
+          data: { code: "TRF-0041", request_type: "TRANSFER", status: "PENDING", created_at: now - 600_000 },
+        }],
+        changes: {
+          counts: { PROMOTION_APPROVED: 4, COURSE_COMPLETED: 8, MEMBER_REGISTERED: 3 },
+          events: [],
+        },
+        capabilities: { view_inbox: true, view_changes: true, view_all_operations: true },
+      });
+      return;
+    }
+
+    if (path === "/v1/readiness" && request.method === "GET") {
+      const members = [
+        { discord_id: "700000000000000001", mta_nick: "MILITAR ALFA", rank_name: "1º Sargento", status: "ACTIVE", activity_status: "ON_PATROL", total_ms: 25_200_000, goal_minutes: 240 },
+        { discord_id: "700000000000000002", mta_nick: "MILITAR BRAVO", rank_name: "Cabo", status: "ACTIVE", activity_status: "AVAILABLE_FOR_PATROL", total_ms: 18_000_000, goal_minutes: 240 },
+        { discord_id: "700000000000000003", mta_nick: "MILITAR CHARLIE", rank_name: "Soldado", status: "AWAY", activity_status: "UNAVAILABLE", total_ms: 7_200_000, goal_minutes: 180 },
+      ];
+      respond(response, 200, {
+        summary: {
+          counts: { ON_PATROL: 1, AVAILABLE_FOR_PATROL: 1, AWAY: 1, SUSPENDED: 0 },
+          details: {
+            ON_PATROL: [members[0]],
+            AVAILABLE_FOR_PATROL: [members[1]],
+            AWAY: [members[2]],
+          },
+        },
+        members,
+      });
+      return;
+    }
+
+    if (path === "/v1/changes" && request.method === "GET") {
+      respond(response, 200, {
+        period_days: Number(url.searchParams.get("days") ?? 7),
+        since: now - 604_800_000,
+        counts: { PROMOTION_APPROVED: 4, COURSE_COMPLETED: 8, MEMBER_REGISTERED: 3 },
+        events: [
+          { created_at: now - 300_000, event_type: "PROMOTION_APPROVED", aggregate_type: "MEMBER", aggregate_id: "700000000000000001" },
+          { created_at: now - 900_000, event_type: "COURSE_COMPLETED", aggregate_type: "QUALIFICATION", aggregate_id: "CURSO-ALFA" },
+        ],
+      });
+      return;
+    }
+
+    if (path === "/v1/audit" && request.method === "GET") {
+      respond(response, 200, [
+        {
+          created_at: now - 180_000,
+          action: "PROMOTION_APPROVED",
+          actor_id: "222222222222222222",
+          target_id: "700000000000000001",
+          reason: "Determinação do Comando",
+          delivery_status: "DELIVERED",
+          correlation_id: "e2e-audit-0001",
+        },
+        {
+          created_at: now - 480_000,
+          action: "DISCORD_SYNC_COMPLETED",
+          actor_id: null,
+          target_id: "700000000000000002",
+          reason: "Reconciliação concluída",
+          delivery_status: "DELIVERED",
+          correlation_id: "e2e-audit-0002",
+        },
+      ]);
       return;
     }
     const application = currentApplication(request);

@@ -5,6 +5,10 @@ const surfaces = [
   { heading: "Portaria Digital", path: "/registration", slug: "registration" },
   { heading: "Operação de Atendimentos", path: "/tickets", slug: "tickets" },
   { heading: "Configurações", path: "/settings", slug: "settings" },
+  { heading: "Centro de Comando", path: "/dashboard", slug: "dashboard" },
+  { heading: "Prontidão do efetivo", path: "/readiness", slug: "readiness" },
+  { heading: "O que mudou?", path: "/changes", slug: "changes" },
+  { heading: "Auditoria do sistema", path: "/audit", slug: "audit" },
 ] as const;
 
 test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {

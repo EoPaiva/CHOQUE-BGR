@@ -308,6 +308,8 @@ P0 identidade OAuth comprovada
   o booleano do servidor principal.
 - [x] Orçamento público automatizado para LCP, CLS, JavaScript inicial, bytes, recursos e polling;
   o skeleton passou a otimizar a mesma marca visual sem introduzir componente cliente.
+- [x] Segundo corte da matriz autenticada: Centro de Comando, Prontidão, Mudanças e Auditoria
+  adicionados às três superfícies administrativas já cobertas.
 
 ## Próxima ação exata
 
@@ -329,3 +331,15 @@ autorizado por este plano; publicação continua condicionada à autorização e
   `docs/SITE_PERFORMANCE_BUDGET.md`. O gate de laboratório não substitui p75 de campo após rollout.
 - Evidência fresca: 179 testes Web, typecheck, ESLint e build passaram; a matriz pública completa
   fechou com 28 E2E aprovados e 20 skips intencionais por projeto.
+
+### Segundo corte administrativo autenticado — 2026-09-13
+
+- Centro de Comando, Prontidão, Mudanças e Auditoria agora usam fixtures contratuais sintéticas e
+  entram nos mesmos gates de desktop, tablet, mobile, ultrawide, escala 125%, reduced motion, axe,
+  nomes acessíveis, overflow, console e rede.
+- A revisão dos oito novos baselines encontrou uma colisão visual entre status e nome na composição
+  da Prontidão, além de alerta executivo sem espaçamento. O layout foi corrigido e os baselines foram
+  regenerados e revistos em desktop/mobile.
+- A matriz autenticada agora protege sete superfícies com 14 baselines revisados. A execução final
+  teve 10 verificações aprovadas e 15 skips intencionais de projeto; nenhum dado real ou ação
+  administrativa entrou no harness.

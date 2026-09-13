@@ -66,7 +66,7 @@ segurança continuam pendentes.
 | Primitives de domínio | PARCIAL | Registry Discord compartilhado por Portaria, Tickets e Configurações | Filtros, decisão, timeline, charts, feedback, toast e tooltip |
 | Mapa/wireframes/arquitetura | PENDENTE | Não foram entregues antes da implementação inicial | Registrar por superfície antes do respectivo corte |
 | Regressão visual por baseline | PARCIAL | Login, recrutamento, acesso negado, Portaria, Tickets e Configurações usam `toHaveScreenshot` | Expandir por corte sem mascarar dados factuais |
-| Rotas autenticadas no visual gate | PARCIAL | Portaria, Tickets e Configurações usam identidade/API sintéticas isoladas | Dashboard e demais módulos administrativos |
+| Rotas autenticadas no visual gate | PARCIAL | Portaria, Tickets, Configurações, Dashboard, Prontidão, Mudanças e Auditoria usam identidade/API sintéticas isoladas | Demais módulos administrativos |
 | Matriz de viewports | CONCLUÍDO/PÚBLICO | 320, 390, 768, 1024, 1440 e 1920 com capturas e overflow medido | Adicionar rotas autenticadas e zoom 125% |
 | Auditoria a11y automática | PARCIAL | Público e primeiro lote administrativo passam Axe; admin cobre contraste, reduced motion e drawer por teclado | Leitor de tela manual e demais rotas autenticadas |
 | Orçamento de performance | IMPLEMENTADO/P2 | Gate público local mede LCP, CLS, JS, bytes, recursos e polling | Acrescentar p75 de campo e orçamento GPU antes de charts/3D |
@@ -285,3 +285,14 @@ seguintes para gates, revisão, correções finais, commit e push.
   até rollout autorizado; nenhum deploy foi realizado.
 - Gates: 179 testes Web, typecheck, ESLint, build e 28 E2E passaram; os 20 skips são esperados pela
   divisão dos testes entre Chromium desktop/mobile/tablet e Firefox.
+
+## Segundo corte administrativo autenticado — 2026-09-13
+
+- Centro de Comando, Prontidão, Mudanças e Auditoria foram incluídos com payloads sintéticos
+  específicos, sem conexão com produção, banco ou Discord.
+- As sete superfícies autenticadas passam reflow, axe, reduced motion, escala 125%, erros de
+  console/rede, nomes de controles e 14 baselines desktop/mobile revisados.
+- A revisão visual revelou sobreposição entre status e nome nas faixas de Prontidão e falta de
+  espaçamento no alerta executivo. Ambos foram corrigidos antes de aceitar os baselines.
+- Evidência: 10 verificações administrativas aprovadas e 15 skips intencionais por projeto. Nenhum
+  rollout foi executado.

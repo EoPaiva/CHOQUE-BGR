@@ -244,6 +244,25 @@ P0 identidade OAuth comprovada
   pulados intencionalmente por matriz de projeto. Nenhum deploy, restart, migration ou Discord real
   foi alterado.
 
+### Evidência local do primeiro corte administrativo autenticado — 2026-09-13
+
+- Um servidor Next de desenvolvimento isolado usa identidade administrativa e API inteiramente
+  sintéticas nos testes. O mecanismo existente `WEB_DEV_DISCORD_ID` continua bloqueado em
+  `NODE_ENV=production`; não foi criada rota, cookie ou bypass de autenticação para produção.
+- Portaria, Atendimentos e Configurações foram exercitados em 1440 px, 820 px, mobile e ultrawide,
+  além do equivalente de browser zoom 125%. A matriz falha por erro de console, erro de página,
+  request falho, overflow raiz ou controle sem nome.
+- Os seis baselines `toHaveScreenshot` de desktop/mobile foram revisados com fixtures estáveis. O
+  badge de ferramentas do próprio Next em desenvolvimento é excluído da comparação, sem mascarar
+  nenhum elemento da aplicação.
+- Axe WCAG 2 A/AA, contraste, reduced motion e abertura/fechamento do drawer por teclado passaram.
+  O gate encontrou e corrigiu quatro controles de decisão sem nome programático na Portaria e o
+  contraste limítrofe dos cabeçalhos de tabela.
+- Evidência fresca: 10 verificações administrativas passaram e 15 foram puladas intencionalmente
+  conforme o escopo de cada projeto da matriz.
+- Nenhuma Server Action foi executada, nenhum dado real foi lido e nenhum deploy, restart, migration
+  ou alteração no Discord foi realizado.
+
 ## Sequência de commits prevista
 
 1. `docs: define full site reformulation recovery plan`
@@ -290,9 +309,9 @@ P0 identidade OAuth comprovada
 
 ## Próxima ação exata
 
-Próximo: ampliar o corte P2 para as superfícies administrativas autenticadas, começando pelos
-componentes reutilizáveis restantes e pela matriz de Portaria, Tickets e Configurações com fixtures
-sintéticas. Depois vêm a revisão independente de segurança, performance/orçamentos e o smoke humano
-do fluxo público. A retomada em outro dispositivo permanece como decisão de produto pendente porque
-o modelo guest deliberadamente não oferece busca pública por protocolo. Nenhum rollout é autorizado
-por este plano; publicação continua condicionada à autorização explícita do proprietário.
+Próximo: definir e automatizar os orçamentos de performance públicos antes de introduzir charts/3D e
+ampliar progressivamente a matriz autenticada para as demais superfícies, com fixtures sintéticas por
+contrato em vez de respostas genéricas. Depois vêm a revisão independente de segurança e o smoke
+humano do fluxo público. A retomada em outro dispositivo permanece como decisão de produto pendente
+porque o modelo guest deliberadamente não oferece busca pública por protocolo. Nenhum rollout é
+autorizado por este plano; publicação continua condicionada à autorização explícita do proprietário.

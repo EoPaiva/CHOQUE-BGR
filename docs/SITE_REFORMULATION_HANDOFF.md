@@ -16,13 +16,14 @@ ExecPlan e este handoff.
 
 ## Ponto exato em que o trabalho parou
 
-O corte P1 de recuperação, navegação anterior, serialização lossless, identificação OAuth do REC,
-loadings por etapa e matriz visual/a11y pública está implementado, validado e versionado em
-`private/Desenvolvimento`. O corte não foi publicado em produção.
+Os cortes P1/P2 de recuperação, navegação anterior, serialização lossless, identificação OAuth do
+REC, loadings por etapa, matriz visual/a11y pública e primeiro lote administrativo autenticado estão
+implementados e validados localmente. O corte administrativo ainda precisa ser versionado no próximo
+checkpoint; nada deste trabalho foi publicado em produção.
 
-A próxima alteração funcional é fechar a matriz pública com zoom 125% e leitor de tela manual e,
-depois, criar autenticação sintética segura para a regressão visual administrativa. Baselines
-`toHaveScreenshot` só devem ser versionados depois de estabilizar fontes e dados dinâmicos.
+A próxima alteração transversal é definir orçamentos de performance públicos e então ampliar a
+matriz autenticada para as demais superfícies. O leitor de tela manual e a revisão independente de
+segurança continuam pendentes.
 
 ## Legenda da fila
 
@@ -62,12 +63,12 @@ depois, criar autenticação sintética segura para a regressão visual administ
 | --- | --- | --- | --- |
 | Tokens de cor/tipo/espaço | CONCLUÍDO | `globals.css` e fontes centralizadas | Remover duplicações conforme cortes reais |
 | Estados de controles | CONCLUÍDO | focus, disabled, loading, reduced motion | Preservar e expandir somente onde faltar |
-| Primitives de domínio | PARCIAL | Há UI genérica compartilhada | Filtros, decisão, timeline, charts, feedback, toast e tooltip |
+| Primitives de domínio | PARCIAL | Registry Discord compartilhado por Portaria, Tickets e Configurações | Filtros, decisão, timeline, charts, feedback, toast e tooltip |
 | Mapa/wireframes/arquitetura | PENDENTE | Não foram entregues antes da implementação inicial | Registrar por superfície antes do respectivo corte |
-| Regressão visual por baseline | PENDENTE | Teste apenas captura screenshots | `toHaveScreenshot`, máscaras mínimas e baselines versionados |
-| Rotas autenticadas no visual gate | PENDENTE | Só login/recrutamento/acesso negado | Dashboard e todos os módulos administrativos |
+| Regressão visual por baseline | PARCIAL | Login, recrutamento, acesso negado, Portaria, Tickets e Configurações usam `toHaveScreenshot` | Expandir por corte sem mascarar dados factuais |
+| Rotas autenticadas no visual gate | PARCIAL | Portaria, Tickets e Configurações usam identidade/API sintéticas isoladas | Dashboard e demais módulos administrativos |
 | Matriz de viewports | CONCLUÍDO/PÚBLICO | 320, 390, 768, 1024, 1440 e 1920 com capturas e overflow medido | Adicionar rotas autenticadas e zoom 125% |
-| Auditoria a11y automática | PARCIAL | Axe WCAG 2 A/AA, contraste, nomes, headings e teclado públicos passam | Leitor de tela manual, reduced motion e rotas autenticadas |
+| Auditoria a11y automática | PARCIAL | Público e primeiro lote administrativo passam Axe; admin cobre contraste, reduced motion e drawer por teclado | Leitor de tela manual e demais rotas autenticadas |
 | Orçamento de performance | PENDENTE | Sem limite comprovado | LCP, CLS, JS inicial, polling, charts e 3D |
 
 ## Fila integral — superfícies administrativas
@@ -258,3 +259,16 @@ seguintes para gates, revisão, correções finais, commit e push.
 - Gates locais: 179 testes Web, typecheck, ESLint e build; 27 E2E aprovados e 17 skips esperados por
   projeto. Nada foi publicado. Próximo corte: matriz administrativa autenticada com fixtures
   sintéticas e consolidação dos primitives restantes.
+
+## Primeiro corte administrativo autenticado — 2026-09-13
+
+- O harness usa `next dev` em portas isoladas com `WEB_DEV_DISCORD_ID` e uma API sintética; a própria
+  proteção de ambiente impede essa identidade em produção.
+- Portaria, Atendimentos e Configurações possuem fixtures contratuais próprias e foram validadas em
+  desktop, tablet, mobile, ultrawide e equivalente de zoom 125%, sem acessar Discord ou dados reais.
+- Seis baselines desktop/mobile foram revisados. Axe A/AA, contraste, reduced motion, nomes de
+  controles, ausência de overflow e o foco do drawer mobile passaram.
+- A execução final teve 10 verificações aprovadas e 15 skips esperados pela matriz de projetos.
+- A execução encontrou e corrigiu controles de decisão sem nome na Portaria e contraste insuficiente
+  nos cabeçalhos das tabelas. O próximo corte é orçamento de performance e expansão gradual para as
+  demais rotas administrativas. Nenhum rollout foi autorizado.

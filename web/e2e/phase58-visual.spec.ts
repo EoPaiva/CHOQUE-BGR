@@ -58,7 +58,13 @@ test("public surfaces reflow across the supported viewport matrix", async ({ pag
         const name = element.getAttribute("aria-label")
           || element.getAttribute("title")
           || element.textContent?.trim()
-          || (element instanceof HTMLInputElement ? element.labels?.[0]?.textContent?.trim() : "");
+          || (
+            element instanceof HTMLInputElement
+            || element instanceof HTMLSelectElement
+            || element instanceof HTMLTextAreaElement
+              ? element.labels?.[0]?.textContent?.trim()
+              : ""
+          );
         return !name;
       }).length);
       expect(unnamedControls, `${surface.path} must not expose unnamed controls`).toBe(0);

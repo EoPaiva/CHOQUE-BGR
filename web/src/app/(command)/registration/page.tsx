@@ -51,15 +51,15 @@ export default async function RegistrationGatePage() {
         { key: "action", label: "DECISÃO", render: (row) => <form action={decideRegistrationGate} className="table-action-stack">
           <input name="registrationId" type="hidden" value={String(row.id)} />
           <input name="expectedVersion" type="hidden" value={String(row.version)} />
-          <select defaultValue={row.conflict_member_id ? "LINK_EXISTING" : "APPROVE"} name="action">
+          <select aria-label={`Decisão para CAD-${String(row.id).padStart(4, "0")}`} defaultValue={row.conflict_member_id ? "LINK_EXISTING" : "APPROVE"} name="action">
             <option value="APPROVE">Aprovar novo membro</option>
             <option value="LINK_EXISTING">Vincular perfil existente</option>
             <option value="CORRECT_ID">Corrigir ID</option>
             <option value="DENY">Negar cadastro</option>
           </select>
-          <input name="memberId" placeholder="Member ID para vínculo" />
-          <input name="bgrId" placeholder="Novo ID para correção" />
-          <textarea minLength={3} name="reason" placeholder="Motivo obrigatório" required rows={2} />
+          <input aria-label={`Member ID para vínculo do CAD-${String(row.id).padStart(4, "0")}`} name="memberId" placeholder="Member ID para vínculo" />
+          <input aria-label={`Novo ID para correção do CAD-${String(row.id).padStart(4, "0")}`} name="bgrId" placeholder="Novo ID para correção" />
+          <textarea aria-label={`Motivo da decisão do CAD-${String(row.id).padStart(4, "0")}`} minLength={3} name="reason" placeholder="Motivo obrigatório" required rows={2} />
           <button className="button button-primary compact" type="submit">Registrar decisão</button>
         </form> },
       ]} />

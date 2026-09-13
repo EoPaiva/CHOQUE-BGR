@@ -28,6 +28,45 @@ function currentApplication(request) {
   return applications.get(identity(request)) ?? null;
 }
 
+const adminAccessContext = {
+  guild_id: "123456789012345678",
+  member: {
+    discord_id: "222222222222222222",
+    mta_nick: "OPERADOR E2E",
+    character_id: "9001",
+    status: "ACTIVE",
+    rank: { id: 1, code: "CMD", name: "Comando" },
+    rank_name: "Comando",
+    rank_prefix: "CMD",
+    primary_position: { id: 2, code: "REC", name: "Responsável REC" },
+    functions: [],
+    discord_synced_at: 1_788_784_400,
+    identity_sync_status: "SYNCED",
+    discord_present: true,
+  },
+  access: {
+    profile: "ADMINISTRADOR",
+    profile_name: "Administrador",
+    permissions: ["*"],
+    authorization_version: 1,
+  },
+};
+
+const discordResources = [
+  { resource_id: "300000000000000001", resource_type: "ROLE", name: "Membro CHOQUE" },
+  { resource_id: "300000000000000002", resource_type: "ROLE", name: "Aguardando cadastro" },
+  { resource_id: "400000000000000001", resource_type: "TEXT_CHANNEL", name: "portaria" },
+  { resource_id: "400000000000000002", resource_type: "TEXT_CHANNEL", name: "auditoria" },
+  { resource_id: "500000000000000001", resource_type: "CATEGORY", name: "Recepção" },
+  { resource_id: "600000000000000001", resource_type: "VOICE_CHANNEL", name: "Patrulha Alfa" },
+];
+
+const registryResources = {
+  roles: discordResources.filter((item) => item.resource_type === "ROLE"),
+  channels: discordResources.filter((item) => item.resource_type === "TEXT_CHANNEL"),
+  categories: discordResources.filter((item) => item.resource_type === "CATEGORY"),
+};
+
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", `http://${host}:${port}`);
@@ -64,6 +103,106 @@ const server = http.createServer(async (request, response) => {
     const actor = identity(request);
     if (!actor || !request.headers["x-request-signature"]) {
       respond(response, 401, { detail: "Identidade sintética ausente." });
+      return;
+    }
+
+    if ((path === "/v1/me" || path === "/v1/context") && request.method === "GET") {
+      respond(response, 200, adminAccessContext);
+      return;
+    }
+
+    if (path === "/v1/registration-gate" && request.method === "GET") {
+      respond(response, 200, {
+        counts: { UNREGISTERED: 1, PENDING: 1, REQUIRES_REVIEW: 1, COMPLETED_LAST_24H: 3 },
+        records: [{
+          id: 17,
+          discord_id: "777777777777777777",
+          mta_nick: "CANDIDATO TESTE",
+          bgr_id: "4321",
+          status: "REQUIRES_REVIEW",
+          conflict_code: "NONE",
+          conflict_member_id: null,
+          version: 2,
+        }],
+        findings: [],
+        classifications: [
+          { access_class: "ONBOARDING_VISIBLE" },
+          { access_class: "MEMBER_ONLY" },
+          { access_class: "STAFF_ONLY" },
+        ],
+        configuration: {
+          unregistered_role_id: "300000000000000002",
+          candidate_role_id: "300000000000000002",
+          member_role_id: "300000000000000001",
+          registration_onboarding_category_id: "500000000000000001",
+          registration_panel_channel_id: "400000000000000001",
+          registration_support_channel_id: "400000000000000002",
+          registration_gate_enabled: true,
+          registration_dm_enabled: true,
+          registration_onboarding_channel_ids: ["400000000000000001"],
+          registration_bypass_role_ids: [],
+          registration_bypass_user_ids: [],
+        },
+        resources: registryResources,
+      });
+      return;
+    }
+
+    if (path === "/v1/tickets/operations" && request.method === "GET") {
+      respond(response, 200, {
+        counts: { REPORT: 1, OTHER: 2 },
+        tickets: [{
+          id: 4,
+          ticket_type: "REPORT",
+          status: "OPEN",
+          priority: "HIGH",
+          claimed_by: "222222222222222222",
+          channel_id: "400000000000000001",
+          updated_at: 1_788_784_400,
+        }],
+        rooms: [{ id: 4, status: "OPEN" }, { id: 3, status: "ARCHIVED" }],
+        configuration: {
+          ticket_active_category_id: "500000000000000001",
+          ticket_archive_category_id: "500000000000000001",
+          ticket_responsible_role_id: "300000000000000001",
+          ticket_transcript_channel_id: "400000000000000002",
+          ticket_requester_notify_cooldown_seconds: 60,
+        },
+        resources: registryResources,
+        validation: { ready: true, hierarchy_valid: true, blockers: [] },
+      });
+      return;
+    }
+
+    if (path === "/v1/settings" && request.method === "GET") {
+      respond(response, 200, {
+        general: [
+          { setting_key: "timezone", value: "America/Sao_Paulo", source: "persistido" },
+          { setting_key: "minimum_patrol_minutes", value: 30, source: "persistido" },
+          { setting_key: "patrol_continue_until_empty", value: true, source: "persistido" },
+          { setting_key: "audit_channel_id", value: "400000000000000002", source: "persistido" },
+          { setting_key: "registration_panel_channel_id", value: "400000000000000001", source: "persistido" },
+        ],
+        ranks: [{
+          id: 1,
+          level: 20,
+          name: "Comando",
+          prefix: "CMD",
+          discord_role_id: "300000000000000001",
+          rbac_profile: "COMANDO",
+          active: true,
+        }],
+        voice_channels: [{
+          channel_id: "600000000000000001",
+          label: "Patrulha Alfa",
+          service_allowed: true,
+          counts_toward_patrol_minimum: true,
+        }],
+        patrol_channels: [],
+        panels: [],
+        maintenance: [],
+        discord_resources: discordResources,
+      });
       return;
     }
     const application = currentApplication(request);

@@ -40,7 +40,7 @@ export default async function ProjectStatusPage() {
   return (
     <main className="status-page-shell">
       <section className="status-command-header">
-        <div className="status-insignia status-emblem" aria-hidden="true"><Image alt="" height={60} priority src="/choque-emblem.png" width={60} /></div>
+        <div className="status-insignia status-emblem" aria-hidden="true"><Image alt="" height={60} priority src="/choque-command-shield.png" width={60} /></div>
         <div>
           <span className="eyebrow">RELATÓRIO OPERACIONAL · SITUAÇÃO DO SISTEMA</span>
           <h1>CHOQUE <strong>— BGR</strong></h1>

@@ -13,8 +13,8 @@ vi.mock("@/lib/api", () => ({
   recruitmentPublicFetch: mocks.publicFetch,
 }));
 vi.mock("@/lib/identity", () => ({
-  getDiscordSessionIdentity: mocks.sessionIdentity,
   getRecruitmentCandidateIdentity: mocks.candidateIdentity,
+  getRecruitmentDiscordSessionIdentity: mocks.sessionIdentity,
 }));
 vi.mock("./actions", () => ({ startRecruitmentApplication: vi.fn() }));
 

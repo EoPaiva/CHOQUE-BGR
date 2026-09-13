@@ -687,6 +687,23 @@ def test_member_cannot_access_command_center_dashboard(api_client) -> None:
     assert "Centro de Comando" in response.json()["detail"]
 
 
+def test_access_context_serializes_discord_snowflakes_as_strings(api_client) -> None:
+    client, database_path, _ = api_client
+    discord_snowflake = 1_146_622_065_110_171_665
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE members SET discord_id=? WHERE guild_id=? AND discord_id=?",
+            (discord_snowflake, GUILD_ID, ADMIN_DISCORD_ID),
+        )
+        connection.commit()
+
+    response = client.get("/v1/me", headers=_headers(discord_snowflake))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["member"]["discord_id"] == str(discord_snowflake)
+    assert response.json()["guild_id"] == str(GUILD_ID)
+
+
 def test_command_center_access_matrix_is_server_authoritative(api_client) -> None:
     """URLs and API calls stay closed even when a caller bypasses the web menu."""
 
@@ -1105,6 +1122,107 @@ def test_admin_settings_never_returns_financial_pix_key(api_client) -> None:
     assert secret not in response.text
 
 
+def test_browser_admin_dashboards_serialize_discord_snowflakes_as_strings(api_client) -> None:
+    client, database_path, _ = api_client
+    role_id = 1_541_938_755_852_566_501
+    bot_role_id = 1_541_938_755_852_566_505
+    channel_id = 1_541_938_755_852_566_502
+    category_id = 1_541_938_755_852_566_503
+    archive_category_id = 1_541_938_755_852_566_504
+    now = 1_700_000_300_000
+    with sqlite3.connect(database_path) as connection:
+        connection.executemany(
+            """
+            INSERT INTO discord_resource_registry(
+                guild_id, resource_id, resource_type, name, position, active, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 1, ?)
+            """,
+            (
+                (GUILD_ID, role_id, "ROLE", "Responsavel QA", 10, now),
+                (GUILD_ID, bot_role_id, "ROLE", "Bot QA", 99, now),
+                (GUILD_ID, channel_id, "TEXT_CHANNEL", "Canal QA", 10, now),
+                (GUILD_ID, category_id, "CATEGORY", "Categoria QA", 10, now),
+                (GUILD_ID, archive_category_id, "CATEGORY", "Arquivo QA", 11, now),
+            ),
+        )
+        for key, value in (
+            ("audit_channel_id", channel_id),
+            ("registration_panel_channel_id", channel_id),
+            ("registration_support_channel_id", ""),
+            ("registration_onboarding_category_id", category_id),
+            ("registration_bypass_role_ids", [role_id]),
+            ("ticket_active_category_id", category_id),
+            ("ticket_archive_category_id", archive_category_id),
+            ("ticket_responsible_role_id", role_id),
+            ("ticket_transcript_channel_id", channel_id),
+            ("ticket_bot_role_id", bot_role_id),
+        ):
+            connection.execute(
+                """
+                INSERT INTO guild_settings(
+                    guild_id, setting_key, value_json, updated_at, updated_by
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(guild_id, setting_key) DO UPDATE SET
+                    value_json=excluded.value_json,
+                    updated_at=excluded.updated_at,
+                    updated_by=excluded.updated_by
+                """,
+                (GUILD_ID, key, json.dumps(value), now, ADMIN_DISCORD_ID),
+            )
+
+    headers = _headers(ADMIN_DISCORD_ID)
+    settings_response = client.get("/v1/settings", headers=headers)
+    registration_response = client.get("/v1/registration-gate", headers=headers)
+    tickets_response = client.get("/v1/tickets/operations", headers=headers)
+    mappings_response = client.get("/v1/discord/role-mappings", headers=headers)
+
+    for response in (
+        settings_response,
+        registration_response,
+        tickets_response,
+        mappings_response,
+    ):
+        assert response.status_code == 200, response.text
+
+    settings_payload = settings_response.json()
+    general = {row["setting_key"]: row["value"] for row in settings_payload["general"]}
+    assert general["audit_channel_id"] == str(channel_id)
+    assert next(
+        row["resource_id"]
+        for row in settings_payload["discord_resources"]
+        if row["name"] == "Canal QA"
+    ) == str(channel_id)
+
+    registration_payload = registration_response.json()
+    assert registration_payload["configuration"]["registration_panel_channel_id"] == str(
+        channel_id
+    )
+    assert registration_payload["configuration"]["registration_support_channel_id"] == ""
+    assert registration_payload["configuration"]["registration_bypass_role_ids"] == [
+        str(role_id)
+    ]
+    assert next(
+        row["resource_id"]
+        for row in registration_payload["resources"]["roles"]
+        if row["name"] == "Responsavel QA"
+    ) == str(role_id)
+
+    tickets_payload = tickets_response.json()
+    assert tickets_payload["configuration"]["ticket_active_category_id"] == str(category_id)
+    assert next(
+        row["resource_id"]
+        for row in tickets_payload["resources"]["channels"]
+        if row["name"] == "Canal QA"
+    ) == str(channel_id)
+
+    mappings_payload = mappings_response.json()
+    assert next(
+        row["resource_id"]
+        for row in mappings_payload["roles"]
+        if row["name"] == "Responsavel QA"
+    ) == str(role_id)
+
+
 def test_admin_configures_calls_and_rbac_by_registry_id(api_client) -> None:
     client, database_path, _ = api_client
     headers = _headers(ADMIN_DISCORD_ID)
@@ -1327,6 +1445,67 @@ def test_candidate_cannot_read_another_candidate_and_instructor_cannot_approve(
     )
     assert visible.status_code == 200
     assert approve.status_code == 403
+
+
+def test_candidate_can_reopen_last_answer_only_through_owned_application(api_client) -> None:
+    client, database_path, _ = api_client
+    headers = _headers(CANDIDATE_DISCORD_ID + 79)
+    started = client.post(
+        "/v1/recruitment/applications/start",
+        headers=headers,
+        json={
+            "candidate_nick": "Candidato_Retorno",
+            "bgr_id": "5579",
+            "age": 20,
+            "consent_accepted": True,
+            "idempotency_key": "candidate-api-back-navigation-key",
+        },
+    ).json()
+    next_path = f"/v1/recruitment/applications/{started['id']}/next-question"
+    ready = client.get(next_path, headers=headers).json()
+    with sqlite3.connect(database_path) as connection:
+        snapshot = json.loads(
+            connection.execute(
+                "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
+                (ready["id"],),
+            ).fetchone()[0]
+        )
+        snapshot.update(allow_back=1, timer_enabled=0, min_length=20)
+        connection.execute(
+            "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
+            (json.dumps(snapshot), ready["id"]),
+        )
+        connection.commit()
+    question_path = (
+        f"/v1/recruitment/applications/{started['id']}/questions/{ready['id']}"
+    )
+    active = client.post(f"{question_path}/start", headers=headers).json()
+    submitted = client.post(
+        f"{question_path}/submit",
+        headers=headers,
+        json={
+            "answer": "Resposta completa preservada para correção autorizada.",
+            "question_token": active["question_token"],
+        },
+    )
+    assert submitted.status_code == 200, submitted.text
+    waiting = client.get(next_path, headers=headers)
+    assert waiting.status_code == 200
+    assert waiting.json()["can_go_back"] is True
+
+    denied = client.post(
+        f"/v1/recruitment/applications/{started['id']}/previous-question",
+        headers=_headers(CANDIDATE_DISCORD_ID + 80),
+    )
+    reopened = client.post(
+        f"/v1/recruitment/applications/{started['id']}/previous-question",
+        headers=headers,
+    )
+    assert denied.status_code == 404
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["status"] == "ACTIVE"
+    assert reopened.json()["id"] == ready["id"]
+    assert reopened.json()["draft"].startswith("Resposta completa")
 
 
 def test_candidate_review_endpoint_is_owned_and_requires_completed_questions(api_client) -> None:
@@ -1844,7 +2023,7 @@ def test_discord_mapping_and_reconciliation_endpoints_are_audited(
     listing = client.get("/v1/discord/role-mappings", headers=admin_headers)
     assert listing.status_code == 200
     assert any(
-        row["discord_role_id"] == 9201 and row["mapping_type"] == "ACCESS"
+        row["discord_role_id"] == "9201" and row["mapping_type"] == "ACCESS"
         for row in listing.json()["mappings"]
     )
 

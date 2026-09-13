@@ -5,6 +5,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { RecruitmentProgress } from "@/components/recruitment-progress";
+import { RecruitmentLoadFailure } from "@/components/recruitment-load-failure";
 import { recruitmentCandidateFetch } from "@/lib/api";
 import { getRecruitmentCandidateIdentity } from "@/lib/identity";
 
@@ -24,18 +25,23 @@ type ApplicationState = {
 export default async function RecruitmentSubmittedPage() {
   const identity = await getRecruitmentCandidateIdentity();
   if (!identity) redirect("/recrutamento");
-  const data = await recruitmentCandidateFetch<ApplicationState | null>(
-    "/v1/me/recruitment/application",
-    {},
-    { preferGuest: true },
-  );
+  let data: ApplicationState | null;
+  try {
+    data = await recruitmentCandidateFetch<ApplicationState | null>(
+      "/v1/me/recruitment/application",
+      {},
+      { preferGuest: true },
+    );
+  } catch (error) {
+    return <RecruitmentLoadFailure error={error} retryHref="/recrutamento/enviado" />;
+  }
   if (!data) redirect("/recrutamento");
   if (data.application.status === "DRAFT") redirect("/recrutamento/revisao");
 
   return (
     <main className="assessment-shell submission-shell">
       <header className="assessment-header">
-        <Link href="/recrutamento"><span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-emblem.png" width={38} /></span><div><strong>CANDIDATURA ENVIADA</strong><small>CHOQUE BGR • PROTOCOLO REGISTRADO</small></div></Link>
+        <Link href="/recrutamento"><span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-command-shield.png" width={38} /></span><div><strong>CANDIDATURA ENVIADA</strong><small>CHOQUE BGR • PROTOCOLO REGISTRADO</small></div></Link>
         <Link href="/recrutamento">Início</Link>
       </header>
       <div className="submission-stage">

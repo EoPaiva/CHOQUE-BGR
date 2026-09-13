@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { CommandCenterApiError, recruitmentAdminFetch as requestCommandCenter } from "@/lib/api";
+import { discordSnowflakeSchema, optionalDiscordSnowflakeSchema } from "@/lib/snowflake";
 
 function returnPathFor(path: string): string {
   const application = path.match(/^\/v1\/admin\/recruitment\/applications\/(\d+)/);
@@ -102,7 +103,7 @@ export async function changeRecruitmentAssignment(formData: FormData) {
 }
 
 const identityLinkSchema = versioned.extend({
-  discordId: z.string().trim().regex(/^\d{15,22}$/),
+  discordId: discordSnowflakeSchema,
   discordUsername: z.string().trim().max(100).optional(),
 });
 
@@ -112,7 +113,7 @@ export async function linkRecruitmentIdentity(formData: FormData) {
     method: "POST",
     body: JSON.stringify({
       expected_version: input.expectedVersion,
-      discord_id: Number(input.discordId),
+      discord_id: input.discordId,
       discord_username: input.discordUsername || null,
     }),
   });
@@ -418,8 +419,8 @@ export async function updateRecruitmentCampaign(formData: FormData) {
       minimum_age: input.minimumAge,
       maximum_applications: input.maximumApplications ? Number(input.maximumApplications) : null,
       initial_rank_id: input.initialRankId ? Number(input.initialRankId) : null,
-      candidate_role_id: input.candidateRoleId ? Number(input.candidateRoleId) : null,
-      interview_channel_id: input.interviewChannelId ? Number(input.interviewChannelId) : null,
+      candidate_role_id: input.candidateRoleId ? discordSnowflakeSchema.parse(input.candidateRoleId) : null,
+      interview_channel_id: input.interviewChannelId ? discordSnowflakeSchema.parse(input.interviewChannelId) : null,
       passing_score: input.passingScore,
       group_minimums: groupMinimums,
     }),
@@ -581,7 +582,7 @@ export async function updateRecruitmentInterviewQuestion(formData: FormData) {
 }
 
 const blockSchema = z.object({
-  discordId: z.string().optional(),
+  discordId: optionalDiscordSnowflakeSchema,
   bgrId: z.string().trim().max(40).optional(),
   reason: z.string().trim().min(3).max(2000),
 });
@@ -591,7 +592,7 @@ export async function createRecruitmentBlock(formData: FormData) {
   await commandCenterFetch("/v1/admin/recruitment/blocks", {
     method: "POST",
     body: JSON.stringify({
-      discord_id: input.discordId ? Number(input.discordId) : null,
+      discord_id: input.discordId || null,
       bgr_id: input.bgrId || null,
       reason: input.reason,
     }),

@@ -30,12 +30,12 @@ vi.mock("@/lib/api", () => ({
   recruitmentCandidateFetch: mocks.candidateFetch,
 }));
 vi.mock("@/lib/identity", () => ({
-  getDiscordSessionIdentity: mocks.sessionIdentity,
   getRecruitmentGuestIdentity: mocks.guestIdentity,
+  getRecruitmentDiscordSessionIdentity: mocks.sessionIdentity,
   setRecruitmentGuestIdentity: mocks.setGuestIdentity,
 }));
 
-import { startRecruitmentApplication } from "./actions";
+import { reopenPreviousRecruitmentQuestion, startRecruitmentApplication } from "./actions";
 
 function validFormData() {
   const formData = new FormData();
@@ -174,12 +174,49 @@ describe("candidate recruitment start", () => {
     expect(mocks.redirect).toHaveBeenCalledTimes(1);
   });
 
-  it("does not hide unexpected API failures", async () => {
+  it("returns unexpected API failures to the form with a support reference", async () => {
     mocks.candidateFetch.mockRejectedValue(
       new mocks.ApiError("Falha da API", 500, "corr-2"),
     );
 
-    await expect(startRecruitmentApplication(validFormData())).rejects.toThrow("Falha da API");
-    expect(mocks.redirect).not.toHaveBeenCalled();
+    await expect(startRecruitmentApplication(validFormData())).rejects.toThrow(
+      "REDIRECT:/recrutamento?notice=start-failed&reference=corr-2#candidatura",
+    );
+    expect(mocks.redirect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("candidate question navigation", () => {
+  beforeEach(() => {
+    mocks.candidateFetch.mockReset();
+    mocks.revalidatePath.mockClear();
+  });
+
+  it("reopens the previous question through the owned candidate session", async () => {
+    mocks.candidateFetch.mockResolvedValue({
+      complete: false,
+      id: 31,
+      status: "ACTIVE",
+      question: { id: 31 },
+    });
+
+    const result = await reopenPreviousRecruitmentQuestion(5);
+
+    expect(result).toMatchObject({ ok: true, data: { id: 31, status: "ACTIVE" } });
+    expect(mocks.candidateFetch).toHaveBeenCalledWith(
+      "/v1/recruitment/applications/5/previous-question",
+      { method: "POST" },
+      { preferGuest: true },
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/recrutamento/avaliacao");
+  });
+
+  it("keeps a denied return inside the assessment instead of throwing", async () => {
+    mocks.candidateFetch.mockRejectedValue(new Error("A questão não permite voltar."));
+
+    await expect(reopenPreviousRecruitmentQuestion(5)).resolves.toEqual({
+      ok: false,
+      error: "A questão não permite voltar.",
+    });
   });
 });

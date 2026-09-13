@@ -38,7 +38,7 @@ export const metadata: Metadata = {
     siteName: "CHOQUE - BGR",
     title: "CHOQUE - BGR | Centro de Comando",
     description: "Portal oficial de recrutamento, formação e gestão operacional.",
-    images: [{ url: "/choque-emblem.png", width: 768, height: 768, alt: "Brasão oficial CHOQUE BGR" }],
+    images: [{ url: "/choque-command-shield.png", width: 1254, height: 1254, alt: "Brasão oficial do Comando de Policiamento de Choque" }],
   },
 };
 

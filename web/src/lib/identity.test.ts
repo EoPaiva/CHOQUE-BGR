@@ -9,11 +9,18 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
+vi.mock("@/lib/recruitment-guild", () => ({
+  getRecruitmentGuildId: vi.fn(async () => "1541908574463070311"),
+}));
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: mocks.cookieGet, set: mocks.cookieSet })),
 }));
 
-import { getRecruitmentCandidateIdentity, getRecruitmentGuestIdentity } from "./identity";
+import {
+  getRecruitmentCandidateIdentity,
+  getRecruitmentDiscordSessionIdentity,
+  getRecruitmentGuestIdentity,
+} from "./identity";
 
 const secret = "identity-test-secret-with-at-least-32-characters";
 
@@ -96,5 +103,38 @@ describe("recruitment guest identity", () => {
       guildVerified: false,
     });
     expect(mocks.auth).not.toHaveBeenCalled();
+  });
+
+  it("checks OAuth membership against the recruitment guild instead of the main guild", async () => {
+    mocks.cookieGet.mockReturnValue(undefined);
+    mocks.auth.mockResolvedValue({
+      user: {
+        discordId: "222222222222222222",
+        sessionIssuedAt: Math.floor(Date.now() / 1000),
+        guildVerified: true,
+        guildIds: ["1146622062895579186"],
+        name: "Conta Discord",
+        image: null,
+      },
+    });
+
+    await expect(getRecruitmentDiscordSessionIdentity()).resolves.toMatchObject({
+      discordId: "222222222222222222",
+      guildVerified: false,
+    });
+
+    mocks.auth.mockResolvedValue({
+      user: {
+        discordId: "222222222222222222",
+        sessionIssuedAt: Math.floor(Date.now() / 1000),
+        guildVerified: false,
+        guildIds: ["1541908574463070311"],
+        name: "Conta Discord",
+        image: null,
+      },
+    });
+    await expect(getRecruitmentDiscordSessionIdentity()).resolves.toMatchObject({
+      guildVerified: true,
+    });
   });
 });

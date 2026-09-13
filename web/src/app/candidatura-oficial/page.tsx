@@ -85,7 +85,20 @@ function applicationStatus(status: string) {
   return values[status] ?? label(status);
 }
 
-export default async function OfficerApplicationPage() {
+export default async function OfficerApplicationPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ notice?: string; reference?: string }>;
+} = {}) {
+  const query = searchParams ? await searchParams : {};
+  const notices: Record<string, string> = {
+    "draft-saved": "Rascunho salvo com segurança.",
+    submitted: "Candidatura enviada para análise humana.",
+    "invalid-form": "O formulário contém dados inválidos. Revise os campos e tente novamente.",
+    "start-failed": "Não foi possível iniciar a candidatura agora.",
+    "save-failed": "Não foi possível salvar o rascunho agora.",
+    "submit-failed": "Não foi possível enviar a candidatura agora.",
+  };
   if (!(await getDiscordIdentity())) {
     redirect(buildLoginUrl("/candidatura-oficial", process.env.AUTH_URL));
   }
@@ -116,7 +129,7 @@ export default async function OfficerApplicationPage() {
 
   return <main className="recruitment-shell officer-application-shell">
     <header className="recruitment-masthead">
-      <Link className="recruitment-brand" href="/"><span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-emblem.png" width={38} /></span><div><strong>CHOQUE BGR</strong><small>CARREIRA E OFICIALATO</small></div></Link>
+      <Link className="recruitment-brand" href="/"><span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-command-shield.png" width={38} /></span><div><strong>CHOQUE BGR</strong><small>CARREIRA E OFICIALATO</small></div></Link>
       <nav><Link href="/profile">Minha identidade</Link></nav>
     </header>
     <section className="enlistment-hero officer-application-hero">
@@ -140,6 +153,10 @@ export default async function OfficerApplicationPage() {
     </section>
 
     <section className="recruitment-intake">
+      {query.notice && notices[query.notice] ? <p className="candidate-notice" role="status">
+        {notices[query.notice]}
+        {query.reference ? <> Referência: <code>{query.reference}</code>.</> : null}
+      </p> : null}
       {!application && eligibility.eligible ? <div className="candidate-login">
         <ShieldCheck size={28} />
         <div><h2>Você pode iniciar</h2><p>O rascunho fica salvo e pode ser continuado depois.</p></div>

@@ -511,6 +511,212 @@ async def test_question_is_hidden_until_idempotent_server_start(recruitment_bund
 
 
 @pytest.mark.asyncio
+async def test_candidate_can_reopen_last_answer_when_snapshot_allows_back(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service)
+    ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assigned = await database.fetchone(
+        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
+        (ready["id"],),
+    )
+    snapshot = json.loads(assigned["question_snapshot_json"])
+    snapshot["allow_back"] = 1
+    snapshot["timer_enabled"] = 0
+    snapshot["min_length"] = 20
+    await database.execute(
+        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
+        (json.dumps(snapshot), ready["id"]),
+    )
+    started = await service.start_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(ready["id"])
+    )
+    await service.save_answer(
+        GUILD_ID,
+        CANDIDATE_ID,
+        int(application["id"]),
+        int(ready["id"]),
+        answer=(
+            "Resposta completa que permanece como rascunho durante a correção "
+            "autorizada pelo formulário."
+        ),
+        question_token=str(started["question_token"]),
+        submit=True,
+    )
+
+    waiting = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assert waiting["status"] == "NOT_STARTED"
+    assert waiting["can_go_back"] is True
+
+    reopened = await service.previous_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"])
+    )
+    stored = await database.fetchone(
+        "SELECT status, started_at, expires_at, draft_answer_json, final_answer_json "
+        "FROM recruitment_application_questions WHERE id=?",
+        (ready["id"],),
+    )
+    assert reopened["id"] == ready["id"]
+    assert reopened["status"] == "ACTIVE"
+    assert reopened["draft"].startswith("Resposta completa")
+    assert stored["status"] == "ACTIVE"
+    assert stored["started_at"] == started["started_at"]
+    assert stored["expires_at"] == started["expires_at"]
+    assert stored["draft_answer_json"] is not None
+    assert stored["final_answer_json"] is None
+
+
+@pytest.mark.asyncio
+async def test_reopening_an_answer_restores_later_skipped_questions_for_reevaluation(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service)
+    first = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assigned = await database.fetchone(
+        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
+        (first["id"],),
+    )
+    snapshot = json.loads(assigned["question_snapshot_json"])
+    snapshot.update(allow_back=1, timer_enabled=0, min_length=20)
+    await database.execute(
+        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
+        (json.dumps(snapshot), first["id"]),
+    )
+    started = await service.start_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(first["id"])
+    )
+    await service.save_answer(
+        GUILD_ID,
+        CANDIDATE_ID,
+        int(application["id"]),
+        int(first["id"]),
+        answer="Resposta que poderá alterar a elegibilidade das questões seguintes.",
+        question_token=str(started["question_token"]),
+        submit=True,
+    )
+    await database.execute(
+        "UPDATE recruitment_application_questions SET status='SKIPPED' "
+        "WHERE application_id=? AND ordinal>?",
+        (application["id"], first["ordinal"]),
+    )
+
+    reopened = await service.previous_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"])
+    )
+    restored = await database.fetchone(
+        "SELECT COUNT(*) AS total FROM recruitment_application_questions "
+        "WHERE application_id=? AND ordinal>? AND status='NOT_STARTED'",
+        (application["id"], first["ordinal"]),
+    )
+
+    assert reopened["id"] == first["id"]
+    assert restored["total"] == sum(group[3] for group in GROUPS) - 1
+
+
+@pytest.mark.asyncio
+async def test_candidate_cannot_reopen_when_back_is_forbidden_or_question_is_active(
+    recruitment_bundle,
+) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service)
+    first = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assigned = await database.fetchone(
+        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
+        (first["id"],),
+    )
+    snapshot = json.loads(assigned["question_snapshot_json"])
+    snapshot["min_length"] = 20
+    await database.execute(
+        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
+        (json.dumps(snapshot), first["id"]),
+    )
+    started = await service.start_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(first["id"])
+    )
+    await service.save_answer(
+        GUILD_ID,
+        CANDIDATE_ID,
+        int(application["id"]),
+        int(first["id"]),
+        answer=(
+            "Resposta completa para comprovar que a configuração desta questão "
+            "não autoriza retorno."
+        ),
+        question_token=str(started["question_token"]),
+        submit=True,
+    )
+    waiting = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assert waiting["can_go_back"] is False
+    assert "não permite" in str(waiting["back_reason"])
+    with pytest.raises(ConflictError, match="não permite"):
+        await service.previous_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+
+    assigned = await database.fetchone(
+        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
+        (first["id"],),
+    )
+    snapshot = json.loads(assigned["question_snapshot_json"])
+    snapshot["allow_back"] = 1
+    await database.execute(
+        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
+        (json.dumps(snapshot), first["id"]),
+    )
+    await service.start_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(waiting["id"])
+    )
+    with pytest.raises(ConflictError, match="questão atual"):
+        await service.previous_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+
+
+@pytest.mark.asyncio
+async def test_candidate_cannot_reopen_an_expired_question(recruitment_bundle) -> None:
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    clock = recruitment_bundle["clock"]
+    application = await _start(service)
+    ready = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assigned = await database.fetchone(
+        "SELECT question_snapshot_json FROM recruitment_application_questions WHERE id=?",
+        (ready["id"],),
+    )
+    snapshot = json.loads(assigned["question_snapshot_json"])
+    snapshot.update(
+        allow_back=1,
+        timer_enabled=1,
+        fixed_time_seconds=30,
+        timer_mode="FIXED",
+        min_length=20,
+    )
+    await database.execute(
+        "UPDATE recruitment_application_questions SET question_snapshot_json=? WHERE id=?",
+        (json.dumps(snapshot), ready["id"]),
+    )
+    started = await service.start_question(
+        GUILD_ID, CANDIDATE_ID, int(application["id"]), int(ready["id"])
+    )
+    clock.value = int(started["expires_at"]) + 5_001
+    await service.save_answer(
+        GUILD_ID,
+        CANDIDATE_ID,
+        int(application["id"]),
+        int(ready["id"]),
+        answer="Resposta preservada depois do encerramento do tempo disponível.",
+        question_token=str(started["question_token"]),
+        submit=True,
+    )
+    waiting = await service.next_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+    assert waiting["can_go_back"] is False
+    assert "tempo" in str(waiting["back_reason"]).lower()
+    with pytest.raises(ConflictError, match="tempo"):
+        await service.previous_question(GUILD_ID, CANDIDATE_ID, int(application["id"]))
+
+
+@pytest.mark.asyncio
 async def test_autosave_does_not_reset_timer_and_tampered_token_is_rejected(
     recruitment_bundle,
 ) -> None:

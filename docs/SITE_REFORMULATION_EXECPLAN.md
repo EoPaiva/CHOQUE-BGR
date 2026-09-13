@@ -6,9 +6,10 @@
 
 **Fonte operacional:** este plano, `docs/SITE_REFORMULATION_HANDOFF.md`, `SESSION_HANDOFF.md` e o
 estado real do Git.
-**Destino Git canônico:** `private/main` (`EoPaiva/CHOQUE-BGR`). O remoto público `origin`
-(`EoPaiva/BotDiscordOasisCustom`) não recebe estes cortes sem uma ordem explícita que reverta esta
-decisão.
+**Destino Git de desenvolvimento:** `private/Desenvolvimento` (`EoPaiva/CHOQUE-BGR`). A branch
+`main` é protegida e só recebe promoção após gates e autorização explícita. O remoto público
+`origin` (`EoPaiva/BotDiscordOasisCustom`) não recebe estes cortes sem uma ordem explícita que
+reverta esta decisão.
 
 ## Objetivo
 
@@ -54,7 +55,7 @@ contexto atingir aproximadamente 10% restante:
 4. reservar a faixa entre aproximadamente 10% e 5% somente para gates, revisão, reconciliação
    remota, correções do checkpoint, commit e push;
 5. fazer commit atômico somente do bloco íntegro;
-6. fazer push para `private/main` e confirmar o SHA remoto;
+6. fazer push para `private/Desenvolvimento` e confirmar o SHA remoto;
 7. nunca enviar código quebrado ou parcialmente implementado apenas para transportar trabalho;
 8. se houver trabalho parcial inevitável, preservá-lo em branch `codex/*` e descrevê-lo no handoff,
    sem promovê-lo à produção.
@@ -110,7 +111,7 @@ P0 identidade OAuth comprovada
 - [x] Preservar candidatura ativa somente quando a sessão ou o cookie assinado corresponder ao
   dono técnico da ficha.
 - [x] Impedir que a identidade guest seja promovida a membro Discord durante a aprovação.
-- [ ] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
+- [x] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
 - [ ] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
 - [ ] Revisão de segurança independente antes do merge.
 
@@ -120,17 +121,17 @@ P0 identidade OAuth comprovada
   possam divergir da campanha.
 - [x] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
 - [x] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
-- [ ] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
-- [ ] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
+- [x] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
+- [x] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
   desabilitada com explicação nos demais casos.
-- [ ] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
+- [x] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
   houver alteração não confirmada.
 - [x] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
   domínio permitir.
 - [x] Confirmação final separada com resumo, voltar e envio irreversível.
 - [x] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
 - [ ] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
-- [ ] Erros inline orientados a ação e skeletons específicos de cada rota.
+- [x] Erros inline orientados a ação e skeletons identificados por etapa, sem presumir sucesso.
 - [ ] Matriz 320/390/768/1024/1440/ultrawide, 125% zoom, teclado e leitor de tela.
 
 ### P2 — design system executável e regressão visual real
@@ -197,10 +198,30 @@ P0 identidade OAuth comprovada
   aplicável, auditoria de dependências, scanner de segredos e `git diff --check`.
 - [ ] QA independente de fluxos, acessibilidade, compatibilidade, segurança e performance.
 - [ ] Review independente por corte crítico; achados corrigidos e revalidados.
-- [ ] Push apenas para `private/main`; confirmar que `origin/main` não mudou.
+- [ ] Push de desenvolvimento apenas para `private/Desenvolvimento`; confirmar que `origin/main`
+  não mudou. Promoção para `main` exige autorização explícita.
 - [ ] Confirmar deploy Vercel pelo SHA, HTTP/CSP/logs e páginas públicas.
 - [ ] Confirmar runtime Discloud separado, migration/health/Gateway quando o backend mudar.
 - [ ] Registrar smokes humanos pendentes sem chamá-los de concluídos.
+
+### Evidência local do corte P1 de resiliência e navegação — 2026-09-13
+
+- O retorno de questão respeita `allow_back`, posse, estado e vencimento no serviço canônico; ao
+  reabrir, preserva o cronômetro original e o rascunho, invalida o token anterior e não permite duas
+  questões ativas.
+- A identidade OAuth do recrutamento verifica a guild REC configurada e retém apenas os IDs das
+  guilds relevantes; presença apenas no servidor principal não prova ingresso no REC.
+- Cada etapa pública possui loading nomeado e progresso coerente. O ícone decorativo do loading não
+  usa `next/image`, evitando o chunk sem nonce que a matriz reproduziu e que a CSP bloqueava.
+- A matriz automatizada cobre 320, 390, 768, 1024, 1440 e 1920 px nas superfícies públicas, sem
+  overflow, controles sem nome, heading inválido, erro de console, erro de página ou request real
+  falho. Axe WCAG 2 A/AA e navegação por teclado também passaram.
+- Evidência fresca: 1.025 testes Python passaram e 1 foi pulado; 167 testes Web e 23 E2E passaram,
+  com 9 skips intencionais porque os 3 gates da matriz rodam uma única vez no Chromium. Ruff,
+  compileall, `main.py --check`, ESLint, typecheck, build, auditoria npm e `git diff --check`
+  passaram.
+- Não houve deploy, restart, migration ou alteração no Discord. Zoom 125%, leitor de tela manual,
+  autenticação visual administrativa e baselines continuam pendentes para o próximo corte.
 
 ## Sequência de commits prevista
 
@@ -234,9 +255,23 @@ P0 identidade OAuth comprovada
   etapas implementados e validados localmente em Chromium/Firefox, desktop/mobile.
 - [x] Segundo corte P1: revisão read-only, confirmação explícita e tela de envio separada, com
   endpoint candidato limitado à ficha própria e sem critérios internos de avaliação.
+- [x] Terceiro corte P1 local: CSP estrita ajustada pelos hashes exatos emitidos pelo `next/image`,
+  snowflakes preservados como strings na fronteira do navegador, autosave recuperável e falhas de
+  carregamento/ações públicas contidas na própria jornada com referência de suporte.
+- [x] Identidade visual visível atualizada para o escudo dourado fornecido, preservando o favicon
+  leve anterior e sem introduzir recurso remoto.
+- [x] Quarto corte P1 local: retorno à última resposta implementado com posse server-side,
+  `allow_back` do snapshot, token renovado, rascunho preservado, tempo original sem reinício,
+  bloqueio de questão expirada/ativa e reavaliação segura das condicionais ainda não iniciadas.
+- [x] A sessão OAuth agora conserva somente os IDs dos servidores operacionais relevantes e a
+  evidência de ingresso é calculada contra o servidor REC configurado, sem reutilizar por engano
+  o booleano do servidor principal.
 
 ## Próxima ação exata
 
-Próximo: endurecer autosave/retomada, implementar navegação anterior conforme `allow_back` e
-concluir a revisão de segurança da posse guest. Smoke humano do fluxo público sem sessão continua
-obrigatório antes de marcar qualquer rollout como encerrado.
+Próximo: criar estados de carregamento específicos para a jornada pública e ampliar a matriz de
+regressão para 320/390/768/1024/1440 e ultrawide, incluindo teclado, contraste, overflow e falhas
+de API por etapa. A retomada entre dispositivos via OAuth e a revisão independente de segurança
+continuam pendentes. Smoke humano do fluxo público sem sessão continua obrigatório antes de marcar
+qualquer rollout como encerrado. Este corte permanece apenas local até autorização explícita de
+publicação.

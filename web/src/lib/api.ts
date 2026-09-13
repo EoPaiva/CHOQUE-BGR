@@ -7,6 +7,7 @@ import {
   type CandidateIdentity,
   getDiscordSessionIdentity,
   getRecruitmentCandidateIdentity,
+  getRecruitmentDiscordSessionIdentity,
   getRecruitmentGuestIdentity,
 } from "@/lib/identity";
 import { getRecruitmentGuildId } from "@/lib/recruitment-guild";
@@ -249,7 +250,7 @@ export async function recruitmentCandidateFetch<T>(
 ): Promise<T> {
   const identity = options.identity ?? (
     options.preferGuest
-      ? (await getRecruitmentGuestIdentity()) ?? await getDiscordSessionIdentity()
+      ? (await getRecruitmentGuestIdentity()) ?? await getRecruitmentDiscordSessionIdentity()
       : await getRecruitmentCandidateIdentity()
   );
   if (!identity) {

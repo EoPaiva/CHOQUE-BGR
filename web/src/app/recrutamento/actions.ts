@@ -8,8 +8,8 @@ import { z } from "zod";
 
 import { CommandCenterApiError, recruitmentCandidateFetch } from "@/lib/api";
 import {
-  getDiscordSessionIdentity,
   getRecruitmentGuestIdentity,
+  getRecruitmentDiscordSessionIdentity,
   setRecruitmentGuestIdentity,
 } from "@/lib/identity";
 
@@ -22,9 +22,11 @@ const startSchema = z.object({
 });
 
 export async function startRecruitmentApplication(formData: FormData) {
-  const input = startSchema.parse(Object.fromEntries(formData));
+  const parsed = startSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/recrutamento?notice=invalid-form#candidatura");
+  const input = parsed.data;
   const guestIdentity = await getRecruitmentGuestIdentity();
-  const sessionIdentity = guestIdentity ? null : await getDiscordSessionIdentity();
+  const sessionIdentity = guestIdentity ? null : await getRecruitmentDiscordSessionIdentity();
   const candidateIdentity = guestIdentity
     ?? sessionIdentity
     ?? await setRecruitmentGuestIdentity();
@@ -53,6 +55,9 @@ export async function startRecruitmentApplication(formData: FormData) {
       // canônica (candidatura ativa, cooldown ou bloqueio) sem derrubar o React.
       redirect("/recrutamento");
     }
+    if (error instanceof CommandCenterApiError) {
+      redirect(`/recrutamento?notice=start-failed&reference=${encodeURIComponent(error.correlationId)}#candidatura`);
+    }
     throw error;
   }
   redirect("/recrutamento/requisitos");
@@ -77,6 +82,20 @@ export type CandidateQuestionPayload = {
   expires_at: number | null;
   draft: unknown;
   question_token: string;
+};
+
+export type CandidateQuestionState = Partial<CandidateQuestionPayload> & {
+  complete: boolean;
+  id?: number;
+  ordinal?: number;
+  total?: number;
+  status?: string;
+  security_level?: string;
+  time_seconds?: number;
+  application_version?: number;
+  has_previous?: boolean;
+  can_go_back?: boolean;
+  back_reason?: string | null;
 };
 
 export async function startRecruitmentQuestion(
@@ -167,15 +186,45 @@ const withdrawSchema = z.object({
 });
 
 export async function withdrawRecruitmentApplication(formData: FormData) {
-  const input = withdrawSchema.parse(Object.fromEntries(formData));
-  await recruitmentCandidateFetch(
-    `/v1/recruitment/applications/${input.applicationId}/withdraw`,
-    {
-      method: "POST",
-      body: JSON.stringify({ expected_version: input.expectedVersion }),
-    },
-    { preferGuest: true },
-  );
+  const parsed = withdrawSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/minha-candidatura?notice=withdraw-confirmation");
+  const input = parsed.data;
+  try {
+    await recruitmentCandidateFetch(
+      `/v1/recruitment/applications/${input.applicationId}/withdraw`,
+      {
+        method: "POST",
+        body: JSON.stringify({ expected_version: input.expectedVersion }),
+      },
+      { preferGuest: true },
+    );
+  } catch (error) {
+    if (error instanceof CommandCenterApiError) {
+      redirect(`/minha-candidatura?notice=withdraw-failed&reference=${encodeURIComponent(error.correlationId)}`);
+    }
+    throw error;
+  }
   revalidatePath("/minha-candidatura");
   revalidatePath("/recrutamento");
+  redirect("/minha-candidatura?notice=withdrawn");
+}
+
+export async function reopenPreviousRecruitmentQuestion(
+  applicationId: number,
+): Promise<{ ok: true; data: CandidateQuestionState } | { ok: false; error: string }> {
+  try {
+    const data = await recruitmentCandidateFetch<CandidateQuestionState>(
+      `/v1/recruitment/applications/${applicationId}/previous-question`,
+      { method: "POST" },
+      { preferGuest: true },
+    );
+    revalidatePath("/recrutamento/avaliacao");
+    revalidatePath("/recrutamento/revisao");
+    return { ok: true, data };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Falha ao reabrir a questão anterior.",
+    };
+  }
 }

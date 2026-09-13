@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { recruitmentCandidateFetch } from "@/lib/api";
 import { getRecruitmentCandidateIdentity } from "@/lib/identity";
+import { RecruitmentLoadFailure } from "@/components/recruitment-load-failure";
 
 import { withdrawRecruitmentApplication } from "../recrutamento/actions";
 
@@ -44,19 +45,36 @@ function journeyIndex(status: string): number {
   return 0;
 }
 
-export default async function MyRecruitmentApplicationPage() {
+const applicationNotices: Record<string, string> = {
+  "withdraw-confirmation": "Digite RETIRAR exatamente como solicitado para confirmar.",
+  "withdraw-failed": "Não foi possível retirar a candidatura agora. O registro permanece inalterado.",
+  withdrawn: "Candidatura retirada com sucesso.",
+};
+
+export default async function MyRecruitmentApplicationPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ notice?: string; reference?: string }>;
+} = {}) {
+  const query = searchParams ? await searchParams : {};
   const identity = await getRecruitmentCandidateIdentity();
-  const data = identity
-    ? await recruitmentCandidateFetch<ApplicationState | null>("/v1/me/recruitment/application", {}, { preferGuest: true })
-    : null;
+  let data: ApplicationState | null = null;
+  if (identity) {
+    try {
+      data = await recruitmentCandidateFetch<ApplicationState | null>("/v1/me/recruitment/application", {}, { preferGuest: true });
+    } catch (error) {
+      return <RecruitmentLoadFailure error={error} retryHref="/minha-candidatura" title="Não foi possível carregar sua candidatura" />;
+    }
+  }
   const status = data ? String(data.application.status) : "";
   const activeJourneyIndex = journeyIndex(status);
   return (
     <main className="recruitment-shell recruitment-redesign">
-      <header className="recruitment-masthead"><Link className="recruitment-brand" href="/recrutamento"><span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-emblem.png" width={38} /></span><div><strong>CHOQUE BGR</strong><small>ACOMPANHAMENTO</small></div></Link><nav><Link href="/recrutamento"><ArrowLeft size={14} /> Voltar ao alistamento</Link></nav></header>
+      <header className="recruitment-masthead"><Link className="recruitment-brand" href="/recrutamento"><span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-command-shield.png" width={38} /></span><div><strong>CHOQUE BGR</strong><small>ACOMPANHAMENTO</small></div></Link><nav><Link href="/recrutamento"><ArrowLeft size={14} /> Voltar ao alistamento</Link></nav></header>
       <section className="candidate-status-page">
         <span className="eyebrow">CONSULTA INDIVIDUAL / ACESSO PROTEGIDO</span>
         <h1>Minha candidatura</h1>
+        {query.notice && applicationNotices[query.notice] && <p className="candidate-notice" role="status">{applicationNotices[query.notice]}{query.reference ? <> Referência: <code>{query.reference}</code>.</> : null}</p>}
         {!identity ? <div className="candidate-login"><h3>Identificação necessária</h3><p>Inicie pelo portal de alistamento para criar seu acesso protegido.</p><Link className="button button-primary" href="/recrutamento">Iniciar identificação</Link></div> : !data ? <div className="candidate-blocked"><strong>Nenhuma candidatura localizada</strong><p>Quando um processo estiver aberto, inicie pelo portal de alistamento.</p><Link className="text-link" href="/recrutamento">Acessar alistamento</Link></div> : <>
           <div className="candidate-status-strip"><div><span>PROTOCOLO</span><strong>{String(data.application.protocol)}</strong></div><div><span>STATUS</span><strong>{publicStatusLabels[status] ?? status}</strong></div><div><span>ETAPA</span><strong>{String(data.application.stage)}</strong></div><div><span>PROGRESSO</span><strong>{data.progress.completed ?? 0} / {data.progress.total ?? 0}</strong></div></div>
           <ol className="candidate-stage-flow" aria-label="Etapas da candidatura">

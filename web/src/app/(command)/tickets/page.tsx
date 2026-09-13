@@ -5,7 +5,7 @@ import { dateTime, label } from "@/lib/format";
 import { updateTicketConfiguration } from "../actions";
 
 type Row = Record<string, unknown>;
-type Resource = { resource_id: number; name: string };
+type Resource = { resource_id: string; name: string };
 type TicketOperationsData = {
   counts: Record<string, number>;
   tickets: Row[];

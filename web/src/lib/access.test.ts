@@ -3,6 +3,20 @@ import { describe, expect, it } from "vitest";
 import { accessFingerprint, canAccessPath, normalizeAccessContext } from "./access";
 
 describe("functional access context", () => {
+  it("keeps guild and member Discord snowflakes lossless", () => {
+    const guildId = "1146622062895579186";
+    const discordId = "1146622065110171665";
+    const context = normalizeAccessContext({
+      guild_id: guildId,
+      member: { discord_id: discordId, mta_nick: "Sentinela", status: "ACTIVE" },
+      access: { profile: "MEMBRO", permissions: [], authorization_version: 1 },
+    });
+
+    expect(context.guild_id).toBe(guildId);
+    expect(context.member.discord_id).toBe(discordId);
+    expect(canAccessPath(context, `/members/${discordId}`)).toBe(true);
+  });
+
   it("normalizes the nested Discord identity contract", () => {
     const context = normalizeAccessContext({
       guild_id: 10,

@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { saveRecruitmentAnswer } from "@/app/recrutamento/actions";
+import {
+  reopenPreviousRecruitmentQuestion,
+  saveRecruitmentAnswer,
+} from "@/app/recrutamento/actions";
 
 import { CandidateQuestion, type ReadyQuestion } from "./candidate-question";
 
@@ -15,6 +18,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/app/recrutamento/actions", () => ({
   startRecruitmentQuestion: vi.fn(),
+  reopenPreviousRecruitmentQuestion: vi.fn(),
   saveRecruitmentAnswer: vi.fn(async () => ({ ok: true })),
   submitRecruitmentApplication: vi.fn(async () => ({ ok: true })),
   recordRecruitmentIntegrity: (input: unknown) => recordIntegrity(input),
@@ -48,7 +52,14 @@ const active: ReadyQuestion = {
 describe("candidate controlled question", () => {
   beforeEach(() => {
     recordIntegrity.mockClear();
+    vi.mocked(saveRecruitmentAnswer).mockReset();
     vi.mocked(saveRecruitmentAnswer).mockResolvedValue({ ok: true });
+    vi.mocked(reopenPreviousRecruitmentQuestion).mockReset();
+    vi.mocked(reopenPreviousRecruitmentQuestion).mockResolvedValue({
+      ok: true,
+      data: { ...active, can_go_back: false, has_previous: false },
+    });
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
   });
   afterEach(() => cleanup());
 
@@ -62,6 +73,7 @@ describe("candidate controlled question", () => {
       time_seconds: 300,
     }} />);
     expect(screen.getByText("Questão pronta")).toBeInTheDocument();
+    expect(screen.getByText(/QUESTÃO 04 DE 24 • 17%/)).toBeInTheDocument();
     expect(screen.queryByText(active.question!.title)).not.toBeInTheDocument();
   });
 
@@ -165,7 +177,7 @@ describe("candidate controlled question", () => {
       }} />,
     );
     await waitFor(() => expect(screen.getByText("Questão pronta")).toBeInTheDocument());
-    expect(screen.getByText("QUESTÃO 05 DE 24")).toBeInTheDocument();
+    expect(screen.getByText(/QUESTÃO 05 DE 24 • 21%/)).toBeInTheDocument();
     expect(screen.queryByText(active.question!.title)).not.toBeInTheDocument();
   });
 
@@ -202,6 +214,107 @@ describe("candidate controlled question", () => {
     render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
     fireEvent.click(screen.getByRole("button", { name: "Salvar e próxima questão" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Resposta abaixo do mínimo");
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Salvar e próxima questão" })).toBeEnabled();
+    });
+  });
+
+  it("reopens the previous question only when the server marks it as allowed", async () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={{
+      complete: false,
+      id: 32,
+      ordinal: 5,
+      total: 24,
+      status: "NOT_STARTED",
+      time_seconds: 300,
+      has_previous: true,
+      can_go_back: true,
+    }} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à questão anterior" }));
+
+    await waitFor(() => expect(reopenPreviousRecruitmentQuestion).toHaveBeenCalledWith(5));
+    expect(await screen.findByRole("status")).toHaveTextContent("Questão anterior reaberta");
+  });
+
+  it("explains why returning to the previous question is blocked", () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={{
+      complete: false,
+      id: 32,
+      ordinal: 5,
+      total: 24,
+      status: "NOT_STARTED",
+      time_seconds: 300,
+      has_previous: true,
+      can_go_back: false,
+      back_reason: "A configuração desta questão não permite voltar.",
+    }} />);
+
+    expect(screen.getByRole("button", { name: "Voltar à questão anterior" })).toBeDisabled();
+    expect(screen.getByText("A configuração desta questão não permite voltar.")).toBeInTheDocument();
+  });
+
+  it("saves a dirty draft when the page becomes hidden", async () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+    fireEvent.change(screen.getByLabelText("SUA RESPOSTA"), {
+      target: { value: "Resposta alterada antes de trocar de aba." },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("aguardando autosave");
+
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    fireEvent(document, new Event("visibilitychange"));
+
+    await waitFor(() => expect(saveRecruitmentAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "Resposta alterada antes de trocar de aba.",
+        submit: false,
+      }),
+    ));
+    expect(await screen.findByRole("status")).toHaveTextContent("Rascunho salvo");
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+  });
+
+  it("warns before leaving only while the draft is unsaved", () => {
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+    const cleanEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("SUA RESPOSTA"), {
+      target: { value: "Alteracao ainda nao confirmada." },
+    });
+    const dirtyEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirtyEvent);
+    expect(dirtyEvent.defaultPrevented).toBe(true);
+  });
+
+  it("offers a local retry when autosave fails", async () => {
+    vi.mocked(saveRecruitmentAnswer)
+      .mockResolvedValueOnce({ ok: false, error: "Conexao temporariamente indisponivel." })
+      .mockResolvedValueOnce({ ok: true });
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+    fireEvent.change(screen.getByLabelText("SUA RESPOSTA"), {
+      target: { value: "Resposta preservada para nova tentativa." },
+    });
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    fireEvent(document, new Event("visibilitychange"));
+
+    const retry = await screen.findByRole("button", { name: "Tentar salvar novamente" });
+    fireEvent.click(retry);
+    await waitFor(() => expect(saveRecruitmentAnswer).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("status")).toHaveTextContent("Rascunho salvo");
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+  });
+
+  it("recovers when the server action transport rejects", async () => {
+    vi.mocked(saveRecruitmentAnswer).mockRejectedValueOnce(new Error("network"));
+    render(<CandidateQuestion applicationId={5} protocol="AL-00005" ready={active} />);
+    fireEvent.change(screen.getByLabelText("SUA RESPOSTA"), {
+      target: { value: "Resposta mantida durante falha de transporte." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar e próxima questão" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("comunicação foi interrompida");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Salvar e próxima questão" })).toBeEnabled();
     });

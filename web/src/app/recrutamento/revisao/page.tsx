@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 
 import { RecruitmentProgress } from "@/components/recruitment-progress";
 import { RecruitmentReviewConfirmation } from "@/components/recruitment-review-confirmation";
+import { RecruitmentLoadFailure } from "@/components/recruitment-load-failure";
 import { recruitmentCandidateFetch } from "@/lib/api";
 import { getRecruitmentCandidateIdentity } from "@/lib/identity";
 
@@ -54,30 +55,45 @@ function readableAnswer(answer: unknown) {
 export default async function RecruitmentReviewPage() {
   const identity = await getRecruitmentCandidateIdentity();
   if (!identity) redirect("/recrutamento");
-  const current = await recruitmentCandidateFetch<Current | null>(
-    "/v1/me/recruitment/application",
-    {},
-    { preferGuest: true },
-  );
+  let current: Current | null;
+  try {
+    current = await recruitmentCandidateFetch<Current | null>(
+      "/v1/me/recruitment/application",
+      {},
+      { preferGuest: true },
+    );
+  } catch (error) {
+    return <RecruitmentLoadFailure error={error} retryHref="/recrutamento/revisao" />;
+  }
   if (!current) redirect("/recrutamento");
   if (current.application.status !== "DRAFT") redirect("/minha-candidatura");
-  const ready = await recruitmentCandidateFetch<{ complete: boolean }>(
-    `/v1/recruitment/applications/${current.application.id}/next-question`,
-    {},
-    { preferGuest: true },
-  );
+  let ready: { complete: boolean };
+  try {
+    ready = await recruitmentCandidateFetch<{ complete: boolean }>(
+      `/v1/recruitment/applications/${current.application.id}/next-question`,
+      {},
+      { preferGuest: true },
+    );
+  } catch (error) {
+    return <RecruitmentLoadFailure error={error} retryHref="/recrutamento/revisao" />;
+  }
   if (!ready.complete) redirect("/recrutamento/avaliacao");
-  const review = await recruitmentCandidateFetch<Review>(
-    `/v1/recruitment/applications/${current.application.id}/review`,
-    {},
-    { preferGuest: true },
-  );
+  let review: Review;
+  try {
+    review = await recruitmentCandidateFetch<Review>(
+      `/v1/recruitment/applications/${current.application.id}/review`,
+      {},
+      { preferGuest: true },
+    );
+  } catch (error) {
+    return <RecruitmentLoadFailure error={error} retryHref="/recrutamento/revisao" />;
+  }
 
   return (
     <main className="assessment-shell review-shell">
       <header className="assessment-header">
         <Link href="/recrutamento">
-          <span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-emblem.png" width={38} /></span>
+          <span className="recruitment-brand-mark"><Image alt="" aria-hidden="true" height={38} src="/choque-command-shield.png" width={38} /></span>
           <div><strong>REVISÃO DA CANDIDATURA</strong><small>CHOQUE BGR • CONFERÊNCIA ANTES DO ENVIO</small></div>
         </Link>
         <Link href="/minha-candidatura">Consultar protocolo</Link>

@@ -5,6 +5,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 import { auth } from "@/auth";
+import { getRecruitmentGuildId } from "@/lib/recruitment-guild";
 
 const RECRUITMENT_GUEST_COOKIE = "choque.recruitment";
 const RECRUITMENT_GUEST_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -94,7 +95,7 @@ export async function getDiscordIdentity(): Promise<string | null> {
   return null;
 }
 
-export async function getDiscordSessionIdentity(): Promise<{
+export async function getDiscordSessionIdentity(targetGuildId?: string): Promise<{
   discordId: string;
   sessionIssuedAt: number;
   guildVerified: boolean;
@@ -104,10 +105,13 @@ export async function getDiscordSessionIdentity(): Promise<{
 } | null> {
   const session = await auth();
   if (session?.user.discordId) {
+    const guildVerified = targetGuildId
+      ? Array.isArray(session.user.guildIds) && session.user.guildIds.includes(targetGuildId)
+      : session.user.guildVerified;
     return {
       discordId: session.user.discordId,
       sessionIssuedAt: session.user.sessionIssuedAt,
-      guildVerified: session.user.guildVerified,
+      guildVerified,
       username: session.user.name ?? `discord-${session.user.discordId}`,
       globalName: session.user.name ?? null,
       avatar: session.user.image ?? null,
@@ -127,7 +131,11 @@ export async function getDiscordSessionIdentity(): Promise<{
 }
 
 export async function getRecruitmentCandidateIdentity(): Promise<CandidateIdentity | null> {
-  return (await getRecruitmentGuestIdentity()) ?? getDiscordSessionIdentity();
+  return (await getRecruitmentGuestIdentity()) ?? getRecruitmentDiscordSessionIdentity();
+}
+
+export async function getRecruitmentDiscordSessionIdentity(): Promise<CandidateIdentity | null> {
+  return getDiscordSessionIdentity(await getRecruitmentGuildId());
 }
 
 export function authConfigurationReady(): boolean {

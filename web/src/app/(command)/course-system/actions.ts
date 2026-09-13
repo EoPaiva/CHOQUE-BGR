@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { commandCenterFetch } from "@/lib/api";
+import { optionalDiscordSnowflakeSchema, optionalSnowflake } from "@/lib/snowflake";
 
 const categorySchema = z.object({
   code: z.string().trim().min(1).max(64),
@@ -27,7 +28,7 @@ const courseSchema = z.object({
   duration_minute: z.coerce.number().int().min(1).max(1440),
   capacity: z.coerce.number().int().min(1).max(500),
   presence_min_percent: z.coerce.number().min(0).max(100),
-  course_role_id: z.string().optional(),
+  course_role_id: optionalDiscordSnowflakeSchema,
   course_role_name: z.string().max(160).optional(),
 });
 
@@ -40,7 +41,7 @@ export async function createCourseDefinition(formData: FormData) {
     body: JSON.stringify({
       ...input,
       category_id: optionalNumber(input.category_id),
-      course_role_id: optionalNumber(input.course_role_id) ?? 0,
+      course_role_id: optionalSnowflake(input.course_role_id) ?? 0,
       description: input.description ?? "",
       course_role_name: input.course_role_name ?? "",
     }),
@@ -103,7 +104,7 @@ export async function createCourseSchedule(formData: FormData) {
 
 const boosterSchema = z.object({
   enabled: z.enum(["true", "false"]),
-  booster_role_id: z.string().optional(),
+  booster_role_id: optionalDiscordSnowflakeSchema,
   boosts_for_role: z.coerce.number().int().min(1).max(20),
   promotion_enabled: z.enum(["true", "false"]),
   boosts_for_promotion: z.coerce.number().int().min(1).max(20),
@@ -119,7 +120,7 @@ export async function saveCourseBooster(formData: FormData) {
       ...input,
       enabled: input.enabled === "true",
       promotion_enabled: input.promotion_enabled === "true",
-      booster_role_id: optionalNumber(input.booster_role_id),
+      booster_role_id: optionalSnowflake(input.booster_role_id),
       max_rank_level: optionalNumber(input.max_rank_level),
     }),
   });

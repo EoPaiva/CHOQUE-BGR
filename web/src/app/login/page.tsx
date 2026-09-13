@@ -19,7 +19,7 @@ export default async function LoginPage({
   return (
     <main className="login-shell">
       <section className="login-signature" aria-label="Identidade CHOQUE - BGR">
-        <div className="brand-mark brand-emblem" aria-hidden="true"><Image alt="" height={60} priority src="/choque-emblem.png" width={60} /></div>
+        <div className="brand-mark brand-emblem" aria-hidden="true"><Image alt="" height={60} priority src="/choque-command-shield.png" width={60} /></div>
         <div>
           <span className="eyebrow">SISTEMA INTERNO / ACESSO RESTRITO</span>
           <h1>CHOQUE <strong>BGR</strong></h1>

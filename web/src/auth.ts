@@ -1,4 +1,4 @@
-import NextAuth from "next-auth";
+import NextAuth, { type NextAuthConfig } from "next-auth";
 import Discord from "next-auth/providers/discord";
 
 import { allowedRecruitmentGuildIds } from "@/lib/recruitment-guild";
@@ -7,7 +7,7 @@ const discordConfigured = Boolean(
   process.env.AUTH_DISCORD_ID && process.env.AUTH_DISCORD_SECRET,
 );
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const authConfig = {
   trustHost: true,
   providers: discordConfigured
     ? [
@@ -15,6 +15,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           clientId: process.env.AUTH_DISCORD_ID!,
           clientSecret: process.env.AUTH_DISCORD_SECRET!,
           authorization: { params: { scope: "identify guilds" } },
+          checks: ["pkce", "state"],
         }),
       ]
     : [],
@@ -79,4 +80,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     },
   },
-});
+} satisfies NextAuthConfig;
+
+export const { handlers, auth, signIn, signOut } = NextAuth(authConfig);

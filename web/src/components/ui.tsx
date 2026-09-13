@@ -122,6 +122,44 @@ export function EmptyState({ title, detail }: { title: string; detail: string })
   return <div className="empty-state" role="status"><span aria-hidden="true">—</span><div><strong>{title}</strong><p>{detail}</p></div></div>;
 }
 
+export type RegistryResource = { resource_id: string; name: string };
+
+export function RegistryResourceSetting({
+  action,
+  title,
+  detail,
+  settingKey,
+  current,
+  resources,
+  valueType,
+  valueName = "value",
+}: {
+  action: (formData: FormData) => void | Promise<void>;
+  title: string;
+  detail: string;
+  settingKey: string;
+  current: unknown;
+  resources: RegistryResource[];
+  valueType?: string;
+  valueName?: string;
+}) {
+  const controlId = `setting-${settingKey}`;
+  return (
+    <form action={action} className="setting-row">
+      <label htmlFor={controlId}><strong>{title}</strong><span>{detail}</span></label>
+      <input name="key" type="hidden" value={settingKey} />
+      {valueType ? <input name="valueType" type="hidden" value={valueType} /> : null}
+      <select defaultValue={String(current ?? "")} id={controlId} name={valueName} required>
+        <option disabled value="">Selecione por ID</option>
+        {resources.map((resource) => (
+          <option key={resource.resource_id} value={resource.resource_id}>{resource.name}</option>
+        ))}
+      </select>
+      <button className="button button-secondary compact" type="submit">Vincular</button>
+    </form>
+  );
+}
+
 export function DataTable({
   columns,
   rows,

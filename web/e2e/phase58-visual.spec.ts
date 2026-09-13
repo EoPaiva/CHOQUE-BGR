@@ -97,6 +97,27 @@ test("public surfaces pass automated WCAG 2 A and AA checks", async ({ page }, t
   }
 });
 
+test("public surfaces match reviewed desktop and mobile baselines", async ({ page }, testInfo) => {
+  test.skip(
+    !["desktop-chromium", "mobile-chromium"].includes(testInfo.project.name),
+    "Reviewed visual baselines cover desktop and mobile Chromium.",
+  );
+
+  for (const surface of surfaces) {
+    await page.goto(surface.path, { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { name: surface.heading })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot(
+      `${surface.slug}-${testInfo.project.name}.png`,
+      {
+        animations: "disabled",
+        fullPage: true,
+        maxDiffPixelRatio: 0.001,
+      },
+    );
+  }
+});
+
 test("recruitment primary actions are reachable with a visible keyboard focus", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Keyboard navigation is verified once in Chromium.");
 
@@ -118,4 +139,42 @@ test("recruitment primary actions are reachable with a visible keyboard focus", 
   expect(focusIndicator, "the primary action must expose a visible focus indicator").toBe(true);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#candidatura$/);
+});
+
+test("recruitment exposes a coherent browser accessibility tree", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "The Chromium accessibility tree is verified once.");
+
+  await page.goto("/recrutamento", { waitUntil: "networkidle" });
+  const client = await page.context().newCDPSession(page);
+  const { nodes } = await client.send("Accessibility.getFullAXTree");
+  const visibleNodes = nodes.filter((node) => !node.ignored);
+  const values = (role: string) => visibleNodes
+    .filter((node) => node.role?.value === role)
+    .map((node) => node.name?.value ?? "");
+
+  expect(values("RootWebArea")).toContain("Recrutamento | CHOQUE - BGR");
+  expect(values("heading")).toContain("SEU PRIMEIRO PASSO COMEÇA PELA POSTURA.");
+  expect(values("textbox")).toEqual(expect.arrayContaining([
+    "NICK NO SERVIDOR BGR",
+    "ID NO SERVIDOR BGR",
+    "ID DISCORD",
+  ]));
+  expect(values("button")).toContain("AVANÇAR PARA OS REQUISITOS");
+});
+
+test("public surfaces remain usable at a 125 percent layout scale", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "The 125 percent scale gate runs once in Chromium.");
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  for (const surface of surfaces) {
+    await page.goto(surface.path, { waitUntil: "networkidle" });
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = "1.25";
+    });
+    await expect(page.getByRole("heading", { name: surface.heading })).toBeVisible();
+    const horizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(horizontalOverflow, `${surface.path} must reflow at 125 percent scale`).toBeLessThanOrEqual(1);
+  }
 });

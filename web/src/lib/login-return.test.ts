@@ -29,6 +29,18 @@ describe("login return destination", () => {
     expect(safeLoginReturnTo("https://example.com", "/dashboard")).toBe("/dashboard");
     expect(safeLoginReturnTo("//example.com", "/dashboard")).toBe("/dashboard");
     expect(safeLoginReturnTo("/\\example.com", "/dashboard")).toBe("/dashboard");
+    expect(safeLoginReturnTo("/%2f%2fexample.com", "/dashboard")).toBe("/dashboard");
+    expect(safeLoginReturnTo("/%5c%5cexample.com", "/dashboard")).toBe("/dashboard");
+    expect(safeLoginReturnTo("/dashboard%0d%0aLocation:example.com", "/dashboard")).toBe(
+      "/dashboard",
+    );
+    expect(safeLoginReturnTo("/%E0%A4%A", "/dashboard")).toBe("/dashboard");
+  });
+
+  it("preserves a same-origin path with query and fragment", () => {
+    expect(safeLoginReturnTo("/recruitment/20?tab=decision#confirm", "/dashboard")).toBe(
+      "/recruitment/20?tab=decision#confirm",
+    );
   });
 
   it("starts OAuth on the configured canonical authentication host", () => {

@@ -112,7 +112,7 @@ P0 identidade OAuth comprovada
   dono técnico da ficha.
 - [x] Impedir que a identidade guest seja promovida a membro Discord durante a aprovação.
 - [x] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
-- [ ] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
+- [x] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
 - [ ] Revisão de segurança independente antes do merge.
 
 ### P1 — jornada pública completa de recrutamento
@@ -140,8 +140,8 @@ P0 identidade OAuth comprovada
   gráficos, feedback, toast e tooltip sem criar abstrações especulativas.
 - [ ] Registrar mapa de telas, wireframes, arquitetura de componentes, estratégia mobile, plano de
   migração visual e checklist de regressão que faltaram antes do código inicial.
-- [ ] Adotar `toHaveScreenshot` com baselines estáveis, mascarando somente dados realmente
-  dinâmicos; captura simples não conta como regressão visual.
+- [x] Adotar `toHaveScreenshot` com baselines estáveis nas superfícies públicas, sem mascarar
+  conteúdo factual; ampliar a mesma proteção para superfícies administrativas no corte autenticado.
 - [ ] Cobrir rotas públicas e administrativas autenticadas em desktop/mobile/tablet/ultrawide.
 - [ ] Executar axe/contraste, navegação por teclado, reduced motion e verificação de overflow.
 - [ ] Definir orçamento de LCP, CLS, JS inicial e polling antes de introduzir charts ou 3D.
@@ -223,6 +223,27 @@ P0 identidade OAuth comprovada
 - Não houve deploy, restart, migration ou alteração no Discord. Zoom 125%, leitor de tela manual,
   autenticação visual administrativa e baselines continuam pendentes para o próximo corte.
 
+### Evidência local do corte P0/P2 de identidade e regressão visual — 2026-09-13
+
+- O OAuth Discord declara explicitamente `pkce` e `state`; a configuração não desativa a proteção
+  CSRF do Auth.js. O timestamp de autenticação recente só é renovado em callback OAuth real e uma
+  conta Discord trocada substitui a identidade anterior sem conservar a associação de guilds.
+- O destino pós-login aceita apenas caminhos internos. Formas externas, protocol-relative,
+  backslashes, separadores codificados, caracteres de controle e percent-encoding inválido caem em
+  `/dashboard`. A tela `reauth=1` sempre exige novo login, mesmo se o cookie antigo ainda existir.
+- Cookie guest válido, expirado, emitido no futuro ou adulterado; troca posterior de conta; e
+  presença apenas no servidor principal ou no REC possuem testes separados. A candidatura guest
+  continua pertencendo ao navegador original e não é silenciosamente vinculada a outra conta.
+- As três superfícies públicas possuem baselines `toHaveScreenshot` revisados em Chromium desktop
+  e mobile. A matriz também valida reflow em escala de layout 125%, axe WCAG 2 A/AA, teclado e a
+  árvore de acessibilidade exposta pelo Chromium. Teste manual em leitor de tela permanece pendente.
+- Portaria, Tickets e Configurações compartilham um primitive de seleção do registry Discord. Os
+  controles antes renderizados sem associação programática agora têm `label`/`htmlFor`, preservando
+  os nomes enviados pelas Server Actions e os IDs como texto lossless.
+- Evidência fresca: 179 testes Web, typecheck, ESLint e build passaram; 27 E2E passaram e 17 foram
+  pulados intencionalmente por matriz de projeto. Nenhum deploy, restart, migration ou Discord real
+  foi alterado.
+
 ## Sequência de commits prevista
 
 1. `docs: define full site reformulation recovery plan`
@@ -269,9 +290,9 @@ P0 identidade OAuth comprovada
 
 ## Próxima ação exata
 
-Próximo: criar estados de carregamento específicos para a jornada pública e ampliar a matriz de
-regressão para 320/390/768/1024/1440 e ultrawide, incluindo teclado, contraste, overflow e falhas
-de API por etapa. A retomada entre dispositivos via OAuth e a revisão independente de segurança
-continuam pendentes. Smoke humano do fluxo público sem sessão continua obrigatório antes de marcar
-qualquer rollout como encerrado. Este corte permanece apenas local até autorização explícita de
-publicação.
+Próximo: ampliar o corte P2 para as superfícies administrativas autenticadas, começando pelos
+componentes reutilizáveis restantes e pela matriz de Portaria, Tickets e Configurações com fixtures
+sintéticas. Depois vêm a revisão independente de segurança, performance/orçamentos e o smoke humano
+do fluxo público. A retomada em outro dispositivo permanece como decisão de produto pendente porque
+o modelo guest deliberadamente não oferece busca pública por protocolo. Nenhum rollout é autorizado
+por este plano; publicação continua condicionada à autorização explícita do proprietário.

@@ -1,7 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { CommandState, DataTable, EmptyState, LoadingState, MetricStrip, Status } from "./ui";
+import {
+  CommandState,
+  DataTable,
+  EmptyState,
+  LoadingState,
+  MetricStrip,
+  RegistryResourceSetting,
+  Status,
+} from "./ui";
 
 describe("shared command center components", () => {
   it("maps operational states to an explicit visual status", () => {
@@ -72,5 +80,28 @@ describe("shared command center components", () => {
     const view = render(<LoadingState label="Carregando recrutamento" />);
     expect(screen.getByRole("status", { name: "Carregando recrutamento" })).toHaveAttribute("aria-busy", "true");
     expect(view.container.querySelectorAll('[aria-hidden="true"].skeleton')).toHaveLength(3);
+  });
+
+  it("gives registry resource selectors an explicit accessible name", () => {
+    render(
+      <RegistryResourceSetting
+        action={async () => undefined}
+        current="200"
+        detail="Registry Discord"
+        resources={[{ resource_id: "200", name: "Canal operacional" }]}
+        settingKey="channel_id"
+        title="Canal de destino"
+        valueType="id"
+        valueName="resourceId"
+      />,
+    );
+
+    expect(screen.getByRole("combobox", { name: /Canal de destino/i })).toHaveValue("200");
+    expect(screen.getByDisplayValue("channel_id")).toHaveAttribute("name", "key");
+    expect(screen.getByDisplayValue("id")).toHaveAttribute("name", "valueType");
+    expect(screen.getByRole("combobox", { name: /Canal de destino/i })).toHaveAttribute(
+      "name",
+      "resourceId",
+    );
   });
 });

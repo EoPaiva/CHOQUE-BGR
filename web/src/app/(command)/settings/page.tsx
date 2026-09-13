@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { DataTable, PageHeader, SectionHeader, Status } from "@/components/ui";
+import { DataTable, PageHeader, RegistryResourceSetting, SectionHeader, Status, type RegistryResource } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { label } from "@/lib/format";
 
@@ -59,6 +59,10 @@ export default async function SettingsPage() {
   const data = await commandCenterFetch<SettingsData>("/v1/settings");
   const byKey = Object.fromEntries(data.general.map((item) => [item.setting_key, item.value]));
   const textChannels = data.discord_resources.filter((row) => row.resource_type === "TEXT_CHANNEL");
+  const textChannelResources: RegistryResource[] = textChannels.map((row) => ({
+    resource_id: String(row.resource_id),
+    name: String(row.name),
+  }));
   const roles = data.discord_resources.filter((row) => row.resource_type === "ROLE");
   const voiceResources = data.discord_resources.filter((row) => row.resource_type === "VOICE_CHANNEL");
   return <>
@@ -71,13 +75,14 @@ export default async function SettingsPage() {
     <section className="command-section settings-section"><SectionHeader index="01" title="Regras operacionais" meta="Valores padrão e persistidos" />
       <div className="settings-grid">{editableGeneral.map((key) => {
         const value = byKey[key]; const valueType = typeOf(value);
-        return <form action={updateGeneralSetting} className="setting-row" key={key}><div><strong>{label(key)}</strong><span>{data.general.find((item) => item.setting_key === key)?.source}</span></div><input type="hidden" name="key" value={key} /><input type="hidden" name="valueType" value={valueType} />
-          {valueType === "boolean" ? <select name="value" defaultValue={String(value)}><option value="true">Ativo</option><option value="false">Inativo</option></select> : <input name="value" defaultValue={printable(value)} type={valueType === "number" ? "number" : "text"} />}
+        const controlId = `general-setting-${key}`;
+        return <form action={updateGeneralSetting} className="setting-row" key={key}><label htmlFor={controlId}><strong>{label(key)}</strong><span>{data.general.find((item) => item.setting_key === key)?.source}</span></label><input type="hidden" name="key" value={key} /><input type="hidden" name="valueType" value={valueType} />
+          {valueType === "boolean" ? <select id={controlId} name="value" defaultValue={String(value)}><option value="true">Ativo</option><option value="false">Inativo</option></select> : <input id={controlId} name="value" defaultValue={printable(value)} type={valueType === "number" ? "number" : "text"} />}
           <button className="button button-secondary compact" type="submit">Salvar</button></form>;
       })}</div>
     </section>
     <section className="command-section settings-section"><SectionHeader index="02" title="Canais e painéis" meta={`${textChannels.length} canais sincronizados do Discord`} />
-      <div className="settings-grid">{channelKeys.map((key) => <form action={updateChannelSetting} className="setting-row" key={key}><div><strong>{label(key)}</strong><span>Registry Discord</span></div><input type="hidden" name="key" value={key} /><select name="resourceId" defaultValue={String(byKey[key] ?? "")} required><option value="" disabled>Selecione um canal</option>{textChannels.map((channel) => <option key={String(channel.resource_id)} value={String(channel.resource_id)}>{String(channel.name)}</option>)}</select><button className="button button-secondary compact" type="submit">Vincular</button></form>)}</div>
+      <div className="settings-grid">{channelKeys.map((key) => <RegistryResourceSetting action={updateChannelSetting} current={byKey[key]} detail="Registry Discord" key={key} resources={textChannelResources} settingKey={key} title={label(key)} valueName="resourceId" />)}</div>
     </section>
     <section className="command-section settings-section"><SectionHeader index="03" title="Patentes e RBAC" meta={`${data.ranks.length} níveis cadastrados`} />
       <div className="rank-settings">{data.ranks.map((rank) => <form action={updateRankSetting} className="rank-setting-row" key={String(rank.id)}><code>{String(rank.level).padStart(2, "0")}</code><input type="hidden" name="rankId" value={String(rank.id)} /><label>Patente<input name="name" defaultValue={String(rank.name)} required /></label><label>Sigla<input name="prefix" defaultValue={String(rank.prefix ?? "")} /></label><label>Nível<input name="level" type="number" defaultValue={String(rank.level)} required /></label><label>Cargo Discord<select name="discordRoleId" defaultValue={String(rank.discord_role_id ?? "")}><option value="">Sem vínculo</option>{roles.map((role) => <option value={String(role.resource_id)} key={String(role.resource_id)}>{String(role.name)}</option>)}</select></label><label>Perfil<select name="rbacProfile" defaultValue={String(rank.rbac_profile)}>{["CANDIDATO", "RECRUTA", "MEMBRO", "GRADUADO", "INSTRUTOR", "SUPERVISOR", "COMANDO", "ALTO_COMANDO", "ADMINISTRADOR"].map((profile) => <option key={profile}>{profile}</option>)}</select></label><input type="hidden" name="active" value={String(Boolean(rank.active))} /><button className="button button-secondary compact" type="submit">Atualizar</button></form>)}</div>

@@ -243,3 +243,18 @@ seguintes para gates, revisão, correções finais, commit e push.
   diff-check passaram.
 - Nenhum deploy, restart, migration ou alteração no Discord foi realizado. Permanecem pendentes
   zoom 125%, leitor de tela manual, matriz autenticada e baselines visuais estáveis.
+
+## Checkpoint P0/P2 — OAuth, retorno seguro e baselines públicos — 2026-09-13
+
+- Auth.js mantém CSRF ativo e o Discord usa explicitamente PKCE + state. A renovação do timestamp
+  recente só ocorre no callback OAuth; refresh comum não amplia a sessão de oito horas.
+- Retorno pós-login aceita somente caminhos internos, inclusive após decodificar separadores e
+  rejeitar controles/percent-encoding inválido. Sessão expirada abre renovação explícita e troca de
+  conta substitui a identidade e as guilds anteriores.
+- Baselines visuais revisados cobrem Login, Recrutamento e Acesso negado em desktop/mobile. A matriz
+  pública inclui 320–1920 px, escala 125%, axe, teclado, CSP e árvore de acessibilidade Chromium.
+- Um único `RegistryResourceSetting` substituiu duplicações em Portaria, Tickets e Configurações;
+  seus seletores agora têm nomes acessíveis e mantêm o contrato original das Server Actions.
+- Gates locais: 179 testes Web, typecheck, ESLint e build; 27 E2E aprovados e 17 skips esperados por
+  projeto. Nada foi publicado. Próximo corte: matriz administrativa autenticada com fixtures
+  sintéticas e consolidação dos primitives restantes.

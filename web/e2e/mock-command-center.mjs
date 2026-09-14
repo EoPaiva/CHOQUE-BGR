@@ -276,6 +276,54 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    if (path === "/v1/inbox" && request.method === "GET") {
+      respond(response, 200, [
+        {
+          type: "SHIFT_REVIEW",
+          id: 31,
+          data: {
+            mta_nick: "MILITAR ALFA",
+            status: "PENDING",
+            inbox_time: now - 3_600_000,
+            source: "BATE_PONTO",
+            summary: "Encerramento de jornada aguarda revisão administrativa.",
+          },
+        },
+        {
+          type: "REGISTRATION_GATE",
+          id: 17,
+          data: {
+            discord_id: "777777777777777777",
+            status: "REQUIRES_REVIEW",
+            version: 2,
+            inbox_time: now - 7_200_000,
+            conflict_code: "NONE",
+          },
+        },
+      ]);
+      return;
+    }
+
+    if (path === "/v1/discipline" && request.method === "GET") {
+      respond(response, 200, {
+        occurrences: [{
+          id: 41,
+          mta_nick: "MILITAR BRAVO",
+          description: "Registro de conduta em análise pelo Comando.",
+          status: "OPEN",
+          created_at: now - 86_400_000,
+        }],
+        measures: [{
+          id: 51,
+          punishment_type: "WARNING",
+          mta_nick: "MILITAR ALFA",
+          status: "ACTIVE",
+          starts_at: now - 172_800_000,
+        }],
+      });
+      return;
+    }
+
     if (path === "/v1/settings" && request.method === "GET") {
       respond(response, 200, {
         general: [

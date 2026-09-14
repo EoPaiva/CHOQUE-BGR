@@ -15,6 +15,8 @@ const surfaces = [
   { heading: "Gestão de carreira", path: "/career", slug: "career" },
   { heading: "Matriz de qualificação", path: "/qualifications", slug: "qualifications" },
   { heading: "Cursos e treinamentos", path: "/trainings", slug: "trainings" },
+  { heading: "Caixa de entrada administrativa", path: "/inbox", slug: "inbox" },
+  { heading: "Disciplina", path: "/discipline", slug: "discipline" },
 ] as const;
 
 test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {

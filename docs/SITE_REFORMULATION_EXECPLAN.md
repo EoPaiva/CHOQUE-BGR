@@ -325,15 +325,17 @@ P0 identidade OAuth comprovada
   adicionados às três superfícies administrativas já cobertas.
 - [x] Terceiro corte da matriz autenticada: Carreira, Qualificações e Treinamentos adicionados com
   fixtures contratuais sintéticas, incluindo elegibilidade, matriz de cursos e agenda semanal.
+- [x] Quarto corte da matriz autenticada: Caixa de entrada e Disciplina adicionadas com pendências,
+  ocorrências e medidas sintéticas, preservando as decisões como Server Actions não executadas.
 
 ## Próxima ação exata
 
-Próximo: ampliar a matriz autenticada para as superfícies administrativas especializadas restantes
-(Caixa de entrada, Portaria Digital, Atendimentos e Disciplina), sempre com fixtures contratuais e
-sem executar Server Actions. Depois vêm a revisão independente de segurança e o smoke humano do
-fluxo público. A retomada em outro dispositivo permanece como decisão de produto pendente porque o
-modelo guest deliberadamente não oferece busca pública por protocolo. Nenhum rollout é autorizado
-por este plano; publicação continua condicionada à autorização explícita do proprietário.
+Próximo: ampliar a matriz autenticada para os fluxos administrativos restantes que possuem páginas
+dedicadas (Oficialato e Central de solicitações), sempre com fixtures contratuais e sem executar
+Server Actions. Depois vêm a revisão independente de segurança e o smoke humano do fluxo público. A
+retomada em outro dispositivo permanece como decisão de produto pendente porque o modelo guest
+deliberadamente não oferece busca pública por protocolo. Nenhum rollout é autorizado por este plano;
+publicação continua condicionada à autorização explícita do proprietário.
 
 ### Orçamento público de performance — 2026-09-13
 
@@ -373,3 +375,15 @@ por este plano; publicação continua condicionada à autorização explícita d
 - A verificação dirigida de reflow passou após a criação dos contratos. Acessibilidade (axe WCAG A/AA),
   escala equivalente a 125% e reduced motion também passaram, sem executar Server Action, mutation,
   deploy, restart ou alteração no Discord.
+
+### Quarto corte administrativo autenticado — 2026-09-14
+
+- Caixa de entrada e Disciplina entraram na matriz por meio dos contratos de `/v1/inbox` e
+  `/v1/discipline`. As pendências incluem revisão de jornada e registro de portaria; a disciplina
+  inclui uma ocorrência aberta e uma medida ativa para exercitar tabelas e estados sem dado real.
+- Os formulários de decisão aparecem somente como interface: nenhum Server Action é chamado no
+  Playwright. Isso protege o gate de que testes de visualização jamais alterem cadastro, jornada,
+  ocorrência ou medida disciplinar.
+- Quatro baselines adicionais, em desktop e mobile, foram regenerados e revistos. Caixa de entrada
+  mantém a lista e o painel de decisão legíveis; Disciplina preserva tabela, métricas e estados sem
+  overflow horizontal.

@@ -3872,6 +3872,8 @@ class TrainingCommands(commands.Cog):
         guild: discord.Guild,
         class_id: int,
         channel: discord.TextChannel | None = None,
+        *,
+        update_existing: bool = True,
     ) -> discord.Message | None:
         """Maintain the persistent operational message for one materialized class."""
         rows = await self.services.course_system.classes(guild.id, class_id=class_id, limit=1)
@@ -3926,7 +3928,11 @@ class TrainingCommands(commands.Cog):
                     break
         allowed_mentions = discord.AllowedMentions(users=True, roles=False)
         if message:
-            if course_message_needs_update(message, embed, view):
+            # Startup/minute reconciliation must never edit an old card merely
+            # because its persisted message id was missing.  Discord limits
+            # edits to messages older than one hour; reusing the discovered
+            # card and persisting its id is enough for the next pass.
+            if update_existing and course_message_needs_update(message, embed, view):
                 await message.edit(embed=embed, view=view, allowed_mentions=allowed_mentions)
         else:
             message = await channel.send(embed=embed, view=view, allowed_mentions=allowed_mentions)
@@ -3973,7 +3979,11 @@ class TrainingCommands(commands.Cog):
                 reconciled.append(int(row["id"]))
                 continue
             try:
-                message = await self.publish_course_class_message(guild, int(row["id"]))
+                message = await self.publish_course_class_message(
+                    guild,
+                    int(row["id"]),
+                    update_existing=update_existing,
+                )
             except Exception:
                 LOGGER.exception(
                     "Falha ao reconciliar a mensagem operacional da turma %s na guild %s",

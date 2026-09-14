@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 
+import choque.activity as activity_module
 from choque.activity import ActivityService, period_bounds_at
 from choque.dismissals import STANDARD_DISMISSAL_REASON
 from choque.errors import ValidationError
@@ -14,6 +15,72 @@ from .conftest import CALL_A, DISCORD_ID, GUILD_ID
 
 MINUTE_MS = 60_000
 DAY_MS = 86_400_000
+
+
+@pytest.mark.asyncio
+async def test_analytics_reuses_snapshot_and_refreshes_after_ttl(service_bundle, monkeypatch):
+    activity = service_bundle["activity"]
+    clock = service_bundle["clock"]
+    calls: list[int] = []
+
+    async def fake_analytics(*_args, now: int, **_kwargs):
+        calls.append(now)
+        return {"generated_at": now, "summary": {"total_ms": len(calls)}}
+
+    monkeypatch.setattr(activity_module, "activity_analytics", fake_analytics)
+
+    first = await activity.analytics(GUILD_ID, period="7d", granularity="day")
+    clock.advance(10_000)
+    second = await activity.analytics(GUILD_ID, period="7d", granularity="day")
+
+    assert second is first
+    assert calls == [first["generated_at"]]
+
+    clock.advance(activity.analytics_cache_ttl_ms + 1)
+    refreshed = await activity.analytics(GUILD_ID, period="7d", granularity="day")
+
+    assert refreshed is not first
+    assert calls == [first["generated_at"], refreshed["generated_at"]]
+
+
+@pytest.mark.asyncio
+async def test_analytics_coalesces_concurrent_cache_misses(service_bundle, monkeypatch):
+    activity = service_bundle["activity"]
+    calls = 0
+
+    async def fake_analytics(*_args, now: int, **_kwargs):
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0)
+        return {"generated_at": now}
+
+    monkeypatch.setattr(activity_module, "activity_analytics", fake_analytics)
+
+    results = await asyncio.gather(
+        activity.analytics(GUILD_ID, period="7d", granularity="day"),
+        activity.analytics(GUILD_ID, period="7d", granularity="day"),
+        activity.analytics(GUILD_ID, period="7d", granularity="day"),
+    )
+
+    assert calls == 1
+    assert results[0] is results[1] is results[2]
+    assert activity._analytics_cache_locks == {}
+
+
+@pytest.mark.asyncio
+async def test_analytics_cache_has_bounded_keys(service_bundle, monkeypatch):
+    activity = service_bundle["activity"]
+
+    async def fake_analytics(*_args, now: int, start: str | None, **_kwargs):
+        return {"generated_at": now, "start": start}
+
+    monkeypatch.setattr(activity_module, "activity_analytics", fake_analytics)
+
+    for index in range(130):
+        await activity.analytics(GUILD_ID, period="custom", start=str(index), end="2099-01-01")
+
+    assert len(activity._analytics_cache) == activity_module.ANALYTICS_CACHE_MAX_ENTRIES
+    assert activity._analytics_cache_locks == {}
 
 
 async def seed_closed_shift(

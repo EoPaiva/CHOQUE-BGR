@@ -1,4 +1,16 @@
-# UX Lab → dashboard oficial: estudo inicial (2026-09-14)
+# UX Lab → dashboard oficial: estudo e primeiro corte (2026-09-14)
+
+## Primeiro corte implementado
+
+- `view_analytics` foi acrescentado ao contrato de capacidades de `/v1/dashboard` sem expor dados.
+- Atores com `reports.view` recebem no dashboard métricas, comparação e série dos últimos sete dias
+  diretamente de `/v1/analytics/activity`; os demais preservam apenas a visão autorizada atual.
+- Estados indisponível e vazio não fabricam valores nem bloqueiam prontidão, patrulhas ou fila.
+- A matriz E2E passou em desktop, tablet, mobile, ultrawide e escala 125%. Fixtures continuam
+  confinadas ao servidor mock de testes.
+- A projeção canônica completa compartilha um snapshot de cinco minutos, com coalescência por
+  chave, para não acompanhar o refresh operacional de dez segundos com um recálculo pesado.
+- Permanecem fora deste corte: ações rápidas, atividade recente factual e saúde Bot/DB/API/Web.
 
 ## Estado verificado
 
@@ -19,9 +31,9 @@
 
 ## Sequência segura
 
-1. Extrair componentes visuais responsivos do UX Lab sem copiar `analyticsFixtures` nem substituir as regras de acesso do dashboard atual.
-2. Montar adaptadores tipados para os dois endpoints existentes; dados analíticos só para quem tem `reports.view`, mantendo a visão operacional de quem possui apenas `patrol.view.self`.
-3. Definir estados de carregamento, vazio, erro e sem permissão; não preencher lacunas com números demonstrativos.
-4. Cobrir testes de permissões, valores/unidades, navegação e responsividade desktop/mobile antes de qualquer publicação.
+1. [x] Extrair componentes visuais responsivos do UX Lab sem copiar `analyticsFixtures` nem substituir as regras de acesso do dashboard atual.
+2. [x] Montar adaptadores tipados para os dois endpoints existentes; dados analíticos só para quem tem `reports.view`, mantendo a visão operacional de quem possui apenas `patrol.view.self`.
+3. [x] Definir estados vazio, erro e sem permissão; o carregamento permanece coberto pelo shell/streaming atual e não preenche lacunas com números demonstrativos.
+4. [x] Cobrir testes de permissões, valores/unidades, navegação e responsividade desktop/mobile antes de qualquer publicação.
 
-Este documento é um levantamento, não uma implementação nem autorização de deploy.
+Este documento registra o estudo e o primeiro corte implementado; não autoriza deploy.

@@ -827,6 +827,7 @@ def test_command_can_view_inbox_and_rank_change_creates_outbox_atomically(api_cl
     dashboard = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID))
     assert dashboard.status_code == 200
     assert dashboard.json()["capabilities"]["view_inbox"] is True
+    assert dashboard.json()["capabilities"]["view_analytics"] is True
     assert len(dashboard.json()["inbox"]) == 1
 
     response = client.post(

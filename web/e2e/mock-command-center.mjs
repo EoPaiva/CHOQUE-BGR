@@ -402,7 +402,64 @@ const server = http.createServer(async (request, response) => {
           counts: { PROMOTION_APPROVED: 4, COURSE_COMPLETED: 8, MEMBER_REGISTERED: 3 },
           events: [],
         },
-        capabilities: { view_inbox: true, view_changes: true, view_all_operations: true },
+        capabilities: {
+          view_inbox: true,
+          view_changes: true,
+          view_all_operations: true,
+          view_analytics: true,
+        },
+      });
+      return;
+    }
+
+    if (path === "/v1/analytics/activity" && request.method === "GET") {
+      const startAt = now - 7 * 86_400_000;
+      const periods = Array.from({ length: 7 }, (_, index) => ({
+        start_at: startAt + index * 86_400_000,
+        end_at: startAt + (index + 1) * 86_400_000,
+        segment_ms: [10_800_000, 14_400_000, 9_000_000, 18_000_000, 12_600_000, 21_600_000, 16_200_000][index],
+        member_count: [4, 5, 3, 7, 5, 8, 6][index],
+        session_count: [5, 7, 4, 9, 6, 10, 8][index],
+      }));
+      respond(response, 200, {
+        generated_at: now,
+        timezone: "America/Sao_Paulo",
+        origin: "canonical.shift_segments",
+        coverage: "complete",
+        period: "7d",
+        granularity: "day",
+        start_at: startAt,
+        end_at: now,
+        has_records: true,
+        summary: {
+          segment_ms: 102_600_000,
+          adjustment_ms: 3_600_000,
+          total_ms: 106_200_000,
+          member_count: 12,
+          session_count: 49,
+        },
+        records: {
+          max_hours_day_ms: 21_600_000,
+          max_simultaneous_members: 8,
+          max_weekly_activity_ms: 102_600_000,
+          max_active_members_day: 8,
+          max_sessions_day: 10,
+          longest_active_day_streak: 7,
+        },
+        periods,
+        comparison: {
+          start_at: startAt - 7 * 86_400_000,
+          end_at: startAt,
+          previous: {
+            segment_ms: 90_000_000,
+            adjustment_ms: 0,
+            total_ms: 90_000_000,
+            member_count: 11,
+            session_count: 43,
+          },
+          delta_ms: 16_200_000,
+          change_percent: 18,
+        },
       });
       return;
     }

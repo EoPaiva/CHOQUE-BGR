@@ -288,6 +288,19 @@ P0 identidade OAuth comprovada
   `main.py --check`, ESLint, typecheck, build, scanner de segredos e diff-check.
 - O corte permanece somente em `Desenvolvimento`, sem deploy, migration, restart ou Discord real.
 
+### Evidência local do primeiro corte P3 — dashboard UXLAB real — 2026-09-14
+
+- `/v1/dashboard` informa `view_analytics` conforme `reports.view`; nenhum dado analítico é incluído
+  no contrato de capacidade.
+- A página consulta `/v1/analytics/activity` somente quando autorizada e mostra métricas, comparação
+  e série factual dos últimos sete dias. Erro ou período vazio não substitui valores por fixtures e
+  não interrompe prontidão, patrulhas ou fila.
+- A matriz E2E cobriu desktop, tablet, mobile, ultrawide e escala 125%; unit/API, ESLint, typecheck e
+  build passaram. Os dados sintéticos permanecem exclusivos do mock E2E.
+- A projeção analítica usa cache limitado de cinco minutos e lock por chave, preservando o refresh
+  operacional de dez segundos sem repetir o cálculo global nem criar rajadas concorrentes.
+- P3 continua parcial até ações rápidas autorizadas, atividade recente e saúde Bot/DB/API/Web.
+
 ### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
 
 - A página inicial pública de `private/UXLAB` foi portada seletivamente para `/`; os históricos Git

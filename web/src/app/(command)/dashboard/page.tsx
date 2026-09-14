@@ -1,10 +1,13 @@
-import { Activity, ArrowRight, Radio, ShieldAlert } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, Clock3, Radio, ShieldAlert, Users } from "lucide-react";
 import Link from "next/link";
 
+import { ActivityAnalyticsChart } from "@/components/activity-analytics-chart";
 import { EmptyState, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { LiveDataRefresh } from "@/components/live-data-refresh";
-import { commandCenterFetch } from "@/lib/api";
+import { CommandCenterApiError, commandCenterFetch } from "@/lib/api";
+import { analyticsTime, type AnalyticsData } from "@/lib/activity-analytics";
 import { dateTime, duration, isoDateTime, isoDuration, label } from "@/lib/format";
+import styles from "./dashboard.module.css";
 
 type Row = Record<string, unknown>;
 type DashboardData = {
@@ -18,6 +21,7 @@ type DashboardData = {
     view_inbox: boolean;
     view_changes: boolean;
     view_all_operations: boolean;
+    view_analytics?: boolean;
   };
 };
 
@@ -27,6 +31,18 @@ function memberIds(value: unknown): string[] {
 
 export default async function DashboardPage() {
   const data = await commandCenterFetch<DashboardData>("/v1/dashboard");
+  let analytics: AnalyticsData | null = null;
+  let analyticsUnavailable = false;
+  if (data.capabilities.view_analytics) {
+    try {
+      analytics = await commandCenterFetch<AnalyticsData>(
+        "/v1/analytics/activity?period=7d&granularity=day",
+      );
+    } catch (error) {
+      if (!(error instanceof CommandCenterApiError)) throw error;
+      analyticsUnavailable = true;
+    }
+  }
   const counts = data.readiness.counts ?? {};
   const changeCounts = data.changes.counts ?? {};
   const generatedAt = new Date(data.generated_at);
@@ -51,6 +67,25 @@ export default async function DashboardPage() {
         { label: "TREINAMENTO", value: counts.IN_TRAINING ?? 0 },
         { label: "SUSPENSOS", value: counts.SUSPENDED ?? 0, tone: "danger" },
       ]} />
+
+      {data.capabilities.view_analytics && <section className={styles.analytics} aria-labelledby="dashboard-activity-title">
+        <header className={styles.analyticsHeader}>
+          <div><span className="technical-index">INT / 02</span><h2 id="dashboard-activity-title">Atividade • últimos 7 dias</h2><p>Leitura factual dos segmentos válidos e ajustes canônicos.</p></div>
+          <Link className="text-link" href="/analytics">Abrir Analytics Global <ArrowRight size={15} /></Link>
+        </header>
+        {analyticsUnavailable ? <EmptyState title="Analytics temporariamente indisponível" detail="A visão operacional permanece ativa. Tente novamente no próximo ciclo." />
+          : analytics && !analytics.has_records ? <EmptyState title="Sem atividade no período" detail="Nenhum segmento válido foi registrado nos últimos sete dias." />
+            : analytics && <>
+              <p className="data-provenance">Fonte: {analytics.origin} · {analytics.timezone} · snapshot {analyticsTime(analytics.generated_at, analytics.timezone)}.</p>
+              <div className={styles.analyticsMetrics}>
+                <article><Clock3 size={17} aria-hidden="true" /><span>HORAS TOTAIS</span><strong>{duration(analytics.summary.total_ms)}</strong><small>{analytics.comparison?.change_percent == null ? "Sem comparação disponível" : `${analytics.comparison.change_percent > 0 ? "+" : ""}${analytics.comparison.change_percent.toLocaleString("pt-BR")} % vs. período anterior`}</small></article>
+                <article><Users size={17} aria-hidden="true" /><span>MILITARES ATIVOS</span><strong>{analytics.summary.member_count.toLocaleString("pt-BR")}</strong><small>Com atividade válida no recorte</small></article>
+                <article><BarChart3 size={17} aria-hidden="true" /><span>MÉDIA DIÁRIA</span><strong>{duration(Math.round(analytics.summary.total_ms / Math.max(1, Math.ceil((analytics.end_at - analytics.start_at) / 86_400_000))))}</strong><small>Dias sem atividade incluídos</small></article>
+                <article><Activity size={17} aria-hidden="true" /><span>PICO SIMULTÂNEO</span><strong>{analytics.records ? analytics.records.max_simultaneous_members.toLocaleString("pt-BR") : "Sem dado"}</strong><small>Máximo observado no período</small></article>
+              </div>
+              <ActivityAnalyticsChart periods={analytics.periods} timezone={analytics.timezone} />
+            </>}
+      </section>}
 
       <div className="dashboard-grid">
         <section className="command-section patrol-sector">

@@ -1,9 +1,19 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ commandCenterFetch: vi.fn() }));
+const api = vi.hoisted(() => {
+  class ApiError extends Error {
+    constructor(readonly status: number) {
+      super("API indisponível");
+    }
+  }
+  return { commandCenterFetch: vi.fn(), ApiError };
+});
 
-vi.mock("@/lib/api", () => ({ commandCenterFetch: api.commandCenterFetch }));
+vi.mock("@/lib/api", () => ({
+  commandCenterFetch: api.commandCenterFetch,
+  CommandCenterApiError: api.ApiError,
+}));
 vi.mock("@/components/live-data-refresh", () => ({ LiveDataRefresh: () => null }));
 
 import DashboardPage from "./page";
@@ -156,5 +166,96 @@ describe("command dashboard snapshot", () => {
     expect(within(patrols).getByText("CALL ALFA")).toBeInTheDocument();
     expect(patrol.querySelector(".patrol-time time")).toHaveAttribute("dateTime", "PT1M");
     expect(patrol.querySelector(".patrol-time time")).toHaveTextContent("1m");
+  });
+
+  it("renders real analytics only when the backend capability allows it", async () => {
+    const generatedAt = Date.parse("2026-08-26T15:30:00.000Z");
+    api.commandCenterFetch
+      .mockResolvedValueOnce({
+        generated_at: generatedAt,
+        readiness: { counts: {} },
+        patrols: [],
+        queue: [],
+        inbox: [],
+        changes: { counts: {}, events: [] },
+        capabilities: {
+          view_inbox: false,
+          view_changes: false,
+          view_all_operations: true,
+          view_analytics: true,
+        },
+      })
+      .mockResolvedValueOnce({
+        generated_at: generatedAt,
+        timezone: "America/Sao_Paulo",
+        origin: "canonical.shift_segments",
+        coverage: "complete",
+        period: "7d",
+        granularity: "day",
+        start_at: generatedAt - 7 * 86_400_000,
+        end_at: generatedAt,
+        has_records: true,
+        summary: {
+          segment_ms: 25_200_000,
+          adjustment_ms: 0,
+          total_ms: 25_200_000,
+          member_count: 4,
+          session_count: 8,
+        },
+        records: {
+          max_hours_day_ms: 7_200_000,
+          max_simultaneous_members: 3,
+          max_weekly_activity_ms: 25_200_000,
+          max_active_members_day: 4,
+          max_sessions_day: 5,
+          longest_active_day_streak: 3,
+        },
+        periods: [{
+          start_at: generatedAt - 86_400_000,
+          end_at: generatedAt,
+          segment_ms: 7_200_000,
+          member_count: 3,
+          session_count: 4,
+        }],
+        comparison: null,
+      });
+
+    render(await DashboardPage());
+
+    expect(api.commandCenterFetch).toHaveBeenNthCalledWith(
+      2,
+      "/v1/analytics/activity?period=7d&granularity=day",
+    );
+    expect(screen.getByRole("heading", { name: "Atividade • últimos 7 dias" })).toBeInTheDocument();
+    expect(screen.getByText("7h 00m")).toBeInTheDocument();
+    expect(screen.getByText("canonical.shift_segments", { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Abrir Analytics Global/i })).toHaveAttribute(
+      "href",
+      "/analytics",
+    );
+  });
+
+  it("keeps operations visible when the authorized analytics read is unavailable", async () => {
+    api.commandCenterFetch
+      .mockResolvedValueOnce({
+        generated_at: Date.parse("2026-08-26T15:30:00.000Z"),
+        readiness: { counts: { ON_PATROL: 2 } },
+        patrols: [],
+        queue: [],
+        inbox: [],
+        changes: { counts: {}, events: [] },
+        capabilities: {
+          view_inbox: false,
+          view_changes: false,
+          view_all_operations: true,
+          view_analytics: true,
+        },
+      })
+      .mockRejectedValueOnce(new api.ApiError(503));
+
+    render(await DashboardPage());
+
+    expect(screen.getByText("Analytics temporariamente indisponível")).toBeInTheDocument();
+    expect(screen.getByText("EM PATRULHA").closest("div")).toHaveTextContent("2");
   });
 });

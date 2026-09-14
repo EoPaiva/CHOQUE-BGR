@@ -1,5 +1,21 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — primeiro corte do dashboard UXLAB real — 2026-09-14
+
+- `/dashboard` preserva prontidão, patrulhas, fila, pendências e mudanças de `/v1/dashboard` e agora
+  acrescenta a visão UXLAB de atividade dos últimos sete dias com `/v1/analytics/activity`.
+- O backend publica somente a capacidade booleana `view_analytics`; a consulta e a renderização de
+  métricas/gráfico só ocorrem para `reports.view`. Falha ou ausência de dados não fabrica números e
+  não derruba a visão operacional.
+- Horas totais, militares ativos, média diária, pico simultâneo, comparação e série temporal vêm
+  do DTO canônico. Fixtures existem apenas no mock E2E isolado.
+- A projeção analítica pesada usa snapshot de cinco minutos e coalescência por chave; o refresh
+  operacional de dez segundos continua ativo sem repetir a análise completa a cada ciclo.
+- Evidência fresca: 7 testes do dashboard Web, 3 testes API relacionados, 3 regressões do cache,
+  5 viewports E2E incluindo escala 125%, ESLint, typecheck e build verdes.
+- O requisito P3 permanece parcial: ainda faltam ações rápidas autorizadas, atividade recente e
+  saúde factual Bot/DB/API/Web. Nada foi enviado a `main` ou produção.
+
 ## Checkpoint local — recrutamento UXLAB e privacidade do dossiê — 2026-09-14
 
 - A landing e a jornada pública UXLAB continuam ligadas ao recrutamento real. O formulário exige

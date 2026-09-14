@@ -19,6 +19,19 @@ const surfaces = [
   { heading: "Disciplina", path: "/discipline", slug: "discipline" },
 ] as const;
 
+test("dashboard renders authorized canonical analytics across admin viewports", async ({ page }, testInfo) => {
+  const response = await page.goto("/dashboard", { waitUntil: "networkidle" });
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Atividade • últimos 7 dias" })).toBeVisible();
+  await expect(page.getByText("canonical.shift_segments", { exact: false })).toBeVisible();
+  await expect(page.getByText("HORAS TOTAIS", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Horas em segmentos/i })).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, `dashboard analytics must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+});
+
 test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];

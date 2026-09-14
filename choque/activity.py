@@ -23,6 +23,8 @@ HOUR_MS = 3_600_000
 ACTIVITY_MILESTONE_KEY = "HOURS_100"
 ACTIVITY_MILESTONE_HOURS = 100
 ACTIVITY_MILESTONE_MS = ACTIVITY_MILESTONE_HOURS * HOUR_MS
+ANALYTICS_CACHE_TTL_MS = 5 * 60 * 1000
+ANALYTICS_CACHE_MAX_ENTRIES = 128
 
 
 def period_bounds_at(period: str, timezone_name: str, now_ms: int) -> tuple[int, int]:
@@ -56,12 +58,21 @@ class ActivityService:
         shifts: ShiftService,
         *,
         clock: Callable[[], int] = utc_now_ms,
+        analytics_cache_ttl_ms: int = ANALYTICS_CACHE_TTL_MS,
     ) -> None:
         self.database = database
         self.settings = settings
         self.audit = audit
         self.shifts = shifts
         self.clock = clock
+        self.analytics_cache_ttl_ms = max(0, analytics_cache_ttl_ms)
+        self._analytics_cache: dict[
+            tuple[int, str, str, str | None, str | None, str],
+            tuple[int, dict[str, object]],
+        ] = {}
+        self._analytics_cache_locks: dict[
+            tuple[int, str, str, str | None, str | None, str], asyncio.Lock
+        ] = {}
 
     async def _rules(self, guild_id: int) -> dict[str, int | str]:
         return {
@@ -1082,17 +1093,53 @@ class ActivityService:
         start: str | None = None,
         end: str | None = None,
     ) -> dict[str, object]:
-        """Return the read-only global activity projection for the dashboard."""
-        return await activity_analytics(
-            self.database,
-            guild_id,
-            now=self.clock(),
-            timezone=str(await self.settings.get(guild_id, "timezone")),
-            period=period,
-            granularity=granularity,
-            start=start,
-            end=end,
-        )
+        """Return the read-only global activity projection with bounded caching.
+
+        Dashboard refreshes are faster than this projection needs to be. Identical
+        reads therefore share a short-lived snapshot, while a per-key lock prevents
+        concurrent cache misses from starting duplicate heavy calculations.
+        """
+        now = self.clock()
+        timezone = str(await self.settings.get(guild_id, "timezone"))
+        cache_key = (guild_id, period, granularity, start, end, timezone)
+
+        def cached_projection() -> dict[str, object] | None:
+            cached = self._analytics_cache.get(cache_key)
+            if cached and now - cached[0] <= self.analytics_cache_ttl_ms:
+                return cached[1]
+            return None
+
+        cached = cached_projection()
+        if cached is not None:
+            return cached
+
+        lock = self._analytics_cache_locks.setdefault(cache_key, asyncio.Lock())
+        try:
+            async with lock:
+                cached = cached_projection()
+                if cached is not None:
+                    return cached
+                projection = await activity_analytics(
+                    self.database,
+                    guild_id,
+                    now=now,
+                    timezone=timezone,
+                    period=period,
+                    granularity=granularity,
+                    start=start,
+                    end=end,
+                )
+                self._analytics_cache[cache_key] = (now, projection)
+                if len(self._analytics_cache) > ANALYTICS_CACHE_MAX_ENTRIES:
+                    oldest_key = min(
+                        self._analytics_cache,
+                        key=lambda key: self._analytics_cache[key][0],
+                    )
+                    self._analytics_cache.pop(oldest_key, None)
+                return projection
+        finally:
+            if self._analytics_cache_locks.get(cache_key) is lock and not lock.locked():
+                self._analytics_cache_locks.pop(cache_key, None)
 
     async def member_report(self, guild_id: int, discord_id: int) -> dict[str, object]:
         rules = await self._rules(guild_id)

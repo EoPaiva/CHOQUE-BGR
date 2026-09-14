@@ -103,6 +103,19 @@ async def test_instructor_admin_action_select_acknowledges_before_permission_che
 
 
 @pytest.mark.asyncio
+async def test_instructor_availability_opens_modal_before_database_checks():
+    view = CourseInstructorCentralView()
+    response = SimpleNamespace(send_modal=AsyncMock())
+    interaction = SimpleNamespace(response=response)
+
+    await view._action_items["course.central.availability"].callback(interaction)
+
+    modal = response.send_modal.await_args.args[0]
+    assert isinstance(modal, training_commands.AvailabilityModal)
+    assert modal.profile is None
+
+
+@pytest.mark.asyncio
 async def test_course_refresh_keeps_individual_surfaces_without_weekly_schedule():
     guild = SimpleNamespace(id=123)
     instructor_channel = SimpleNamespace(id=456)

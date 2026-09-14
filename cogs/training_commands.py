@@ -1478,13 +1478,22 @@ class AvailabilityModal(ErrorModal, title="Minha disponibilidade"):
         max_length=1000,
     )
 
-    def __init__(self, profile) -> None:
+    def __init__(self, profile=None) -> None:
         super().__init__()
         self.profile = profile
-        self.availability.default = str(profile["availability_json"] or "{}")
+        self.availability.default = str(profile["availability_json"] or "{}") if profile else "{}"
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
         actor = await require_member(interaction)
+        profile = self.profile
+        if profile is None:
+            rows = await get_bot(interaction).services.course_system.instructors(
+                interaction.guild.id, active_only=True
+            )
+            profile = next((row for row in rows if int(row["discord_id"]) == actor.id), None)
+        if not profile:
+            raise NotFoundError("Perfil de instrutor não encontrado.")
         try:
             value = json.loads(str(self.availability))
         except json.JSONDecodeError as exc:
@@ -1495,17 +1504,17 @@ class AvailabilityModal(ErrorModal, title="Minha disponibilidade"):
             interaction.guild.id,
             actor.id,
             discord_id=actor.id,
-            display_name=str(self.profile["display_name"]),
+            display_name=str(profile["display_name"]),
             availability=value,
-            active=bool(self.profile["active"]),
-            can_primary=bool(self.profile["can_primary"]),
-            can_auxiliary=bool(self.profile["can_auxiliary"]),
-            can_assume=bool(self.profile["can_assume"]),
-            reserve_mode=bool(self.profile["reserve_mode"]),
-            max_courses=self.profile["max_courses"],
-            notes=self.profile["notes"],
+            active=bool(profile["active"]),
+            can_primary=bool(profile["can_primary"]),
+            can_auxiliary=bool(profile["can_auxiliary"]),
+            can_assume=bool(profile["can_assume"]),
+            reserve_mode=bool(profile["reserve_mode"]),
+            max_courses=profile["max_courses"],
+            notes=profile["notes"],
         )
-        await interaction.response.send_message("Disponibilidade atualizada.", ephemeral=True)
+        await interaction.followup.send("Disponibilidade atualizada.", ephemeral=True)
 
 
 class RescheduleCourseModal(ErrorModal, title="Adiar ou alterar horário"):
@@ -3109,17 +3118,10 @@ class CourseInstructorCentralView(ErrorView):
         custom_id="course.central.availability",
     )
     async def availability(self, interaction: discord.Interaction, _: discord.ui.Button):
-        member = await require_member(interaction)
-        rows = await get_bot(interaction).services.course_system.instructors(
-            interaction.guild.id, active_only=True
-        )
-        profile = next((row for row in rows if int(row["discord_id"]) == member.id), None)
-        if not profile:
-            await self._reply(
-                interaction, "Minha disponibilidade", "Perfil de instrutor não encontrado."
-            )
-            return
-        await interaction.response.send_modal(AvailabilityModal(profile))
+        # Open the modal before any database/permission calls. The submission
+        # acknowledges first and performs the same checks without risking the
+        # three-second component response deadline.
+        await interaction.response.send_modal(AvailabilityModal())
 
     @discord.ui.button(
         label="Histórico", style=discord.ButtonStyle.secondary, custom_id="course.central.history"

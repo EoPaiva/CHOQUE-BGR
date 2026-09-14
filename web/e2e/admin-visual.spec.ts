@@ -54,6 +54,22 @@ test("readiness renders factual pace and alerts across admin viewports", async (
   expect(overflow, `readiness must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
 });
 
+test("changes renders a searchable safe timeline across admin viewports", async ({ page }, testInfo) => {
+  const response = await page.goto("/changes", { waitUntil: "networkidle" });
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("form", { name: "Filtrar mudanças" })).toBeVisible();
+  const timeline = page.getByRole("list", { name: "Linha temporal de mudanças" });
+  await expect(timeline).toContainText("PROMOTION APPROVED");
+  const firstEvent = timeline.locator("details").first();
+  await firstEvent.locator("summary").click();
+  await expect(firstEvent.getByText("700000000000000001", { exact: true })).toBeVisible();
+  await expect(firstEvent).not.toContainText("payload_json");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, `changes must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+});
+
 test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];

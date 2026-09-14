@@ -1,5 +1,15 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — Changes seguro e pesquisável concluído — 2026-09-14
+
+- `/changes` agora oferece períodos de 1/7/30 dias, busca por evento/domínio/referência, filtros por
+  tipo e domínio, timeline factual e detalhe expansível.
+- O backend consulta `domain_events` com parâmetros SQL e devolve somente `id`, tipo, domínio,
+  referência e horário. `payload_json` e `event_key` permanecem internos e não chegam ao navegador.
+- Evidência fresca: contrato API focado, 2 testes Web, 5 viewports E2E, Ruff, ESLint, typecheck e
+  build verdes.
+- O corte permanece somente em `Desenvolvimento`; próxima superfície da fila: Audit.
+
 ## Checkpoint local — Readiness operacional concluído — 2026-09-14
 
 - `/readiness` agora apresenta ritmo semanal factual, progresso da meta agregada, tempo transcorrido,

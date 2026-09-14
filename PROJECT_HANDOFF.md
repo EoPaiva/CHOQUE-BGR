@@ -1,5 +1,14 @@
 # PROJECT HANDOFF
 
+## Changes seguro e pesquisável — corte local concluído — 2026-09-14
+
+- A projeção de `domain_events` foi reduzida aos campos necessários e ganhou filtros
+  parametrizados por período, tipo, domínio e busca textual.
+- A interface apresenta métricas, filtros preservados entre períodos, timeline e detalhe expansível
+  sem expor `payload_json` ou `event_key`.
+- API/Web, cinco viewports, lint, tipagem e build passaram. Não houve deploy; a fila segue para
+  Audit.
+
 ## Readiness operacional — corte local concluído — 2026-09-14
 
 - O backend deriva meta, horas elegíveis, progresso e ritmo da semana usando somente os registros

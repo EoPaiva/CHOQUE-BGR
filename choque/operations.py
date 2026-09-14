@@ -3648,16 +3648,43 @@ class OperationsService:
             params,
         )
 
-    async def changes_summary(self, guild_id: int, *, period_days: int = 7) -> dict[str, object]:
+    async def changes_summary(
+        self,
+        guild_id: int,
+        *,
+        period_days: int = 7,
+        event_type: str = "",
+        aggregate_type: str = "",
+        search: str = "",
+    ) -> dict[str, object]:
         if period_days not in {1, 7, 30}:
             raise ValidationError("Período permitido: 1, 7 ou 30 dias.")
         since = self.clock() - period_days * DAY_MS
+        filters = ["guild_id=?", "created_at>=?"]
+        params: list[object] = [guild_id, since]
+        normalized_event = event_type.strip().upper()
+        normalized_aggregate = aggregate_type.strip().upper()
+        normalized_search = search.strip()
+        if normalized_event:
+            filters.append("event_type=?")
+            params.append(normalized_event)
+        if normalized_aggregate:
+            filters.append("aggregate_type=?")
+            params.append(normalized_aggregate)
+        if normalized_search:
+            term = f"%{normalized_search}%"
+            filters.append(
+                "(event_type LIKE ? OR aggregate_type LIKE ? OR CAST(aggregate_id AS TEXT) LIKE ?)"
+            )
+            params.extend((term, term, term))
+        params.append(200)
         events = await self.database.fetchall(
-            """
-            SELECT * FROM domain_events WHERE guild_id=? AND created_at>=?
-            ORDER BY created_at DESC, id DESC LIMIT 200
+            f"""
+            SELECT id, event_type, aggregate_type, aggregate_id, created_at
+            FROM domain_events WHERE {' AND '.join(filters)}
+            ORDER BY created_at DESC, id DESC LIMIT ?
             """,
-            (guild_id, since),
+            tuple(params),
         )
         counts: dict[str, int] = {}
         for event in events:
@@ -3666,6 +3693,11 @@ class OperationsService:
         return {
             "period_days": period_days,
             "since": since,
+            "filters": {
+                "event_type": normalized_event,
+                "aggregate_type": normalized_aggregate,
+                "search": normalized_search,
+            },
             "counts": counts,
             "events": [dict(row) for row in events],
         }

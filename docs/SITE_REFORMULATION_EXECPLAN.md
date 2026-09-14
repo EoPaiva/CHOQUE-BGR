@@ -151,7 +151,8 @@ P0 identidade OAuth comprovada
 - [x] Dashboard: contexto da página, data real, notificações reais, ações rápidas autorizadas,
   gráfico operacional principal, atividade recente e estado Bot/DB/API/Web.
 - [x] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
-- [ ] Changes e Audit: filtros, busca, detalhe e timeline factual.
+- [x] Changes: filtros, busca, detalhe e timeline factual sem payload interno.
+- [ ] Audit: filtros, busca, detalhe e visual temporal.
 - [ ] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
   timeline.
 - [ ] Membros/dossiê: roster pesquisável, hierarquia visual, avatar opcional, seções recolhíveis e
@@ -313,6 +314,15 @@ P0 identidade OAuth comprovada
   dos estados `NEAR` e `NOT_MET`.
 - Contrato API, 2 testes Web e 5 viewports E2E passaram, junto com Ruff, ESLint, typecheck e build.
   O item Readiness está concluído localmente; Changes é a próxima superfície da fila.
+
+### Evidência local do corte P3 — Changes seguro e pesquisável — 2026-09-14
+
+- `/v1/changes` consulta `domain_events` com filtros parametrizados de período, tipo, domínio e
+  busca textual; a projeção pública omite `payload_json` e `event_key`.
+- A página preserva filtros ao alternar 1/7/30 dias e apresenta timeline com detalhe expansível
+  limitado a evento, domínio, referência e horário.
+- Contrato API, 2 testes Web e 5 viewports E2E passaram, junto com Ruff, ESLint, typecheck e build.
+  O item Changes está concluído localmente; Audit é a próxima superfície da fila.
 
 ### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
 

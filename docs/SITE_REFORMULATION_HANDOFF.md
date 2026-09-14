@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 14/09/2026, recrutamento UXLAB e privacidade do dossiê validados localmente.
+**Atualizado:** 14/09/2026, Dashboard, Readiness e Changes UXLAB validados localmente.
 
 **Branch:** `Desenvolvimento`.
 
@@ -81,7 +81,7 @@ dashboard real na fila P3; leitor de tela manual permanece pendente.
 | Topbar | PARCIAL | Estado e usuário | Contexto da página, notificações reais, data/hora factual |
 | Dashboard | CONCLUÍDO/LOCAL | KPIs, gráfico canônico de 7 dias, ações rápidas com RBAC, atividade recente, saúde Web/API/Banco/Bot, patrulhas, fila, pendências e briefing | Promoção depende de autorização e gates de produção |
 | Readiness | CONCLUÍDO/LOCAL | Ritmo semanal canônico, alertas deduplicados, estados de atividade, tabela e composição operacional | Promoção depende de autorização e gates de produção |
-| Changes | PARCIAL | Métricas e tabela | Timeline, filtros, busca e detalhe |
+| Changes | CONCLUÍDO/LOCAL | Métricas, filtros parametrizados, busca, timeline factual e detalhe seguro | Promoção depende de autorização e gates de produção |
 | Audit | PARCIAL | Tabela | Filtros, busca, detalhe e visual temporal |
 | Perfil | PARCIAL | Identidade, funções e acesso | Avatar factual, cursos, atividade, ADVs e timeline |
 | Membros | PARCIAL | Métricas e tabela | Roster pesquisável e hierarquia visual |

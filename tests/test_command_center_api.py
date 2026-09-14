@@ -925,6 +925,42 @@ def test_readiness_reports_canonical_weekly_pace_without_counting_exempt_goals(a
     assert activity["week_start_at"] <= activity["observed_at"] < activity["week_end_at"]
 
 
+def test_changes_filters_safe_event_projection_without_payload(api_client) -> None:
+    client, database_path, _seeded = api_client
+    now = int(time.time() * 1000)
+    with sqlite3.connect(database_path) as connection:
+        connection.executemany(
+            """
+            INSERT INTO domain_events(
+                guild_id, event_type, aggregate_type, aggregate_id,
+                event_key, payload_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (GUILD_ID, "PATROL_FINISHED", "PATROL", 91, "changes-test-91", '{"private":"hidden"}', now),
+                (GUILD_ID, "MEMBER_REGISTERED", "MEMBER", 22, "changes-test-22", '{"private":"hidden"}', now - 1),
+            ],
+        )
+        connection.commit()
+
+    response = client.get(
+        "/v1/changes?days=7&event_type=patrol_finished&aggregate_type=patrol&search=91",
+        headers=_headers(ADMIN_DISCORD_ID),
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["filters"] == {
+        "event_type": "PATROL_FINISHED",
+        "aggregate_type": "PATROL",
+        "search": "91",
+    }
+    assert len(payload["events"]) == 1
+    assert payload["events"][0]["aggregate_id"] == 91
+    assert "payload_json" not in payload["events"][0]
+    assert "event_key" not in payload["events"][0]
+
+
 def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> None:
     client, database_path, _ = api_client
     discord_snowflake = 395061579101503491

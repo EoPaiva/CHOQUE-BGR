@@ -1,0 +1,17 @@
+.timeline { display: grid; margin: 0; padding: 8px 18px 18px; list-style: none; }
+.timeline > li { position: relative; display: grid; grid-template-columns: 34px minmax(0,1fr); }
+.timeline > li:not(:last-child)::before { position: absolute; top: 34px; bottom: 0; left: 16px; width: 1px; background: var(--line); content: ""; }
+.marker { z-index: 1; display: grid; width: 33px; height: 33px; place-items: center; border: 1px solid var(--line-strong); background: var(--surface-800); color: var(--success); }
+.timeline details { min-width: 0; border-bottom: 1px solid var(--line); }
+.timeline summary { display: grid; grid-template-columns: minmax(150px,1fr) auto minmax(135px,auto) auto; align-items: center; gap: 14px; min-height: 66px; padding: 8px 4px 8px 14px; cursor: pointer; list-style: none; }
+.timeline summary::-webkit-details-marker { display: none; }
+.timeline summary > div { display: grid; min-width: 0; gap: 3px; }
+.timeline summary strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.timeline summary small,.timeline summary time { color: var(--text-muted); font: 500 10px var(--font-mono); }
+.timeline details[open] summary > svg { transform: rotate(180deg); }
+.eventDetail { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin: 0 4px 14px 14px; border: 1px solid var(--line); background: var(--surface-800); }
+.eventDetail div { display: grid; gap: 5px; padding: 12px; border-right: 1px solid var(--line); }
+.eventDetail div:last-child { border-right: 0; }
+.eventDetail dt { color: var(--text-muted); font: 600 9px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.eventDetail dd { margin: 0; overflow-wrap: anywhere; font-size: 11px; }
+@media(max-width: 700px) { .timeline { padding-inline: 12px; }.timeline summary { grid-template-columns: minmax(0,1fr) auto; gap: 8px; }.timeline summary > time { grid-column: 1; }.timeline summary > svg { grid-column: 2; grid-row: 2; }.eventDetail { grid-template-columns: repeat(2,minmax(0,1fr)); }.eventDetail div:nth-child(2) { border-right: 0; }.eventDetail div:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }

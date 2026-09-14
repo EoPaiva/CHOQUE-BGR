@@ -3677,10 +3677,17 @@ async def changes(
     request: Request,
     actor: Actor,
     days: int = Query(7, ge=1, le=90),
+    event_type: str = Query(default="", max_length=100),
+    aggregate_type: str = Query(default="", max_length=100),
+    search: str = Query(default="", max_length=100),
 ) -> Any:
     require_permission(actor, "changes.view")
     result = await request.app.state.services.operations.changes_summary(
-        actor.guild_id, period_days=days
+        actor.guild_id,
+        period_days=days,
+        event_type=event_type,
+        aggregate_type=aggregate_type,
+        search=search,
     )
     return plain(result)
 

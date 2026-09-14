@@ -74,6 +74,7 @@ _BROWSER_SNOWFLAKE_FIELDS = {
     "responsible_id",
     "reviewed_by",
     "role_id",
+    "target_id",
     "updated_by",
 }
 _BROWSER_SNOWFLAKE_SUFFIXES = (
@@ -3729,30 +3730,51 @@ async def audit(
     request: Request,
     actor: Actor,
     limit: int = Query(100, ge=1, le=250),
+    days: int | None = Query(default=None, ge=1, le=365),
     action: str = Query(default="", max_length=100),
     actor_id: str = Query(default="", max_length=30),
+    target_id: str = Query(default="", max_length=30),
+    delivery_status: str = Query(default="", max_length=20),
     search: str = Query(default="", max_length=100),
 ) -> Any:
     require_permission(actor, "decisions.view")
     filters = ["guild_id=?"]
     params: list[object] = [actor.guild_id]
+    if days is not None:
+        filters.append("created_at>=?")
+        params.append(utc_now_ms() - days * 86_400_000)
     if action.strip():
         filters.append("action=?")
         params.append(action.strip().upper())
-    if actor_id.strip().isdigit():
-        filters.append("actor_id=?")
-        params.append(int(actor_id.strip()))
+    for column, value in (("actor_id", actor_id), ("target_id", target_id)):
+        if value.strip():
+            if value.strip().isdigit():
+                filters.append(f"{column}=?")
+                params.append(int(value.strip()))
+            else:
+                filters.append("1=0")
+    normalized_delivery = delivery_status.strip().upper()
+    if normalized_delivery:
+        if normalized_delivery not in {"PENDING", "DELIVERED", "FAILED"}:
+            raise ValidationError("Situação de entrega inválida.")
+        filters.append("delivery_status=?")
+        params.append(normalized_delivery)
     if search.strip():
-        filters.append("(action LIKE ? OR reason LIKE ? OR correlation_id LIKE ?)")
+        filters.append(
+            "(action LIKE ? OR reason LIKE ? OR correlation_id LIKE ? "
+            "OR CAST(actor_id AS TEXT) LIKE ? OR CAST(target_id AS TEXT) LIKE ?)"
+        )
         term = f"%{search.strip()}%"
-        params.extend([term, term, term])
+        params.extend([term, term, term, term, term])
     params.append(limit)
     rows = await request.app.state.services.database.fetchall(
-        f"SELECT * FROM audit_logs WHERE {' AND '.join(filters)} "
+        "SELECT id, correlation_id, action, actor_id, target_id, reason, created_at, "
+        "delivery_status, delivered_at FROM audit_logs WHERE "
+        f"{' AND '.join(filters)} "
         "ORDER BY created_at DESC, id DESC LIMIT ?",
         tuple(params),
     )
-    return plain(rows)
+    return browser_payload(rows)
 
 
 @app.get("/v1/integrity")

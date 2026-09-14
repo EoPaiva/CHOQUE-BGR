@@ -152,7 +152,7 @@ P0 identidade OAuth comprovada
   gráfico operacional principal, atividade recente e estado Bot/DB/API/Web.
 - [x] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
 - [x] Changes: filtros, busca, detalhe e timeline factual sem payload interno.
-- [ ] Audit: filtros, busca, detalhe e visual temporal.
+- [x] Audit: filtros, busca, detalhe e visual temporal com projeção segura.
 - [ ] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
   timeline.
 - [ ] Membros/dossiê: roster pesquisável, hierarquia visual, avatar opcional, seções recolhíveis e
@@ -323,6 +323,15 @@ P0 identidade OAuth comprovada
   limitado a evento, domínio, referência e horário.
 - Contrato API, 2 testes Web e 5 viewports E2E passaram, junto com Ruff, ESLint, typecheck e build.
   O item Changes está concluído localmente; Audit é a próxima superfície da fila.
+
+### Evidência local do corte P3 — Audit filtrável e lossless — 2026-09-14
+
+- `/v1/audit` ganhou recorte temporal e filtros parametrizados por ação, responsável, alvo,
+  situação de entrega e busca textual.
+- O contrato Web serializa IDs Discord como strings e omite snapshots antes/depois, contagem de
+  tentativas e erro interno de entrega; a página apresenta timeline e detalhe operacional.
+- Contrato API, 2 testes Web e 5 viewports E2E passaram, junto com Ruff, ESLint, typecheck e build.
+  O item Audit está concluído localmente; Perfil é a próxima superfície da fila.
 
 ### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
 

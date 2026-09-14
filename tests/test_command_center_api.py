@@ -961,6 +961,57 @@ def test_changes_filters_safe_event_projection_without_payload(api_client) -> No
     assert "event_key" not in payload["events"][0]
 
 
+def test_audit_filters_safe_projection_without_snapshots_or_errors(api_client) -> None:
+    client, database_path, _seeded = api_client
+    now = int(time.time() * 1000)
+    actor_id = 222222222222222222
+    target_id = 700000000000000001
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO audit_logs(
+                correlation_id, guild_id, action, actor_id, target_id,
+                before_json, after_json, reason, created_at,
+                delivery_status, delivery_attempts, delivered_at, last_error
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "audit-safe-projection-091",
+                GUILD_ID,
+                "PROMOTION_APPROVED",
+                actor_id,
+                target_id,
+                '{"private":"before"}',
+                '{"private":"after"}',
+                "Decisão registrada",
+                now,
+                "DELIVERED",
+                1,
+                now,
+                "internal delivery detail",
+            ),
+        )
+        connection.commit()
+
+    response = client.get(
+        "/v1/audit?days=7&action=promotion_approved"
+        f"&actor_id={actor_id}&target_id={target_id}"
+        "&delivery_status=delivered&search=audit-safe-projection",
+        headers=_headers(ADMIN_DISCORD_ID),
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload) == 1
+    assert payload[0]["correlation_id"] == "audit-safe-projection-091"
+    assert payload[0]["actor_id"] == str(actor_id)
+    assert payload[0]["target_id"] == str(target_id)
+    assert "before_json" not in payload[0]
+    assert "after_json" not in payload[0]
+    assert "last_error" not in payload[0]
+    assert "delivery_attempts" not in payload[0]
+
+
 def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> None:
     client, database_path, _ = api_client
     discord_snowflake = 395061579101503491

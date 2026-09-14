@@ -1,5 +1,14 @@
 # PROJECT HANDOFF
 
+## Audit filtrável e lossless — corte local concluído — 2026-09-14
+
+- O endpoint preserva o contrato interno do banco, mas entrega ao navegador somente identificação
+  operacional, ação, atores/alvo, motivo, horários e situação de entrega.
+- A interface ganhou períodos, busca, filtros, timeline e detalhe; IDs Discord são serializados como
+  strings para não perder precisão no JavaScript.
+- API/Web, cinco viewports, lint, tipagem e build passaram. Não houve deploy; a fila segue para
+  Perfil.
+
 ## Changes seguro e pesquisável — corte local concluído — 2026-09-14
 
 - A projeção de `domain_events` foi reduzida aos campos necessários e ganhou filtros

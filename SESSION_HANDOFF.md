@@ -1,5 +1,15 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — Audit filtrável e lossless concluído — 2026-09-14
+
+- `/audit` agora possui períodos de 1/7/30/90 dias, busca, filtros por ação, responsável, alvo e
+  entrega, timeline factual e detalhe expansível.
+- A resposta Web converte IDs Discord em strings lossless e limita a projeção a dados operacionais.
+  Snapshots `before_json`/`after_json`, tentativas e erro interno de entrega não chegam ao navegador.
+- Evidência fresca: contrato API focado, 2 testes Web, 5 viewports E2E, Ruff, ESLint, typecheck e
+  build verdes.
+- O corte permanece somente em `Desenvolvimento`; próxima superfície da fila: Perfil.
+
 ## Checkpoint local — Changes seguro e pesquisável concluído — 2026-09-14
 
 - `/changes` agora oferece períodos de 1/7/30 dias, busca por evento/domínio/referência, filtros por

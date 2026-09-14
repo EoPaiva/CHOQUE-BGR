@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 const surfaces = [
   { heading: "CHOQUE", path: "/", slug: "home" },
   { heading: "CHOQUE BGR", path: "/login", slug: "login" },
-  { heading: "SEU PRIMEIRO PASSO COMEÇA PELA POSTURA.", path: "/recrutamento", slug: "recrutamento" },
+  { heading: "PROCESSO DE RECRUTAMENTO", path: "/recrutamento", slug: "recrutamento" },
   { heading: "ACESSO NÃO AUTORIZADO", path: "/access-denied", slug: "access-denied" },
 ] as const;
 
@@ -125,13 +125,13 @@ test("public surfaces match reviewed desktop and mobile baselines", async ({ pag
   }
 });
 
-test("recruitment primary actions are reachable with a visible keyboard focus", async ({ page }, testInfo) => {
+test("recruitment primary action is reachable with a visible keyboard focus", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Keyboard navigation is verified once in Chromium.");
 
   await page.goto("/recrutamento");
-  const target = page.getByRole("link", { name: /^Iniciar candidatura/ });
+  const target = page.getByRole("button", { name: /^Avançar para os requisitos/i });
   let reachedTarget = false;
-  for (let index = 0; index < 12; index += 1) {
+  for (let index = 0; index < 22; index += 1) {
     await page.keyboard.press("Tab");
     if (await target.evaluate((element) => element === document.activeElement)) {
       reachedTarget = true;
@@ -145,7 +145,7 @@ test("recruitment primary actions are reachable with a visible keyboard focus", 
   });
   expect(focusIndicator, "the primary action must expose a visible focus indicator").toBe(true);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#candidatura$/);
+  await expect(page).toHaveURL(/\/recrutamento$/);
 });
 
 test("recruitment exposes a coherent browser accessibility tree", async ({ page }, testInfo) => {
@@ -160,11 +160,11 @@ test("recruitment exposes a coherent browser accessibility tree", async ({ page 
     .map((node) => node.name?.value ?? "");
 
   expect(values("RootWebArea")).toContain("Recrutamento | CHOQUE - BGR");
-  expect(values("heading")).toContain("SEU PRIMEIRO PASSO COMEÇA PELA POSTURA.");
+  expect(values("heading")).toContain("PROCESSO DE RECRUTAMENTO");
   expect(values("textbox")).toEqual(expect.arrayContaining([
-    "NICK NO SERVIDOR BGR",
-    "ID NO SERVIDOR BGR",
-    "ID DISCORD",
+    "Nick no servidor BGR",
+    "ID no servidor BGR",
+    "ID Discord",
   ]));
   expect(values("button")).toContain("AVANÇAR PARA OS REQUISITOS");
 });

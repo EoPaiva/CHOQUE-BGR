@@ -97,6 +97,12 @@ largas com uma acao dominante; paineis internos usam grade densa e divisores. A 
 funcionar em 320, 390, 768, 1024 e 1440 pixels, sem scroll horizontal acidental nem mudanca de
 geometria ao carregar ou entrar em estado ocupado.
 
+A landing publica apresenta uma tela de conteudo por vez, com navegacao por botoes visiveis, sem
+faixas empilhadas para scroll como mecanismo principal. Em telefone, zoom ou viewport curto, a
+tela ativa pode rolar internamente para manter todos os controles acessiveis. A foto dos tres
+operadores e uma referencia institucional do UX Lab restrita ao hero e ao alistamento; os dados
+do portal nunca podem ser substituidos pelos numeros demonstrativos da referencia.
+
 ## Elevation & Depth
 
 Hierarquia vem primeiro de tonalidade, linha, numeracao e densidade. `surface`,

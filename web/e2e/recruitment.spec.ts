@@ -1,23 +1,21 @@
 import { expect, test } from "@playwright/test";
 
-test("recruitment portal keeps its public military layout without exposing data", async ({ page }) => {
+test("recruitment opens real identification in the UX Lab visual language", async ({ page }) => {
   await page.goto("/recrutamento");
   await expect(page).toHaveTitle(/Recrutamento/);
   await expect(
-    page.getByRole("heading", { name: /Seu primeiro passo começa pela postura/i }),
+    page.getByRole("heading", { name: /Processo de recrutamento/i }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "O que você precisa" })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Simples do início ao resultado." }),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: /Iniciar candidatura/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Identificação" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Operadores da CHOQUE/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Avançar para os requisitos/i })).toBeVisible();
   // The public shell keeps stable operational context across supported viewports.
-  await expect(page.getByText(/QUESTÕES/, { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(/questões/i, { exact: false }).first()).toBeVisible();
   await expect(
-    page.getByText("Decisão final sempre realizada por pessoa autorizada."),
+    page.getByText(/Comando decide após análise humana/i),
   ).toBeVisible();
   await expect(
-    page.getByText("Alistamento oficial • dados protegidos por controle de acesso"),
+    page.getByText("Dados restritos ao processo seletivo"),
   ).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
 
@@ -41,7 +39,7 @@ test("recruitment portal keeps its public military layout without exposing data"
   expect(unnamedControls).toBe(0);
 });
 
-test("candidate completes all five stages without Discord OAuth and keeps the application after refresh", async ({ page, request }) => {
+test("candidate completes all five stages without Discord OAuth and keeps the application after refresh", async ({ page, request }, testInfo) => {
   await page.goto("/recrutamento");
   await page.getByLabel("Nick no servidor BGR").fill("Candidato_E2E");
   await page.getByLabel("ID no servidor BGR").fill("3270");
@@ -52,23 +50,27 @@ test("candidate completes all five stages without Discord OAuth and keeps the ap
 
   await expect(page).toHaveURL(/\/recrutamento\/requisitos$/);
   await expect(page.getByText("Acesso válido neste navegador")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("candidate-requirements.png"), fullPage: true });
   await expect(page.getByText(/conta Discord própria/i)).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("Acesso válido neste navegador")).toBeVisible();
 
   await page.getByRole("link", { name: /Estou pronto para a avaliação/i }).click();
   await page.getByRole("button", { name: "Iniciar questão" }).click();
+  await page.screenshot({ path: testInfo.outputPath("candidate-question.png"), fullPage: true });
   await page.getByLabel("SUA RESPOSTA").fill("Agir com disciplina e comunicação clara.");
   await page.getByRole("button", { name: "Salvar e próxima questão" }).click();
   await expect(page.getByRole("heading", { name: "Avaliação concluída" })).toBeVisible();
 
   await page.getByRole("link", { name: "Revisar candidatura" }).click();
+  await page.screenshot({ path: testInfo.outputPath("candidate-review.png"), fullPage: true });
   await expect(page.getByText("Candidatura sem vínculo Discord obrigatório")).toBeVisible();
   await page.getByLabel(/Revisei minha identificação/i).check();
   await page.getByRole("button", { name: /Confirmar e enviar/i }).click();
 
   await expect(page).toHaveURL(/\/recrutamento\/enviado$/);
   await expect(page.getByRole("heading", { name: "Candidatura enviada." })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("candidate-submitted.png"), fullPage: true });
   await page.reload();
   await expect(page.getByRole("heading", { name: "Candidatura enviada." })).toBeVisible();
 

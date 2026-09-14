@@ -57,7 +57,7 @@ test("public recruitment renders without CSP violations", async ({ page }) => {
 
   const response = await page.goto("/recrutamento");
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: /seu primeiro passo/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Processo de recrutamento/i })).toBeVisible();
   const cspViolations = await page.evaluate(() => (
     window as typeof window & { __cspViolations: Array<Record<string, string>> }
   ).__cspViolations);

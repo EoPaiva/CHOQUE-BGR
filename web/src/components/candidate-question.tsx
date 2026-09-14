@@ -360,6 +360,7 @@ export function CandidateQuestion({
         max={100}
         value={progress}
       />
+      <div className="question-layout">
       <div className="question-body" onCopy={(event) => blocked(event, "COPY_BLOCKED")} onCut={(event) => blocked(event, "CUT_BLOCKED")}>
         <span className="eyebrow">{question.security_level} / RESPOSTA INDIVIDUAL</span>
         <h2 className={clsx(question.security_level === "STRICT" && "no-select")}>{question.title}</h2>
@@ -448,6 +449,14 @@ export function CandidateQuestion({
             }
           })} type="button">{pending || advancing ? "Salvando..." : "Salvar e próxima questão"}</button>
         </footer>
+      </div>
+      <aside className="question-information" aria-label="Orientações da avaliação">
+        <span className="technical-index">ORIENTAÇÃO / AVALIAÇÃO</span>
+        <h3>Informação</h3>
+        <p>Leia a situação com atenção e registre a resposta que considera mais adequada aos princípios da CHOQUE.</p>
+        <p>Seu progresso e o tempo restante são controlados pelo sistema. Use os controles da questão para salvar ou avançar.</p>
+        <div><ShieldAlert size={18} aria-hidden="true" /><span>As respostas são individuais e a análise final cabe à equipe autorizada.</span></div>
+      </aside>
       </div>
     </section>
   );

@@ -359,6 +359,36 @@ async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int)
     return embed
 
 
+def _component_signature(component: object) -> tuple[object, ...]:
+    """Return the stable bits of a Discord component used by course cards."""
+    return (
+        getattr(component, "custom_id", None),
+        getattr(component, "label", None),
+        getattr(component, "disabled", None),
+        str(getattr(component, "style", "")),
+        str(getattr(component, "emoji", "")),
+    )
+
+
+def course_message_needs_update(
+    message: discord.Message, embed: discord.Embed, view: discord.ui.View | None
+) -> bool:
+    """Avoid needless edits that trigger Discord's old-message edit limit."""
+    embeds = getattr(message, "embeds", ())
+    current_embed = embeds[0].to_dict() if embeds else None
+    if current_embed != embed.to_dict():
+        return True
+    current_components = [
+        _component_signature(component)
+        for row in getattr(message, "components", ())
+        for component in getattr(row, "children", ())
+    ]
+    desired_components = [
+        _component_signature(component) for component in (view.children if view else ())
+    ]
+    return current_components != desired_components
+
+
 class CourseClassEnrollmentButton(discord.ui.Button[discord.ui.View]):
     def __init__(self, class_id: int, *, disabled: bool = False) -> None:
         super().__init__(
@@ -3624,9 +3654,10 @@ class TrainingCommands(commands.Cog):
             if panel and int(panel["channel_id"]) == channel.id:
                 try:
                     message = await channel.fetch_message(int(panel["message_id"]))
-                    await message.edit(
-                        embed=build_training_landing_embed(self.bot), view=TrainingPanelView()
-                    )
+                    embed = build_training_landing_embed(self.bot)
+                    view = TrainingPanelView()
+                    if course_message_needs_update(message, embed, view):
+                        await message.edit(embed=embed, view=view)
                     return message
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                     pass
@@ -3649,7 +3680,8 @@ class TrainingCommands(commands.Cog):
                     message = None
             embed = await build_course_catalog_embed(self.bot, guild.id)
             if message is not None:
-                await message.edit(embed=embed, view=None)
+                if course_message_needs_update(message, embed, None):
+                    await message.edit(embed=embed, view=None)
             else:
                 if panel:
                     old_channel = guild.get_channel(int(panel["channel_id"]))
@@ -3717,7 +3749,8 @@ class TrainingCommands(commands.Cog):
                 enrollment_open=str(course["enrollment_status"]) == "OPEN",
             )
             if message is not None:
-                await message.edit(embed=embed, view=view)
+                if course_message_needs_update(message, embed, view):
+                    await message.edit(embed=embed, view=view)
             else:
                 message = await channel.send(embed=embed, view=view)
             await self.services.database.execute(
@@ -3810,7 +3843,8 @@ class TrainingCommands(commands.Cog):
                     break
         allowed_mentions = discord.AllowedMentions(users=True, roles=False)
         if message:
-            await message.edit(embed=embed, view=view, allowed_mentions=allowed_mentions)
+            if course_message_needs_update(message, embed, view):
+                await message.edit(embed=embed, view=view, allowed_mentions=allowed_mentions)
         else:
             message = await channel.send(embed=embed, view=view, allowed_mentions=allowed_mentions)
         if int(row["channel_id"] or 0) != channel.id or int(row["message_id"] or 0) != message.id:
@@ -4021,17 +4055,16 @@ class TrainingCommands(commands.Cog):
                 inline=False,
             )
         embed.set_footer(text="CHOQUE BGR  •  Seleção manual  •  Uma mensagem por turma")
+        view = CourseInstructorCentralView()
+        allowed_mentions = discord.AllowedMentions(users=True, roles=True)
         if message:
-            await message.edit(
-                embed=embed,
-                view=CourseInstructorCentralView(),
-                allowed_mentions=discord.AllowedMentions(users=True, roles=True),
-            )
+            if course_message_needs_update(message, embed, view):
+                await message.edit(embed=embed, view=view, allowed_mentions=allowed_mentions)
         else:
             message = await channel.send(
                 embed=embed,
-                view=CourseInstructorCentralView(),
-                allowed_mentions=discord.AllowedMentions(users=True, roles=True),
+                view=view,
+                allowed_mentions=allowed_mentions,
             )
         await self.services.database.execute(
             "INSERT INTO course_panel_sync(guild_id,instructor_channel_id,instructor_message_id,last_instructor_sync_at,instructor_status) VALUES(?,?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET instructor_channel_id=excluded.instructor_channel_id,instructor_message_id=excluded.instructor_message_id,last_instructor_sync_at=excluded.last_instructor_sync_at,instructor_status='SYNCED'",
@@ -4113,7 +4146,8 @@ class TrainingCommands(commands.Cog):
                     break
         allowed_mentions = discord.AllowedMentions(users=True, roles=True)
         if message:
-            await message.edit(embed=embed, view=None, allowed_mentions=allowed_mentions)
+            if course_message_needs_update(message, embed, None):
+                await message.edit(embed=embed, view=None, allowed_mentions=allowed_mentions)
         else:
             message = await channel.send(embed=embed, allowed_mentions=allowed_mentions)
         await self.services.settings.set(

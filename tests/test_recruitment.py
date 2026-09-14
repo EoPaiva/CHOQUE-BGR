@@ -2469,6 +2469,160 @@ async def test_recruitment_notification_outbox_retries_without_new_event(
 
 
 @pytest.mark.asyncio
+async def test_simulated_candidate_completes_form_and_reaches_rec_discord_channels(
+    recruitment_bundle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise all assigned questions and both durable Discord deliveries offline."""
+    service = recruitment_bundle["service"]
+    database = recruitment_bundle["database"]
+    application = await _start(service)
+    application_id = int(application["id"])
+    answered = 0
+    while True:
+        ready = await service.next_question(GUILD_ID, CANDIDATE_ID, application_id)
+        if ready["complete"]:
+            break
+        started = await service.start_question(
+            GUILD_ID, CANDIDATE_ID, application_id, int(ready["id"])
+        )
+        question = started["question"]
+        if question["type"] == "SINGLE_SELECT":
+            answer = question["options"][0]
+        else:
+            answer = (
+                "Em uma ocorrência, manteria a disciplina, comunicaria a equipe, "
+                "seguiria as regras de RP e registraria os fatos para o Comando. " * 2
+            ).strip()
+        await service.save_answer(
+            GUILD_ID, CANDIDATE_ID, application_id, int(ready["id"]),
+            answer=answer, question_token=str(started["question_token"]), submit=True,
+        )
+        answered += 1
+    assert answered == 30
+    review = await service.candidate_review(GUILD_ID, CANDIDATE_ID, application_id)
+    assert len(review["questions"]) == answered
+    submitted = await service.submit_application(
+        GUILD_ID, CANDIDATE_ID, application_id, int(ready["application_version"])
+    )
+    assert submitted["status"] == "SUBMITTED"
+
+    now = recruitment_bundle["clock"]()
+    position_ids = {}
+    for code in ("RECRUITMENT_LEAD", "RECRUITER"):
+        position_ids[code] = await database.execute(
+            """
+            INSERT INTO functional_positions(guild_id, code, name, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (GUILD_ID, code, code, now, now),
+        )
+    for role_id, code in (
+        (91, "RECRUITMENT_LEAD"),
+        (92, "RECRUITMENT_LEAD"),
+        (93, "RECRUITER"),
+    ):
+        await database.execute(
+            """
+            INSERT INTO discord_role_mappings(
+                guild_id, discord_role_id, mapping_type, internal_code,
+                display_name, position_id, created_at, updated_at
+            ) VALUES (?, ?, 'POSITION', ?, ?, ?, ?, ?)
+            """,
+            (GUILD_ID, role_id, code, code, position_ids[code], now, now),
+        )
+
+    class Settings:
+        async def get(self, guild_id: int, key: str, default=None):
+            assert guild_id == GUILD_ID
+            return {
+                "recruitment_review_channel_id": 81,
+                "recruitment_public_status_channel_id": 82,
+                "recruitment_public_url": "https://choquebgr.online/recrutamento/",
+            }.get(key, default)
+
+    class Channel:
+        def __init__(self, channel_id: int) -> None:
+            self.id = channel_id
+            self.guild = SimpleNamespace(id=GUILD_ID)
+            self.public = False
+            self.sent: list[dict[str, object]] = []
+
+        def permissions_for(self, _role):
+            return SimpleNamespace(view_channel=self.public)
+
+        async def send(self, **kwargs):
+            self.sent.append(kwargs)
+            return SimpleNamespace(id=len(self.sent), channel=self)
+
+        async def fetch_message(self, message_id: int):
+            assert 1 <= message_id <= len(self.sent)
+            return SimpleNamespace(id=message_id, channel=self)
+
+    class Guild:
+        id = GUILD_ID
+        default_role = object()
+
+        def get_member(self, member_id: int):
+            assert member_id == CANDIDATE_ID
+            return SimpleNamespace(id=member_id)
+
+        def get_role(self, _role_id: int):
+            return SimpleNamespace(id=_role_id) if _role_id in {91, 92, 93} else None
+
+    class Bot:
+        config = SimpleNamespace(branding=Branding())
+
+        def __init__(self) -> None:
+            self.channels = {81: Channel(81), 82: Channel(82)}
+
+        def get_guild(self, guild_id: int):
+            return Guild() if guild_id == GUILD_ID else None
+
+        def get_channel(self, channel_id: int):
+            return self.channels.get(channel_id)
+
+    monkeypatch.setattr(web_outbox_module.discord, "TextChannel", Channel)
+    recruitment_bundle["audit"].settings = Settings()
+    bot = Bot()
+    worker = WebActionWorker(
+        database, None, recruitment_bundle["audit"], bot,
+        clock=recruitment_bundle["clock"],
+    )  # type: ignore[arg-type]
+    assert await worker.process_recruitment_pending() == 2
+    assert len(bot.channels[81].sent) == 1
+    assert len(bot.channels[82].sent) == 1
+    private_card = bot.channels[81].sent[0]
+    public_status = bot.channels[82].sent[0]
+    assert submitted["protocol"] in str(private_card["embed"].to_dict())
+    assert private_card["content"] == "🔔 <@&91> <@&92> <@&93>"
+    assert [role.id for role in private_card["allowed_mentions"].roles] == [91, 92, 93]
+    assert private_card["file"].filename == f"{submitted['protocol']}-respostas.txt"
+    assert b"Q30" in private_card["file"].fp.getvalue()
+    assert submitted["protocol"] in str(public_status["embed"].to_dict())
+    assert submitted["candidate_nick"] not in str(public_status["embed"].to_dict())
+    rows = await database.fetchall(
+        "SELECT status, delivery_channel_id FROM recruitment_notification_outbox WHERE application_id=?",
+        (application_id,),
+    )
+    assert {(row["status"], row["delivery_channel_id"]) for row in rows} == {
+        ("COMPLETED", 81), ("COMPLETED", 82),
+    }
+    assert await worker.process_recruitment_pending() == 0
+    assert len(bot.channels[81].sent) == len(bot.channels[82].sent) == 1
+
+    submitted_row = dict(await database.fetchone(
+        "SELECT * FROM recruitment_notification_outbox WHERE application_id=? AND event_type='RECRUITMENT_APPLICATION_SUBMITTED'",
+        (application_id,),
+    ))
+    submitted_row["delivery_channel_id"] = None
+    submitted_row["delivery_message_id"] = None
+    bot.channels[81].public = True
+    with pytest.raises(RuntimeError, match="deve ser privado"):
+        await worker._dispatch_recruitment(submitted_row)
+    assert len(bot.channels[81].sent) == 1
+
+
+@pytest.mark.asyncio
 async def test_recruitment_public_status_backlog_delivers_only_latest_card_state(
     recruitment_bundle, monkeypatch
 ) -> None:

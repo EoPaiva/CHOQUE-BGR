@@ -83,7 +83,7 @@ export default async function RecruitmentLandingPage({
       <section className="recruitment-ux-workspace" aria-labelledby="recruitment-title">
         <div className="recruitment-ux-heading"><span className="technical-index">CENTRAL DE ALISTAMENTO / 01</span><h1 id="recruitment-title">Processo de recrutamento</h1><p>Preencha seus dados corretamente. A ficha pode ser retomada neste navegador; o Comando decide após análise humana.</p></div>
         <RecruitmentProgress current="identification" />
-        <div className="recruitment-ux-panel">
+        <div className="recruitment-ux-panel" id="candidatura">
           <div className="recruitment-ux-panel-head"><div><span className="technical-index">ETAPA 01 DE 05</span><h2>Identificação</h2><p>Os critérios e as questões oficiais aparecem nas próximas etapas.</p></div><div className="recruitment-ux-campaign"><span>SITUAÇÃO</span><strong>{open ? "ALISTAMENTO ABERTO" : "ALISTAMENTO INDISPONÍVEL"}</strong>{campaign && <small>{campaign.name} · {campaign.question_count} questões</small>}</div></div>
           {query.notice && startNotices[query.notice] && <p className="candidate-notice" role="alert">{startNotices[query.notice]}{query.reference ? <> Referência: <code>{query.reference}</code>.</> : null}</p>}
           {unavailable ? <div className="candidate-blocked" role="alert"><strong>Portal indisponível</strong><p>{unavailable}</p><p>Atualize a página em alguns instantes antes de tentar novamente.</p></div>

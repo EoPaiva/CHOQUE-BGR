@@ -1756,6 +1756,10 @@ class WebActionWorker:
             if not isinstance(fetched, discord.TextChannel):
                 raise RuntimeError("Canal configurado não é textual")
             channel = fetched
+        if channel.guild.id != guild.id:
+            raise RuntimeError("Canal de análise pertence a outro servidor")
+        if channel.permissions_for(guild.default_role).view_channel:
+            raise RuntimeError("Canal de análise deve ser privado antes de receber candidaturas")
         public_url = await self.audit.settings.get(int(row["guild_id"]), "recruitment_public_url")
         view = build_recruitment_review_view(application, public_url)
         embed = build_recruitment_review_embed(self.bot.config.branding, application)
@@ -1980,6 +1984,11 @@ class WebActionWorker:
             channel = await self.bot.fetch_channel(int(channel_id))
         if not isinstance(channel, discord.TextChannel):
             raise RuntimeError(f"Resultado não entregue por DM: {reason}")
+        guild = self.bot.get_guild(guild_id)
+        if not guild or channel.guild.id != guild.id:
+            raise RuntimeError("Canal de análise pertence a outro servidor")
+        if channel.permissions_for(guild.default_role).view_channel:
+            raise RuntimeError("Canal de análise deve ser privado antes de receber resultados")
         await self.audit.record(
             guild_id,
             "RECRUITMENT_RESULT_DM_UNDELIVERABLE",

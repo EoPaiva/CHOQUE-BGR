@@ -9,6 +9,7 @@ test("recruitment opens real identification in the UX Lab visual language", asyn
   await expect(page.getByRole("heading", { name: "Identificação" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Operadores da CHOQUE/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /Avançar para os requisitos/i })).toBeVisible();
+  await expect(page.locator("#candidatura")).toBeVisible();
   // The public shell keeps stable operational context across supported viewports.
   await expect(page.getByText(/questões/i, { exact: false }).first()).toBeVisible();
   await expect(

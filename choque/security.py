@@ -304,6 +304,7 @@ class SecurityService:
             "personnel_admin_channel_id",
             "dismissal_log_channel_id",
             "recruitment_queue_channel_id",
+            "recruitment_review_channel_id",
             "recruitment_notification_channel_id",
         )
         for key in sensitive_keys:

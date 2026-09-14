@@ -1,5 +1,23 @@
 # Relatório vivo — Primeira entrega CHOQUE - BGR
 
+## 2026-09-14 — Publicação integral das pendências e página pública UXLAB
+
+- A PR `#39` promoveu 12 commits acumulados para `main`, incluindo banco ampliado de perguntas,
+  honraria operacional de 100 horas, hardening/cobertura do portal e a página institucional portada
+  seletivamente da UXLAB. O dashboard fictício da UXLAB não foi importado.
+- A raiz `/` passou a exibir o portal institucional com navegação funcional e quatro agregados reais
+  obtidos pelo servidor Next em `/v1/public/landing`; indisponibilidade não fabrica valores nem expõe
+  identidade pessoal.
+- Gates locais e protegidos: 1.029 testes Python, 181 testes Web, 28 E2E, CodeQL, Security gate,
+  Ruff, compileall, `main.py --check`, npm audit, lint, typecheck, build e scanner de segredos.
+- Rollout: backup pré-corte íntegro em migration 89; Discloud `choque-bgr-api` Online em migration 90,
+  `CHECK_OK`, health 200 e Gateway único; backup pós-corte íntegro e FK=0. Vercel
+  `dpl_4e16DpDPwFmSHVvPwoWNQWBY32zu` ficou `READY` nos aliases oficiais.
+- Smoke real: raiz, recrutamento, login e status responderam 200 com CSP; indicadores oficiais foram
+  carregados sem fallback. Reflow 320–1920 px, Axe A/AA e escala 125% passaram contra produção.
+- O gate global de `SECURITY.md` permanece `FAIL`; este rollout foi executado somente pela exceção
+  expressa do proprietário e não altera as pendências de segurança já registradas.
+
 ## 2026-09-12 — Fechamento integrado dos pedidos do dia
 
 - Financeiro: o valor textual passa por um parser único, `50` vira 5.000 centavos e entradas longas

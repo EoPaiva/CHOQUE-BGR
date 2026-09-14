@@ -1,5 +1,23 @@
 # SESSION_HANDOFF.md
 
+## Rollout integrado — pendências e página pública UXLAB — 2026-09-14
+
+- O proprietário autorizou explicitamente a publicação de todo o conjunto pendente. A PR `#39`
+  promoveu os 12 commits de `Desenvolvimento` para `main` no merge `e8d631a` depois de CodeQL e
+  Security gate verdes.
+- O backup remoto pré-corte confirmou migration 89, `integrity=ok` e FK=0. O stage Discloud não
+  continha `.env`, bancos, backups ou logs; o app combinado aplicou migration 90 e estabilizou Online
+  por mais de 50 segundos com `CHECK_OK`, health 200 e um Gateway.
+- O backup pós-corte confirmou migration 90, `integrity=ok` e FK=0. O deployment Vercel
+  `dpl_4e16DpDPwFmSHVvPwoWNQWBY32zu` ficou `READY` e recebeu os aliases oficiais.
+- No domínio real, `/`, `/recrutamento`, `/login` e `/status` responderam 200 com CSP. A raiz mostrou
+  o hero novo, link correto e indicadores oficiais, sem estado degradado. A matriz remota 320–1920,
+  Axe A/AA e escala 125% passou; o timeout inicial de 30 segundos foi apenas insuficiente para as 24
+  navegações remotas e a repetição com 120 segundos passou.
+- Os logs mantêm um erro de dados anterior à publicação para registros processados pela carreira sem
+  membro/patente válidos. Ele não derruba o serviço e não foi causado por este corte, mas permanece
+  como dívida operacional separada.
+
 ## Checkpoint local — página pública importada da UXLAB — 2026-09-14
 
 - A raiz `/` deixou de redirecionar diretamente ao login e recebeu a página pública institucional da

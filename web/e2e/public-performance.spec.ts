@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const surfaces = [
+  { path: "/", slug: "home" },
   { path: "/login", slug: "login" },
   { path: "/recrutamento", slug: "recrutamento" },
   { path: "/access-denied", slug: "access-denied" },

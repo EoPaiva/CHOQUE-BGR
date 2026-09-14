@@ -687,6 +687,58 @@ def test_member_cannot_access_command_center_dashboard(api_client) -> None:
     assert "Centro de Comando" in response.json()["detail"]
 
 
+def test_public_landing_returns_only_safe_aggregate_facts(api_client) -> None:
+    client, database_path, seeded = api_client
+    path = "/v1/public/landing"
+    now = int(time.time() * 1000)
+    with sqlite3.connect(database_path) as connection:
+        shift_id = connection.execute(
+            """
+            INSERT INTO shifts(
+                guild_id, member_id, status, started_at, ended_at, closed_at,
+                end_reason, created_by, created_at, validation_status
+            ) VALUES (?, ?, 'CLOSED', ?, ?, ?, 'PUBLIC_LANDING_TEST', ?, ?, 'VALID')
+            """,
+            (
+                GUILD_ID,
+                seeded["member_id"],
+                now - 2 * 3_600_000,
+                now,
+                now,
+                ADMIN_DISCORD_ID,
+                now - 2 * 3_600_000,
+            ),
+        ).lastrowid
+        connection.execute(
+            """
+            INSERT INTO shift_segments(
+                guild_id, shift_id, voice_channel_id, started_at, ended_at, end_reason
+            ) VALUES (?, ?, ?, ?, ?, 'PUBLIC_LANDING_TEST')
+            """,
+            (GUILD_ID, shift_id, 9876, now - 2 * 3_600_000, now),
+        )
+        connection.execute(
+            """
+            INSERT INTO shift_adjustments(
+                guild_id, shift_id, delta_ms, reason, actor_id, created_at
+            ) VALUES (?, ?, ?, 'Correção autorizada', ?, ?)
+            """,
+            (GUILD_ID, shift_id, -30 * 60_000, ADMIN_DISCORD_ID, now),
+        )
+        connection.commit()
+
+    response = client.get(path, headers=_signed_headers("GET", path))
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["active_members"] == 3
+    assert payload["total_valid_hours_ms"] == 90 * 60_000
+    assert payload["completed_courses"] == 0
+    assert payload["origin"] == "canonical.aggregate"
+    assert "members" not in payload
+    assert "discord_id" not in json.dumps(payload)
+
+
 def test_access_context_serializes_discord_snowflakes_as_strings(api_client) -> None:
     client, database_path, _ = api_client
     discord_snowflake = 1_146_622_065_110_171_665

@@ -276,6 +276,29 @@ P0 identidade OAuth comprovada
   escala equivalente a 125% e reduced motion também passaram.
 - Não houve Server Action, dado real, deploy, restart, migration ou alteração no Discord.
 
+### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
+
+- A página inicial pública de `private/UXLAB` foi portada seletivamente para `/`; os históricos Git
+  não possuem base comum, portanto não houve merge de branches nem importação do dashboard de
+  demonstração.
+- A composição visual mantém a referência UXLAB — navegação institucional, hero tático, indicadores,
+  pilares, requisitos, processo e canais oficiais — usando o brasão já aprovado do portal e os tokens
+  canônicos. `/dashboard` continua sendo a Central de Comando autenticada, sem alteração.
+- Os quatro indicadores vêm de `/v1/public/landing`, chamado somente pelo servidor Next com a
+  credencial interna. O contrato devolve exclusivamente agregados canônicos de horas, efetivo,
+  entradas recentes e formações; indisponibilidade produz travessões e estado degradado, nunca dados
+  inventados nem identidades pessoais.
+- A soma de horas usa segmentos válidos e ajustes canônicos com clamp por membro, sem executar toda a
+  análise administrativa a cada visita pública. A cobertura confirma o agregado ajustado e também a
+  ausência de `discord_id` e listas de membros no payload.
+- A matriz visual cobre a nova raiz em 320, 390, 768, 1024, 1440 e 1920 px, além de escala 125%, Axe
+  WCAG A/AA, erros de console/rede, controles nomeados e overflow. Baselines desktop/mobile foram
+  geradas e revisadas localmente. O orçamento medido da raiz ficou em LCP 504 ms, CLS 0, 146.326
+  bytes de JavaScript inicial e 468.190 bytes transferidos.
+- Evidência fresca: 181 testes Web, 44 testes da API do Centro de Comando, 28 E2E aprovados com 20
+  skips intencionais da matriz, lint, typecheck, build, Ruff, compileall, scanner de segredos e
+  `git diff --check`. Nenhum deploy, restart, migration ou alteração no Discord ocorreu.
+
 ## Sequência de commits prevista
 
 1. `docs: define full site reformulation recovery plan`

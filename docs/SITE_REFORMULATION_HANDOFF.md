@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 13/09/2026, checkpoint local da continuidade.
+**Atualizado:** 14/09/2026, página pública UXLAB validada localmente.
 
 **Branch:** `Desenvolvimento`.
 
@@ -17,13 +17,14 @@ ExecPlan e este handoff.
 ## Ponto exato em que o trabalho parou
 
 Os cortes P1/P2 de recuperação, navegação anterior, serialização lossless, identificação OAuth do
-REC, loadings por etapa, matriz visual/a11y pública e primeiro lote administrativo autenticado estão
-implementados e validados localmente. O corte administrativo ainda precisa ser versionado no próximo
-checkpoint; nada deste trabalho foi publicado em produção.
+REC, loadings por etapa, matriz visual/a11y pública e lotes administrativos autenticados estão
+implementados e validados. A página principal da branch independente `private/UXLAB` foi portada
+seletivamente para `/`, sem trazer seu dashboard fictício: o dashboard real permanece em
+`/dashboard` e os indicadores públicos usam o novo agregado interno `/v1/public/landing`.
 
-A próxima alteração transversal é definir orçamentos de performance públicos e então ampliar a
-matriz autenticada para as demais superfícies. O leitor de tela manual e a revisão independente de
-segurança continuam pendentes.
+A raiz passou na matriz 320–1920 px, Axe, escala 125%, baselines desktop/mobile e orçamento de
+performance. Nada deste corte foi publicado em produção. O próximo trabalho continua na fila P2/P3;
+leitor de tela manual e revisão independente de segurança permanecem pendentes.
 
 ## Legenda da fila
 

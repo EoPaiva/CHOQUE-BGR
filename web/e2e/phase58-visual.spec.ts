@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const surfaces = [
+  { heading: "CHOQUE", path: "/", slug: "home" },
   { heading: "CHOQUE BGR", path: "/login", slug: "login" },
   { heading: "SEU PRIMEIRO PASSO COMEÇA PELA POSTURA.", path: "/recrutamento", slug: "recrutamento" },
   { heading: "ACESSO NÃO AUTORIZADO", path: "/access-denied", slug: "access-denied" },

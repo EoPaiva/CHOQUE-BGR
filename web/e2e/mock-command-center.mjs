@@ -185,6 +185,17 @@ const server = http.createServer(async (request, response) => {
       });
       return;
     }
+    if (path === "/v1/public/landing" && request.method === "GET") {
+      respond(response, 200, {
+        generated_at: Date.now(),
+        total_valid_hours_ms: 45_000_000,
+        active_members: 142,
+        new_members_30d: 18,
+        completed_courses: 84,
+        origin: "canonical.aggregate",
+      });
+      return;
+    }
     if (path === "/v1/recruitment/current" && request.method === "GET") {
       respond(response, 200, {
         campaign: {

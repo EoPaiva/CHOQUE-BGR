@@ -32,6 +32,7 @@ from choque.identity_queue import (
 )
 from choque.models import PersonnelActionType, RbacProfile
 from choque.rbac import ALL_KNOWN_PERMISSIONS
+from choque.shift_validation import countable_shift_clause
 from choque.time_utils import utc_now_ms
 
 from .rate_limit import SlidingWindowRateLimiter
@@ -1022,6 +1023,69 @@ async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResp
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/v1/public/landing")
+async def public_landing_summary(request: Request, caller: Internal) -> dict[str, object]:
+    """Return only aggregate, non-identifying facts for the public home page."""
+
+    services = request.app.state.services
+    now = int(time.time() * 1000)
+    countable = countable_shift_clause()
+    activity_row, member_row, recent_row, course_row = await asyncio.gather(
+        services.database.fetchone(
+            f"""
+            WITH contributions AS (
+                SELECT s.member_id,
+                       SUM(MAX(0, MIN(COALESCE(ss.ended_at, ?), ?) - ss.started_at)) AS delta_ms
+                FROM shift_segments ss
+                JOIN shifts s ON s.id=ss.shift_id AND s.guild_id=ss.guild_id
+                WHERE s.guild_id=? AND {countable}
+                GROUP BY s.member_id
+                UNION ALL
+                SELECT s.member_id, SUM(sa.delta_ms) AS delta_ms
+                FROM shift_adjustments sa
+                JOIN shifts s ON s.id=sa.shift_id AND s.guild_id=sa.guild_id
+                WHERE s.guild_id=? AND {countable}
+                GROUP BY s.member_id
+            ), member_totals AS (
+                SELECT member_id, SUM(delta_ms) AS total_ms
+                FROM contributions GROUP BY member_id
+            )
+            SELECT COALESCE(SUM(MAX(0, total_ms)), 0) AS total_ms FROM member_totals
+            """,
+            (now, now, caller.guild_id, now, caller.guild_id, now),
+        ),
+        services.database.fetchone(
+            """
+            SELECT COUNT(*) AS total FROM members
+            WHERE guild_id=? AND status='ACTIVE'
+            """,
+            (caller.guild_id,),
+        ),
+        services.database.fetchone(
+            """
+            SELECT COUNT(*) AS total FROM members
+            WHERE guild_id=? AND status!='DISMISSED' AND joined_at>=?
+            """,
+            (caller.guild_id, now - 30 * 86_400_000),
+        ),
+        services.database.fetchone(
+            """
+            SELECT COUNT(*) AS total FROM member_qualifications
+            WHERE guild_id=? AND result='APPROVED'
+            """,
+            (caller.guild_id,),
+        ),
+    )
+    return {
+        "generated_at": now,
+        "total_valid_hours_ms": int(activity_row["total_ms"] if activity_row else 0),
+        "active_members": int(member_row["total"] if member_row else 0),
+        "new_members_30d": int(recent_row["total"] if recent_row else 0),
+        "completed_courses": int(course_row["total"] if course_row else 0),
+        "origin": "canonical.aggregate",
+    }
 
 
 def _public_function(value: Mapping[str, object]) -> dict[str, object]:

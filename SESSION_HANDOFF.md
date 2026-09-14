@@ -1,5 +1,18 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — página pública importada da UXLAB — 2026-09-14
+
+- A raiz `/` deixou de redirecionar diretamente ao login e recebeu a página pública institucional da
+  UXLAB. `/dashboard` permanece separado, autenticado e sem dados simulados.
+- O servidor Next consulta `/v1/public/landing` com credencial interna; a API devolve somente horas
+  válidas ajustadas, efetivo ativo, novos membros em 30 dias e formações registradas. Falha da API
+  exibe estado indisponível sem fabricar números.
+- A raiz passou em 320, 390, 768, 1024, 1440 e 1920 px, Axe A/AA, escala 125%, baselines e orçamento
+  (LCP 504 ms, CLS 0). Gates: 181 testes Web, 44 testes da API, 28 E2E, lint, typecheck, build, Ruff,
+  compileall, scanner de segredos e diff.
+- Não houve deploy, restart, migration nem alteração no Discord. Publicação externa exige autorização
+  explícita separada; o checkpoint segue somente para `private/Desenvolvimento`.
+
 ## Checkpoint local — grade semanal e equipe de cursos — 2026-09-10
 
 - Trabalho na branch `Desenvolvimento`, sobre `c65745d`; nenhuma alteração deste checkpoint foi

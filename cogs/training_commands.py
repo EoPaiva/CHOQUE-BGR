@@ -2869,8 +2869,9 @@ class CourseInstructorActionSelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction) -> None:
         action = self.values[0]
         if action == "course.central.admin":
+            await defer_component(interaction)
             await require_training_admin(interaction)
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "Selecione uma ação administrativa da equipe de cursos:",
                 view=CourseInstructorAdminView(self.central),
                 ephemeral=True,
@@ -3139,6 +3140,7 @@ class CourseInstructorCentralView(ErrorView):
         row=2,
     )
     async def sync_roles(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await defer_component(interaction)
         await require_training_admin(interaction)
         cog = get_bot(interaction).get_cog("TrainingCommands")
         if cog is None:
@@ -3177,8 +3179,9 @@ class CourseInstructorCentralView(ErrorView):
         row=1,
     )
     async def add_instructor(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await defer_component(interaction)
         await require_training_admin(interaction)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Selecione o membro para cadastrar como instrutor e auxiliar dos cursos ativos:",
             view=InstructorRegistrationView(auxiliary_only=False),
             ephemeral=True,
@@ -3191,8 +3194,9 @@ class CourseInstructorCentralView(ErrorView):
         row=1,
     )
     async def add_auxiliary(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await defer_component(interaction)
         await require_training_admin(interaction)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Selecione o membro para cadastrar somente como auxiliar dos cursos ativos:",
             view=InstructorRegistrationView(auxiliary_only=True),
             ephemeral=True,
@@ -3205,8 +3209,9 @@ class CourseInstructorCentralView(ErrorView):
         row=2,
     )
     async def remove_instructor(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await defer_component(interaction)
         await require_training_admin(interaction)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Selecione o membro que será removido da equipe de cursos:",
             view=InstructorDeactivationView(),
             ephemeral=True,
@@ -3753,8 +3758,8 @@ class TrainingCommands(commands.Cog):
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                     message = None
             embed = await build_course_catalog_embed(self.bot, guild.id)
-            if message is not None and update_existing:
-                if course_message_needs_update(message, embed, None):
+            if message is not None:
+                if update_existing and course_message_needs_update(message, embed, None):
                     await message.edit(embed=embed, view=None)
             else:
                 if panel:
@@ -3827,8 +3832,8 @@ class TrainingCommands(commands.Cog):
                 str(course["name"]),
                 enrollment_open=str(course["enrollment_status"]) == "OPEN",
             )
-            if message is not None and update_existing:
-                if course_message_needs_update(message, embed, view):
+            if message is not None:
+                if update_existing and course_message_needs_update(message, embed, view):
                     await message.edit(embed=embed, view=view)
             else:
                 message = await channel.send(embed=embed, view=view)
@@ -4166,8 +4171,8 @@ class TrainingCommands(commands.Cog):
         embed.set_footer(text="CHOQUE BGR  •  Seleção manual  •  Uma mensagem por turma")
         view = CourseInstructorCentralView()
         allowed_mentions = discord.AllowedMentions(users=True, roles=True)
-        if message and update_existing:
-            if course_message_needs_update(message, embed, view):
+        if message:
+            if update_existing and course_message_needs_update(message, embed, view):
                 await message.edit(embed=embed, view=view, allowed_mentions=allowed_mentions)
         else:
             message = await channel.send(
@@ -4258,8 +4263,8 @@ class TrainingCommands(commands.Cog):
                     message = candidate
                     break
         allowed_mentions = discord.AllowedMentions(users=True, roles=True)
-        if message and update_existing:
-            if course_message_needs_update(message, embed, None):
+        if message:
+            if update_existing and course_message_needs_update(message, embed, None):
                 await message.edit(embed=embed, view=None, allowed_mentions=allowed_mentions)
         else:
             message = await channel.send(embed=embed, allowed_mentions=allowed_mentions)

@@ -1267,6 +1267,25 @@ async def test_base_roles_register_staff_for_every_course_without_habilitation(s
     assert auxiliary["role_scope"] == "AUXILIARY"
     assert instructor["can_assume"] == 1
     assert auxiliary["can_assume"] == 1
+    unchanged = await courses.sync_role_based_instructors(
+        123,
+        456,
+        [
+            {"discord_id": 811, "display_name": "Instrutor por cargo", "role_scope": "INSTRUCTOR"},
+            {"discord_id": 812, "display_name": "Auxiliar por cargo", "role_scope": "AUXILIARY"},
+        ],
+    )
+    assert unchanged == {"created": 0, "updated": 0, "deactivated": 0}
+    assert (
+        await service_bundle["database"].fetchone(
+            "SELECT updated_at FROM course_instructor_profiles WHERE discord_id=811"
+        )
+    )["updated_at"] == instructor["updated_at"]
+    assert (
+        await service_bundle["database"].fetchone(
+            "SELECT COUNT(*) AS count FROM audit_logs WHERE guild_id=123 AND action='COURSE_ROLE_STAFF_SYNCED'"
+        )
+    )["count"] == 1
     await courses.create_schedule_rule(
         123,
         456,

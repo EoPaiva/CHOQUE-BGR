@@ -63,15 +63,17 @@ async def test_instructor_admin_actions_are_shown_only_after_permission_check(mo
     view = CourseInstructorCentralView()
     require_admin = AsyncMock()
     monkeypatch.setattr(training_commands, "require_training_admin", require_admin)
-    response = SimpleNamespace(send_message=AsyncMock())
-    interaction = SimpleNamespace(response=response)
+    response = SimpleNamespace(defer=AsyncMock())
+    followup = SimpleNamespace(send=AsyncMock())
+    interaction = SimpleNamespace(response=response, followup=followup)
     action_select = view.children[1]
     action_select._values = ["course.central.admin"]
 
     await action_select.callback(interaction)
 
+    response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
     require_admin.assert_awaited_once_with(interaction)
-    call = response.send_message.await_args
+    call = followup.send.await_args
     assert call.kwargs["ephemeral"] is True
     assert isinstance(call.kwargs["view"], CourseInstructorAdminView)
     assert {option.value for option in call.kwargs["view"].children[0].options} == {
@@ -1016,6 +1018,96 @@ async def test_instructor_roster_recreates_deleted_message_and_persists_new_id(m
 
 
 @pytest.mark.asyncio
+async def test_startup_reuses_existing_roster_without_sending_or_editing(monkeypatch):
+    class FakeTextChannel:
+        pass
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    channel.id = 700
+    message = SimpleNamespace(id=701, edit=AsyncMock())
+    channel.fetch_message = AsyncMock(return_value=message)
+    channel.send = AsyncMock()
+
+    async def get_setting(_guild_id, key, default=None):
+        return {
+            "course_instructor_roster_channel_id": channel.id,
+            "course_instructor_roster_message_id": message.id,
+        }.get(key, default)
+
+    settings = SimpleNamespace(get=AsyncMock(side_effect=get_setting), set=AsyncMock())
+    bot = SimpleNamespace(user=SimpleNamespace(id=900), config=SimpleNamespace(branding=Branding()))
+    cog = SimpleNamespace(
+        bot=bot,
+        services=SimpleNamespace(
+            settings=settings,
+            database=SimpleNamespace(fetchall=AsyncMock(return_value=[])),
+        ),
+    )
+    guild = SimpleNamespace(id=123, get_channel=lambda _channel_id: channel)
+
+    reused = await TrainingCommands.publish_instructor_roster_panel(
+        cog, guild, update_existing=False
+    )
+
+    assert reused is message
+    channel.send.assert_not_awaited()
+    message.edit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_startup_reuses_existing_catalog_and_course_panel(monkeypatch):
+    message = SimpleNamespace(id=701, edit=AsyncMock())
+    channel = SimpleNamespace(
+        id=700,
+        fetch_message=AsyncMock(return_value=message),
+        send=AsyncMock(),
+    )
+    course = {"id": 42, "internal_code": "P1", "name": "P1", "enrollment_status": "OPEN"}
+    training = SimpleNamespace(
+        catalog=AsyncMock(return_value=[course]),
+        course_by_id=AsyncMock(return_value=course),
+        clock=lambda: 1_800_000_000_000,
+    )
+    settings = SimpleNamespace(
+        get_panel=AsyncMock(return_value={"channel_id": 700, "message_id": 701}),
+        upsert_panel=AsyncMock(),
+    )
+    database = SimpleNamespace(
+        fetchone=AsyncMock(return_value={"channel_id": 700, "message_id": 701}),
+        execute=AsyncMock(),
+    )
+    bot = SimpleNamespace(
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(training=training),
+    )
+    cog = SimpleNamespace(
+        bot=bot,
+        services=SimpleNamespace(settings=settings, training=training, database=database),
+        _catalog_lock=asyncio.Lock(),
+    )
+    guild = SimpleNamespace(id=123)
+    monkeypatch.setattr(
+        training_commands,
+        "build_course_panel_embed",
+        AsyncMock(return_value=training_commands.discord.Embed(title="P1")),
+    )
+
+    catalog = await TrainingCommands.publish_course_catalog(
+        cog, guild, channel, update_existing=False
+    )
+    panel = await TrainingCommands.publish_course_panel(
+        cog, guild, 42, channel, update_existing=False
+    )
+
+    assert catalog is message
+    assert panel is message
+    channel.send.assert_not_awaited()
+    message.edit.assert_not_awaited()
+    settings.upsert_panel.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_operational_course_message_retries_after_failure():
     row = {"id": 801, "status": "SCHEDULED", "message_id": 701}
     publisher = AsyncMock(side_effect=[RuntimeError("API indisponível"), SimpleNamespace(id=702)])
@@ -1038,7 +1130,9 @@ async def test_operational_course_message_retries_after_failure():
 @pytest.mark.asyncio
 async def test_instructor_panel_is_a_clean_hub_for_individual_messages():
     message = SimpleNamespace(id=702, edit=AsyncMock())
-    channel = SimpleNamespace(id=700, fetch_message=AsyncMock(return_value=message))
+    channel = SimpleNamespace(
+        id=700, fetch_message=AsyncMock(return_value=message), send=AsyncMock()
+    )
     row = {
         "id": 801,
         "course_name": "Operador de Choque",
@@ -1081,6 +1175,14 @@ async def test_instructor_panel_is_a_clean_hub_for_individual_messages():
     rendered = "\n".join(str(field.value) for field in embed.fields)
     assert "Candidatos:" not in rendered
     assert "https://discord.com/channels/123/701/703" in rendered
+
+    message.edit.reset_mock()
+    reused = await TrainingCommands.publish_instructor_course_panel(
+        cog, guild, channel, update_existing=False
+    )
+    assert reused is message
+    channel.send.assert_not_awaited()
+    message.edit.assert_not_awaited()
 
 
 @pytest.mark.asyncio

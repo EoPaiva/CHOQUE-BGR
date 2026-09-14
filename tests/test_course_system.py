@@ -1265,6 +1265,8 @@ async def test_base_roles_register_staff_for_every_course_without_habilitation(s
     )
     assert instructor["role_scope"] == "INSTRUCTOR"
     assert auxiliary["role_scope"] == "AUXILIARY"
+    assert instructor["can_assume"] == 1
+    assert auxiliary["can_assume"] == 1
     await courses.create_schedule_rule(
         123,
         456,

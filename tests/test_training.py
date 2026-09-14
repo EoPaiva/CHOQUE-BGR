@@ -354,16 +354,20 @@ async def test_individual_course_message_exposes_manual_claim(monkeypatch):
     member = SimpleNamespace(id=321)
     monkeypatch.setattr(training_commands, "require_course_staff", AsyncMock(return_value=member))
     monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
-    response = SimpleNamespace(send_message=AsyncMock())
-    interaction = SimpleNamespace(guild=SimpleNamespace(id=123), response=response)
+    response = SimpleNamespace(defer=AsyncMock())
+    followup = SimpleNamespace(send=AsyncMock())
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123), response=response, followup=followup
+    )
     view = training_commands.CourseClassEnrollmentView(71)
     claim = next(item for item in view.children if item.custom_id == "course.class.claim.71")
 
     await claim.callback(interaction)
 
-    choices = response.send_message.await_args.kwargs["view"].children[0].options
+    response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+    choices = followup.send.await_args.kwargs["view"].children[0].options
     assert {option.value for option in choices} == {"71:PRIMARY", "71:AUXILIARY"}
-    assert response.send_message.await_args.kwargs["ephemeral"] is True
+    assert followup.send.await_args.kwargs["ephemeral"] is True
 
 
 @pytest.mark.asyncio
@@ -380,8 +384,9 @@ async def test_course_claim_uses_atomic_service_and_refreshes_surfaces(monkeypat
     monkeypatch.setattr(training_commands, "require_member", AsyncMock(return_value=member))
     monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
     guild = SimpleNamespace(id=123)
-    response = SimpleNamespace(send_message=AsyncMock())
-    interaction = SimpleNamespace(guild=guild, response=response)
+    response = SimpleNamespace(defer=AsyncMock())
+    followup = SimpleNamespace(send=AsyncMock())
+    interaction = SimpleNamespace(guild=guild, response=response, followup=followup)
     view = training_commands.ReserveClassView(
         [{"id": 71, "course_name": "Operador de Choque", "claim_role": "AUXILIARY"}]
     )
@@ -394,8 +399,9 @@ async def test_course_claim_uses_atomic_service_and_refreshes_surfaces(monkeypat
         123, 71, 321, 321, role="AUXILIARY"
     )
     cog.refresh_course_surfaces.assert_awaited_once_with(guild)
-    assert "auxiliar" in response.send_message.await_args.args[0]
-    assert response.send_message.await_args.kwargs["ephemeral"] is True
+    response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+    assert "auxiliar" in followup.send.await_args.args[0]
+    assert followup.send.await_args.kwargs["ephemeral"] is True
 
 
 @pytest.mark.asyncio

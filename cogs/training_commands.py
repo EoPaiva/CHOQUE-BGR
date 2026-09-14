@@ -371,6 +371,7 @@ class CourseClassEnrollmentButton(discord.ui.Button[discord.ui.View]):
         self.class_id = int(class_id)
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         member = await require_member(interaction)
         bot = get_bot(interaction)
         result = await bot.services.course_system.enroll_in_class(
@@ -387,7 +388,7 @@ class CourseClassEnrollmentButton(discord.ui.Button[discord.ui.View]):
             if result["status"] == "ENROLLED"
             else "você entrou na lista de espera"
         )
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"✅ **{status.capitalize()}** na turma `#{self.class_id}`.", ephemeral=True
         )
 
@@ -403,6 +404,7 @@ class CourseClassManageButton(discord.ui.Button[discord.ui.View]):
         self.class_id = int(class_id)
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         member = await require_member(interaction)
         bot = get_bot(interaction)
         rows = await bot.services.course_system.classes(
@@ -425,7 +427,7 @@ class CourseClassManageButton(discord.ui.Button[discord.ui.View]):
             raise PermissionDenied(
                 "Somente a equipe atribuída ou a coordenação pode gerenciar esta turma."
             )
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Selecione uma ação disponível para a turma:", view=view, ephemeral=True
         )
 
@@ -442,6 +444,7 @@ class CourseClassClaimButton(discord.ui.Button[discord.ui.View]):
         self.class_id = int(class_id)
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         member = await require_course_staff(interaction)
         bot = get_bot(interaction)
         profiles = await bot.services.course_system.instructors(
@@ -479,12 +482,12 @@ class CourseClassClaimButton(discord.ui.Button[discord.ui.View]):
             if any(int(item["id"]) == int(profile["id"]) for item in candidates):
                 available.append({**dict(row), "claim_role": role})
         if not available:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "Nenhuma função compatível está disponível para você nesta turma.",
                 ephemeral=True,
             )
             return
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Escolha a função que deseja assumir manualmente:",
             view=ReserveClassView(available),
             ephemeral=True,
@@ -1598,6 +1601,7 @@ class ReserveClassSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_member(interaction)
         class_id, role = self.values[0].split(":", maxsplit=1)
         bot = get_bot(interaction)
@@ -1617,7 +1621,7 @@ class ReserveClassSelect(discord.ui.Select):
             if result["status"] == "CLAIMED"
             else f"Você já está registrado como {role_label} desta turma."
         )
-        await interaction.response.send_message(message, ephemeral=True)
+        await interaction.followup.send(message, ephemeral=True)
 
 
 class ReserveClassView(ErrorView):

@@ -26,5 +26,5 @@ export default async function Home() {
     { value: summary ? number.format(summary.active_members) : "—", label: "EFETIVO ATIVO" },
     { value: summary ? number.format(summary.new_members_30d) : "—", label: "NOVOS MEMBROS · 30D" },
     { value: summary ? number.format(summary.completed_courses) : "—", label: "FORMAÇÕES REGISTRADAS" },
-  ]} available={Boolean(summary)} />;
+  ]} />;
 }

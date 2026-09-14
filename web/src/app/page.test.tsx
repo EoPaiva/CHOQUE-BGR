@@ -23,6 +23,8 @@ describe("public CHOQUE home", () => {
     expect(screen.getByText("12h")).toBeInTheDocument();
     expect(screen.getByText("142")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /iniciar candidatura/i })).toHaveAttribute("href", "/recrutamento");
+    expect(screen.getByRole("button", { name: /saiba mais sobre o processo/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /conhecer o processo/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ENTRAR" })).toHaveAttribute("href", "/login");
     expect(publicFetch).toHaveBeenCalledWith("/v1/public/landing");
   });
@@ -44,7 +46,6 @@ describe("public CHOQUE home", () => {
   it("does not fabricate metrics when the API is unavailable", async () => {
     publicFetch.mockRejectedValue(new Error("offline"));
     render(await Home());
-    expect(screen.getByText("INDICADORES TEMPORARIAMENTE INDISPONÍVEIS")).toBeInTheDocument();
     expect(screen.getAllByText("—")).toHaveLength(4);
   });
 });

@@ -27,7 +27,7 @@ function screenFromHash(): Screen {
   return screens.find(({ id }) => id === hash)?.id ?? "inicio";
 }
 
-export function HomeExperience({ statistics, available }: { statistics: Statistic[]; available: boolean }) {
+export function HomeExperience({ statistics }: { statistics: Statistic[] }) {
   const [screen, setScreen] = useState<Screen>("inicio");
   const [selectedStep, setSelectedStep] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -50,11 +50,11 @@ export function HomeExperience({ statistics, available }: { statistics: Statisti
     setScreen(next);
   }, [screen]);
 
-  return <main className={styles.page}>
+  return <main className={screen === "inicio" ? `${styles.page} ${styles.homePage}` : styles.page}>
     <header className={styles.nav}>
       <button className={styles.brand} type="button" onClick={() => navigate("inicio")} aria-label="CHOQUE BGR — início">
-        <Image src="/choque-command-shield.png" alt="" width={42} height={42} priority />
-        <span><strong>CHOQUE</strong><small>COMANDO DE POLICIAMENTO</small></span>
+        <Image src="/choque-command-shield.png" alt="" width={30} height={30} priority />
+        <span><strong>CHOQUE</strong></span>
       </button>
       <nav aria-label="Navegação pública">{screens.map(({ id, label }) =>
         <button key={id} type="button" aria-current={screen === id ? "page" : undefined} onClick={() => navigate(id)}>{label}</button>
@@ -71,10 +71,9 @@ export function HomeExperience({ statistics, available }: { statistics: Statisti
           <h1 id="home-title" ref={headingRef} tabIndex={-1}>CHOQUE</h1>
           <p>Uma estrutura forte é construída<br />por pessoas determinadas.</p>
           <div className={styles.actions}>
-            <Link className={styles.primary} href="/recrutamento">INICIAR CANDIDATURA <ArrowRight size={17} aria-hidden="true" /></Link>
-            <button className={styles.secondary} type="button" onClick={() => navigate("processo")}>CONHECER O PROCESSO</button>
+            <Link className={styles.primary} href="/recrutamento">INICIAR CANDIDATURA <ArrowRight size={13} aria-hidden="true" /></Link>
           </div>
-          <span className={styles.dataState}><i className={available ? styles.online : styles.degraded} />{available ? "INDICADORES OFICIAIS ATUALIZADOS" : "INDICADORES TEMPORARIAMENTE INDISPONÍVEIS"}</span>
+          <button className={styles.processLink} type="button" onClick={() => navigate("processo")}>Saiba mais sobre o processo ↓</button>
         </div>
         <dl className={styles.stats} aria-label="Indicadores públicos da CHOQUE">
           {statistics.map(({ value, label }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -131,6 +130,6 @@ export function HomeExperience({ statistics, available }: { statistics: Statisti
         </div>
       </section>}
     </div>
-    <footer className={styles.footer}><span>CHOQUE · BGR</span><small>DISCIPLINA · HONRA · LEALDADE</small><span aria-live="polite">0{screens.findIndex(({ id }) => id === screen) + 1} / 05</span></footer>
+    {screen !== "inicio" && <footer className={styles.footer}><span>CHOQUE · BGR</span><small>DISCIPLINA · HONRA · LEALDADE</small><span aria-live="polite">0{screens.findIndex(({ id }) => id === screen) + 1} / 05</span></footer>}
   </main>;
 }

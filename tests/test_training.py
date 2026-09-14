@@ -147,7 +147,9 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     await TrainingCommands._refresh_course_schedule_for_guild(cog, guild)
 
     cog.publish_weekly_course_schedule.assert_not_awaited()
-    cog.publish_instructor_course_panel.assert_awaited_once_with(guild, instructor_channel)
+    cog.publish_instructor_course_panel.assert_awaited_once_with(
+        guild, instructor_channel, update_existing=False
+    )
     cog.reconcile_course_class_messages.assert_awaited_once_with(
         guild, update_existing=False
     )

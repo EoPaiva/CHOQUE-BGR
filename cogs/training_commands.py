@@ -3308,14 +3308,16 @@ class TrainingCommands(commands.Cog):
         # Existing projections are refreshed by transactional course actions;
         # do not edit every old Discord message once per minute.
         if not sync or sync["instructor_status"] != "SYNCED":
-            await self.reconcile_instructor_roster(guild)
+            await self.reconcile_instructor_roster(guild, update_existing=False)
         if sync and sync["instructor_status"] == "SYNCED":
             return
         instructor = await self._configured_surface(
             guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
         )
         if instructor:
-            await self.publish_instructor_course_panel(guild, instructor)
+            await self.publish_instructor_course_panel(
+                guild, instructor, update_existing=False
+            )
         await self.dispatch_course_notifications(guild)
 
     async def dispatch_weekly_instructor_agenda(
@@ -3708,7 +3710,12 @@ class TrainingCommands(commands.Cog):
             return message
 
     async def publish_course_panel(
-        self, guild: discord.Guild, course_id: int, channel: discord.TextChannel
+        self,
+        guild: discord.Guild,
+        course_id: int,
+        channel: discord.TextChannel,
+        *,
+        update_existing: bool = True,
     ) -> discord.Message:
         course = await self.services.training.course_by_id(guild.id, course_id)
         if not course:
@@ -3748,7 +3755,7 @@ class TrainingCommands(commands.Cog):
                 str(course["name"]),
                 enrollment_open=str(course["enrollment_status"]) == "OPEN",
             )
-            if message is not None:
+            if message is not None and update_existing:
                 if course_message_needs_update(message, embed, view):
                     await message.edit(embed=embed, view=view)
             else:
@@ -3773,14 +3780,18 @@ class TrainingCommands(commands.Cog):
             )
             return message
 
-    async def publish_configured_course_panels(self, guild: discord.Guild) -> list[int]:
+    async def publish_configured_course_panels(
+        self, guild: discord.Guild, *, update_existing: bool = True
+    ) -> list[int]:
         published: list[int] = []
         for course in await self.services.training.catalog(guild.id):
             channel_id = course["panel_channel_id"] or course["source_channel_id"]
             channel = guild.get_channel(int(channel_id)) if channel_id else None
             if not isinstance(channel, discord.TextChannel):
                 continue
-            await self.publish_course_panel(guild, int(course["id"]), channel)
+            await self.publish_course_panel(
+                guild, int(course["id"]), channel, update_existing=update_existing
+            )
             published.append(int(course["id"]))
         return published
 
@@ -3975,7 +3986,11 @@ class TrainingCommands(commands.Cog):
         }
 
     async def publish_instructor_course_panel(
-        self, guild: discord.Guild, channel: discord.TextChannel
+        self,
+        guild: discord.Guild,
+        channel: discord.TextChannel,
+        *,
+        update_existing: bool = True,
     ) -> discord.Message:
         start, end = self._week_window(self.services.course_system.clock())
         rows = await self.services.course_system.classes(guild.id, starts_at=start, ends_at=end)
@@ -4069,7 +4084,7 @@ class TrainingCommands(commands.Cog):
         embed.set_footer(text="CHOQUE BGR  •  Seleção manual  •  Uma mensagem por turma")
         view = CourseInstructorCentralView()
         allowed_mentions = discord.AllowedMentions(users=True, roles=True)
-        if message:
+        if message and update_existing:
             if course_message_needs_update(message, embed, view):
                 await message.edit(embed=embed, view=view, allowed_mentions=allowed_mentions)
         else:
@@ -4085,7 +4100,11 @@ class TrainingCommands(commands.Cog):
         return message
 
     async def publish_instructor_roster_panel(
-        self, guild: discord.Guild, channel: discord.TextChannel | None = None
+        self,
+        guild: discord.Guild,
+        channel: discord.TextChannel | None = None,
+        *,
+        update_existing: bool = True,
     ) -> discord.Message | None:
         """Maintain the single military-style active instructor roster message."""
         configured = await self.services.settings.get(
@@ -4157,7 +4176,7 @@ class TrainingCommands(commands.Cog):
                     message = candidate
                     break
         allowed_mentions = discord.AllowedMentions(users=True, roles=True)
-        if message:
+        if message and update_existing:
             if course_message_needs_update(message, embed, None):
                 await message.edit(embed=embed, view=None, allowed_mentions=allowed_mentions)
         else:
@@ -4176,10 +4195,17 @@ class TrainingCommands(commands.Cog):
         )
         return message
 
-    async def reconcile_instructor_roster(self, guild: discord.Guild) -> bool:
+    async def reconcile_instructor_roster(
+        self, guild: discord.Guild, *, update_existing: bool = True
+    ) -> bool:
         """Retry the durable roster projection without stopping the scheduler."""
         try:
-            return await self.publish_instructor_roster_panel(guild) is not None
+            return (
+                await self.publish_instructor_roster_panel(
+                    guild, update_existing=update_existing
+                )
+                is not None
+            )
         except Exception:
             LOGGER.exception(
                 "Falha ao reconciliar o quadro de instrutores da guild %s; nova tentativa no próximo ciclo",
@@ -4623,7 +4649,7 @@ class TrainingCommands(commands.Cog):
                 except discord.DiscordException:
                     pass
             try:
-                await self.publish_configured_course_panels(guild)
+                await self.publish_configured_course_panels(guild, update_existing=False)
             except discord.DiscordException:
                 pass
             await self.reconcile_course_class_messages(guild, update_existing=False)
@@ -4632,10 +4658,12 @@ class TrainingCommands(commands.Cog):
             )
             if instructor_channel:
                 try:
-                    await self.publish_instructor_course_panel(guild, instructor_channel)
+                    await self.publish_instructor_course_panel(
+                        guild, instructor_channel, update_existing=False
+                    )
                 except discord.DiscordException:
                     pass
-            await self.reconcile_instructor_roster(guild)
+            await self.reconcile_instructor_roster(guild, update_existing=False)
             try:
                 await self.restore_active_course_calls(guild)
             except discord.DiscordException:

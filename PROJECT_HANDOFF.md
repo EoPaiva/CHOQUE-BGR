@@ -1,5 +1,15 @@
 # PROJECT HANDOFF
 
+## Recrutamento público UXLAB e canal de análise — checkpoint local — 2026-09-14
+
+- A candidatura pública usa os serviços reais, solicita ID Discord e deixa explícitos dois fatos:
+  presença no Discord oficial é obrigatória; autenticação OAuth não é requisito da candidatura.
+- O dossiê reservado só pode ser enviado ou atualizado quando todos os cargos e membros com visão
+  efetiva possuem `recruitment.read`. O resolvedor considera cargos combinados, `DENY`, overrides
+  individuais e falha fechado com cache de membros incompleto.
+- Testes afetados, E2E Chromium, gates Python/Web e revisão independente estão verdes. O corte não
+  foi promovido para `main` nem publicado; a continuação passa ao dashboard UXLAB sobre DTOs reais.
+
 ## Banco difícil de recrutamento — implementação local — 2026-09-12
 
 - O formulário foi elevado para a revisão 4: banco canônico de 40 questões difíceis,

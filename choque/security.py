@@ -11,6 +11,8 @@ import discord
 
 from .audit import AuditService
 from .database import Database
+from .discord_privacy import recruitment_review_channel_exposures
+from .rbac import PermissionService
 from .settings import SettingsService
 from .time_utils import utc_now_ms
 
@@ -43,10 +45,12 @@ class SecurityService:
         database: Database,
         settings: SettingsService,
         audit: AuditService,
+        permissions: PermissionService | None = None,
     ) -> None:
         self.database = database
         self.settings = settings
         self.audit = audit
+        self.permissions = permissions or PermissionService(settings)
 
     async def record(
         self,
@@ -315,6 +319,18 @@ class SecurityService:
                     findings.append(
                         {"code": f"SENSITIVE_CHANNEL_PUBLIC:{key}", "severity": "CRITICAL"}
                     )
+                if key == "recruitment_review_channel_id":
+                    exposures = await recruitment_review_channel_exposures(
+                        guild, channel, self.permissions
+                    )
+                    for exposure in exposures:
+                        if exposure != "EVERYONE":
+                            findings.append(
+                                {
+                                    "code": f"SENSITIVE_CHANNEL_UNAUTHORIZED:{key}:{exposure}",
+                                    "severity": "CRITICAL",
+                                }
+                            )
         canonical = json.dumps(findings, sort_keys=True, separators=(",", ":"))
         digest = hashlib.sha256(canonical.encode()).hexdigest()
         previous = await self.database.fetchone(

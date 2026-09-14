@@ -90,7 +90,7 @@ class CommandCenterServices:
         recruitment_analysis = RecruitmentAnalysisService(database, settings, audit)
         registration_gate = RegistrationGateService(database, settings, audit)
         tags = TagService(database, audit)
-        security = SecurityService(database, settings, audit)
+        security = SecurityService(database, settings, audit, permissions)
         recruitment.analysis_service = recruitment_analysis
         return cls(
             database,

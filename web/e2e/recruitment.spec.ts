@@ -18,6 +18,9 @@ test("recruitment opens real identification in the UX Lab visual language", asyn
   await expect(
     page.getByText("Dados restritos ao processo seletivo"),
   ).toBeVisible();
+  await expect(page.getByText(/É obrigatório estar no/i)).toContainText(
+    "A autenticação pelo Discord não é obrigatória",
+  );
   await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
 
   const horizontalOverflow = await page.evaluate(

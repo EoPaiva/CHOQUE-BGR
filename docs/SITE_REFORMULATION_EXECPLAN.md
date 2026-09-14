@@ -113,7 +113,7 @@ P0 identidade OAuth comprovada
 - [x] Impedir que a identidade guest seja promovida a membro Discord durante a aprovação.
 - [x] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
 - [x] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
-- [ ] Revisão de segurança independente antes do merge.
+- [x] Revisão de segurança independente antes do merge.
 
 ### P1 — jornada pública completa de recrutamento
 
@@ -275,6 +275,18 @@ P0 identidade OAuth comprovada
 - A matriz completa terminou com 10 cenários aprovados e 15 skips intencionais. Axe WCAG A/AA,
   escala equivalente a 125% e reduced motion também passaram.
 - Não houve Server Action, dado real, deploy, restart, migration ou alteração no Discord.
+
+### Evidência local do corte P1 — recrutamento UXLAB e dossiê reservado — 2026-09-14
+
+- O formulário público usa o contrato real, exige o ID Discord declarado e informa que presença no
+  Discord oficial é obrigatória, sem transformar OAuth em requisito da candidatura.
+- O canal do dossiê falha fechado quando `@everyone`, cargo ou membro sem `recruitment.read` possui
+  visão efetiva. A verificação por membro usa o resolvedor RBAC completo, incluindo cargos
+  combinados, `DENY` e overrides individuais, e ocorre também antes de editar cartões existentes.
+- A auditoria Discord registra exposição não autorizada. A revisão independente terminou sem P1/P2.
+- Gates frescos: 68 testes Python afetados, 3 testes Web, E2E Chromium, Ruff, compileall,
+  `main.py --check`, ESLint, typecheck, build, scanner de segredos e diff-check.
+- O corte permanece somente em `Desenvolvimento`, sem deploy, migration, restart ou Discord real.
 
 ### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
 

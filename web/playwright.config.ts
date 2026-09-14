@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL?.replace(/\/$/, "");
+const localPort = process.env.PLAYWRIGHT_LOCAL_PORT ?? "3000";
+const localBaseURL = `http://127.0.0.1:${localPort}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -8,7 +10,7 @@ export default defineConfig({
   outputDir: "./test-results",
   reporter: [["list"]],
   use: {
-    baseURL: externalBaseURL ?? "http://127.0.0.1:3000",
+    baseURL: externalBaseURL ?? localBaseURL,
     trace: "retain-on-failure",
   },
   webServer: externalBaseURL ? undefined : [
@@ -19,15 +21,15 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: "npm run build && npm start -- --hostname 127.0.0.1",
-      url: "http://127.0.0.1:3000/login",
+      command: `npm run build && npm start -- --hostname 127.0.0.1 --port ${localPort}`,
+      url: `${localBaseURL}/login`,
       reuseExistingServer: true,
       timeout: 180_000,
       env: {
         AUTH_DISCORD_ID: "",
         AUTH_DISCORD_SECRET: "",
         AUTH_SECRET: "playwright-local-secret-not-for-production",
-        AUTH_URL: "http://127.0.0.1:3000",
+        AUTH_URL: localBaseURL,
         COMMAND_CENTER_API_URL: "http://127.0.0.1:3101",
         COMMAND_CENTER_INTERNAL_SECRET: "playwright-internal-secret-not-for-production",
         DEFAULT_GUILD_ID: "123456789012345678",

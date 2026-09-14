@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 14/09/2026, página pública UXLAB validada localmente.
+**Atualizado:** 14/09/2026, recrutamento UXLAB e privacidade do dossiê validados localmente.
 
 **Branch:** `Desenvolvimento`.
 
@@ -23,8 +23,10 @@ seletivamente para `/`, sem trazer seu dashboard fictício: o dashboard real per
 `/dashboard` e os indicadores públicos usam o novo agregado interno `/v1/public/landing`.
 
 A raiz passou na matriz 320–1920 px, Axe, escala 125%, baselines desktop/mobile e orçamento de
-performance. Nada deste corte foi publicado em produção. O próximo trabalho continua na fila P2/P3;
-leitor de tela manual e revisão independente de segurança permanecem pendentes.
+performance. A jornada real de recrutamento também foi portada, mantendo ID Discord informado sem
+OAuth obrigatório e protegendo o dossiê por acesso efetivo `recruitment.read`. Nada deste corte foi
+publicado em produção. A revisão independente do corte terminou sem P1/P2. O próximo trabalho é o
+dashboard real na fila P3; leitor de tela manual permanece pendente.
 
 ## Legenda da fila
 
@@ -114,7 +116,7 @@ leitor de tela manual e revisão independente de segurança permanecem pendentes
 | Testes focados | VERDE NO CORTE P1 | Repetir regressões de compatibilidade por corte |
 | Typecheck/lint/build Web | VERDE EM 13/09/2026 | Repetir após cada corte Web |
 | Python/Ruff/compileall | VERDE EM 13/09/2026 | Repetir quando API/domínio/schema mudarem |
-| Segurança | PENDENTE para identidade | Reviewer independente e testes negativos |
+| Segurança | VERDE NO CORTE ATUAL | Reviewer independente sem P1/P2 e testes negativos de acesso ao dossiê |
 | QA/a11y/visual | PARCIAL VERDE | Matriz pública verde; autenticada e manual pendentes |
 | Push privado | CONCLUÍDO NO CHECKPOINT | Confirmar `private/Desenvolvimento` com `git log` |
 | Remoto público intacto | PENDENTE de confirmação pós-push | `origin/main` deve permanecer no SHA anterior |

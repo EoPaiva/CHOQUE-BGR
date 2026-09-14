@@ -6,9 +6,9 @@ o histórico desta conversa e não usa o repositório público como fonte da fil
 ## Fonte canônica
 
 - Repositório privado: `https://github.com/EoPaiva/CHOQUE-BGR.git`
-- Branch: `main`
-- Remoto usado neste checkout: `private`
-- O remoto público `origin` (`BotDiscordOasisCustom`) não é a fonte canônica desta continuidade.
+- Branch de continuidade: `Desenvolvimento`
+- Remoto usado neste checkout: `origin`
+- `main` é a branch protegida de produção e não recebe commits diretos.
 
 ## Antes de sair do computador atual
 
@@ -26,9 +26,9 @@ O agente deve:
    - `docs/CROSS_MACHINE_CONTINUATION.md`;
 4. registrar alterações incompletas, testes, bloqueios e próxima ação exata;
 5. fazer commit de todo arquivo necessário à retomada;
-6. fazer push para `private/main`;
-7. confirmar que o SHA local e `private/main` são iguais;
-8. confirmar que nenhuma alteração foi enviada acidentalmente a `origin/main`.
+6. fazer push para `origin/Desenvolvimento`;
+7. confirmar que o SHA local e `origin/Desenvolvimento` são iguais;
+8. confirmar que `origin/main` não mudou sem promoção explicitamente autorizada.
 
 Dos 10% aos 5% restantes, executar apenas gates, revisão, reconciliação remota, correções do
 checkpoint, commit e push. Esse fechamento também deve ocorrer antes da troca de máquina e às 08:35
@@ -64,18 +64,18 @@ entender a origem das alterações. Não puxar a `main` por cima de um checkout 
 Confirme que o remoto privado existe. Se já existir como `private`:
 
 ```powershell
-git fetch private main
-git switch main
-git pull --ff-only private main
+git fetch origin Desenvolvimento
+git switch Desenvolvimento
+git pull --ff-only origin Desenvolvimento
 ```
 
-Se o remoto `private` não existir, adicione exatamente o repositório canônico e então sincronize:
+Se o remoto canônico não existir, adicione-o como `origin` e então sincronize:
 
 ```powershell
-git remote add private https://github.com/EoPaiva/CHOQUE-BGR.git
-git fetch private main
-git switch main
-git pull --ff-only private main
+git remote add origin https://github.com/EoPaiva/CHOQUE-BGR.git
+git fetch origin Desenvolvimento
+git switch Desenvolvimento
+git pull --ff-only origin Desenvolvimento
 ```
 
 O uso de `--ff-only` impede um merge automático inesperado. Se ele falhar, não force: compare as
@@ -88,7 +88,7 @@ Escolha uma pasta vazia e clone diretamente o repositório privado:
 ```powershell
 git clone https://github.com/EoPaiva/CHOQUE-BGR.git
 Set-Location CHOQUE-BGR
-git switch main
+git switch Desenvolvimento
 ```
 
 Nesse clone, o Git chamará o repositório privado de `origin`. Isso é aceitável localmente, mas os
@@ -103,16 +103,16 @@ Depois da sincronização:
 git status --short
 git log -1 --oneline
 git rev-parse HEAD
-git ls-remote private refs/heads/main
+git ls-remote origin refs/heads/Desenvolvimento
 ```
 
-No clone novo, troque `private` por `origin` no último comando.
+Se o remoto tiver outro nome local, troque apenas `origin` pelo nome confirmado em `git remote -v`.
 
 Critérios:
 
 - `git status --short` não produz saída;
-- a branch atual é `main`;
-- o SHA de `HEAD` coincide com o SHA remoto da `main` privada;
+- a branch atual é `Desenvolvimento`;
+- o SHA de `HEAD` coincide com o SHA remoto de `Desenvolvimento`;
 - os cinco documentos de continuidade existem.
 
 ## Ordem de leitura para a nova sessão
@@ -185,6 +185,7 @@ git diff --check
 git log -1 --oneline
 ```
 
-Depois de testes e revisão, atualizar os cinco documentos, fazer commit atômico, sincronizar com a
-`main` privada usando `pull --ff-only` se necessário, fazer push e registrar o SHA. Trabalho parcial
-não validado fica numa branch `codex/*`, nunca misturado à `main` de produção.
+Depois de testes e revisão, atualizar os documentos, fazer commit atômico, sincronizar com
+`origin/Desenvolvimento` usando `pull --ff-only` se necessário, fazer push e registrar o SHA.
+Não criar branch auxiliar sem autorização; trabalho parcial não validado permanece sem commit e é
+descrito no handoff. `main` continua reservada à promoção autorizada para produção.

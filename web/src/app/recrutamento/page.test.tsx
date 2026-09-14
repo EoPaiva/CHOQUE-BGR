@@ -48,10 +48,12 @@ describe("public recruitment landing", () => {
     expect(screen.getByLabelText("ID no servidor BGR")).toBeInTheDocument();
     expect(screen.getByLabelText("ID Discord")).toHaveValue("");
     expect(screen.getByLabelText("ID Discord")).toBeRequired();
-    expect(screen.getByRole("link", { name: /Discord oficial da CHOQUE/i })).toHaveAttribute(
-      "href",
-      "https://choquebgr.online/discord",
+    expect(screen.getByText(/É obrigatório estar no/i)).toHaveTextContent(
+      /autenticação pelo Discord não é obrigatória/i,
     );
+    expect(
+      screen.getByRole("link", { name: "Discord oficial da CHOQUE - BGR" }),
+    ).toHaveAttribute("href", "https://choquebgr.online/discord");
     expect(screen.getByRole("button", { name: /Avançar para os requisitos/i })).toBeInTheDocument();
     expect(mocks.candidateFetch).not.toHaveBeenCalled();
   });

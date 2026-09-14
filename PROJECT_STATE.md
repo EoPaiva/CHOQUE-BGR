@@ -16,9 +16,9 @@ Discord, com Centro de Comando Web sobre as mesmas regras de domínio.
 continuam humanas; toda mutação relevante é autorizada no backend, persistida com auditoria e
 sincronizada com o Discord de forma recuperável.
 
-**Status geral:** sistema amplo já operado em produção, com evolução incremental. Código e produção
-foram confirmados na migration 86 em 2026-09-09 após o rollout da unidade SPEED e da migração de
-GOA para GRAER.
+**Status geral:** sistema amplo já operado em produção, com evolução incremental. Produção foi
+confirmada na migration 90 em 2026-09-14; novos cortes continuam exclusivamente na branch
+`Desenvolvimento` até promoção explicitamente autorizada para `main`.
 
 ## 2. Stack
 
@@ -189,8 +189,10 @@ handoff.
 - **Solicitações, carreira e disciplina:** fluxos humanos, histórico, recuperação e boletim durável
   de desligamento com motivo público fechado pelo perfil canônico do responsável.
 - **Treinamentos e cursos:** catálogo, inscrições, resultados, requisitos e qualificações.
-- **Recrutamento e análise:** candidatura pública versionada sem OAuth obrigatório, posse anônima
-  por cookie assinado, OAuth administrativo e análise automática somente consultiva.
+- **Recrutamento e análise:** candidatura pública versionada sem OAuth obrigatório, ID Discord
+  declarado, presença obrigatória no Discord oficial, posse anônima por cookie assinado, OAuth
+  administrativo e análise automática somente consultiva. Dossiês Discord exigem
+  `recruitment.read` efetivo por cargo e membro antes de enviar ou atualizar conteúdo reservado.
 - **Tickets e transferências:** salas privadas, fila, protocolo, timeline e integração ao cadastro.
 - **Unidades especiais:** candidaturas, vínculos e sincronização multi-servidor. O catálogo canônico
   usa `GRAER` no lugar do identificador legado `GOA` e inclui a `SPEED`; entradas persistidas e

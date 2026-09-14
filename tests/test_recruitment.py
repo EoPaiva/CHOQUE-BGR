@@ -1854,6 +1854,10 @@ async def test_review_card_refresh_edits_the_original_message_without_sending_an
 
         def __init__(self, message: Message) -> None:
             self.message = message
+            self.guild = SimpleNamespace(id=GUILD_ID)
+
+        def permissions_for(self, _role):
+            return SimpleNamespace(view_channel=False)
 
         async def fetch_message(self, message_id: int) -> Message:
             assert message_id == self.message.id
@@ -1866,6 +1870,11 @@ async def test_review_card_refresh_edits_the_original_message_without_sending_an
 
         def get_channel(self, channel_id: int):
             return self.channel if channel_id == self.channel.id else None
+
+        def get_guild(self, guild_id: int):
+            if guild_id != GUILD_ID:
+                return None
+            return SimpleNamespace(id=GUILD_ID, default_role=object(), roles=(), me=None)
 
     application = await _start(recruitment_bundle["service"])
     await recruitment_bundle["database"].execute(
@@ -1955,6 +1964,10 @@ async def test_review_card_refresh_dispatch_converts_database_row_to_mapping(
 
         def __init__(self, message: Message) -> None:
             self.message = message
+            self.guild = SimpleNamespace(id=GUILD_ID)
+
+        def permissions_for(self, _role):
+            return SimpleNamespace(view_channel=False)
 
         async def fetch_message(self, message_id: int) -> Message:
             assert message_id == self.message.id
@@ -1969,7 +1982,9 @@ async def test_review_card_refresh_dispatch_converts_database_row_to_mapping(
             return self.channel if channel_id == self.channel.id else None
 
         def get_guild(self, guild_id: int):
-            return object() if guild_id == GUILD_ID else None
+            if guild_id != GUILD_ID:
+                return None
+            return SimpleNamespace(id=GUILD_ID, default_role=object(), roles=(), me=None)
 
     database = recruitment_bundle["database"]
     clock = recruitment_bundle["clock"]
@@ -2530,6 +2545,21 @@ async def test_simulated_candidate_completes_form_and_reaches_rec_discord_channe
             """,
             (GUILD_ID, role_id, code, code, position_ids[code], now, now),
         )
+    for position_id in position_ids.values():
+        await database.execute(
+            """
+            INSERT INTO functional_position_permissions(
+                position_id, permission, effect, created_at, updated_at
+            ) VALUES (?, 'recruitment.read', 'GRANT', ?, ?)
+            """,
+            (position_id, now, now),
+        )
+
+    class Role:
+        def __init__(self, role_id: int, *, managed: bool = False) -> None:
+            self.id = role_id
+            self.managed = managed
+            self.permissions = SimpleNamespace(administrator=False)
 
     class Settings:
         async def get(self, guild_id: int, key: str, default=None):
@@ -2545,10 +2575,13 @@ async def test_simulated_candidate_completes_form_and_reaches_rec_discord_channe
             self.id = channel_id
             self.guild = SimpleNamespace(id=GUILD_ID)
             self.public = False
+            self.visible_role_ids = {91, 92, 93, 95}
             self.sent: list[dict[str, object]] = []
 
-        def permissions_for(self, _role):
-            return SimpleNamespace(view_channel=self.public)
+        def permissions_for(self, role):
+            return SimpleNamespace(
+                view_channel=self.public or getattr(role, "id", None) in self.visible_role_ids
+            )
 
         async def send(self, **kwargs):
             self.sent.append(kwargs)
@@ -2560,23 +2593,37 @@ async def test_simulated_candidate_completes_form_and_reaches_rec_discord_channe
 
     class Guild:
         id = GUILD_ID
-        default_role = object()
+
+        def __init__(self) -> None:
+            self.default_role = Role(GUILD_ID)
+            self.roles = [
+                self.default_role,
+                Role(91),
+                Role(92),
+                Role(93),
+                Role(94),
+                Role(95, managed=True),
+            ]
+            self.me = SimpleNamespace(id=999, roles=[self.default_role, self.roles[-1]])
+            self.members = [self.me]
+            self.chunked = True
 
         def get_member(self, member_id: int):
             assert member_id == CANDIDATE_ID
             return SimpleNamespace(id=member_id)
 
         def get_role(self, _role_id: int):
-            return SimpleNamespace(id=_role_id) if _role_id in {91, 92, 93} else None
+            return next((role for role in self.roles if role.id == _role_id), None)
 
     class Bot:
         config = SimpleNamespace(branding=Branding())
 
         def __init__(self) -> None:
             self.channels = {81: Channel(81), 82: Channel(82)}
+            self.guild = Guild()
 
         def get_guild(self, guild_id: int):
-            return Guild() if guild_id == GUILD_ID else None
+            return self.guild if guild_id == GUILD_ID else None
 
         def get_channel(self, channel_id: int):
             return self.channels.get(channel_id)
@@ -2609,6 +2656,15 @@ async def test_simulated_candidate_completes_form_and_reaches_rec_discord_channe
     }
     assert await worker.process_recruitment_pending() == 0
     assert len(bot.channels[81].sent) == len(bot.channels[82].sent) == 1
+
+    refresh_row = {
+        "id": 999,
+        "guild_id": GUILD_ID,
+    }
+    bot.channels[81].visible_role_ids.add(94)
+    with pytest.raises(RuntimeError, match="ROLE:94"):
+        await worker._refresh_recruitment_review_card(refresh_row, submitted)
+    bot.channels[81].visible_role_ids.remove(94)
 
     submitted_row = dict(await database.fetchone(
         "SELECT * FROM recruitment_notification_outbox WHERE application_id=? AND event_type='RECRUITMENT_APPLICATION_SUBMITTED'",

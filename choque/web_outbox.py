@@ -13,7 +13,10 @@ import discord
 
 from .audit import AuditService
 from .database import Database
+from .discord_privacy import require_private_recruitment_review_channel
 from .rank_sync import RankSyncResult, RankSyncService
+from .rbac import PermissionService
+from .settings import SettingsService
 from .special_units import SpecialUnitService
 from .tags import TagService
 from .time_utils import utc_now_ms
@@ -223,6 +226,7 @@ class WebActionWorker:
         *,
         tags: TagService | None = None,
         special_units: SpecialUnitService | None = None,
+        permissions: PermissionService | None = None,
         clock: Callable[[], int] = utc_now_ms,
         allow_recovery_refresh: bool = False,
     ) -> None:
@@ -232,6 +236,7 @@ class WebActionWorker:
         self.bot = bot
         self.tags = tags
         self.special_units = special_units
+        self.permissions = permissions or PermissionService(SettingsService(database))
         self.clock = clock
         self.allow_recovery_refresh = allow_recovery_refresh
         self._task: asyncio.Task[None] | None = None
@@ -1756,10 +1761,7 @@ class WebActionWorker:
             if not isinstance(fetched, discord.TextChannel):
                 raise RuntimeError("Canal configurado não é textual")
             channel = fetched
-        if channel.guild.id != guild.id:
-            raise RuntimeError("Canal de análise pertence a outro servidor")
-        if channel.permissions_for(guild.default_role).view_channel:
-            raise RuntimeError("Canal de análise deve ser privado antes de receber candidaturas")
+        await require_private_recruitment_review_channel(guild, channel, self.permissions)
         public_url = await self.audit.settings.get(int(row["guild_id"]), "recruitment_public_url")
         view = build_recruitment_review_view(application, public_url)
         embed = build_recruitment_review_embed(self.bot.config.branding, application)
@@ -1862,6 +1864,10 @@ class WebActionWorker:
             if not isinstance(fetched, discord.TextChannel):
                 raise RuntimeError("Canal da Mesa de Análise não é textual")
             channel = fetched
+        guild = self.bot.get_guild(int(row["guild_id"]))
+        if not guild:
+            raise RuntimeError("Guild indisponível no Discord")
+        await require_private_recruitment_review_channel(guild, channel, self.permissions)
         try:
             message = await channel.fetch_message(message_id)
         except discord.NotFound:
@@ -1985,10 +1991,9 @@ class WebActionWorker:
         if not isinstance(channel, discord.TextChannel):
             raise RuntimeError(f"Resultado não entregue por DM: {reason}")
         guild = self.bot.get_guild(guild_id)
-        if not guild or channel.guild.id != guild.id:
-            raise RuntimeError("Canal de análise pertence a outro servidor")
-        if channel.permissions_for(guild.default_role).view_channel:
-            raise RuntimeError("Canal de análise deve ser privado antes de receber resultados")
+        if not guild:
+            raise RuntimeError("Guild indisponível no Discord")
+        await require_private_recruitment_review_channel(guild, channel, self.permissions)
         await self.audit.record(
             guild_id,
             "RECRUITMENT_RESULT_DM_UNDELIVERABLE",

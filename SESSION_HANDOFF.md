@@ -1,5 +1,22 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — recrutamento UXLAB e privacidade do dossiê — 2026-09-14
+
+- A landing e a jornada pública UXLAB continuam ligadas ao recrutamento real. O formulário exige
+  `ID Discord`, informa que a presença no Discord oficial é obrigatória e esclarece que OAuth não é
+  obrigatório para candidatar-se.
+- O canal privado do dossiê agora é validado contra `recruitment.read` para cargos e para cada
+  membro que efetivamente consegue visualizá-lo. Combinações de cargos, `DENY`, overrides
+  individuais, outro servidor e cache incompleto falham fechados.
+- A mesma proteção é aplicada antes do primeiro envio, do fallback de DM e de toda edição do cartão
+  existente. A auditoria periódica também registra cargos/membros não autorizados.
+- Evidência fresca: 68 testes Python afetados, 3 testes Web, E2E Chromium, Ruff, compileall,
+  `main.py --check`, ESLint, typecheck, build, scanner de segredos e diff-check verdes. Revisão
+  independente terminou sem P1/P2.
+- Este corte está somente em `Desenvolvimento`; não houve deploy, migration, restart ou alteração
+  no Discord real. Próxima tarefa: integrar o visual UXLAB ao dashboard real, começando pelo mapa de
+  contratos/dados e sem importar fixtures ou números simulados.
+
 ## Rollout integrado — pendências e página pública UXLAB — 2026-09-14
 
 - O proprietário autorizou explicitamente a publicação de todo o conjunto pendente. A PR `#39`

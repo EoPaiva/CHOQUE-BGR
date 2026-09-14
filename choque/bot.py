@@ -130,7 +130,7 @@ class ChoqueBot(commands.Bot):
         status = StatusService(database, audit)
         financial_aid = FinancialAidService(database, settings, audit)
         special_units = SpecialUnitService(database, settings, audit)
-        security = SecurityService(database, settings, audit)
+        security = SecurityService(database, settings, audit, permissions)
         recruitment.analysis_service = recruitment_analysis
         self.services = Services(
             database=database,
@@ -181,6 +181,7 @@ class ChoqueBot(commands.Bot):
             self,
             tags=tags,
             special_units=special_units,
+            permissions=permissions,
         )
         self.recruitment_analysis_worker = RecruitmentAnalysisWorker(recruitment_analysis)
         if imported_guild and not await settings.get(

@@ -611,19 +611,72 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
+    if (path === "/v1/officer-applications" && request.method === "GET") {
+      const applications = Array.from({ length: 27 }, (_, index) => ({
+        id: index + 1,
+        mta_nick: `MILITAR ${String(index + 1).padStart(2, "0")}`,
+        rank_name: "1º Sargento",
+        submitted_at: now - index * 60_000,
+        assigned_to: index === 0 ? "700000000000000001" : null,
+        status: index === 0 ? "IN_REVIEW" : "SUBMITTED",
+      }));
+      const assignedTo = url.searchParams.get("assigned_to");
+      const scope = assignedTo
+        ? applications.filter((item) => item.assigned_to === assignedTo)
+        : applications;
+      const counts = Object.fromEntries(
+        [...new Set(scope.map((item) => item.status))].map((status) => [
+          status, scope.filter((item) => item.status === status).length,
+        ]),
+      );
+      const status = url.searchParams.get("status");
+      const filtered = status ? scope.filter((item) => item.status === status) : scope;
+      const pageSize = Number(url.searchParams.get("page_size") || 25);
+      const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+      const page = Math.min(Math.max(1, Number(url.searchParams.get("page") || 1)), pageCount);
+      respond(response, 200, url.searchParams.has("page") ? {
+        items: filtered.slice((page - 1) * pageSize, page * pageSize),
+        total: filtered.length,
+        page,
+        page_size: pageSize,
+        page_count: pageCount,
+        status_counts: counts,
+      } : filtered);
+      return;
+    }
+
     if (path === "/v1/career" && request.method === "GET") {
+      const careerMembers = rosterMembers.map((member, index) => ({
+        ...member,
+        rank_since: now - (index + 1) * 2_592_000_000,
+        active_warnings: index === 2 ? 1 : 0,
+        progression_next_rank_name: index === 0 ? null : index === 1 ? "Subtenente" : "3º Sargento",
+        progression_target_ms: index === 1 ? 36_000_000 : 28_800_000,
+        merit_count: index + 1,
+        positive_merit_weight: index + 2,
+        negative_merit_weight: index === 2 ? 1 : 0,
+      }));
+      const pageSize = Number(url.searchParams.get("page_size") || 25);
+      const pageCount = Math.max(1, Math.ceil(careerMembers.length / pageSize));
+      const page = Math.min(Math.max(1, Number(url.searchParams.get("page") || 1)), pageCount);
       respond(response, 200, {
         generated_at: now,
-        members: rosterMembers.map((member, index) => ({
-          ...member,
-          rank_since: now - (index + 1) * 2_592_000_000,
-          active_warnings: index === 2 ? 1 : 0,
-          progression_next_rank_name: index === 0 ? null : index === 1 ? "Subtenente" : "3º Sargento",
-          progression_target_ms: index === 1 ? 36_000_000 : 28_800_000,
-          merit_count: index + 1,
-          positive_merit_weight: index + 2,
-          negative_merit_weight: index === 2 ? 1 : 0,
-        })),
+        members: url.searchParams.has("page")
+          ? careerMembers.slice((page - 1) * pageSize, page * pageSize)
+          : careerMembers,
+        ...(url.searchParams.has("page") ? {
+          rank_roster: [...new Set(careerMembers.map((member) => member.rank_name))].map((rankName) => ({
+            rank_name: rankName,
+            total: careerMembers.filter((member) => member.rank_name === rankName).length,
+            active: careerMembers.filter((member) => member.rank_name === rankName && member.status === "ACTIVE").length,
+          })),
+          member_total: careerMembers.length,
+          member_page: page,
+          member_page_size: pageSize,
+          member_page_count: pageCount,
+          active_total: careerMembers.filter((member) => member.status === "ACTIVE").length,
+          attention_total: careerMembers.filter((member) => member.active_warnings > 0 || ["SUSPENDED", "AWAY"].includes(member.status)).length,
+        } : {}),
         movements: [{
           created_at: now - 604_800_000,
           discord_id: "700000000000000001",

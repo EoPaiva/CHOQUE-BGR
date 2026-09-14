@@ -1511,9 +1511,16 @@ async def member_detail(request: Request, discord_id: int, actor: Actor) -> Any:
 
 
 @app.get("/v1/career")
-async def career_overview(request: Request, actor: Actor) -> Any:
+async def career_overview(
+    request: Request,
+    actor: Actor,
+    page: int | None = Query(default=None, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+) -> Any:
     require_permission(actor, "career.manage")
-    return plain(await request.app.state.services.operations.career_overview(actor.guild_id))
+    return plain(await request.app.state.services.operations.career_overview(
+        actor.guild_id, page=page, page_size=page_size
+    ))
 
 
 async def _require_officer_candidate(request: Request, candidate: CandidateIdentity):
@@ -1606,8 +1613,20 @@ async def officer_application_queue(
     actor: Actor,
     status: str | None = Query(default=None, max_length=30),
     assigned_to: int | None = Query(default=None, gt=0),
+    page: int | None = Query(default=None, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
 ) -> Any:
     require_permission(actor, "officer.review")
+    if page is not None:
+        return officer_payload(
+            await request.app.state.services.career.officer_queue_page(
+                actor.guild_id,
+                status=status,
+                assigned_to=assigned_to,
+                page=page,
+                page_size=page_size,
+            )
+        )
     return officer_payload(
         await request.app.state.services.career.officer_queue(
             actor.guild_id, status=status, assigned_to=assigned_to

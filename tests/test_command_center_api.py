@@ -1116,6 +1116,8 @@ def test_career_overview_is_real_and_command_only(api_client) -> None:
 
     denied = client.get("/v1/career", headers=_headers(MEMBER_DISCORD_ID))
     allowed = client.get("/v1/career", headers=_headers(ADMIN_DISCORD_ID))
+    first = client.get("/v1/career?page=1&page_size=2", headers=_headers(ADMIN_DISCORD_ID))
+    last = client.get("/v1/career?page=99&page_size=2", headers=_headers(ADMIN_DISCORD_ID))
 
     assert denied.status_code == 403
     assert allowed.status_code == 200
@@ -1126,6 +1128,25 @@ def test_career_overview_is_real_and_command_only(api_client) -> None:
         INSTRUCTOR_DISCORD_ID,
     }
     assert payload["movements"] == []
+    assert first.status_code == last.status_code == 200
+    assert first.json()["member_total"] == 3
+    assert first.json()["member_page_count"] == 2
+    assert sum(rank["total"] for rank in first.json()["rank_roster"]) == 3
+    assert first.json()["active_total"] == sum(
+        row["status"] == "ACTIVE" for row in payload["members"]
+    )
+    assert first.json()["attention_total"] == sum(
+        row["active_warnings"] > 0 or row["status"] in {"SUSPENDED", "AWAY"}
+        for row in payload["members"]
+    )
+    assert len(first.json()["members"]) == 2
+    assert last.json()["member_page"] == 2
+    assert len(last.json()["members"]) == 1
+    assert {row["discord_id"] for row in first.json()["members"] + last.json()["members"]} == {
+        MEMBER_DISCORD_ID,
+        ADMIN_DISCORD_ID,
+        INSTRUCTOR_DISCORD_ID,
+    }
 
 
 def test_specialized_officer_reviewer_enters_only_the_officer_queue(api_client) -> None:
@@ -1178,6 +1199,66 @@ def test_specialized_officer_reviewer_enters_only_the_officer_queue(api_client) 
     assert queue.status_code == 200, queue.text
     assert settings.status_code == 403
     assert career.status_code == 403
+
+
+def test_officer_queue_pagination_keeps_complete_totals_and_legacy_shape(api_client) -> None:
+    client, database_path, seeded = api_client
+    now = int(time.time() * 1000)
+    with sqlite3.connect(database_path) as connection:
+        version_id = int(connection.execute(
+            """
+            INSERT INTO officer_questionnaire_versions(
+                guild_id, version_number, status, title, weights_json, created_at
+            ) VALUES (?, 999, 'DRAFT', 'Teste de paginação', '{}', ?)
+            """,
+            (GUILD_ID, now),
+        ).lastrowid)
+        for index, status in enumerate(
+            ("SUBMITTED", "APPROVED", "APPROVED", "REJECTED", "APPROVED", "DRAFT")
+        ):
+            connection.execute(
+                """
+                INSERT INTO officer_applications(
+                    guild_id, member_id, discord_id, questionnaire_version_id,
+                    status, identity_snapshot_json, career_snapshot_json,
+                    assigned_to, submitted_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?)
+                """,
+                (
+                    GUILD_ID,
+                    seeded["instructor_id"] if status == "DRAFT" else seeded["member_id"],
+                    INSTRUCTOR_DISCORD_ID if status == "DRAFT" else MEMBER_DISCORD_ID,
+                    version_id,
+                    status, ADMIN_DISCORD_ID if index == 4 else None,
+                    now + index, now + index, now + index,
+                ),
+            )
+        connection.commit()
+
+    headers = _headers(ADMIN_DISCORD_ID)
+    legacy = client.get("/v1/officer-applications", headers=headers)
+    first = client.get("/v1/officer-applications?page=1&page_size=2", headers=headers)
+    second = client.get("/v1/officer-applications?page=2&page_size=2", headers=headers)
+    last = client.get("/v1/officer-applications?page=99&page_size=2", headers=headers)
+    filtered = client.get(
+        f"/v1/officer-applications?page=1&page_size=2&status=APPROVED&assigned_to={ADMIN_DISCORD_ID}",
+        headers=headers,
+    )
+    denied = client.get(
+        "/v1/officer-applications?page=1", headers=_headers(INSTRUCTOR_DISCORD_ID)
+    )
+
+    assert legacy.status_code == first.status_code == second.status_code == last.status_code == 200
+    assert isinstance(legacy.json(), list) and len(legacy.json()) == 5
+    assert first.json()["total"] == 5
+    assert first.json()["status_counts"] == {"SUBMITTED": 1, "APPROVED": 3, "REJECTED": 1}
+    assert first.json()["page_count"] == 3
+    assert first.json()["items"][0]["status"] == "SUBMITTED"
+    assert len({item["id"] for item in first.json()["items"] + second.json()["items"]}) == 4
+    assert last.json()["page"] == 3 and len(last.json()["items"]) == 1
+    assert filtered.status_code == 200 and filtered.json()["total"] == 1
+    assert filtered.json()["status_counts"] == {"APPROVED": 1}
+    assert denied.status_code == 403
 
 
 def test_officer_candidacy_is_member_owned_lossless_and_human_decided(api_client) -> None:

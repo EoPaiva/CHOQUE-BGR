@@ -100,6 +100,39 @@ test("profile renders factual identity and discipline across admin viewports", a
   expect(overflow, `profile must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
 });
 
+test("officer queue keeps totals and filters while moving between pages", async ({ page }, testInfo) => {
+  const response = await page.goto("/officer-candidacies", { waitUntil: "networkidle" });
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Candidaturas ao Oficialato" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Páginas das candidaturas" })).toContainText("1–10 de 27");
+  await page.screenshot({ path: testInfo.outputPath("officer-queue.png"), fullPage: true });
+  await page.getByRole("link", { name: "Próxima" }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(page.getByRole("navigation", { name: "Páginas das candidaturas" })).toContainText("11–20 de 27");
+  await page.getByRole("combobox", { name: "Filtrar por status" }).selectOption("IN_REVIEW");
+  await page.getByRole("button", { name: "Filtrar" }).click();
+  await expect(page).not.toHaveURL(/page=2/);
+  await expect(page.getByRole("table", { name: "Candidaturas de oficiais" })).toContainText("MILITAR 01");
+  await expect(page.getByRole("navigation", { name: "Páginas das candidaturas" })).toContainText("1–1 de 1");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, `officer queue must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+});
+
+test("career roster uses global totals when the requested page is out of range", async ({ page }, testInfo) => {
+  const response = await page.goto("/career?page=9", { waitUntil: "networkidle" });
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Gestão de carreira" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Páginas do efetivo em carreira" })).toContainText("1–3 de 3");
+  await expect(page.getByRole("table", { name: "Efetivo e elegibilidade" })).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath("career.png"), fullPage: true });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, `career roster must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+});
+
 test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];

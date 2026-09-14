@@ -3105,9 +3105,43 @@ class OperationsService:
                 result.append(await self.recruit_profile(guild_id, int(row["discord_id"])))
         return result
 
-    async def career_overview(self, guild_id: int) -> dict[str, object]:
+    async def career_overview(
+        self, guild_id: int, *, page: int | None = None, page_size: int = 25
+    ) -> dict[str, object]:
+        rank_roster: list[dict[str, object]] = []
+        member_total = 0
+        page_count = 1
+        actual_page = 1
+        bounded_size = max(1, min(page_size, 100))
+        if page is not None:
+            summary_rows = await self.database.fetchall(
+                """
+                SELECT COALESCE(r.name, 'Sem patente') AS rank_name,
+                       COUNT(*) AS total,
+                       SUM(CASE WHEN m.status='ACTIVE' THEN 1 ELSE 0 END) AS active,
+                       SUM(CASE WHEN m.status IN ('SUSPENDED', 'AWAY') OR EXISTS (
+                           SELECT 1 FROM punishments p
+                           WHERE p.guild_id=m.guild_id AND p.member_id=m.id
+                             AND p.punishment_type='WARNING' AND p.status='ACTIVE'
+                       ) THEN 1 ELSE 0 END) AS attention
+                FROM members m LEFT JOIN ranks r ON r.id=m.rank_id
+                WHERE m.guild_id=? AND m.status!='DISMISSED'
+                GROUP BY r.id, r.name
+                ORDER BY COALESCE(r.level, -1) DESC, r.name
+                """,
+                (guild_id,),
+            )
+            rank_roster = [dict(row) for row in summary_rows]
+            member_total = sum(int(row["total"]) for row in rank_roster)
+            page_count = max(1, (member_total + bounded_size - 1) // bounded_size)
+            actual_page = min(max(1, page), page_count)
+        pagination_sql = "LIMIT ? OFFSET ?" if page is not None else ""
+        member_params = (
+            (guild_id, bounded_size, (actual_page - 1) * bounded_size)
+            if page is not None else (guild_id,)
+        )
         members = await self.database.fetchall(
-            """
+            f"""
             SELECT m.id, m.discord_id, m.mta_nick, m.character_id, m.status,
                    m.joined_at, m.last_activity_at, r.id AS rank_id,
                    r.name AS rank_name, r.prefix AS rank_prefix, r.level AS rank_level,
@@ -3159,9 +3193,10 @@ class OperationsService:
                        AND cpr.enabled=1) AS progression_next_rank_name
             FROM members m LEFT JOIN ranks r ON r.id=m.rank_id
             WHERE m.guild_id=? AND m.status!='DISMISSED'
-            ORDER BY COALESCE(r.level, -1) DESC, m.mta_nick
+            ORDER BY COALESCE(r.level, -1) DESC, m.mta_nick, m.id
+            {pagination_sql}
             """,
-            (guild_id,),
+            member_params,
         )
         movements = await self.database.fetchall(
             """
@@ -3200,7 +3235,7 @@ class OperationsService:
             """,
             (guild_id,),
         )
-        return {
+        result = {
             "generated_at": self.clock(),
             "members": [dict(row) for row in members],
             "movements": [dict(row) for row in movements],
@@ -3208,6 +3243,17 @@ class OperationsService:
                 str(row["status"]): int(row["total"]) for row in officer_status_rows
             },
         }
+        if page is not None:
+            result.update({
+                "rank_roster": rank_roster,
+                "member_total": member_total,
+                "member_page": actual_page,
+                "member_page_size": bounded_size,
+                "member_page_count": page_count,
+                "active_total": sum(int(row["active"]) for row in rank_roster),
+                "attention_total": sum(int(row["attention"]) for row in rank_roster),
+            })
+        return result
 
     async def add_recruit_evaluation(
         self,

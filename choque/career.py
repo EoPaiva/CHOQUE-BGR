@@ -1719,6 +1719,7 @@ class CareerService:
         status: str | None = None,
         assigned_to: int | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> list[dict[str, object]]:
         filters, params = ["oa.guild_id=?", "oa.status!='DRAFT'"], [guild_id]
         if status:
@@ -1727,7 +1728,7 @@ class CareerService:
         if assigned_to is not None:
             filters.append("oa.assigned_to=?")
             params.append(assigned_to)
-        params.append(max(1, min(limit, 200)))
+        params.extend((max(1, min(limit, 200)), max(0, offset)))
         rows = await self.database.fetchall(
             f"""
             SELECT oa.id, oa.discord_id, oa.status, oa.assigned_to, oa.assigned_at,
@@ -1740,11 +1741,53 @@ class CareerService:
             WHERE {" AND ".join(filters)}
             ORDER BY CASE WHEN oa.status='SUBMITTED' THEN 0 ELSE 1 END,
                      COALESCE(oa.submitted_at, oa.created_at), oa.id
-            LIMIT ?
+            LIMIT ? OFFSET ?
             """,
             tuple(params),
         )
         return [dict(row) for row in rows]
+
+    async def officer_queue_page(
+        self,
+        guild_id: int,
+        *,
+        status: str | None = None,
+        assigned_to: int | None = None,
+        page: int = 1,
+        page_size: int = 25,
+    ) -> dict[str, object]:
+        """Return a bounded queue with totals, without changing the legacy list API."""
+        filters = ["guild_id=?", "status!='DRAFT'"]
+        params: list[int] = [guild_id]
+        if assigned_to is not None:
+            filters.append("assigned_to=?")
+            params.append(assigned_to)
+        status_rows = await self.database.fetchall(
+            f"SELECT status, COUNT(*) AS total FROM officer_applications "
+            f"WHERE {' AND '.join(filters)} GROUP BY status",
+            tuple(params),
+        )
+        status_counts = {str(row["status"]): int(row["total"]) for row in status_rows}
+        normalized_status = status.strip().upper() if status else None
+        total = status_counts.get(normalized_status, 0) if normalized_status else sum(status_counts.values())
+        bounded_size = max(1, min(page_size, 100))
+        page_count = max(1, (total + bounded_size - 1) // bounded_size)
+        actual_page = min(max(1, page), page_count)
+        items = await self.officer_queue(
+            guild_id,
+            status=normalized_status,
+            assigned_to=assigned_to,
+            limit=bounded_size,
+            offset=(actual_page - 1) * bounded_size,
+        )
+        return {
+            "items": items,
+            "total": total,
+            "page": actual_page,
+            "page_size": bounded_size,
+            "page_count": page_count,
+            "status_counts": status_counts,
+        }
 
     async def current_officer_application(
         self, guild_id: int, discord_id: int

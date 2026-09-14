@@ -155,10 +155,18 @@ P0 identidade OAuth comprovada
 - [x] Audit: filtros, busca, detalhe e visual temporal com projeção segura.
 - [x] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
   timeline.
-- [ ] Membros/dossiê: roster pesquisável, hierarquia visual, avatar opcional, seções recolhíveis e
+- [x] Membros/dossiê: roster pesquisável, hierarquia visual, avatar opcional, seções recolhíveis e
   histórico completo.
 - [ ] Carreira/Oficialato: progressão, elegibilidade, movimentações e filas com composição própria,
   preservando decisão humana.
+  - [x] Fila de Oficialato paginada no servidor, com totais reais, filtros persistidos na URL,
+    resposta antiga preservada e RBAC `officer.review` intacto.
+  - [x] Carreira: substituir carregamento irrestrito do efetivo por leitura paginada sem perder
+    elegibilidade, movimentações ou vínculo com o dossiê.
+  - [ ] Validar a fila e a visão de Carreira em desktop/mobile, teclado, vazio, erro e volume alto;
+    revisar permissões e executar regressão do fluxo de decisão humana.
+  - [ ] Antes de promover qualquer serviço, publicar a API compatível primeiro e só depois o web;
+    confirmar que o gate de segurança geral e o baseline visual herdado de Membros foram resolvidos.
 
 ### P4 — administração especializada
 

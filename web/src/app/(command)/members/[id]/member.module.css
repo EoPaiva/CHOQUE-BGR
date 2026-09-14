@@ -1,0 +1,9 @@
+.disclosure > summary { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; min-height: 54px; padding: 0 16px; border-bottom: 1px solid transparent; cursor: pointer; list-style: none; }
+.disclosure > summary::-webkit-details-marker { display: none; }
+.disclosure > summary span { color: var(--success); font: 700 9px var(--font-mono); }
+.disclosure > summary strong { font: 600 16px var(--font-title); text-transform: uppercase; }
+.disclosure > summary small { grid-column: 3; margin-right: 28px; color: var(--text-muted); font: 500 9px var(--font-mono); }
+.disclosure[open] > summary { border-bottom-color: var(--line); }
+.disclosure > summary::after { content: "+"; grid-column: 3; grid-row: 1; margin-left: 12px; color: var(--khaki); font: 700 18px var(--font-mono); }
+.disclosure[open] > summary::after { content: "−"; }
+@media(max-width: 560px) { .disclosure > summary { grid-template-columns: 28px 1fr auto; }.disclosure > summary small { grid-column: 2; grid-row: 2; margin: 0 0 9px; }.disclosure > summary::after { grid-column: 3; grid-row: 1/3; } }

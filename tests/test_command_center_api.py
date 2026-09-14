@@ -1012,6 +1012,31 @@ def test_audit_filters_safe_projection_without_snapshots_or_errors(api_client) -
     assert "delivery_attempts" not in payload[0]
 
 
+def test_member_roster_and_dossier_serialize_discord_ids_losslessly(api_client) -> None:
+    client, database_path, seeded = api_client
+    discord_snowflake = 1_546_622_065_110_171_665
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE members SET discord_id=? WHERE id=?",
+            (discord_snowflake, seeded["member_id"]),
+        )
+        connection.commit()
+
+    headers = _headers(ADMIN_DISCORD_ID)
+    roster = client.get(
+        f"/v1/members?search={discord_snowflake}&limit=250",
+        headers=headers,
+    )
+    dossier = client.get(f"/v1/members/{discord_snowflake}", headers=headers)
+
+    assert roster.status_code == 200, roster.text
+    assert dossier.status_code == 200, dossier.text
+    assert len(roster.json()) == 1
+    assert roster.json()[0]["discord_id"] == str(discord_snowflake)
+    assert dossier.json()["identity"]["discord_id"] == str(discord_snowflake)
+    assert dossier.json()["dossier"]["member"]["discord_id"] == str(discord_snowflake)
+
+
 def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> None:
     client, database_path, _ = api_client
     discord_snowflake = 395061579101503491

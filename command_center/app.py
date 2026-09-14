@@ -1493,7 +1493,7 @@ async def members(
     for row in result:
         row["functions"] = positions_by_member[int(row["id"])]
         row["discord_present"] = bool(row["discord_present"])
-    return result
+    return browser_payload(result)
 
 
 @app.get("/v1/members/{discord_id}")
@@ -1507,7 +1507,7 @@ async def member_detail(request: Request, discord_id: int, actor: Actor) -> Any:
     )
     if identity is None:
         raise HTTPException(404, "Membro não encontrado.")
-    return plain({"dossier": dossier, "eligibility": eligibility, "identity": identity})
+    return browser_payload({"dossier": dossier, "eligibility": eligibility, "identity": identity})
 
 
 @app.get("/v1/career")

@@ -150,7 +150,7 @@ P0 identidade OAuth comprovada
 
 - [x] Dashboard: contexto da página, data real, notificações reais, ações rápidas autorizadas,
   gráfico operacional principal, atividade recente e estado Bot/DB/API/Web.
-- [ ] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
+- [x] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
 - [ ] Changes e Audit: filtros, busca, detalhe e timeline factual.
 - [ ] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
   timeline.
@@ -304,6 +304,15 @@ P0 identidade OAuth comprovada
 - Web/API/Banco são afirmados somente após a resposta autenticada atual; o Bot usa o heartbeat
   persistido por minuto e distingue `OPERATIONAL`, `STALE`, `STOPPED` e `NO_SIGNAL`.
 - O item Dashboard da P3 está concluído localmente; Readiness é a próxima superfície da fila.
+
+### Evidência local do corte P3 — Readiness operacional — 2026-09-14
+
+- `/v1/readiness` agrega progresso semanal, meta elegível e ritmo relativo ao tempo transcorrido no
+  fuso configurado, reutilizando a projeção canônica atual sem importar dados demonstrativos.
+- Isentos ficam fora de horas e meta; alertas operacionais têm precedência e são deduplicados antes
+  dos estados `NEAR` e `NOT_MET`.
+- Contrato API, 2 testes Web e 5 viewports E2E passaram, junto com Ruff, ESLint, typecheck e build.
+  O item Readiness está concluído localmente; Changes é a próxima superfície da fila.
 
 ### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
 

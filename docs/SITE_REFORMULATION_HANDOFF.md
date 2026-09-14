@@ -80,7 +80,7 @@ dashboard real na fila P3; leitor de tela manual permanece pendente.
 | --- | --- | --- | --- |
 | Topbar | PARCIAL | Estado e usuário | Contexto da página, notificações reais, data/hora factual |
 | Dashboard | CONCLUÍDO/LOCAL | KPIs, gráfico canônico de 7 dias, ações rápidas com RBAC, atividade recente, saúde Web/API/Banco/Bot, patrulhas, fila, pendências e briefing | Promoção depende de autorização e gates de produção |
-| Readiness | PARCIAL | Métricas e tabela | Tendências, alertas e composição operacional própria |
+| Readiness | CONCLUÍDO/LOCAL | Ritmo semanal canônico, alertas deduplicados, estados de atividade, tabela e composição operacional | Promoção depende de autorização e gates de produção |
 | Changes | PARCIAL | Métricas e tabela | Timeline, filtros, busca e detalhe |
 | Audit | PARCIAL | Tabela | Filtros, busca, detalhe e visual temporal |
 | Perfil | PARCIAL | Identidade, funções e acesso | Avatar factual, cursos, atividade, ADVs e timeline |

@@ -908,6 +908,23 @@ def test_dashboard_health_tracks_fresh_stale_and_stopped_bot_heartbeat(api_clien
     assert stopped["bot"] == "STOPPED"
 
 
+def test_readiness_reports_canonical_weekly_pace_without_counting_exempt_goals(api_client) -> None:
+    client, _database_path, _seeded = api_client
+
+    response = client.get("/v1/readiness", headers=_headers(ADMIN_DISCORD_ID))
+
+    assert response.status_code == 200
+    payload = response.json()
+    activity = payload["activity"]
+    eligible = [row for row in payload["members"] if row["activity_status"] != "EXEMPT"]
+    assert activity["origin"] == "canonical.shift_segments"
+    assert activity["eligible_members"] == len(eligible)
+    assert activity["target_ms"] == sum(row["goal_minutes"] * 60_000 for row in eligible)
+    assert sum(activity["statuses"].values()) == len(payload["members"])
+    assert 0 <= activity["elapsed_percent"] <= 100
+    assert activity["week_start_at"] <= activity["observed_at"] < activity["week_end_at"]
+
+
 def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> None:
     client, database_path, _ = api_client
     discord_snowflake = 395061579101503491

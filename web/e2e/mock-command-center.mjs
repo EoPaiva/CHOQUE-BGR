@@ -480,11 +480,12 @@ const server = http.createServer(async (request, response) => {
 
     if (path === "/v1/readiness" && request.method === "GET") {
       const members = [
-        { discord_id: "700000000000000001", mta_nick: "MILITAR ALFA", rank_name: "1º Sargento", status: "ACTIVE", activity_status: "ON_PATROL", total_ms: 25_200_000, goal_minutes: 240 },
-        { discord_id: "700000000000000002", mta_nick: "MILITAR BRAVO", rank_name: "Cabo", status: "ACTIVE", activity_status: "AVAILABLE_FOR_PATROL", total_ms: 18_000_000, goal_minutes: 240 },
-        { discord_id: "700000000000000003", mta_nick: "MILITAR CHARLIE", rank_name: "Soldado", status: "AWAY", activity_status: "UNAVAILABLE", total_ms: 7_200_000, goal_minutes: 180 },
+        { discord_id: "700000000000000001", mta_nick: "MILITAR ALFA", rank_name: "1º Sargento", status: "ACTIVE", activity_status: "FULFILLED", total_ms: 25_200_000, goal_minutes: 240 },
+        { discord_id: "700000000000000002", mta_nick: "MILITAR BRAVO", rank_name: "Cabo", status: "ACTIVE", activity_status: "NEAR", total_ms: 18_000_000, goal_minutes: 240 },
+        { discord_id: "700000000000000003", mta_nick: "MILITAR CHARLIE", rank_name: "Soldado", status: "AWAY", activity_status: "NOT_MET", total_ms: 7_200_000, goal_minutes: 180 },
       ];
       respond(response, 200, {
+        generated_at: now,
         summary: {
           counts: { ON_PATROL: 1, AVAILABLE_FOR_PATROL: 1, AWAY: 1, SUSPENDED: 0 },
           details: {
@@ -494,6 +495,20 @@ const server = http.createServer(async (request, response) => {
           },
         },
         members,
+        activity: {
+          origin: "canonical.shift_segments",
+          timezone: "America/Sao_Paulo",
+          week_start_at: now - 3 * 86_400_000,
+          week_end_at: now + 4 * 86_400_000,
+          observed_at: now,
+          eligible_members: 3,
+          total_ms: 50_400_000,
+          target_ms: 39_600_000,
+          completion_percent: 127.27,
+          elapsed_percent: 42.86,
+          pace_delta_percent: 84.41,
+          statuses: { FULFILLED: 1, NEAR: 1, NOT_MET: 1, EXEMPT: 0 },
+        },
       });
       return;
     }

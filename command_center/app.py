@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from choque.activity import next_week_boundary, period_bounds_at
 from choque.errors import (
     ChoqueError,
     ConflictError,
@@ -1345,11 +1346,53 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
 @app.get("/v1/readiness")
 async def readiness(request: Request, actor: Actor) -> Any:
     require_permission(actor, "operations.view")
+    services = request.app.state.services
     dashboard_rows, summary = await asyncio.gather(
-        request.app.state.services.activity.current_dashboard(actor.guild_id),
-        request.app.state.services.operations.readiness(actor.guild_id),
+        services.activity.current_dashboard(actor.guild_id),
+        services.operations.readiness(actor.guild_id),
     )
-    return plain({"summary": summary, "members": dashboard_rows})
+    observed_at = utc_now_ms()
+    timezone = str(await services.settings.get(actor.guild_id, "timezone"))
+    week_start_at, _ = period_bounds_at("week", timezone, observed_at)
+    week_end_at = next_week_boundary(week_start_at, timezone)
+    activity_statuses = {"FULFILLED": 0, "NEAR": 0, "NOT_MET": 0, "EXEMPT": 0}
+    for row in dashboard_rows:
+        status_name = str(row["activity_status"])
+        activity_statuses[status_name] = activity_statuses.get(status_name, 0) + 1
+    eligible_rows = [row for row in dashboard_rows if row["activity_status"] != "EXEMPT"]
+    total_ms = sum(int(row["total_ms"] or 0) for row in eligible_rows)
+    target_ms = sum(int(row["goal_minutes"] or 0) * 60_000 for row in eligible_rows)
+    completion_percent = round(total_ms / target_ms * 100, 2) if target_ms else None
+    week_duration = max(1, week_end_at - week_start_at)
+    elapsed_percent = round(
+        min(1, max(0, (observed_at - week_start_at) / week_duration)) * 100,
+        2,
+    )
+    return plain(
+        {
+            "generated_at": observed_at,
+            "summary": summary,
+            "members": dashboard_rows,
+            "activity": {
+                "origin": "canonical.shift_segments",
+                "timezone": timezone,
+                "week_start_at": week_start_at,
+                "week_end_at": week_end_at,
+                "observed_at": observed_at,
+                "eligible_members": len(eligible_rows),
+                "total_ms": total_ms,
+                "target_ms": target_ms,
+                "completion_percent": completion_percent,
+                "elapsed_percent": elapsed_percent,
+                "pace_delta_percent": (
+                    round(completion_percent - elapsed_percent, 2)
+                    if completion_percent is not None
+                    else None
+                ),
+                "statuses": activity_statuses,
+            },
+        }
+    )
 
 
 @app.get("/v1/patrols")

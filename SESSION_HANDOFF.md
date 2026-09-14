@@ -1,5 +1,18 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — Readiness operacional concluído — 2026-09-14
+
+- `/readiness` agora apresenta ritmo semanal factual, progresso da meta agregada, tempo transcorrido,
+  estados de atividade, alertas deduplicados, tabela e composição operacional.
+- Isentos são retirados tanto das horas quanto da meta agregada. O ritmo compara o percentual
+  concluído com o percentual real da semana no fuso configurado; não usa previsão simulada.
+- Alertas priorizam suspensão, afastamento e indisponibilidade e depois incluem `NEAR`/`NOT_MET`
+  sem duplicar a mesma pessoa.
+- Evidência fresca: contrato API focado, 2 testes Web, 5 viewports E2E, Ruff, ESLint, typecheck e
+  build verdes. O primeiro build após E2E encontrou lock transitório do Windows em `.next`; a
+  repetição limpa passou sem alteração de código.
+- O corte permanece somente em `Desenvolvimento`; próxima superfície da fila: Changes.
+
 ## Checkpoint local — dashboard UXLAB P3 concluído localmente — 2026-09-14
 
 - A saúde de Web, API, Banco e Bot agora usa sinais factuais. O Bot deriva de `bot_runtime`, cujo

@@ -1,5 +1,13 @@
 # PROJECT HANDOFF
 
+## Readiness operacional — corte local concluído — 2026-09-14
+
+- O backend deriva meta, horas elegíveis, progresso e ritmo da semana usando somente os registros
+  canônicos já retornados por `current_dashboard` e o fuso configurado.
+- A interface separa ritmo, alertas únicos, situação semanal, tabela e composição operacional.
+- API/Web, cinco viewports, lint, tipagem e build passaram. Não houve deploy; a fila segue para
+  Changes.
+
 ## Dashboard UXLAB com Analytics canônico — P3 concluída localmente — 2026-09-14
 
 - Web, API, Banco e Bot exibem saúde factual; o Bot distingue heartbeat recente, atrasado, parada

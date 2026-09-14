@@ -41,6 +41,19 @@ test("dashboard renders authorized canonical analytics across admin viewports", 
   expect(overflow, `dashboard analytics must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
 });
 
+test("readiness renders factual pace and alerts across admin viewports", async ({ page }, testInfo) => {
+  const response = await page.goto("/readiness", { waitUntil: "networkidle" });
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("region", { name: "Ritmo semanal do efetivo" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Progresso semanal consolidado" })).toBeVisible();
+  await expect(page.getByText("canonical.shift_segments", { exact: false })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Militares que requerem atenção" })).toContainText("MILITAR CHARLIE");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, `readiness must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+});
+
 test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];

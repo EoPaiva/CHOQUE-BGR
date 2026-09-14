@@ -318,15 +318,19 @@ async def test_courses_to_claim_show_primary_and_auxiliary_vacancies(monkeypatch
     member = SimpleNamespace(id=321)
     monkeypatch.setattr(training_commands, "require_member", AsyncMock(return_value=member))
     monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
-    response = SimpleNamespace(send_message=AsyncMock())
-    interaction = SimpleNamespace(guild=SimpleNamespace(id=123), response=response)
+    response = SimpleNamespace(defer=AsyncMock())
+    followup = SimpleNamespace(send=AsyncMock())
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123), response=response, followup=followup
+    )
     view = CourseInstructorCentralView()
 
     await view._action_items["course.central.assume"].callback(interaction)
 
-    claim_select = response.send_message.await_args.kwargs["view"].children[0]
+    response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+    claim_select = followup.send.await_args.kwargs["view"].children[0]
     assert [option.value for option in claim_select.options] == ["71:PRIMARY", "71:AUXILIARY"]
-    assert response.send_message.await_args.kwargs["ephemeral"] is True
+    assert followup.send.await_args.kwargs["ephemeral"] is True
 
 
 @pytest.mark.asyncio

@@ -2855,12 +2855,13 @@ class CourseInstructorCentralView(ErrorView):
         await action.callback(interaction)
 
     async def _reply(self, interaction: discord.Interaction, title: str, description: str):
-        await interaction.response.send_message(
-            embed=branded_embed(
-                get_bot(interaction).config.branding, title=title, description=description
-            ),
-            ephemeral=True,
+        embed = branded_embed(
+            get_bot(interaction).config.branding, title=title, description=description
         )
+        if interaction.response.is_done():
+            await interaction.followup.send(embed=embed, ephemeral=True)
+        else:
+            await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @discord.ui.button(
         label="Gerenciar Curso",
@@ -2949,6 +2950,10 @@ class CourseInstructorCentralView(ErrorView):
         custom_id="course.central.assume",
     )
     async def assume(self, interaction: discord.Interaction, _: discord.ui.Button):
+        # Building the compatible vacancy list performs several database
+        # queries.  A component interaction must be acknowledged before that
+        # work or Discord marks the button as timed out.
+        await interaction.response.defer(ephemeral=True, thinking=True)
         member = await require_member(interaction)
         bot = get_bot(interaction)
         rows = await bot.services.course_system.instructors(interaction.guild.id, active_only=True)
@@ -2993,7 +2998,7 @@ class CourseInstructorCentralView(ErrorView):
                 "Nenhuma vaga compatível está disponível para você.",
             )
             return
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Selecione a função que deseja assumir:",
             view=ReserveClassView(available),
             ephemeral=True,

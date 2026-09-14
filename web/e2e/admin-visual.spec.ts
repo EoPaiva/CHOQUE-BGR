@@ -9,6 +9,9 @@ const surfaces = [
   { heading: "Prontidão do efetivo", path: "/readiness", slug: "readiness" },
   { heading: "O que mudou?", path: "/changes", slug: "changes" },
   { heading: "Auditoria do sistema", path: "/audit", slug: "audit" },
+  { heading: "Minha identidade funcional", path: "/profile", slug: "profile" },
+  { heading: "Central de patrulhas", path: "/patrols", slug: "patrols" },
+  { heading: "Efetivo", path: "/members", slug: "members" },
 ] as const;
 
 test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {
@@ -31,7 +34,7 @@ test("authenticated administration surfaces reflow without runtime failures", as
     const response = await page.goto(surface.path, { waitUntil: "networkidle" });
     expect(response?.status(), `${surface.path} must load`).toBe(200);
     await expect(page.getByRole("heading", { name: surface.heading, level: 1 })).toBeVisible();
-    await expect(page.getByText("OPERADOR E2E", { exact: true })).toBeVisible();
+    await expect(page.getByRole("banner").getByText("OPERADOR E2E", { exact: true })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
 
     const horizontalOverflow = await page.evaluate(

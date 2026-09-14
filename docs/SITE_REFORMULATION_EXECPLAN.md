@@ -263,6 +263,19 @@ P0 identidade OAuth comprovada
 - Nenhuma Server Action foi executada, nenhum dado real foi lido e nenhum deploy, restart, migration
   ou alteração no Discord foi realizado.
 
+### Evidência local do segundo corte administrativo autenticado — 2026-09-13
+
+- A matriz administrativa passou a cobrir Perfil, Central de Patrulhas e Efetivo, além das sete
+  superfícies anteriores. As fixtures sintéticas seguem os DTOs reais de `/v1/members/:discord_id`,
+  `/v1/patrols` e `/v1/members`; nenhum navegador acessa produção durante esses testes.
+- Perfil exercita identidade, atividade, qualificações e timeline. Patrulhas exercita operação ativa,
+  duração, call e fila FIFO. Efetivo exercita filtros, estados funcionais e vínculo de identidade.
+- As novas baselines desktop/mobile foram inspecionadas: reflow, contraste, hierarquia, rótulos e
+  navegação lateral permanecem íntegros, sem overflow horizontal.
+- A matriz completa terminou com 10 cenários aprovados e 15 skips intencionais. Axe WCAG A/AA,
+  escala equivalente a 125% e reduced motion também passaram.
+- Não houve Server Action, dado real, deploy, restart, migration ou alteração no Discord.
+
 ## Sequência de commits prevista
 
 1. `docs: define full site reformulation recovery plan`
@@ -313,11 +326,12 @@ P0 identidade OAuth comprovada
 
 ## Próxima ação exata
 
-Próximo: ampliar progressivamente a matriz autenticada para as demais superfícies, com fixtures sintéticas por
-contrato em vez de respostas genéricas. Depois vêm a revisão independente de segurança e o smoke
-humano do fluxo público. A retomada em outro dispositivo permanece como decisão de produto pendente
-porque o modelo guest deliberadamente não oferece busca pública por protocolo. Nenhum rollout é
-autorizado por este plano; publicação continua condicionada à autorização explícita do proprietário.
+Próximo: ampliar progressivamente a matriz autenticada para os módulos de carreira e formação, com
+fixtures sintéticas por contrato em vez de respostas genéricas. Depois vêm a revisão independente de
+segurança e o smoke humano do fluxo público. A retomada em outro dispositivo permanece como decisão
+de produto pendente porque o modelo guest deliberadamente não oferece busca pública por protocolo.
+Nenhum rollout é autorizado por este plano; publicação continua condicionada à autorização explícita
+do proprietário.
 
 ### Orçamento público de performance — 2026-09-13
 

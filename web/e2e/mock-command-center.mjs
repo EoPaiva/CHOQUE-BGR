@@ -68,6 +68,44 @@ const registryResources = {
 };
 
 const now = Date.UTC(2026, 8, 13, 13, 0, 0);
+const rosterMembers = [
+  {
+    discord_id: "222222222222222222",
+    mta_nick: "OPERADOR E2E",
+    character_id: "9001",
+    rank_name: "Comando",
+    rank_prefix: "CMD",
+    status: "ACTIVE",
+    valid_hours_ms: 36_000_000,
+    patrols: 8,
+    last_activity_at: now - 300_000,
+    rank_sync_status: "SYNCED",
+  },
+  {
+    discord_id: "700000000000000001",
+    mta_nick: "MILITAR ALFA",
+    character_id: "1042",
+    rank_name: "1º Sargento",
+    rank_prefix: "1SGT",
+    status: "ACTIVE",
+    valid_hours_ms: 25_200_000,
+    patrols: 5,
+    last_activity_at: now - 600_000,
+    rank_sync_status: "SYNCED",
+  },
+  {
+    discord_id: "700000000000000002",
+    mta_nick: "MILITAR BRAVO",
+    character_id: "1178",
+    rank_name: "Cabo",
+    rank_prefix: "CB",
+    status: "AWAY",
+    valid_hours_ms: 18_000_000,
+    patrols: 3,
+    last_activity_at: now - 86_400_000,
+    rank_sync_status: "PENDING",
+  },
+];
 
 const server = http.createServer(async (request, response) => {
   try {
@@ -304,6 +342,60 @@ const server = http.createServer(async (request, response) => {
       ]);
       return;
     }
+
+    if (path === "/v1/patrols" && request.method === "GET") {
+      respond(response, 200, {
+        generated_at: now,
+        active: [{
+          id: 12,
+          sequence_number: 12,
+          status: "ACTIVE",
+          voice_channel_name: "PATRULHA ALFA",
+          member_names: "[CMD] OPERADOR E2E | [1SGT] MILITAR ALFA",
+          member_count: 2,
+          started_at: now - 4_320_000,
+        }],
+        queue: [{
+          id: 1,
+          discord_id: "700000000000000002",
+          mta_nick: "MILITAR BRAVO",
+          queue_entered_at: now - 720_000,
+          status: "QUEUED",
+        }],
+      });
+      return;
+    }
+
+    if (path === "/v1/members" && request.method === "GET") {
+      respond(response, 200, rosterMembers);
+      return;
+    }
+
+    const memberDossier = path.match(/^\/v1\/members\/(\d+)$/);
+    if (memberDossier && request.method === "GET") {
+      const target = rosterMembers.find((member) => member.discord_id === memberDossier[1]);
+      if (!target) {
+        respond(response, 404, { detail: "Membro sintético não encontrado." });
+        return;
+      }
+      respond(response, 200, {
+        dossier: {
+          valid_hours_ms: target.valid_hours_ms,
+          patrol_statistics: { total: target.patrols, active: target.status === "ACTIVE" ? 1 : 0 },
+          qualifications: [{ course_name: "Abordagem", result: "APPROVED", recorded_at: now - 2_592_000_000 }],
+          punishments: [],
+          flags: [],
+          personnel_actions: [{
+            id: 1,
+            action_type: "PROMOTION_APPROVED",
+            reason: "Determinação do Comando",
+            created_at: now - 604_800_000,
+          }],
+        },
+      });
+      return;
+    }
+
     const application = currentApplication(request);
 
     if (path === "/v1/recruitment/eligibility" && request.method === "GET") {

@@ -494,7 +494,7 @@ class CourseClassClaimButton(discord.ui.Button[discord.ui.View]):
         )
 
 
-class CourseClassEnrollmentView(MemberView):
+class CourseClassEnrollmentView(ErrorView):
     def __init__(self, class_id: int, *, enrollment_open: bool = True) -> None:
         super().__init__(timeout=None)
         self.class_id = int(class_id)
@@ -1458,6 +1458,7 @@ class RescheduleCourseModal(ErrorModal, title="Adiar ou alterar horário"):
         self.class_id = class_id
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         row = await bot.services.database.fetchone(
@@ -1477,7 +1478,7 @@ class RescheduleCourseModal(ErrorModal, title="Adiar ou alterar horário"):
         cog = bot.get_cog("TrainingCommands")
         if cog:
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Turma reagendada e candidatos avisados.", ephemeral=True
         )
 
@@ -1492,6 +1493,7 @@ class CancelCourseModal(ErrorModal, title="Cancelar curso"):
         self.class_id = class_id
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         await bot.services.course_system.cancel_class(
@@ -1501,7 +1503,7 @@ class CancelCourseModal(ErrorModal, title="Cancelar curso"):
         if cog:
             await cog.unlock_course_call(interaction.guild, self.class_id)
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Turma cancelada e candidatos avisados.", ephemeral=True
         )
 
@@ -1515,6 +1517,7 @@ class CallExceptionModal(ErrorModal, title="Liberar entrada excepcional"):
         self.class_id = class_id
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_course_operator(interaction, self.class_id)
         try:
             discord_id = int(str(self.discord_id))
@@ -1536,7 +1539,7 @@ class CallExceptionModal(ErrorModal, title="Liberar entrada excepcional"):
         )
         if member and isinstance(channel, discord.VoiceChannel):
             await channel.set_permissions(member, connect=True, reason=str(self.reason))
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Entrada excepcional liberada e auditada.", ephemeral=True
         )
 
@@ -1873,6 +1876,7 @@ class CourseClassActionsView(ErrorView):
         custom_id="course.class.start",
     )
     async def start(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         member = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         row = await bot.services.database.fetchone(
@@ -1896,7 +1900,7 @@ class CourseClassActionsView(ErrorView):
         if cog:
             await cog.lock_course_call(interaction.guild, self.class_id)
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Curso iniciado. Call trancada para participantes autorizados.", ephemeral=True
         )
 
@@ -1906,6 +1910,7 @@ class CourseClassActionsView(ErrorView):
         custom_id="course.class.finish",
     )
     async def finish(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         member = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         result = await bot.services.course_system.finalize_class(
@@ -1915,7 +1920,7 @@ class CourseClassActionsView(ErrorView):
         if cog:
             await cog.unlock_course_call(interaction.guild, self.class_id)
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Turma finalizada: {result['participants']} participante(s).", ephemeral=True
         )
 
@@ -1926,7 +1931,6 @@ class CourseClassActionsView(ErrorView):
         row=1,
     )
     async def reschedule(self, interaction: discord.Interaction, _: discord.ui.Button):
-        await require_course_operator(interaction, self.class_id)
         await interaction.response.send_modal(RescheduleCourseModal(self.class_id))
 
     @discord.ui.button(
@@ -1936,7 +1940,6 @@ class CourseClassActionsView(ErrorView):
         row=1,
     )
     async def cancel(self, interaction: discord.Interaction, _: discord.ui.Button):
-        await require_course_operator(interaction, self.class_id)
         await interaction.response.send_modal(CancelCourseModal(self.class_id))
 
     @discord.ui.button(
@@ -1946,13 +1949,14 @@ class CourseClassActionsView(ErrorView):
         row=1,
     )
     async def substitute(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await require_course_operator(interaction, self.class_id)
         rows = await get_bot(interaction).services.course_system.available_substitutes(
             interaction.guild.id, self.class_id
         )
         if not rows:
             raise ValidationError("Nenhum instrutor habilitado e sem conflito está disponível.")
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Selecione um instrutor habilitado:",
             view=SubstituteCourseView(
                 self.class_id, rows, expected_version=self.expected_version
@@ -1967,6 +1971,7 @@ class CourseClassActionsView(ErrorView):
         row=1,
     )
     async def change_auxiliary(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         rows = await bot.services.course_system.available_auxiliaries(
@@ -1974,7 +1979,7 @@ class CourseClassActionsView(ErrorView):
         )
         if not rows:
             raise ValidationError("Nenhum auxiliar habilitado e sem conflito está disponível.")
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Selecione o novo auxiliar:",
             view=AuxiliaryInstructorView(
                 self.class_id, rows, expected_version=self.expected_version
@@ -1989,12 +1994,13 @@ class CourseClassActionsView(ErrorView):
         row=2,
     )
     async def release_entry(self, interaction: discord.Interaction, _: discord.ui.Button):
-        await require_course_operator(interaction, self.class_id)
         await interaction.response.send_modal(CallExceptionModal(self.class_id))
 
     async def release_staff_role(
         self, interaction: discord.Interaction, *, role: str, target_discord_id: int
     ) -> None:
+        if not interaction.response.is_done():
+            await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_member(interaction)
         allow_third_party = int(actor.id) != int(target_discord_id)
         if allow_third_party:
@@ -2024,7 +2030,7 @@ class CourseClassActionsView(ErrorView):
             if result["status"] == "ALREADY_RELEASED"
             else "Função liberada e registrada na auditoria."
         )
-        await interaction.response.send_message(message, ephemeral=True)
+        await interaction.followup.send(message, ephemeral=True)
 
     @discord.ui.button(
         label="Aprovar Presentes",
@@ -2033,6 +2039,7 @@ class CourseClassActionsView(ErrorView):
         row=2,
     )
     async def approve_present(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         result = await bot.services.course_system.approve_all_present(
@@ -2042,7 +2049,7 @@ class CourseClassActionsView(ErrorView):
         if cog:
             await cog.unlock_course_call(interaction.guild, self.class_id)
             await cog.refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Presentes aprovados e turma finalizada: {result['participants']} participante(s).",
             ephemeral=True,
         )
@@ -2054,6 +2061,7 @@ class CourseClassActionsView(ErrorView):
         row=2,
     )
     async def view_candidates(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await require_course_operator(interaction, self.class_id)
         rows = await get_bot(interaction).services.course_system.class_roster(
             interaction.guild.id, self.class_id
@@ -2066,7 +2074,7 @@ class CourseClassActionsView(ErrorView):
             )
             or "Nenhum candidato inscrito."
         )
-        await interaction.response.send_message(
+        await interaction.followup.send(
             embed=branded_embed(
                 get_bot(interaction).config.branding,
                 title="Candidatos da turma",
@@ -2082,6 +2090,7 @@ class CourseClassActionsView(ErrorView):
         row=3,
     )
     async def confirm_presence(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         member = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         row = await bot.services.database.fetchone(
@@ -2100,7 +2109,7 @@ class CourseClassActionsView(ErrorView):
             interaction.guild.id, self.class_id, member.id, role=role, available=True
         )
         await bot.get_cog("TrainingCommands").refresh_course_surfaces(interaction.guild)
-        await interaction.response.send_message("Presença confirmada.", ephemeral=True)
+        await interaction.followup.send("Presença confirmada.", ephemeral=True)
 
     @discord.ui.button(
         label="Não poderei comparecer",
@@ -2109,6 +2118,7 @@ class CourseClassActionsView(ErrorView):
         row=3,
     )
     async def decline_presence(self, interaction: discord.Interaction, _: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True, thinking=True)
         member = await require_course_operator(interaction, self.class_id)
         bot = get_bot(interaction)
         row = await bot.services.database.fetchone(

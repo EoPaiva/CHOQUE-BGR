@@ -405,6 +405,139 @@ async def test_course_claim_uses_atomic_service_and_refreshes_surfaces(monkeypat
 
 
 @pytest.mark.asyncio
+async def test_individual_course_buttons_validate_only_after_acknowledgement(monkeypatch):
+    view = training_commands.CourseClassEnrollmentView(71)
+
+    assert isinstance(view, training_commands.ErrorView)
+    assert not isinstance(view, training_commands.MemberView)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action_id",
+    (
+        "course.class.start",
+        "course.class.finish",
+        "course.class.substitute",
+        "course.class.change_auxiliary",
+        "course.class.approve_present",
+        "course.class.view_candidates",
+        "course.class.confirm_presence",
+    ),
+)
+async def test_every_direct_course_action_acknowledges_before_permission_and_work(
+    monkeypatch, action_id
+):
+    events: list[str] = []
+    response_state = {"done": False}
+
+    async def defer(**_kwargs):
+        response_state["done"] = True
+        events.append("defer")
+
+    async def require_operator(_interaction, _class_id):
+        assert response_state["done"] is True
+        events.append("permission")
+        return SimpleNamespace(id=321)
+
+    async def followup_send(*_args, **_kwargs):
+        events.append("followup")
+
+    row = _class_management_row(
+        status="IN_PROGRESS"
+        if action_id in {"course.class.finish", "course.class.approve_present"}
+        else "SCHEDULED"
+    )
+    course_system = SimpleNamespace(
+        start_class=AsyncMock(),
+        finalize_class=AsyncMock(return_value={"participants": 0}),
+        available_substitutes=AsyncMock(
+            return_value=[{"id": 44, "display_name": "Instrutor", "priority": 1}]
+        ),
+        available_auxiliaries=AsyncMock(
+            return_value=[{"id": 45, "display_name": "Auxiliar", "priority": 1}]
+        ),
+        approve_all_present=AsyncMock(return_value={"participants": 0}),
+        class_roster=AsyncMock(return_value=[]),
+        confirm_instructor=AsyncMock(),
+    )
+    database_rows = (
+        [
+            {
+                "primary_instructor_id": 31,
+                "auxiliary_instructor_id": 32,
+            },
+            {"id": 31},
+        ]
+        if action_id == "course.class.confirm_presence"
+        else [{"voice_channel_id": None}]
+    )
+    database = SimpleNamespace(fetchone=AsyncMock(side_effect=database_rows))
+    cog = SimpleNamespace(
+        lock_course_call=AsyncMock(),
+        unlock_course_call=AsyncMock(),
+        refresh_course_surfaces=AsyncMock(),
+    )
+    bot = SimpleNamespace(
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(course_system=course_system, database=database),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(training_commands, "require_course_operator", require_operator)
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123, get_channel=lambda _channel_id: None),
+        response=SimpleNamespace(
+            defer=AsyncMock(side_effect=defer),
+            send_message=AsyncMock(),
+        ),
+        followup=SimpleNamespace(send=AsyncMock(side_effect=followup_send)),
+    )
+    view = training_commands.CourseClassActionsView(
+        801,
+        class_row=row,
+        actor_discord_id=321,
+        is_admin=False,
+    )
+
+    await view._action_items[action_id].callback(interaction)
+
+    assert events[0:2] == ["defer", "permission"]
+    assert events[-1] == "followup"
+    interaction.response.send_message.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action_id",
+    (
+        "course.class.reschedule",
+        "course.class.cancel",
+        "course.class.release_entry",
+    ),
+)
+async def test_course_modal_actions_open_immediately_and_revalidate_on_submit(
+    monkeypatch, action_id
+):
+    require_operator = AsyncMock(
+        side_effect=AssertionError("modal launcher must not wait for database permission checks")
+    )
+    monkeypatch.setattr(training_commands, "require_course_operator", require_operator)
+    interaction = SimpleNamespace(response=SimpleNamespace(send_modal=AsyncMock()))
+    view = training_commands.CourseClassActionsView(
+        801,
+        class_row=_class_management_row(),
+        actor_discord_id=321,
+        is_admin=False,
+    )
+
+    await view._action_items[action_id].callback(interaction)
+
+    interaction.response.send_modal.assert_awaited_once()
+    require_operator.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_manage_course_opens_active_catalog_without_operational_class(monkeypatch):
     courses = [
         {

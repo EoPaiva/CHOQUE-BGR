@@ -3649,7 +3649,11 @@ class TrainingCommands(commands.Cog):
         )
 
     async def publish_or_refresh(
-        self, guild: discord.Guild, channel: discord.TextChannel
+        self,
+        guild: discord.Guild,
+        channel: discord.TextChannel,
+        *,
+        update_existing: bool = True,
     ) -> discord.Message:
         async with self._panel_lock:
             panel = await self.services.settings.get_panel(guild.id, "TRAINING")
@@ -3658,7 +3662,7 @@ class TrainingCommands(commands.Cog):
                     message = await channel.fetch_message(int(panel["message_id"]))
                     embed = build_training_landing_embed(self.bot)
                     view = TrainingPanelView()
-                    if course_message_needs_update(message, embed, view):
+                    if update_existing and course_message_needs_update(message, embed, view):
                         await message.edit(embed=embed, view=view)
                     return message
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
@@ -3670,7 +3674,11 @@ class TrainingCommands(commands.Cog):
             return message
 
     async def publish_course_catalog(
-        self, guild: discord.Guild, channel: discord.TextChannel
+        self,
+        guild: discord.Guild,
+        channel: discord.TextChannel,
+        *,
+        update_existing: bool = True,
     ) -> discord.Message:
         async with self._catalog_lock:
             panel = await self.services.settings.get_panel(guild.id, "COURSE_CATALOG")
@@ -3681,7 +3689,7 @@ class TrainingCommands(commands.Cog):
                 except (discord.NotFound, discord.Forbidden, discord.HTTPException):
                     message = None
             embed = await build_course_catalog_embed(self.bot, guild.id)
-            if message is not None:
+            if message is not None and update_existing:
                 if course_message_needs_update(message, embed, None):
                     await message.edit(embed=embed, view=None)
             else:
@@ -4634,7 +4642,7 @@ class TrainingCommands(commands.Cog):
             channel = guild.get_channel(int(channel_id)) if channel_id else None
             if isinstance(channel, discord.TextChannel):
                 try:
-                    await self.publish_or_refresh(guild, channel)
+                    await self.publish_or_refresh(guild, channel, update_existing=False)
                 except discord.DiscordException:
                     pass
             catalog_channel_id = await self.services.settings.get(
@@ -4645,7 +4653,9 @@ class TrainingCommands(commands.Cog):
             )
             if isinstance(catalog_channel, discord.TextChannel):
                 try:
-                    await self.publish_course_catalog(guild, catalog_channel)
+                    await self.publish_course_catalog(
+                        guild, catalog_channel, update_existing=False
+                    )
                 except discord.DiscordException:
                     pass
             try:

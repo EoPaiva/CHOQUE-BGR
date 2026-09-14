@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, BarChart3, Clock3, Radio, ShieldAlert, Users } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, Clock3, History, Inbox, Radio, ShieldAlert, Users } from "lucide-react";
 import Link from "next/link";
 
 import { ActivityAnalyticsChart } from "@/components/activity-analytics-chart";
@@ -21,6 +21,7 @@ type DashboardData = {
     view_inbox: boolean;
     view_changes: boolean;
     view_all_operations: boolean;
+    view_patrols?: boolean;
     view_analytics?: boolean;
   };
 };
@@ -45,6 +46,13 @@ export default async function DashboardPage() {
   }
   const counts = data.readiness.counts ?? {};
   const changeCounts = data.changes.counts ?? {};
+  const changeEvents = data.changes.events ?? [];
+  const quickActions = [
+    data.capabilities.view_all_operations && { href: "/readiness", label: "Revisar prontidão", detail: "Situação completa do efetivo", icon: Activity },
+    data.capabilities.view_patrols && { href: "/patrols", label: "Abrir patrulhas", detail: "Operações e fila em tempo real", icon: Radio },
+    data.capabilities.view_inbox && { href: "/inbox", label: "Tratar pendências", detail: `${data.inbox.length} itens recentes`, icon: Inbox },
+    data.capabilities.view_changes && { href: "/changes", label: "Consultar mudanças", detail: "Linha factual dos últimos 7 dias", icon: History },
+  ].filter((action): action is { href: string; label: string; detail: string; icon: typeof Activity } => Boolean(action));
   const generatedAt = new Date(data.generated_at);
   const generatedAtLabel = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "long",
@@ -87,9 +95,20 @@ export default async function DashboardPage() {
             </>}
       </section>}
 
+      {quickActions.length > 0 && <section className={styles.quickSection} aria-label="Ações rápidas">
+        <SectionHeader index="03" title="Ações rápidas" meta="Somente destinos autorizados" />
+        <nav aria-label="Ações rápidas do Centro de Comando" className={styles.quickActions}>
+          {quickActions.map(({ href, label: actionLabel, detail, icon: Icon }) => <Link href={href} key={href}>
+            <Icon aria-hidden="true" size={18} />
+            <span><strong>{actionLabel}</strong><small>{detail}</small></span>
+            <ArrowRight aria-hidden="true" size={16} />
+          </Link>)}
+        </nav>
+      </section>}
+
       <div className="dashboard-grid">
         <section className="command-section patrol-sector">
-          <SectionHeader index="02" title="Patrulhas em andamento" meta={`${data.patrols.length} operações ativas`} />
+          <SectionHeader index="04" title="Patrulhas em andamento" meta={`${data.patrols.length} operações ativas`} />
           {data.patrols.length ? <ul aria-label="Patrulhas em andamento" className="patrol-list">
             {data.patrols.map((patrol) => {
               const elapsed = data.generated_at - Number(patrol.started_at ?? data.generated_at);
@@ -108,11 +127,11 @@ export default async function DashboardPage() {
               </li>
             })}
           </ul> : <EmptyState title="Nenhuma patrulha ativa" detail="As calls de patrulhamento permanecem disponíveis." />}
-          <Link className="text-link" href="/patrols">Abrir central de patrulhas <ArrowRight size={15} /></Link>
+          {data.capabilities.view_patrols && <Link className="text-link" href="/patrols">Abrir central de patrulhas <ArrowRight size={15} /></Link>}
         </section>
 
         {data.capabilities.view_inbox && <section className="command-section pending-sector">
-          <SectionHeader index="03" title="Pendências" meta={`${data.inbox.length} itens recentes`} />
+          <SectionHeader index="05" title="Pendências" meta={`${data.inbox.length} itens recentes`} />
           {data.inbox.length ? <ul aria-label="Pendências administrativas recentes" className="inbox-summary">{data.inbox.map((item, index) => {
             const detail = (item.data ?? {}) as Row;
             const timestamp = Number(detail.created_at ?? detail.submitted_at ?? 0);
@@ -129,19 +148,28 @@ export default async function DashboardPage() {
 
       <div className="dashboard-grid lower">
         <section className="command-section">
-          <SectionHeader index="04" title="Fila operacional" meta="Ordem FIFO" />
+          <SectionHeader index="06" title="Fila operacional" meta="Ordem FIFO" />
           {data.queue.length ? <ol aria-label="Fila operacional em ordem FIFO" className="queue-list">{data.queue.slice(0, 8).map((entry, index) => (
             <li key={String(entry.id)}><code>{String(index + 1).padStart(2, "0")}</code><strong>{String(entry.mta_nick ?? entry.discord_id)}</strong><time dateTime={isoDuration(data.generated_at - Number(entry.queue_entered_at ?? data.generated_at))}>{duration(data.generated_at - Number(entry.queue_entered_at ?? data.generated_at))}</time></li>
           ))}</ol> : <EmptyState title="Fila vazia" detail="Nenhum militar aguarda formação de patrulha." />}
         </section>
         {data.capabilities.view_changes && <section className="command-section briefing-sector">
-          <SectionHeader index="05" title="Briefing de mudanças" meta="Últimos 7 dias" />
+          <SectionHeader index="07" title="Briefing de mudanças" meta="Últimos 7 dias" />
           <ul aria-label="Resumo de mudanças dos últimos 7 dias" className="briefing-lines">
             {Object.entries(changeCounts).slice(0, 6).map(([key, value]) => (
               <li key={key}><Activity size={14} aria-hidden="true" /><span>{label(key)}</span><strong>{String(value)}</strong></li>
             ))}
             {!Object.keys(changeCounts).length && <li><ShieldAlert size={14} aria-hidden="true" /><span>Sem alterações registradas</span></li>}
           </ul>
+          <h3 className={styles.recentTitle}>Atividade recente</h3>
+          {changeEvents.length ? <ol aria-label="Atividade recente do Centro de Comando" className={styles.recentActivity}>
+            {changeEvents.slice(0, 5).map((event, index) => <li key={String(event.id ?? index)}>
+              <span aria-hidden="true" />
+              <div><strong>{label(event.event_type)}</strong><small>{label(event.aggregate_type)} · <code>{String(event.aggregate_id ?? "—")}</code></small></div>
+              <time dateTime={isoDateTime(Number(event.created_at))}>{dateTime(Number(event.created_at))}</time>
+            </li>)}
+          </ol> : <EmptyState title="Sem atividade recente" detail="Nenhum evento de domínio foi registrado nos últimos sete dias." />}
+          <Link className="text-link" href="/changes">Abrir linha completa <ArrowRight size={15} /></Link>
         </section>}
       </div>
     </>

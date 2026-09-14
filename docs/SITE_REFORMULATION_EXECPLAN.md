@@ -299,6 +299,8 @@ P0 identidade OAuth comprovada
   build passaram. Os dados sintéticos permanecem exclusivos do mock E2E.
 - A projeção analítica usa cache limitado de cinco minutos e lock por chave, preservando o refresh
   operacional de dez segundos sem repetir o cálculo global nem criar rajadas concorrentes.
+- Atalhos são renderizados somente quando a capacidade correspondente foi concedida pelo backend;
+  `changes.events` alimenta a atividade recente sem expor o payload interno do evento.
 - P3 continua parcial até ações rápidas autorizadas, atividade recente e saúde Bot/DB/API/Web.
 
 ### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14

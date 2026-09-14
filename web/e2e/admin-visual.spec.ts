@@ -26,6 +26,9 @@ test("dashboard renders authorized canonical analytics across admin viewports", 
   await expect(page.getByText("canonical.shift_segments", { exact: false })).toBeVisible();
   await expect(page.getByText("HORAS TOTAIS", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: /Horas em segmentos/i })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Ações rápidas do Centro de Comando" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Abrir patrulhas/i })).toHaveAttribute("href", "/patrols");
+  await expect(page.getByRole("list", { name: "Atividade recente do Centro de Comando" })).toContainText("PATROL FINISHED");
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );

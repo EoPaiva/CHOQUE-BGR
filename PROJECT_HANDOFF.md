@@ -2,14 +2,16 @@
 
 ## Dashboard UXLAB com Analytics canônico — primeiro corte local — 2026-09-14
 
+- Ações rápidas agora são montadas somente com capacidades concedidas pelo backend; a atividade
+  recente reutiliza eventos de domínio de `changes.events`, sem fixtures no runtime real.
 - O dashboard administrativo agora incorpora métricas e gráfico responsivo da referência UXLAB,
   alimentados exclusivamente por `/v1/analytics/activity` para atores com `reports.view`.
 - Falha/sem dados/sem permissão são estados distintos; patrulhas e fila continuam disponíveis se a
   consulta analítica falhar. O mock sintético permanece restrito ao E2E.
 - Um cache limitado de cinco minutos, protegido contra concorrência, desacopla o cálculo analítico
   pesado do refresh operacional de dez segundos.
-- Unit/API, cinco viewports E2E, typecheck, lint e build passaram. Restam ações rápidas, atividade
-  recente e saúde dos quatro serviços antes de considerar P3 concluída.
+- Unit/API, cinco viewports E2E, typecheck, lint e build passaram. Resta a saúde dos quatro serviços
+  antes de considerar P3 concluída.
 
 ## Recrutamento público UXLAB e canal de análise — checkpoint local — 2026-09-14
 

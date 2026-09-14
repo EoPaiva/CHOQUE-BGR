@@ -11,3 +11,21 @@
 .analyticsMetrics small { margin-top: auto; color: var(--text-muted); font-size: 10px; line-height: 1.35; }
 @media(max-width: 900px) { .analyticsMetrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media(max-width: 560px) { .analyticsHeader { align-items: flex-start; flex-direction: column; }.analyticsMetrics { grid-template-columns: 1fr 1fr; }.analyticsMetrics article { min-height: 120px; padding: 13px; } }
+.quickSection { margin-bottom: 22px; }
+.quickActions { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }
+.quickActions a { min-height: 82px; display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); background: var(--surface-800); color: var(--text); text-decoration: none; }
+.quickActions a:hover,.quickActions a:focus-visible { border-color: var(--success); background: rgba(31,67,47,.22); }
+.quickActions a > svg:first-child { color: var(--success); flex: none; }
+.quickActions a > svg:last-child { margin-left: auto; color: var(--text-muted); flex: none; }
+.quickActions span { min-width: 0; display: grid; gap: 4px; }
+.quickActions strong { font: 600 14px var(--font-title); text-transform: uppercase; }
+.quickActions small { color: var(--text-muted); font-size: 10px; line-height: 1.35; }
+.recentTitle { margin: 22px 0 10px; font: 600 15px var(--font-title); text-transform: uppercase; }
+.recentActivity { display: grid; gap: 0; margin: 0 0 14px; padding: 0; list-style: none; }
+.recentActivity li { display: grid; grid-template-columns: 8px minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.recentActivity li > span { width: 7px; height: 7px; border: 1px solid var(--success); transform: rotate(45deg); }
+.recentActivity div { min-width: 0; display: grid; gap: 3px; }
+.recentActivity strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.recentActivity small,.recentActivity time { color: var(--text-muted); font: 500 10px var(--font-mono); }
+@media(max-width: 900px) { .quickActions { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width: 560px) { .quickActions { grid-template-columns: 1fr; }.recentActivity li { grid-template-columns: 8px minmax(0,1fr); }.recentActivity time { grid-column: 2; } }

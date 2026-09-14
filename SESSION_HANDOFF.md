@@ -2,6 +2,8 @@
 
 ## Checkpoint local — primeiro corte do dashboard UXLAB real — 2026-09-14
 
+- O segundo corte acrescenta atalhos derivados de capacidades do backend e uma linha de atividade
+  recente baseada em `changes.events`; nenhum link para patrulhas é mostrado sem `patrol.view.all`.
 - `/dashboard` preserva prontidão, patrulhas, fila, pendências e mudanças de `/v1/dashboard` e agora
   acrescenta a visão UXLAB de atividade dos últimos sete dias com `/v1/analytics/activity`.
 - O backend publica somente a capacidade booleana `view_analytics`; a consulta e a renderização de
@@ -13,8 +15,8 @@
   operacional de dez segundos continua ativo sem repetir a análise completa a cada ciclo.
 - Evidência fresca: 7 testes do dashboard Web, 3 testes API relacionados, 3 regressões do cache,
   5 viewports E2E incluindo escala 125%, ESLint, typecheck e build verdes.
-- O requisito P3 permanece parcial: ainda faltam ações rápidas autorizadas, atividade recente e
-  saúde factual Bot/DB/API/Web. Nada foi enviado a `main` ou produção.
+- O requisito P3 permanece parcial: ainda falta saúde factual Bot/DB/API/Web. Nada foi enviado a
+  `main` ou produção.
 
 ## Checkpoint local — recrutamento UXLAB e privacidade do dossiê — 2026-09-14
 

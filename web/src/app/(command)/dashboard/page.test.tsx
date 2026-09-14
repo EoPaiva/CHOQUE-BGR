@@ -43,6 +43,7 @@ describe("command dashboard snapshot", () => {
     expect(snapshotTime).toHaveAttribute("dateTime", "2026-08-26T15:30:00.000Z");
     expect(snapshotTime).toHaveTextContent("26 de agosto de 2026");
     expect(snapshotTime).toHaveTextContent("12:30");
+    expect(screen.queryByRole("link", { name: /Abrir central de patrulhas/i })).not.toBeInTheDocument();
   });
 
   it("exposes the FIFO queue as an ordered list", async () => {
@@ -111,11 +112,21 @@ describe("command dashboard snapshot", () => {
       patrols: [],
       queue: [],
       inbox: [],
-      changes: { counts: { promotions: 2, transfers: 1 }, events: [] },
+      changes: {
+        counts: { promotions: 2, transfers: 1 },
+        events: [{
+          id: 91,
+          event_type: "PATROL_FINISHED",
+          aggregate_type: "PATROL",
+          aggregate_id: "PTR-091",
+          created_at: generatedAt,
+        }],
+      },
       capabilities: {
         view_inbox: false,
         view_changes: true,
         view_all_operations: false,
+        view_patrols: true,
       },
     });
 
@@ -128,6 +139,11 @@ describe("command dashboard snapshot", () => {
     expect(within(briefing).getAllByRole("listitem")).toHaveLength(2);
     expect(within(briefing).getByText("promotions")).toBeInTheDocument();
     expect(within(briefing).getByText("2")).toBeInTheDocument();
+    const recent = screen.getByRole("list", { name: "Atividade recente do Centro de Comando" });
+    expect(within(recent).getByText("PATROL FINISHED")).toBeInTheDocument();
+    expect(within(recent).getByText("PTR-091")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Abrir patrulhas/i })).toHaveAttribute("href", "/patrols");
+    expect(screen.getByRole("link", { name: /Consultar mudanças/i })).toHaveAttribute("href", "/changes");
   });
 
   it("exposes active patrol records as a semantic list", async () => {

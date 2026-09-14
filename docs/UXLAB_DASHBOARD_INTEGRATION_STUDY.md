@@ -10,7 +10,9 @@
   confinadas ao servidor mock de testes.
 - A projeção canônica completa compartilha um snapshot de cinco minutos, com coalescência por
   chave, para não acompanhar o refresh operacional de dez segundos com um recálculo pesado.
-- Permanecem fora deste corte: ações rápidas, atividade recente factual e saúde Bot/DB/API/Web.
+- Ações rápidas são filtradas por capacidades reais; a linha recente usa `changes.events` e omite
+  detalhes internos do payload dos eventos.
+- Permanece fora deste corte: saúde factual Bot/DB/API/Web.
 
 ## Estado verificado
 

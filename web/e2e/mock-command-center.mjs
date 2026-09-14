@@ -400,12 +400,19 @@ const server = http.createServer(async (request, response) => {
         }],
         changes: {
           counts: { PROMOTION_APPROVED: 4, COURSE_COMPLETED: 8, MEMBER_REGISTERED: 3 },
-          events: [],
+          events: [{
+            id: 91,
+            event_type: "PATROL_FINISHED",
+            aggregate_type: "PATROL",
+            aggregate_id: "PTR-091",
+            created_at: now - 20 * 60_000,
+          }],
         },
         capabilities: {
           view_inbox: true,
           view_changes: true,
           view_all_operations: true,
+          view_patrols: true,
           view_analytics: true,
         },
       });

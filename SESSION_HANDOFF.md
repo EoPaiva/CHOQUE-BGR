@@ -1,7 +1,9 @@
 # SESSION_HANDOFF.md
 
-## Checkpoint local — primeiro corte do dashboard UXLAB real — 2026-09-14
+## Checkpoint local — dashboard UXLAB P3 concluído localmente — 2026-09-14
 
+- A saúde de Web, API, Banco e Bot agora usa sinais factuais. O Bot deriva de `bot_runtime`, cujo
+  heartbeat é renovado a cada 60 segundos; ausência, atraso e parada limpa são estados distintos.
 - O segundo corte acrescenta atalhos derivados de capacidades do backend e uma linha de atividade
   recente baseada em `changes.events`; nenhum link para patrulhas é mostrado sem `patrol.view.all`.
 - `/dashboard` preserva prontidão, patrulhas, fila, pendências e mudanças de `/v1/dashboard` e agora
@@ -13,10 +15,10 @@
   do DTO canônico. Fixtures existem apenas no mock E2E isolado.
 - A projeção analítica pesada usa snapshot de cinco minutos e coalescência por chave; o refresh
   operacional de dez segundos continua ativo sem repetir a análise completa a cada ciclo.
-- Evidência fresca: 7 testes do dashboard Web, 3 testes API relacionados, 3 regressões do cache,
+- Evidência fresca: 7 testes do dashboard Web, 4 testes API relacionados, 3 regressões do cache,
   5 viewports E2E incluindo escala 125%, ESLint, typecheck e build verdes.
-- O requisito P3 permanece parcial: ainda falta saúde factual Bot/DB/API/Web. Nada foi enviado a
-  `main` ou produção.
+- O item Dashboard da P3 está concluído localmente. Nada foi enviado a `main` ou produção; a fila
+  segue para Readiness.
 
 ## Checkpoint local — recrutamento UXLAB e privacidade do dossiê — 2026-09-14
 

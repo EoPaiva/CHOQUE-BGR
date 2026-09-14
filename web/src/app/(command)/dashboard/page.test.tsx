@@ -44,6 +44,9 @@ describe("command dashboard snapshot", () => {
     expect(snapshotTime).toHaveTextContent("26 de agosto de 2026");
     expect(snapshotTime).toHaveTextContent("12:30");
     expect(screen.queryByRole("link", { name: /Abrir central de patrulhas/i })).not.toBeInTheDocument();
+    const health = screen.getByRole("region", { name: "Saúde dos serviços" });
+    expect(within(health).getByText("NO SIGNAL")).toBeInTheDocument();
+    expect(within(health).getAllByText("OPERATIONAL")).toHaveLength(3);
   });
 
   it("exposes the FIFO queue as an ordered list", async () => {

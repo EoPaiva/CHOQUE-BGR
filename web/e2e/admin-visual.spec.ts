@@ -29,6 +29,12 @@ test("dashboard renders authorized canonical analytics across admin viewports", 
   await expect(page.getByRole("navigation", { name: "Ações rápidas do Centro de Comando" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Abrir patrulhas/i })).toHaveAttribute("href", "/patrols");
   await expect(page.getByRole("list", { name: "Atividade recente do Centro de Comando" })).toContainText("PATROL FINISHED");
+  const serviceHealth = page.getByRole("region", { name: "Saúde dos serviços" });
+  await expect(serviceHealth).toContainText("WEB");
+  await expect(serviceHealth).toContainText("API");
+  await expect(serviceHealth).toContainText("BANCO");
+  await expect(serviceHealth).toContainText("BOT");
+  await expect(serviceHealth.getByText("OPERATIONAL", { exact: true })).toHaveCount(4);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );

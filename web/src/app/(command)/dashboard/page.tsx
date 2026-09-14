@@ -17,6 +17,13 @@ type DashboardData = {
   queue: Row[];
   inbox: Row[];
   changes: { counts?: Record<string, number>; events?: Row[] };
+  health?: {
+    api: string;
+    database: string;
+    bot: string;
+    bot_last_heartbeat_at?: number | null;
+    observed_at: number;
+  };
   capabilities: {
     view_inbox: boolean;
     view_changes: boolean;
@@ -47,6 +54,13 @@ export default async function DashboardPage() {
   const counts = data.readiness.counts ?? {};
   const changeCounts = data.changes.counts ?? {};
   const changeEvents = data.changes.events ?? [];
+  const health = data.health ?? {
+    api: "OPERATIONAL",
+    database: "OPERATIONAL",
+    bot: "NO_SIGNAL",
+    bot_last_heartbeat_at: null,
+    observed_at: data.generated_at,
+  };
   const quickActions = [
     data.capabilities.view_all_operations && { href: "/readiness", label: "Revisar prontidão", detail: "Situação completa do efetivo", icon: Activity },
     data.capabilities.view_patrols && { href: "/patrols", label: "Abrir patrulhas", detail: "Operações e fila em tempo real", icon: Radio },
@@ -105,6 +119,16 @@ export default async function DashboardPage() {
           </Link>)}
         </nav>
       </section>}
+
+      <section className={styles.healthSection} aria-label="Saúde dos serviços">
+        <SectionHeader index="SYS" title="Saúde dos serviços" meta={`Leitura ${dateTime(health.observed_at)}`} />
+        <div className={styles.healthGrid}>
+          <article><span>WEB</span><Status value="OPERATIONAL" /><small>Esta página respondeu e foi renderizada</small></article>
+          <article><span>API</span><Status value={health.api} /><small>Resposta autenticada do Centro de Comando</small></article>
+          <article><span>BANCO</span><Status value={health.database} /><small>Consultas do snapshot concluídas</small></article>
+          <article><span>BOT</span><Status value={health.bot} /><small>{health.bot_last_heartbeat_at ? <>Último heartbeat: <time dateTime={isoDateTime(health.bot_last_heartbeat_at)}>{dateTime(health.bot_last_heartbeat_at)}</time></> : "Nenhum heartbeat registrado"}</small></article>
+        </div>
+      </section>
 
       <div className="dashboard-grid">
         <section className="command-section patrol-sector">

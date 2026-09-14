@@ -12,7 +12,8 @@
   chave, para não acompanhar o refresh operacional de dez segundos com um recálculo pesado.
 - Ações rápidas são filtradas por capacidades reais; a linha recente usa `changes.events` e omite
   detalhes internos do payload dos eventos.
-- Permanece fora deste corte: saúde factual Bot/DB/API/Web.
+- Saúde Web/API/Banco/Bot foi integrada sem sondagem fictícia: a resposta atual prova Web/API/Banco
+  e `bot_runtime.last_heartbeat_at` classifica o processo Discord.
 
 ## Estado verificado
 
@@ -38,4 +39,4 @@
 3. [x] Definir estados vazio, erro e sem permissão; o carregamento permanece coberto pelo shell/streaming atual e não preenche lacunas com números demonstrativos.
 4. [x] Cobrir testes de permissões, valores/unidades, navegação e responsividade desktop/mobile antes de qualquer publicação.
 
-Este documento registra o estudo e o primeiro corte implementado; não autoriza deploy.
+Este documento registra o estudo e a implementação local concluída; não autoriza deploy.

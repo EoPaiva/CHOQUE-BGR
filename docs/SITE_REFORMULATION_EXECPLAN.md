@@ -148,7 +148,7 @@ P0 identidade OAuth comprovada
 
 ### P3 — comando, prontidão, efetivo e carreira
 
-- [ ] Dashboard: contexto da página, data real, notificações reais, ações rápidas autorizadas,
+- [x] Dashboard: contexto da página, data real, notificações reais, ações rápidas autorizadas,
   gráfico operacional principal, atividade recente e estado Bot/DB/API/Web.
 - [ ] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
 - [ ] Changes e Audit: filtros, busca, detalhe e timeline factual.
@@ -301,7 +301,9 @@ P0 identidade OAuth comprovada
   operacional de dez segundos sem repetir o cálculo global nem criar rajadas concorrentes.
 - Atalhos são renderizados somente quando a capacidade correspondente foi concedida pelo backend;
   `changes.events` alimenta a atividade recente sem expor o payload interno do evento.
-- P3 continua parcial até ações rápidas autorizadas, atividade recente e saúde Bot/DB/API/Web.
+- Web/API/Banco são afirmados somente após a resposta autenticada atual; o Bot usa o heartbeat
+  persistido por minuto e distingue `OPERATIONAL`, `STALE`, `STOPPED` e `NO_SIGNAL`.
+- O item Dashboard da P3 está concluído localmente; Readiness é a próxima superfície da fila.
 
 ### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
 

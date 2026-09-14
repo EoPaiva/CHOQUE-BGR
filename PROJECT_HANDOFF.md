@@ -1,7 +1,9 @@
 # PROJECT HANDOFF
 
-## Dashboard UXLAB com Analytics canônico — primeiro corte local — 2026-09-14
+## Dashboard UXLAB com Analytics canônico — P3 concluída localmente — 2026-09-14
 
+- Web, API, Banco e Bot exibem saúde factual; o Bot distingue heartbeat recente, atrasado, parada
+  limpa e ausência de sinal usando `bot_runtime`.
 - Ações rápidas agora são montadas somente com capacidades concedidas pelo backend; a atividade
   recente reutiliza eventos de domínio de `changes.events`, sem fixtures no runtime real.
 - O dashboard administrativo agora incorpora métricas e gráfico responsivo da referência UXLAB,
@@ -10,8 +12,8 @@
   consulta analítica falhar. O mock sintético permanece restrito ao E2E.
 - Um cache limitado de cinco minutos, protegido contra concorrência, desacopla o cálculo analítico
   pesado do refresh operacional de dez segundos.
-- Unit/API, cinco viewports E2E, typecheck, lint e build passaram. Resta a saúde dos quatro serviços
-  antes de considerar P3 concluída.
+- Unit/API, cinco viewports E2E, typecheck, lint e build passaram. O item Dashboard da P3 está
+  fechado localmente; a próxima superfície da fila é Readiness.
 
 ## Recrutamento público UXLAB e canal de análise — checkpoint local — 2026-09-14
 

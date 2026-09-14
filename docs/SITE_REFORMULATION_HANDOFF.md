@@ -79,7 +79,7 @@ dashboard real na fila P3; leitor de tela manual permanece pendente.
 | Superfície | Estado | O que já existe | O que falta obrigatoriamente |
 | --- | --- | --- | --- |
 | Topbar | PARCIAL | Estado e usuário | Contexto da página, notificações reais, data/hora factual |
-| Dashboard | PARCIAL AVANÇADO | KPIs, gráfico canônico de 7 dias, ações rápidas com RBAC, atividade recente, patrulhas, fila, pendências e briefing | Saúde factual Bot/DB/API/Web |
+| Dashboard | CONCLUÍDO/LOCAL | KPIs, gráfico canônico de 7 dias, ações rápidas com RBAC, atividade recente, saúde Web/API/Banco/Bot, patrulhas, fila, pendências e briefing | Promoção depende de autorização e gates de produção |
 | Readiness | PARCIAL | Métricas e tabela | Tendências, alertas e composição operacional própria |
 | Changes | PARCIAL | Métricas e tabela | Timeline, filtros, busca e detalhe |
 | Audit | PARCIAL | Tabela | Filtros, busca, detalhe e visual temporal |

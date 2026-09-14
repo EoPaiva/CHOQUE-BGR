@@ -49,6 +49,7 @@ from .services import CommandCenterServices
 
 LOGGER = logging.getLogger(__name__)
 MAX_REQUEST_BODY_BYTES = 256 * 1024
+BOT_HEARTBEAT_STALE_MS = 150_000
 
 
 def plain(value: Any) -> Any:
@@ -1295,14 +1296,41 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
         inbox = (await services.operations.administrative_inbox(actor.guild_id))[:8]
     if actor.can("changes.view"):
         changes = plain(await services.operations.changes_summary(actor.guild_id))
+    generated_at = int(time.time() * 1000)
+    bot_runtime = await services.database.fetchone(
+        """
+        SELECT last_heartbeat_at, started_at, clean_shutdown
+        FROM bot_runtime WHERE guild_id=?
+        """,
+        (actor.guild_id,),
+    )
+    if bot_runtime is None:
+        bot_status = "NO_SIGNAL"
+        last_heartbeat_at = None
+    else:
+        last_heartbeat_at = int(bot_runtime["last_heartbeat_at"])
+        heartbeat_age = max(0, generated_at - last_heartbeat_at)
+        if heartbeat_age <= BOT_HEARTBEAT_STALE_MS:
+            bot_status = "OPERATIONAL"
+        elif bool(bot_runtime["clean_shutdown"]):
+            bot_status = "STOPPED"
+        else:
+            bot_status = "STALE"
     return plain(
         {
-            "generated_at": int(time.time() * 1000),
+            "generated_at": generated_at,
             "readiness": readiness,
             "patrols": patrols,
             "queue": queue,
             "inbox": inbox,
             "changes": changes,
+            "health": {
+                "api": "OPERATIONAL",
+                "database": "OPERATIONAL",
+                "bot": bot_status,
+                "bot_last_heartbeat_at": last_heartbeat_at,
+                "observed_at": generated_at,
+            },
             "capabilities": {
                 "view_inbox": actor.can("admin.inbox.view"),
                 "view_changes": actor.can("changes.view"),

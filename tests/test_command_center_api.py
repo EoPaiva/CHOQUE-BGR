@@ -866,6 +866,48 @@ def test_command_can_view_inbox_and_rank_change_creates_outbox_atomically(api_cl
     assert audit_count == 1
 
 
+def test_dashboard_health_tracks_fresh_stale_and_stopped_bot_heartbeat(api_client) -> None:
+    client, database_path, _seeded = api_client
+    now = int(time.time() * 1000)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO bot_runtime(guild_id, last_heartbeat_at, started_at, clean_shutdown)
+            VALUES (?, ?, ?, 0)
+            ON CONFLICT(guild_id) DO UPDATE SET
+                last_heartbeat_at=excluded.last_heartbeat_at,
+                started_at=excluded.started_at,
+                clean_shutdown=excluded.clean_shutdown
+            """,
+            (GUILD_ID, now - 30_000, now - 300_000),
+        )
+        connection.commit()
+
+    current = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID)).json()["health"]
+    assert current["api"] == "OPERATIONAL"
+    assert current["database"] == "OPERATIONAL"
+    assert current["bot"] == "OPERATIONAL"
+    assert current["bot_last_heartbeat_at"] == now - 30_000
+
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE bot_runtime SET last_heartbeat_at=?, clean_shutdown=0 WHERE guild_id=?",
+            (now - 300_000, GUILD_ID),
+        )
+        connection.commit()
+    stale = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID)).json()["health"]
+    assert stale["bot"] == "STALE"
+
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "UPDATE bot_runtime SET clean_shutdown=1 WHERE guild_id=?",
+            (GUILD_ID,),
+        )
+        connection.commit()
+    stopped = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID)).json()["health"]
+    assert stopped["bot"] == "STOPPED"
+
+
 def test_high_command_can_manage_qualification_and_member_cannot(api_client) -> None:
     client, database_path, _ = api_client
     discord_snowflake = 395061579101503491

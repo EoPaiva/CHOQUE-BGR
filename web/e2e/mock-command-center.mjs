@@ -408,6 +408,13 @@ const server = http.createServer(async (request, response) => {
             created_at: now - 20 * 60_000,
           }],
         },
+        health: {
+          api: "OPERATIONAL",
+          database: "OPERATIONAL",
+          bot: "OPERATIONAL",
+          bot_last_heartbeat_at: now - 30_000,
+          observed_at: now,
+        },
         capabilities: {
           view_inbox: true,
           view_changes: true,

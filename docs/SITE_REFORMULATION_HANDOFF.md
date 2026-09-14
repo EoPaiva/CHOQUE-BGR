@@ -1,6 +1,6 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-**Atualizado:** 14/09/2026, Dashboard, Readiness, Changes e Audit UXLAB validados localmente.
+**Atualizado:** 14/09/2026, Dashboard, Readiness, Changes, Audit e Perfil validados localmente.
 
 **Branch:** `Desenvolvimento`.
 
@@ -83,7 +83,7 @@ dashboard real na fila P3; leitor de tela manual permanece pendente.
 | Readiness | CONCLUÍDO/LOCAL | Ritmo semanal canônico, alertas deduplicados, estados de atividade, tabela e composição operacional | Promoção depende de autorização e gates de produção |
 | Changes | CONCLUÍDO/LOCAL | Métricas, filtros parametrizados, busca, timeline factual e detalhe seguro | Promoção depende de autorização e gates de produção |
 | Audit | CONCLUÍDO/LOCAL | Períodos, filtros, busca, timeline e detalhe seguro com IDs lossless | Promoção depende de autorização e gates de produção |
-| Perfil | PARCIAL | Identidade, funções e acesso | Avatar factual, cursos, atividade, ADVs e timeline |
+| Perfil | CONCLUÍDO/LOCAL | Avatar factual opcional, identidade, funções, acesso, atividade, cursos, ADVs e timeline | Promoção depende de autorização e gates de produção |
 | Membros | PARCIAL | Métricas e tabela | Roster pesquisável e hierarquia visual |
 | Dossiê de membro | PARCIAL | Identidade, timeline, cursos, disciplina e elegibilidade | Avatar opcional e seções progressivas/recolhíveis |
 | Carreira | PARCIAL | Quadro, elegibilidade e movimentações | Composição menos tabular e progressão mais clara |

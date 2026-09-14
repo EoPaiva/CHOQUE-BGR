@@ -1,5 +1,14 @@
 # PROJECT HANDOFF
 
+## Perfil funcional factual — corte local concluído — 2026-09-14
+
+- A identidade funcional agora inclui avatar Discord somente quando a sessão autenticada corresponde
+  ao membro, preservando fallback neutro sem imagem inventada.
+- Atividade, patrulhas, qualificações, medidas disciplinares e movimentações são renderizadas a partir
+  do dossiê real já autorizado para o próprio militar.
+- Unit Web, cinco viewports, baselines desktop/mobile, lint, tipagem e build passaram. Não houve
+  deploy; a fila segue para Membros e dossiê.
+
 ## Audit filtrável e lossless — corte local concluído — 2026-09-14
 
 - O endpoint preserva o contrato interno do banco, mas entrega ao navegador somente identificação

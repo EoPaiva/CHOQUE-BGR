@@ -153,7 +153,7 @@ P0 identidade OAuth comprovada
 - [x] Readiness: leitura operacional, alertas e tendências reais, não apenas tabela.
 - [x] Changes: filtros, busca, detalhe e timeline factual sem payload interno.
 - [x] Audit: filtros, busca, detalhe e visual temporal com projeção segura.
-- [ ] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
+- [x] Perfil: identidade, avatar factual quando disponível, funções, cursos, atividade, ADVs e
   timeline.
 - [ ] Membros/dossiê: roster pesquisável, hierarquia visual, avatar opcional, seções recolhíveis e
   histórico completo.
@@ -332,6 +332,15 @@ P0 identidade OAuth comprovada
   tentativas e erro interno de entrega; a página apresenta timeline e detalhe operacional.
 - Contrato API, 2 testes Web e 5 viewports E2E passaram, junto com Ruff, ESLint, typecheck e build.
   O item Audit está concluído localmente; Perfil é a próxima superfície da fila.
+
+### Evidência local do corte P3 — Perfil funcional factual — 2026-09-14
+
+- `/profile` mantém o contexto funcional canônico e o dossiê autorizado do próprio militar para
+  exibir identidade, funções, atividade, patrulhas, cursos, medidas disciplinares e movimentações.
+- O avatar é aceito somente da sessão Discord autenticada correspondente; os hosts e caminhos de
+  imagem ficam limitados ao CDN oficial e a ausência de avatar usa fallback neutro.
+- Dois testes Web, 5 viewports E2E, baselines desktop/mobile, ESLint, typecheck e build passaram.
+  O item Perfil está concluído localmente; Membros e dossiê são a próxima superfície da fila.
 
 ### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
 

@@ -87,6 +87,19 @@ test("audit renders a filterable safe timeline across admin viewports", async ({
   expect(overflow, `audit must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
 });
 
+test("profile renders factual identity and discipline across admin viewports", async ({ page }, testInfo) => {
+  const response = await page.goto("/profile", { waitUntil: "networkidle" });
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Minha identidade funcional" })).toBeVisible();
+  await expect(page.getByText("OPERADOR E2E", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("table", { name: "Meu histórico disciplinar" })).toContainText("Orientação formal registrada");
+  await expect(page.getByRole("table", { name: "Meus cursos e qualificações" })).toContainText("Abordagem");
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, `profile must reflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+});
+
 test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];

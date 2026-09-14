@@ -1,0 +1,5 @@
+.identityHero { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 18px; padding-left: 18px; }
+.avatar,.avatarFallback { width: 104px; height: 104px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface-800); }
+.avatar { object-fit: cover; }
+.avatarFallback { display: grid; place-items: center; color: var(--text-dim); }
+@media(max-width: 620px) { .identityHero { grid-template-columns: 1fr; justify-items: center; padding: 18px 0 0; }.identityHero :global(.identity-document) { width: 100%; }.avatar,.avatarFallback { width: 88px; height: 88px; } }

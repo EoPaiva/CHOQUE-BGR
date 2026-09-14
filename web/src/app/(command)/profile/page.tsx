@@ -1,16 +1,24 @@
 import { Clock3, Network, ShieldCheck, UserRound } from "lucide-react";
+import Image from "next/image";
 
 import { DataTable, EmptyState, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch, getAccessContext } from "@/lib/api";
 import { dateTime, duration, isoDateTime, label } from "@/lib/format";
+import { getDiscordSessionIdentity } from "@/lib/identity";
+
+import styles from "./profile.module.css";
 
 type Row = Record<string, unknown>;
 
 export default async function ProfilePage() {
   const context = await getAccessContext();
   const { member, access } = context;
-  const dossierResponse = await commandCenterFetch<{ dossier: { valid_hours_ms: number; patrol_statistics: Row; qualifications: Row[]; punishments: Row[]; flags: Row[]; personnel_actions: Row[] } }>(`/v1/members/${String(member.discord_id)}`);
+  const [dossierResponse, sessionIdentity] = await Promise.all([
+    commandCenterFetch<{ dossier: { valid_hours_ms: number; patrol_statistics: Row; qualifications: Row[]; punishments: Row[]; flags: Row[]; personnel_actions: Row[] } }>(`/v1/members/${String(member.discord_id)}`),
+    getDiscordSessionIdentity(),
+  ]);
   const dossier = dossierResponse.dossier;
+  const avatar = sessionIdentity?.discordId === member.discord_id ? sessionIdentity.avatar : null;
 
   return <>
     <PageHeader
@@ -27,12 +35,17 @@ export default async function ProfilePage() {
     <div className="identity-profile-grid">
       <section className="command-section">
         <SectionHeader index="01" title="Identidade militar" meta={`Autorização v${access.authorization_version}`} />
-        <dl className="identity-document">
-          <div><dt><UserRound size={15} aria-hidden="true" /> Militar</dt><dd>{member.mta_nick}</dd></div>
-          <div><dt><ShieldCheck size={15} aria-hidden="true" /> Patente</dt><dd>{member.rank?.name ?? member.rank_name ?? "Não definida"}</dd></div>
-          <div><dt><Network size={15} aria-hidden="true" /> Cargo funcional</dt><dd>{member.primary_position?.name ?? "Não definido"}</dd></div>
-          <div><dt><Clock3 size={15} aria-hidden="true" /> Último sync</dt><dd>{member.discord_synced_at ? <time dateTime={isoDateTime(member.discord_synced_at)}>{dateTime(member.discord_synced_at)}</time> : "Aguardando primeira sincronização"}</dd></div>
-        </dl>
+        <div className={styles.identityHero}>
+          {avatar
+            ? <Image alt={`Avatar Discord de ${member.mta_nick}`} className={styles.avatar} height={104} src={avatar} width={104} />
+            : <span aria-hidden="true" className={styles.avatarFallback}><UserRound size={34} /></span>}
+          <dl className="identity-document">
+            <div><dt><UserRound size={15} aria-hidden="true" /> Militar</dt><dd>{member.mta_nick}</dd></div>
+            <div><dt><ShieldCheck size={15} aria-hidden="true" /> Patente</dt><dd>{member.rank?.name ?? member.rank_name ?? "Não definida"}</dd></div>
+            <div><dt><Network size={15} aria-hidden="true" /> Cargo funcional</dt><dd>{member.primary_position?.name ?? "Não definido"}</dd></div>
+            <div><dt><Clock3 size={15} aria-hidden="true" /> Último sync</dt><dd>{member.discord_synced_at ? <time dateTime={isoDateTime(member.discord_synced_at)}>{dateTime(member.discord_synced_at)}</time> : "Aguardando primeira sincronização"}</dd></div>
+          </dl>
+        </div>
       </section>
       <section className="command-section">
         <SectionHeader index="02" title="Funções adicionais" meta={`${member.functions.length} vínculo(s) secundário(s)`} />
@@ -75,7 +88,18 @@ export default async function ProfilePage() {
         ]} /> : <EmptyState title="Nenhuma qualificação registrada" detail="Cursos concluídos aparecerão aqui após a decisão do instrutor." />}
       </section>
       <section className="command-section">
-        <SectionHeader index="06" title="Linha funcional" meta={`${dossier.personnel_actions.length} movimentação(ões)`} />
+        <SectionHeader index="06" title="Histórico disciplinar" meta={`${dossier.punishments.length} registro(s)`} />
+        {dossier.punishments.length ? <DataTable caption="Meu histórico disciplinar" rows={dossier.punishments} columns={[
+          { key: "punishment_type", label: "MEDIDA", render: (row) => <strong>{label(row.punishment_type)}</strong> },
+          { key: "severity", label: "GRAVIDADE", render: (row) => <Status value={row.severity ?? "NÃO CLASSIFICADA"} /> },
+          { key: "status", label: "SITUAÇÃO", render: (row) => <Status value={row.status} /> },
+          { key: "starts_at", label: "INÍCIO", render: (row) => row.starts_at ? dateTime(Number(row.starts_at)) : "—" },
+          { key: "ends_at", label: "TÉRMINO", render: (row) => row.ends_at ? dateTime(Number(row.ends_at)) : "—" },
+          { key: "reason", label: "MOTIVO" },
+        ]} /> : <EmptyState title="Nenhuma medida disciplinar" detail="Não há advertências, suspensões ou desligamentos registrados no seu dossiê." />}
+      </section>
+      <section className="command-section">
+        <SectionHeader index="07" title="Linha funcional" meta={`${dossier.personnel_actions.length} movimentação(ões)`} />
         {dossier.personnel_actions.length ? <div className="timeline">{dossier.personnel_actions.slice(0, 8).map((row) => <div key={String(row.id)}><time dateTime={isoDateTime(row.created_at)}>{dateTime(Number(row.created_at))}</time><span /><div><strong>{label(row.action_type)}</strong><p>{String(row.reason ?? "Sem observação")}</p></div></div>)}</div> : <EmptyState title="Nenhuma movimentação recente" detail="Promoções e alterações funcionais confirmadas serão registradas nesta linha." />}
       </section>
     </div>

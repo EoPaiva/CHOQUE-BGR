@@ -1,5 +1,15 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint local — Perfil funcional concluído — 2026-09-14
+
+- `/profile` reúne identidade, patente, funções, acesso, sincronização, atividade, patrulhas, cursos,
+  qualificações, medidas disciplinares e movimentações usando os contratos canônicos existentes.
+- O avatar é mostrado somente quando vem da sessão Discord autenticada e o ID coincide com o membro
+  do contexto; sem imagem factual, a interface usa um ícone neutro.
+- Evidência fresca: 2 testes Web, 5 viewports E2E, baselines desktop/mobile, ESLint, typecheck e
+  build verdes.
+- O corte permanece somente em `Desenvolvimento`; próxima superfície da fila: Membros e dossiê.
+
 ## Checkpoint local — Audit filtrável e lossless concluído — 2026-09-14
 
 - `/audit` agora possui períodos de 1/7/30/90 dias, busca, filtros por ação, responsável, alvo e

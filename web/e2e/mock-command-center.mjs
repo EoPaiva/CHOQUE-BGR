@@ -590,7 +590,15 @@ const server = http.createServer(async (request, response) => {
           valid_hours_ms: target.valid_hours_ms,
           patrol_statistics: { total: target.patrols, active: target.status === "ACTIVE" ? 1 : 0 },
           qualifications: [{ course_name: "Abordagem", result: "APPROVED", recorded_at: now - 2_592_000_000 }],
-          punishments: [],
+          punishments: [{
+            id: 81,
+            punishment_type: "WARNING",
+            severity: "LEVE",
+            status: "ACTIVE",
+            starts_at: now - 1_209_600_000,
+            ends_at: null,
+            reason: "Orientação formal registrada",
+          }],
           flags: [],
           personnel_actions: [{
             id: 1,

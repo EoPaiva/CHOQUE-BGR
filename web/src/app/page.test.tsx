@@ -15,6 +15,10 @@ describe("public CHOQUE home", () => {
   it("uses the UXLAB composition with factual aggregates and real routes", async () => {
     render(await Home());
     expect(screen.getByRole("heading", { name: "CHOQUE", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /três operadores da choque/i })).toHaveAttribute(
+      "src",
+      expect.stringContaining("choque-hero-operators.png"),
+    );
     expect(screen.getByText("12h")).toBeInTheDocument();
     expect(screen.getByText("142")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /iniciar candidatura/i })).toHaveAttribute("href", "/recrutamento");

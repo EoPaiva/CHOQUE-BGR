@@ -48,15 +48,16 @@ export default async function Home() {
       </header>
 
       <section className={styles.hero} id="inicio">
-        <div className={styles.heroGlow} />
         <Image
-          className={styles.heroMark}
-          src="/choque-command-shield.png"
-          alt="Brasão oficial do Comando de Policiamento de Choque"
-          width={900}
-          height={900}
+          className={styles.heroOperators}
+          src="/choque-hero-operators.png"
+          alt="Três operadores da CHOQUE em cenário tático"
+          width={1448}
+          height={1086}
+          sizes="(max-width: 620px) 155vw, (max-width: 900px) 115vw, 76vw"
           priority
         />
+        <div className={styles.heroGlow} />
         <div className={styles.heroCopy}>
           <span className={styles.eyebrow}>DISCIPLINA · HONRA · LEALDADE</span>
           <h1>CHOQUE</h1>

@@ -85,6 +85,24 @@ async def test_instructor_admin_actions_are_shown_only_after_permission_check(mo
 
 
 @pytest.mark.asyncio
+async def test_instructor_admin_action_select_acknowledges_before_permission_check(monkeypatch):
+    central = CourseInstructorCentralView()
+    require_admin = AsyncMock()
+    monkeypatch.setattr(training_commands, "require_training_admin", require_admin)
+    central.dispatch_action = AsyncMock()
+    response = SimpleNamespace(defer=AsyncMock())
+    interaction = SimpleNamespace(response=response)
+    action_select = CourseInstructorAdminView(central).children[0]
+    action_select._values = ["course.central.add_instructor"]
+
+    await action_select.callback(interaction)
+
+    response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+    require_admin.assert_awaited_once_with(interaction)
+    central.dispatch_action.assert_awaited_once_with("course.central.add_instructor", interaction)
+
+
+@pytest.mark.asyncio
 async def test_course_refresh_keeps_individual_surfaces_without_weekly_schedule():
     guild = SimpleNamespace(id=123)
     instructor_channel = SimpleNamespace(id=456)

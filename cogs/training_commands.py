@@ -31,7 +31,11 @@ def get_bot(interaction: discord.Interaction) -> ChoqueBot:
 
 async def defer_component(interaction: discord.Interaction) -> None:
     """Acknowledge a component while remaining compatible with test doubles."""
-    defer = getattr(getattr(interaction, "response", None), "defer", None)
+    response = getattr(interaction, "response", None)
+    is_done = getattr(response, "is_done", None)
+    if callable(is_done) and is_done():
+        return
+    defer = getattr(response, "defer", None)
     if defer is not None:
         await defer(ephemeral=True, thinking=True)
 
@@ -2912,6 +2916,7 @@ class CourseInstructorAdminActionSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
         await require_training_admin(interaction)
         await self.central.dispatch_action(self.values[0], interaction)
 

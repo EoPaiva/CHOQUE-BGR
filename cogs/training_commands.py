@@ -3304,11 +3304,11 @@ class TrainingCommands(commands.Cog):
         await self.dispatch_weekly_instructor_agenda(
             guild, start=start, end=start + 7 * 86_400_000
         )
-        await self.reconcile_course_class_messages(guild)
-        # Reconcile on every pass. The stored message id survives restarts;
-        # a transient API failure or deleted message is retried/recreated
-        # without depending on the shared instructor panel dirty flag.
-        await self.reconcile_instructor_roster(guild)
+        await self.reconcile_course_class_messages(guild, update_existing=False)
+        # Existing projections are refreshed by transactional course actions;
+        # do not edit every old Discord message once per minute.
+        if not sync or sync["instructor_status"] != "SYNCED":
+            await self.reconcile_instructor_roster(guild)
         if sync and sync["instructor_status"] == "SYNCED":
             return
         instructor = await self._configured_surface(
@@ -3860,8 +3860,17 @@ class TrainingCommands(commands.Cog):
             )
         return message
 
-    async def reconcile_course_class_messages(self, guild: discord.Guild) -> list[int]:
-        """Retry/recreate every active or previously published operational message."""
+    async def reconcile_course_class_messages(
+        self, guild: discord.Guild, *, update_existing: bool = True
+    ) -> list[int]:
+        """Retry/recreate operational messages without polling old cards forever.
+
+        Startup and the minute scheduler only need to create cards that do not
+        exist yet. Existing cards are persistent Discord views and are refreshed
+        by transactional paths after a real course change. Editing every card
+        on every scheduler pass hits Discord's old-message edit limit and delays
+        component acknowledgements.
+        """
         try:
             rows = await self.services.course_system.classes(guild.id)
         except Exception:
@@ -3877,6 +3886,9 @@ class TrainingCommands(commands.Cog):
         ]
         reconciled: list[int] = []
         for row in targets:
+            if not update_existing and row["message_id"]:
+                reconciled.append(int(row["id"]))
+                continue
             try:
                 message = await self.publish_course_class_message(guild, int(row["id"]))
             except Exception:
@@ -4614,7 +4626,7 @@ class TrainingCommands(commands.Cog):
                 await self.publish_configured_course_panels(guild)
             except discord.DiscordException:
                 pass
-            await self.reconcile_course_class_messages(guild)
+            await self.reconcile_course_class_messages(guild, update_existing=False)
             instructor_channel = await self._configured_surface(
                 guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
             )

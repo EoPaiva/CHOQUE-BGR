@@ -148,7 +148,9 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
 
     cog.publish_weekly_course_schedule.assert_not_awaited()
     cog.publish_instructor_course_panel.assert_awaited_once_with(guild, instructor_channel)
-    cog.reconcile_course_class_messages.assert_awaited_once_with(guild)
+    cog.reconcile_course_class_messages.assert_awaited_once_with(
+        guild, update_existing=False
+    )
     course_system.retire_pending_staff_invitations.assert_awaited_once_with(123)
 
 

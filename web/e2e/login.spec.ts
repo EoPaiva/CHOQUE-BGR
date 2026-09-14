@@ -27,8 +27,37 @@ test("login identifies the restricted command center", async ({ page }) => {
   expect(csp).toContain("script-src 'self' 'nonce-");
   expect(csp).toContain("style-src 'self' 'nonce-");
   expect(csp).toContain("style-src-attr 'unsafe-hashes' 'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk='");
+  expect(csp).toContain("'sha256-ZDrxqUOB4m/L0JWL/+gS52g1CRH0l/qwMhjTw5Z/Fsc='");
   expect(csp).not.toContain("unsafe-inline");
   expect(csp).not.toContain("unsafe-eval");
+  const cspViolations = await page.evaluate(() => (
+    window as typeof window & { __cspViolations: Array<Record<string, string>> }
+  ).__cspViolations);
+  expect(cspViolations).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("public recruitment renders without CSP violations", async ({ page }) => {
+  const consoleErrors: string[] = [];
+  await page.addInitScript(() => {
+    const violations: Array<Record<string, string>> = [];
+    Object.defineProperty(window, "__cspViolations", { value: violations });
+    document.addEventListener("securitypolicyviolation", (event) => {
+      violations.push({
+        blockedURI: event.blockedURI,
+        directive: event.effectiveDirective,
+        sample: event.sample,
+        sourceFile: event.sourceFile,
+      });
+    });
+  });
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+
+  const response = await page.goto("/recrutamento");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: /seu primeiro passo/i })).toBeVisible();
   const cspViolations = await page.evaluate(() => (
     window as typeof window & { __cspViolations: Array<Record<string, string>> }
   ).__cspViolations);

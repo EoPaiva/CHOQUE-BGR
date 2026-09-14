@@ -599,7 +599,7 @@ async def test_migration_87_converts_initial_week_to_recurring_schedule(tmp_path
     assert target_generated[0]["primary_instructor_id"] is None
     assert target_generated[0]["auxiliary_instructor_id"] is None
     assert target_generated[0]["status"] == "WAITING_INSTRUCTOR"
-    assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 89
+    assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == database_module.MIGRATIONS[-1][0]
     assert not await upgraded.fetchall("PRAGMA foreign_key_check")
     await upgraded.close()
 

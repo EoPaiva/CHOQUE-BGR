@@ -27,7 +27,13 @@ vi.mock("@/lib/api", () => ({
   recruitmentAdminFetch: mocks.requestCommandCenter,
 }));
 
-import { assignRecruitmentApplication, decideRecruitmentApplication } from "./actions";
+import {
+  assignRecruitmentApplication,
+  createRecruitmentBlock,
+  decideRecruitmentApplication,
+  linkRecruitmentIdentity,
+  updateRecruitmentCampaign,
+} from "./actions";
 
 const initialState = { kind: "idle" as const, message: "" };
 
@@ -181,5 +187,45 @@ describe("recruitment server actions", () => {
       message: "Não foi possível concluir agora. O sistema pode estar sendo atualizado; aguarde alguns segundos e tente novamente.",
       reference: "corr-rollout-approve",
     });
+  });
+
+  it("keeps recruitment Discord resource IDs lossless", async () => {
+    const snowflake = "1146622065110171665";
+    const identity = new FormData();
+    identity.set("applicationId", "95");
+    identity.set("expectedVersion", "3");
+    identity.set("discordId", snowflake);
+    identity.set("discordUsername", "Sentinela");
+    await linkRecruitmentIdentity(identity);
+    expect(mocks.requestCommandCenter).toHaveBeenCalledWith(
+      "/v1/admin/recruitment/applications/95/identity",
+      expect.objectContaining({ body: expect.stringContaining(`\"discord_id\":\"${snowflake}\"`) }),
+    );
+
+    mocks.requestCommandCenter.mockClear();
+    const block = new FormData();
+    block.set("discordId", snowflake);
+    block.set("bgrId", "");
+    block.set("reason", "Bloqueio administrativo de teste.");
+    await createRecruitmentBlock(block);
+    expect(mocks.requestCommandCenter).toHaveBeenCalledWith(
+      "/v1/admin/recruitment/blocks",
+      expect.objectContaining({ body: expect.stringContaining(`\"discord_id\":\"${snowflake}\"`) }),
+    );
+
+    mocks.requestCommandCenter.mockClear();
+    const campaign = new FormData();
+    campaign.set("campaignId", "1");
+    campaign.set("name", "Campanha operacional");
+    campaign.set("status", "OPEN");
+    campaign.set("cooldownDays", "7");
+    campaign.set("minimumAge", "18");
+    campaign.set("passingScore", "80");
+    campaign.set("candidateRoleId", snowflake);
+    campaign.set("interviewChannelId", "1146622062895579186");
+    await updateRecruitmentCampaign(campaign);
+    const body = JSON.parse(String(mocks.requestCommandCenter.mock.calls[0][1].body));
+    expect(body.candidate_role_id).toBe(snowflake);
+    expect(body.interview_channel_id).toBe("1146622062895579186");
   });
 });

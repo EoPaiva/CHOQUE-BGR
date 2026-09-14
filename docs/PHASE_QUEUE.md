@@ -5,6 +5,16 @@ Atualizada em 2026-09-12.
 Esta é a ordem oficial de continuidade. Uma fase só sai da fila depois de implementação, testes,
 validação proporcional ao risco e atualização do `PROJECT_HANDOFF.md`.
 
+## Corte concluído — banco difícil de recrutamento
+
+- 🟢 **Banco difícil baseado na Wiki BGR — concluído e publicado em 2026-09-12**: revisão 4,
+  40 questões canônicas e 30 sorteadas por nova candidatura; perguntas de Roleplay, conduta,
+  integridade, regras de corporação, procedimentos e avaliação de caráter. Alternativas são
+  embaralhadas por candidatura; respostas e critérios ficam server-side; candidaturas já iniciadas
+  preservam seus snapshots. A suíte completa fechou em 1.019 testes, o commit `2ff6c9f` foi enviado
+  ao repositório privado e o rollout autorizado confirmou `CHECK_OK`, health 200 e Gateway conectado.
+- ExecPlan: `docs/RECRUITMENT_HARD_QUESTION_BANK_EXECPLAN.md`.
+
 ## Corte publicado nesta continuidade
 
 - 🟢 **Fechamento dos pedidos de 12/09 — publicado tecnicamente; smoke humano pendente**:

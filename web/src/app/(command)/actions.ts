@@ -5,9 +5,10 @@ import { z } from "zod";
 
 import { signOut } from "@/auth";
 import { commandCenterFetch } from "@/lib/api";
+import { discordSnowflakeSchema, snowflakeList } from "@/lib/snowflake";
 
 const rankSchema = z.object({
-  discordId: z.coerce.number().int().positive(),
+  discordId: discordSnowflakeSchema,
   targetRankId: z.coerce.number().int().positive(),
   action: z.enum(["PROMOTION", "DEMOTION"]),
   reason: z.string().trim().min(3).max(500),
@@ -104,7 +105,7 @@ export async function updateGeneralSetting(formData: FormData) {
 
 const channelSettingSchema = z.object({
   key: z.string().trim().min(2).max(80),
-  resourceId: z.coerce.number().int().positive(),
+  resourceId: discordSnowflakeSchema,
 });
 
 export async function updateChannelSetting(formData: FormData) {
@@ -121,7 +122,7 @@ const rankSettingSchema = z.object({
   name: z.string().trim().min(2).max(60),
   prefix: z.string().trim().max(20),
   level: z.coerce.number().int().min(0).max(999),
-  discordRoleId: z.union([z.literal(""), z.string().regex(/^\d+$/)]),
+  discordRoleId: z.union([z.literal(""), discordSnowflakeSchema]),
   rbacProfile: z.enum([
     "CANDIDATO", "RECRUTA", "MEMBRO", "GRADUADO", "INSTRUTOR",
     "SUPERVISOR", "COMANDO", "ALTO_COMANDO", "ADMINISTRADOR",
@@ -137,7 +138,7 @@ export async function updateRankSetting(formData: FormData) {
       name: input.name,
       prefix: input.prefix,
       level: input.level,
-      discord_role_id: input.discordRoleId ? Number(input.discordRoleId) : null,
+      discord_role_id: input.discordRoleId || null,
       rbac_profile: input.rbacProfile,
       active: input.active === "true",
     }),
@@ -147,7 +148,7 @@ export async function updateRankSetting(formData: FormData) {
 
 const voiceChannelSchema = z.object({
   operation: z.enum(["upsert", "remove"]),
-  channelId: z.coerce.number().int().positive(),
+  channelId: discordSnowflakeSchema,
   label: z.string().trim().max(100).optional(),
   countsTowardPatrol: z.enum(["true", "false"]).default("true"),
 });
@@ -191,7 +192,7 @@ export async function setSecurityLockdown(formData: FormData) {
 }
 
 const sessionRevocationSchema = z.object({
-  discordId: z.union([z.literal(""), z.string().regex(/^\d+$/)]),
+  discordId: z.union([z.literal(""), discordSnowflakeSchema]),
   reason: z.string().trim().min(10).max(500),
   confirmation: z.string().trim().min(7).max(20),
 });
@@ -201,7 +202,7 @@ export async function revokeSecuritySessions(formData: FormData) {
   await commandCenterFetch("/v1/security/sessions/revoke", {
     method: "POST",
     body: JSON.stringify({
-      discord_id: input.discordId ? Number(input.discordId) : null,
+      discord_id: input.discordId || null,
       reason: input.reason,
       confirmation: input.confirmation,
     }),
@@ -274,15 +275,13 @@ const registrationConfigurationSchema = z.object({
 
 export async function updateRegistrationGateConfiguration(formData: FormData) {
   const input = registrationConfigurationSchema.parse(Object.fromEntries(formData));
-  let value: boolean | number | number[];
+  let value: boolean | string | string[];
   if (input.valueType === "boolean") {
     value = input.value === "true";
   } else if (input.valueType === "id") {
-    value = z.coerce.number().int().positive().parse(input.value);
+    value = discordSnowflakeSchema.parse(input.value);
   } else {
-    value = input.value.trim()
-      ? input.value.split(",").map((item) => z.coerce.number().int().positive().parse(item.trim()))
-      : [];
+    value = snowflakeList(input.value);
   }
   await commandCenterFetch("/v1/registration-gate/configuration", {
     method: "PATCH",
@@ -304,7 +303,9 @@ const ticketConfigurationSchema = z.object({
 
 export async function updateTicketConfiguration(formData: FormData) {
   const input = ticketConfigurationSchema.parse(Object.fromEntries(formData));
-  const value = z.coerce.number().int().positive().parse(input.value);
+  const value = input.key === "ticket_requester_notify_cooldown_seconds"
+    ? z.coerce.number().int().positive().parse(input.value)
+    : discordSnowflakeSchema.parse(input.value);
   await commandCenterFetch("/v1/tickets/configuration", {
     method: "PATCH",
     body: JSON.stringify({ [input.key]: value }),

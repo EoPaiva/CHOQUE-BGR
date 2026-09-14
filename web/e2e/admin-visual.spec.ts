@@ -1,0 +1,158 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const surfaces = [
+  { heading: "Portaria Digital", path: "/registration", slug: "registration" },
+  { heading: "Operação de Atendimentos", path: "/tickets", slug: "tickets" },
+  { heading: "Configurações", path: "/settings", slug: "settings" },
+  { heading: "Centro de Comando", path: "/dashboard", slug: "dashboard" },
+  { heading: "Prontidão do efetivo", path: "/readiness", slug: "readiness" },
+  { heading: "O que mudou?", path: "/changes", slug: "changes" },
+  { heading: "Auditoria do sistema", path: "/audit", slug: "audit" },
+  { heading: "Minha identidade funcional", path: "/profile", slug: "profile" },
+  { heading: "Central de patrulhas", path: "/patrols", slug: "patrols" },
+  { heading: "Efetivo", path: "/members", slug: "members" },
+  { heading: "Gestão de carreira", path: "/career", slug: "career" },
+  { heading: "Matriz de qualificação", path: "/qualifications", slug: "qualifications" },
+  { heading: "Cursos e treinamentos", path: "/trainings", slug: "trainings" },
+  { heading: "Caixa de entrada administrativa", path: "/inbox", slug: "inbox" },
+  { heading: "Disciplina", path: "/discipline", slug: "discipline" },
+] as const;
+
+test("authenticated administration surfaces reflow without runtime failures", async ({ page }, testInfo) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  const failedRequests: string[] = [];
+  let context = "before navigation";
+
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(`${context}: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => pageErrors.push(`${context}: ${error.message}`));
+  page.on("requestfailed", (request) => {
+    if (request.failure()?.errorText === "net::ERR_ABORTED") return;
+    failedRequests.push(`${context}: ${request.method()} ${request.url()} (${request.failure()?.errorText ?? "unknown"})`);
+  });
+
+  for (const surface of surfaces) {
+    context = `${surface.path} on ${testInfo.project.name}`;
+    const response = await page.goto(surface.path, { waitUntil: "networkidle" });
+    expect(response?.status(), `${surface.path} must load`).toBe(200);
+    await expect(page.getByRole("heading", { name: surface.heading, level: 1 })).toBeVisible();
+    await expect(page.getByRole("banner").getByText("OPERADOR E2E", { exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+
+    const horizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(horizontalOverflow, `${surface.path} must not overflow on ${testInfo.project.name}`).toBeLessThanOrEqual(1);
+
+    const unnamedControls = await page.locator(
+      "a, button, input:not([type='hidden']), select, textarea, [role='button']",
+    ).evaluateAll((nodes) => nodes.filter((node) => {
+      const element = node as HTMLElement;
+      const name = element.getAttribute("aria-label")
+        || element.getAttribute("title")
+        || element.textContent?.trim()
+        || (
+          element instanceof HTMLInputElement
+          || element instanceof HTMLSelectElement
+          || element instanceof HTMLTextAreaElement
+            ? element.labels?.[0]?.textContent?.trim()
+            : ""
+        );
+      return !name;
+    }).length);
+    expect(unnamedControls, `${surface.path} must not expose unnamed controls`).toBe(0);
+  }
+
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  expect(failedRequests).toEqual([]);
+});
+
+test("authenticated administration surfaces pass automated WCAG checks", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "admin-desktop", "The axe audit runs once in Chromium desktop.");
+
+  for (const surface of surfaces) {
+    await page.goto(surface.path, { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { name: surface.heading, level: 1 })).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(results.violations, `${surface.path} must have no WCAG A/AA violations`).toEqual([]);
+  }
+});
+
+test("authenticated administration surfaces support 125 percent browser scale and reduced motion", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "admin-zoom-125", "The explicit scale and motion gate runs in its dedicated project.");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  for (const surface of surfaces) {
+    await page.goto(surface.path, { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { name: surface.heading, level: 1 })).toBeVisible();
+    const overflow = await page.evaluate(() => ({
+      pixels: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      elements: [...document.querySelectorAll("body *")]
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { className: (element as HTMLElement).className, tag: element.tagName, right: rect.right, width: rect.width };
+        })
+        .filter((item) => item.right > window.innerWidth + 1)
+        .sort((left, right) => right.right - left.right)
+        .slice(0, 8),
+    }));
+    expect(overflow.pixels, `${surface.path} must reflow at the 125 percent browser-scale equivalent; offenders: ${JSON.stringify(overflow.elements)}`).toBeLessThanOrEqual(1);
+    const motion = await page.locator("body *").evaluateAll((nodes) => nodes
+      .filter((node) => node.getRootNode() === document && !node.closest("[data-next-badge]"))
+      .map((node) => {
+      const style = getComputedStyle(node);
+      const durations = `${style.animationDuration},${style.transitionDuration}`
+        .split(",")
+        .map((value) => Number.parseFloat(value) * (value.trim().endsWith("ms") ? 1 : 1000));
+      return {
+        className: (node as HTMLElement).className,
+        durationMs: Math.max(...durations.filter(Number.isFinite), 0),
+        tag: node.tagName,
+      };
+    }).sort((left, right) => right.durationMs - left.durationMs).slice(0, 5));
+    expect(motion[0]?.durationMs ?? 0, `${surface.path} must honor reduced motion; offenders: ${JSON.stringify(motion)}`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("authenticated administration surfaces match reviewed baselines", async ({ page }, testInfo) => {
+  test.skip(
+    !["admin-desktop", "admin-mobile"].includes(testInfo.project.name),
+    "Reviewed baselines cover desktop and mobile Chromium.",
+  );
+
+  for (const surface of surfaces) {
+    await page.goto(surface.path, { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { name: surface.heading, level: 1 })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.addStyleTag({ content: "#devtools-indicator { display: none !important; }" });
+    await page.locator("#devtools-indicator, [data-next-badge]").evaluateAll((nodes) => {
+      nodes.forEach((node) => (node as HTMLElement).style.setProperty("display", "none", "important"));
+    });
+    await expect(page).toHaveScreenshot(`${surface.slug}-${testInfo.project.name}.png`, {
+      animations: "disabled",
+      fullPage: true,
+      maxDiffPixelRatio: 0.001,
+    });
+  }
+});
+
+test("mobile navigation opens, traps focus and closes predictably", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "admin-mobile", "The drawer is a mobile-only interaction.");
+  await page.goto("/registration", { waitUntil: "networkidle" });
+
+  const trigger = page.getByRole("button", { name: "Abrir menu" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Menu de navegação" });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fechar menu", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});

@@ -7,6 +7,7 @@ declare module "next-auth" {
       discordId: string;
       sessionIssuedAt: number;
       guildVerified: boolean;
+      guildIds: string[];
       name?: string | null;
       image?: string | null;
     };
@@ -18,5 +19,6 @@ declare module "next-auth/jwt" {
     discordId?: string;
     sessionIssuedAt?: number;
     guildVerified?: boolean;
+    guildIds?: string[];
   }
 }

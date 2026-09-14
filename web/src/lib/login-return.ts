@@ -8,11 +8,25 @@ export function safeLoginReturnTo(
   fallback = "/dashboard",
 ): string {
   const candidate = typeof value === "string" ? value : "";
-  return candidate.startsWith("/")
-    && !candidate.startsWith("//")
-    && !candidate.startsWith("/\\")
-    ? candidate
-    : fallback;
+  if (!candidate.startsWith("/")) return fallback;
+
+  try {
+    // Reject both literal and encoded network-path/backslash forms before
+    // passing a destination to Auth.js. A browser may normalize backslashes
+    // as authority separators, so a raw startsWith("/") check is not enough.
+    const decoded = decodeURIComponent(candidate);
+    if (
+      decoded.startsWith("//")
+      || decoded.startsWith("/\\")
+      || /[\u0000-\u001f\u007f]/.test(decoded)
+    ) return fallback;
+
+    const base = new URL("https://choque.invalid");
+    const destination = new URL(candidate, base);
+    return destination.origin === base.origin ? candidate : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export function resolveLoginDestination(query: LoginQuery): string {

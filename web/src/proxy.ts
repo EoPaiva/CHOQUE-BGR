@@ -9,8 +9,8 @@ export function proxy(request: NextRequest) {
     development
       ? "style-src 'self' 'unsafe-inline'"
       : `style-src 'self' 'nonce-${nonce}' 'report-sample'`,
-    // next/image emits this fixed accessibility-safe style on optimized images.
-    "style-src-attr 'unsafe-hashes' 'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk='",
+    // next/image emits fixed accessibility/layout styles on optimized images.
+    "style-src-attr 'unsafe-hashes' 'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk=' 'sha256-ZDrxqUOB4m/L0JWL/+gS52g1CRH0l/qwMhjTw5Z/Fsc='",
     "img-src 'self' data: blob:",
     "font-src 'self'",
     "connect-src 'self'",

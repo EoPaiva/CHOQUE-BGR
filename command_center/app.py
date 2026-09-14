@@ -32,6 +32,7 @@ from choque.identity_queue import (
 )
 from choque.models import PersonnelActionType, RbacProfile
 from choque.rbac import ALL_KNOWN_PERMISSIONS
+from choque.shift_validation import countable_shift_clause
 from choque.time_utils import utc_now_ms
 
 from .rate_limit import SlidingWindowRateLimiter
@@ -57,6 +58,89 @@ def plain(value: Any) -> Any:
         return {key: plain(item) for key, item in value.items()}
     if isinstance(value, list | tuple):
         return [plain(item) for item in value]
+    return value
+
+
+_BROWSER_SNOWFLAKE_FIELDS = {
+    "actor_id",
+    "assigned_to",
+    "channel_id",
+    "discord_id",
+    "guild_id",
+    "interviewer_id",
+    "resource_id",
+    "responsible_id",
+    "reviewed_by",
+    "role_id",
+    "updated_by",
+}
+_BROWSER_SNOWFLAKE_SUFFIXES = (
+    "_category_id",
+    "_category_ids",
+    "_channel_id",
+    "_channel_ids",
+    "_message_id",
+    "_message_ids",
+    "_role_id",
+    "_role_ids",
+    "_user_id",
+    "_user_ids",
+)
+
+
+def _is_browser_snowflake_field(field_name: str) -> bool:
+    return field_name in _BROWSER_SNOWFLAKE_FIELDS or field_name.endswith(
+        _BROWSER_SNOWFLAKE_SUFFIXES
+    )
+
+
+def _browser_snowflake_value(value: Any) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, list | tuple):
+        return [_browser_snowflake_value(item) for item in value]
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped or not stripped.isdigit():
+            return value
+        return str(int(stripped))
+    try:
+        return str(int(value))
+    except (TypeError, ValueError, OverflowError):
+        return value
+
+
+def browser_payload(value: Any) -> Any:
+    """Serialize Discord snowflakes losslessly for JavaScript consumers.
+
+    Internal services continue to use native integers. Only the browser-facing
+    response contract converts fields whose names identify Discord resources.
+    Settings rows require special handling because the snowflake is stored in
+    the generic ``value`` field and identified by the sibling ``setting_key``.
+    """
+
+    if hasattr(value, "keys"):
+        value = {key: value[key] for key in value.keys()}
+    if isinstance(value, Mapping):
+        setting_key = str(value.get("setting_key") or "")
+        result: dict[str, object] = {}
+        for key, item in value.items():
+            field_name = str(key)
+            if _is_browser_snowflake_field(field_name) and item is not None:
+                result[field_name] = _browser_snowflake_value(item)
+            elif (
+                field_name == "value"
+                and item is not None
+                and _is_browser_snowflake_field(setting_key)
+            ):
+                result[field_name] = _browser_snowflake_value(item)
+            else:
+                result[field_name] = browser_payload(item)
+        return result
+    if isinstance(value, list | tuple):
+        return [browser_payload(item) for item in value]
     return value
 
 
@@ -941,6 +1025,69 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/v1/public/landing")
+async def public_landing_summary(request: Request, caller: Internal) -> dict[str, object]:
+    """Return only aggregate, non-identifying facts for the public home page."""
+
+    services = request.app.state.services
+    now = int(time.time() * 1000)
+    countable = countable_shift_clause()
+    activity_row, member_row, recent_row, course_row = await asyncio.gather(
+        services.database.fetchone(
+            f"""
+            WITH contributions AS (
+                SELECT s.member_id,
+                       SUM(MAX(0, MIN(COALESCE(ss.ended_at, ?), ?) - ss.started_at)) AS delta_ms
+                FROM shift_segments ss
+                JOIN shifts s ON s.id=ss.shift_id AND s.guild_id=ss.guild_id
+                WHERE s.guild_id=? AND {countable}
+                GROUP BY s.member_id
+                UNION ALL
+                SELECT s.member_id, SUM(sa.delta_ms) AS delta_ms
+                FROM shift_adjustments sa
+                JOIN shifts s ON s.id=sa.shift_id AND s.guild_id=sa.guild_id
+                WHERE s.guild_id=? AND {countable}
+                GROUP BY s.member_id
+            ), member_totals AS (
+                SELECT member_id, SUM(delta_ms) AS total_ms
+                FROM contributions GROUP BY member_id
+            )
+            SELECT COALESCE(SUM(MAX(0, total_ms)), 0) AS total_ms FROM member_totals
+            """,
+            (now, now, caller.guild_id, now, caller.guild_id, now),
+        ),
+        services.database.fetchone(
+            """
+            SELECT COUNT(*) AS total FROM members
+            WHERE guild_id=? AND status='ACTIVE'
+            """,
+            (caller.guild_id,),
+        ),
+        services.database.fetchone(
+            """
+            SELECT COUNT(*) AS total FROM members
+            WHERE guild_id=? AND status!='DISMISSED' AND joined_at>=?
+            """,
+            (caller.guild_id, now - 30 * 86_400_000),
+        ),
+        services.database.fetchone(
+            """
+            SELECT COUNT(*) AS total FROM member_qualifications
+            WHERE guild_id=? AND result='APPROVED'
+            """,
+            (caller.guild_id,),
+        ),
+    )
+    return {
+        "generated_at": now,
+        "total_valid_hours_ms": int(activity_row["total_ms"] if activity_row else 0),
+        "active_members": int(member_row["total"] if member_row else 0),
+        "new_members_30d": int(recent_row["total"] if recent_row else 0),
+        "completed_courses": int(course_row["total"] if course_row else 0),
+        "origin": "canonical.aggregate",
+    }
+
+
 def _public_function(value: Mapping[str, object]) -> dict[str, object]:
     return {
         "id": value.get("id"),
@@ -1021,7 +1168,8 @@ async def _member_identity_projection(
     )
     return {
         "id": int(row["id"]),
-        "discord_id": int(row["discord_id"]),
+        # Browser JSON cannot represent Discord snowflakes as safe numbers.
+        "discord_id": str(int(row["discord_id"])),
         "mta_nick": row["mta_nick"],
         "character_id": row["character_id"],
         "status": row["status"],
@@ -1117,7 +1265,7 @@ async def context(request: Request, actor: Actor) -> dict[str, object]:
         "profile": actor.profile,
         "permissions": sorted(actor.permissions),
         "authorization_version": actor.authorization_version,
-        "guild_id": actor.guild_id,
+        "guild_id": str(actor.guild_id),
     }
 
 
@@ -1930,7 +2078,7 @@ async def discord_role_mappings(request: Request, actor: Actor) -> Any:
         ),
         services.database.fetchall(
             """
-            SELECT resource_id AS id, name, position
+            SELECT resource_id, name, position
             FROM discord_resource_registry
             WHERE guild_id=? AND resource_type='ROLE' AND active=1
             ORDER BY position DESC, resource_id
@@ -1963,7 +2111,7 @@ async def discord_role_mappings(request: Request, actor: Actor) -> Any:
             (actor.guild_id,),
         ),
     )
-    return plain(
+    return browser_payload(
         {
             "mappings": mappings,
             "roles": roles,
@@ -2977,7 +3125,7 @@ async def registration_gate_dashboard(request: Request, actor: Actor) -> Any:
         ),
     )
     configuration = {key: await services.settings.get(actor.guild_id, key) for key in setting_keys}
-    return plain(
+    return browser_payload(
         {
             "counts": counts,
             "records": records,
@@ -3212,7 +3360,7 @@ async def ticket_operations_dashboard(request: Request, actor: Actor) -> Any:
     )
     if responsible_role_id and not hierarchy_valid:
         blockers.append("bot-role-hierarchy:not-validated")
-    return plain(
+    return browser_payload(
         {
             **dashboard,
             "configuration": configuration,
@@ -3608,7 +3756,7 @@ async def settings(request: Request, actor: Actor) -> Any:
                 "source": "DATABASE" if row else "DEFAULT",
             }
         )
-    return plain(
+    return browser_payload(
         {
             "general": decoded,
             "ranks": ranks,
@@ -4093,6 +4241,17 @@ async def recruitment_next_question(
 ) -> Any:
     return plain(
         await request.app.state.services.recruitment.next_question(
+            candidate.guild_id, candidate.discord_id, application_id
+        )
+    )
+
+
+@app.post("/v1/recruitment/applications/{application_id}/previous-question")
+async def recruitment_previous_question(
+    request: Request, application_id: int, candidate: Candidate
+) -> Any:
+    return plain(
+        await request.app.state.services.recruitment.previous_question(
             candidate.guild_id, candidate.discord_id, application_id
         )
     )

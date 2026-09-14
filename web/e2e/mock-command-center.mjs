@@ -28,6 +28,147 @@ function currentApplication(request) {
   return applications.get(identity(request)) ?? null;
 }
 
+const adminAccessContext = {
+  guild_id: "123456789012345678",
+  member: {
+    discord_id: "222222222222222222",
+    mta_nick: "OPERADOR E2E",
+    character_id: "9001",
+    status: "ACTIVE",
+    rank: { id: 1, code: "CMD", name: "Comando" },
+    rank_name: "Comando",
+    rank_prefix: "CMD",
+    primary_position: { id: 2, code: "REC", name: "Responsável REC" },
+    functions: [],
+    discord_synced_at: 1_788_784_400,
+    identity_sync_status: "SYNCED",
+    discord_present: true,
+  },
+  access: {
+    profile: "ADMINISTRADOR",
+    profile_name: "Administrador",
+    permissions: ["*"],
+    authorization_version: 1,
+  },
+};
+
+const discordResources = [
+  { resource_id: "300000000000000001", resource_type: "ROLE", name: "Membro CHOQUE" },
+  { resource_id: "300000000000000002", resource_type: "ROLE", name: "Aguardando cadastro" },
+  { resource_id: "400000000000000001", resource_type: "TEXT_CHANNEL", name: "portaria" },
+  { resource_id: "400000000000000002", resource_type: "TEXT_CHANNEL", name: "auditoria" },
+  { resource_id: "500000000000000001", resource_type: "CATEGORY", name: "Recepção" },
+  { resource_id: "600000000000000001", resource_type: "VOICE_CHANNEL", name: "Patrulha Alfa" },
+];
+
+const registryResources = {
+  roles: discordResources.filter((item) => item.resource_type === "ROLE"),
+  channels: discordResources.filter((item) => item.resource_type === "TEXT_CHANNEL"),
+  categories: discordResources.filter((item) => item.resource_type === "CATEGORY"),
+};
+
+const now = Date.UTC(2026, 8, 13, 13, 0, 0);
+const rosterMembers = [
+  {
+    discord_id: "222222222222222222",
+    mta_nick: "OPERADOR E2E",
+    character_id: "9001",
+    rank_name: "Comando",
+    rank_prefix: "CMD",
+    status: "ACTIVE",
+    valid_hours_ms: 36_000_000,
+    patrols: 8,
+    last_activity_at: now - 300_000,
+    rank_sync_status: "SYNCED",
+  },
+  {
+    discord_id: "700000000000000001",
+    mta_nick: "MILITAR ALFA",
+    character_id: "1042",
+    rank_name: "1º Sargento",
+    rank_prefix: "1SGT",
+    status: "ACTIVE",
+    valid_hours_ms: 25_200_000,
+    patrols: 5,
+    last_activity_at: now - 600_000,
+    rank_sync_status: "SYNCED",
+  },
+  {
+    discord_id: "700000000000000002",
+    mta_nick: "MILITAR BRAVO",
+    character_id: "1178",
+    rank_name: "Cabo",
+    rank_prefix: "CB",
+    status: "AWAY",
+    valid_hours_ms: 18_000_000,
+    patrols: 3,
+    last_activity_at: now - 86_400_000,
+    rank_sync_status: "PENDING",
+  },
+];
+const courseCatalog = [
+  {
+    id: 501,
+    internal_code: "ABORD",
+    name: "Abordagem",
+    category_name: "Operacional",
+    active: true,
+    duration_minute: 60,
+    capacity: 20,
+    presence_min_percent: 80,
+    minimum_rank_level: 10,
+    minimum_valid_hours_ms: 7_200_000,
+    minimum_tenure_days: 7,
+    prerequisite_course_name: null,
+    enrollment_status: "ELIGIBLE",
+  },
+  {
+    id: 502,
+    internal_code: "CQ",
+    name: "Códigos Q",
+    category_name: "Comunicação",
+    active: true,
+    duration_minute: 45,
+    capacity: 20,
+    presence_min_percent: 80,
+    minimum_rank_level: 10,
+    minimum_valid_hours_ms: 3_600_000,
+    minimum_tenure_days: 3,
+    prerequisite_course_name: null,
+    enrollment_status: "PENDING",
+  },
+];
+const courseSystemFixture = {
+  categories: [{ id: 91, code: "operacional", name: "Operacional" }],
+  courses: courseCatalog,
+  instructors: [{
+    id: 701,
+    discord_id: "222222222222222222",
+    display_name: "OPERADOR E2E",
+    reserve_mode: false,
+    active: true,
+  }],
+  schedule: [{ id: 801, course_id: 501, weekday: 2, start_minute: 1_140, duration_minute: 60 }],
+  dashboard: {
+    pending_count: 1,
+    classes: [{
+      id: 901,
+      course_name: "Abordagem",
+      scheduled_at: now + 86_400_000,
+      primary_instructor_name: "OPERADOR E2E",
+      status: "SCHEDULED",
+    }],
+  },
+  booster: null,
+  promotion_rules: [{
+    id: 1001,
+    name: "Formação operacional",
+    required_course_name: "Abordagem",
+    applies_to: "ALL",
+    effective_from: now - 2_592_000_000,
+  }],
+};
+
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", `http://${host}:${port}`);
@@ -41,6 +182,17 @@ const server = http.createServer(async (request, response) => {
       respond(response, 200, {
         total: applications.size,
         submitted: [...applications.values()].filter((item) => item.status === "SUBMITTED").length,
+      });
+      return;
+    }
+    if (path === "/v1/public/landing" && request.method === "GET") {
+      respond(response, 200, {
+        generated_at: Date.now(),
+        total_valid_hours_ms: 45_000_000,
+        active_members: 142,
+        new_members_30d: 18,
+        completed_courses: 84,
+        origin: "canonical.aggregate",
       });
       return;
     }
@@ -66,6 +218,367 @@ const server = http.createServer(async (request, response) => {
       respond(response, 401, { detail: "Identidade sintética ausente." });
       return;
     }
+
+    if ((path === "/v1/me" || path === "/v1/context") && request.method === "GET") {
+      respond(response, 200, adminAccessContext);
+      return;
+    }
+
+    if (path === "/v1/registration-gate" && request.method === "GET") {
+      respond(response, 200, {
+        counts: { UNREGISTERED: 1, PENDING: 1, REQUIRES_REVIEW: 1, COMPLETED_LAST_24H: 3 },
+        records: [{
+          id: 17,
+          discord_id: "777777777777777777",
+          mta_nick: "CANDIDATO TESTE",
+          bgr_id: "4321",
+          status: "REQUIRES_REVIEW",
+          conflict_code: "NONE",
+          conflict_member_id: null,
+          version: 2,
+        }],
+        findings: [],
+        classifications: [
+          { access_class: "ONBOARDING_VISIBLE" },
+          { access_class: "MEMBER_ONLY" },
+          { access_class: "STAFF_ONLY" },
+        ],
+        configuration: {
+          unregistered_role_id: "300000000000000002",
+          candidate_role_id: "300000000000000002",
+          member_role_id: "300000000000000001",
+          registration_onboarding_category_id: "500000000000000001",
+          registration_panel_channel_id: "400000000000000001",
+          registration_support_channel_id: "400000000000000002",
+          registration_gate_enabled: true,
+          registration_dm_enabled: true,
+          registration_onboarding_channel_ids: ["400000000000000001"],
+          registration_bypass_role_ids: [],
+          registration_bypass_user_ids: [],
+        },
+        resources: registryResources,
+      });
+      return;
+    }
+
+    if (path === "/v1/tickets/operations" && request.method === "GET") {
+      respond(response, 200, {
+        counts: { REPORT: 1, OTHER: 2 },
+        tickets: [{
+          id: 4,
+          ticket_type: "REPORT",
+          status: "OPEN",
+          priority: "HIGH",
+          claimed_by: "222222222222222222",
+          channel_id: "400000000000000001",
+          updated_at: 1_788_784_400,
+        }],
+        rooms: [{ id: 4, status: "OPEN" }, { id: 3, status: "ARCHIVED" }],
+        configuration: {
+          ticket_active_category_id: "500000000000000001",
+          ticket_archive_category_id: "500000000000000001",
+          ticket_responsible_role_id: "300000000000000001",
+          ticket_transcript_channel_id: "400000000000000002",
+          ticket_requester_notify_cooldown_seconds: 60,
+        },
+        resources: registryResources,
+        validation: { ready: true, hierarchy_valid: true, blockers: [] },
+      });
+      return;
+    }
+
+    if (path === "/v1/inbox" && request.method === "GET") {
+      respond(response, 200, [
+        {
+          type: "SHIFT_REVIEW",
+          id: 31,
+          data: {
+            mta_nick: "MILITAR ALFA",
+            status: "PENDING",
+            inbox_time: now - 3_600_000,
+            source: "BATE_PONTO",
+            summary: "Encerramento de jornada aguarda revisão administrativa.",
+          },
+        },
+        {
+          type: "REGISTRATION_GATE",
+          id: 17,
+          data: {
+            discord_id: "777777777777777777",
+            status: "REQUIRES_REVIEW",
+            version: 2,
+            inbox_time: now - 7_200_000,
+            conflict_code: "NONE",
+          },
+        },
+      ]);
+      return;
+    }
+
+    if (path === "/v1/discipline" && request.method === "GET") {
+      respond(response, 200, {
+        occurrences: [{
+          id: 41,
+          mta_nick: "MILITAR BRAVO",
+          description: "Registro de conduta em análise pelo Comando.",
+          status: "OPEN",
+          created_at: now - 86_400_000,
+        }],
+        measures: [{
+          id: 51,
+          punishment_type: "WARNING",
+          mta_nick: "MILITAR ALFA",
+          status: "ACTIVE",
+          starts_at: now - 172_800_000,
+        }],
+      });
+      return;
+    }
+
+    if (path === "/v1/settings" && request.method === "GET") {
+      respond(response, 200, {
+        general: [
+          { setting_key: "timezone", value: "America/Sao_Paulo", source: "persistido" },
+          { setting_key: "minimum_patrol_minutes", value: 30, source: "persistido" },
+          { setting_key: "patrol_continue_until_empty", value: true, source: "persistido" },
+          { setting_key: "audit_channel_id", value: "400000000000000002", source: "persistido" },
+          { setting_key: "registration_panel_channel_id", value: "400000000000000001", source: "persistido" },
+        ],
+        ranks: [{
+          id: 1,
+          level: 20,
+          name: "Comando",
+          prefix: "CMD",
+          discord_role_id: "300000000000000001",
+          rbac_profile: "COMANDO",
+          active: true,
+        }],
+        voice_channels: [{
+          channel_id: "600000000000000001",
+          label: "Patrulha Alfa",
+          service_allowed: true,
+          counts_toward_patrol_minimum: true,
+        }],
+        patrol_channels: [],
+        panels: [],
+        maintenance: [],
+        discord_resources: discordResources,
+      });
+      return;
+    }
+
+    if (path === "/v1/dashboard" && request.method === "GET") {
+      respond(response, 200, {
+        generated_at: now,
+        readiness: {
+          counts: {
+            ON_PATROL: 7,
+            QUEUED: 3,
+            AVAILABLE_FOR_PATROL: 18,
+            AWAY: 2,
+            IN_TRAINING: 4,
+            SUSPENDED: 1,
+          },
+        },
+        patrols: [{
+          id: 12,
+          sequence_number: 12,
+          status: "ACTIVE",
+          voice_channel_name: "PATRULHA ALFA",
+          member_names: "[CMD] OPERADOR E2E | [SGT] SENTINELA",
+          member_count: 2,
+          started_at: now - 4_320_000,
+        }],
+        queue: [
+          { id: 31, mta_nick: "MILITAR ALFA", queue_entered_at: now - 1_200_000 },
+          { id: 32, mta_nick: "MILITAR BRAVO", queue_entered_at: now - 720_000 },
+        ],
+        inbox: [{
+          id: 41,
+          type: "TRANSFER_REQUEST",
+          data: { code: "TRF-0041", request_type: "TRANSFER", status: "PENDING", created_at: now - 600_000 },
+        }],
+        changes: {
+          counts: { PROMOTION_APPROVED: 4, COURSE_COMPLETED: 8, MEMBER_REGISTERED: 3 },
+          events: [],
+        },
+        capabilities: { view_inbox: true, view_changes: true, view_all_operations: true },
+      });
+      return;
+    }
+
+    if (path === "/v1/readiness" && request.method === "GET") {
+      const members = [
+        { discord_id: "700000000000000001", mta_nick: "MILITAR ALFA", rank_name: "1º Sargento", status: "ACTIVE", activity_status: "ON_PATROL", total_ms: 25_200_000, goal_minutes: 240 },
+        { discord_id: "700000000000000002", mta_nick: "MILITAR BRAVO", rank_name: "Cabo", status: "ACTIVE", activity_status: "AVAILABLE_FOR_PATROL", total_ms: 18_000_000, goal_minutes: 240 },
+        { discord_id: "700000000000000003", mta_nick: "MILITAR CHARLIE", rank_name: "Soldado", status: "AWAY", activity_status: "UNAVAILABLE", total_ms: 7_200_000, goal_minutes: 180 },
+      ];
+      respond(response, 200, {
+        summary: {
+          counts: { ON_PATROL: 1, AVAILABLE_FOR_PATROL: 1, AWAY: 1, SUSPENDED: 0 },
+          details: {
+            ON_PATROL: [members[0]],
+            AVAILABLE_FOR_PATROL: [members[1]],
+            AWAY: [members[2]],
+          },
+        },
+        members,
+      });
+      return;
+    }
+
+    if (path === "/v1/changes" && request.method === "GET") {
+      respond(response, 200, {
+        period_days: Number(url.searchParams.get("days") ?? 7),
+        since: now - 604_800_000,
+        counts: { PROMOTION_APPROVED: 4, COURSE_COMPLETED: 8, MEMBER_REGISTERED: 3 },
+        events: [
+          { created_at: now - 300_000, event_type: "PROMOTION_APPROVED", aggregate_type: "MEMBER", aggregate_id: "700000000000000001" },
+          { created_at: now - 900_000, event_type: "COURSE_COMPLETED", aggregate_type: "QUALIFICATION", aggregate_id: "CURSO-ALFA" },
+        ],
+      });
+      return;
+    }
+
+    if (path === "/v1/audit" && request.method === "GET") {
+      respond(response, 200, [
+        {
+          created_at: now - 180_000,
+          action: "PROMOTION_APPROVED",
+          actor_id: "222222222222222222",
+          target_id: "700000000000000001",
+          reason: "Determinação do Comando",
+          delivery_status: "DELIVERED",
+          correlation_id: "e2e-audit-0001",
+        },
+        {
+          created_at: now - 480_000,
+          action: "DISCORD_SYNC_COMPLETED",
+          actor_id: null,
+          target_id: "700000000000000002",
+          reason: "Reconciliação concluída",
+          delivery_status: "DELIVERED",
+          correlation_id: "e2e-audit-0002",
+        },
+      ]);
+      return;
+    }
+
+    if (path === "/v1/patrols" && request.method === "GET") {
+      respond(response, 200, {
+        generated_at: now,
+        active: [{
+          id: 12,
+          sequence_number: 12,
+          status: "ACTIVE",
+          voice_channel_name: "PATRULHA ALFA",
+          member_names: "[CMD] OPERADOR E2E | [1SGT] MILITAR ALFA",
+          member_count: 2,
+          started_at: now - 4_320_000,
+        }],
+        queue: [{
+          id: 1,
+          discord_id: "700000000000000002",
+          mta_nick: "MILITAR BRAVO",
+          queue_entered_at: now - 720_000,
+          status: "QUEUED",
+        }],
+      });
+      return;
+    }
+
+    if (path === "/v1/members" && request.method === "GET") {
+      respond(response, 200, rosterMembers);
+      return;
+    }
+
+    const memberDossier = path.match(/^\/v1\/members\/(\d+)$/);
+    if (memberDossier && request.method === "GET") {
+      const target = rosterMembers.find((member) => member.discord_id === memberDossier[1]);
+      if (!target) {
+        respond(response, 404, { detail: "Membro sintético não encontrado." });
+        return;
+      }
+      respond(response, 200, {
+        dossier: {
+          valid_hours_ms: target.valid_hours_ms,
+          patrol_statistics: { total: target.patrols, active: target.status === "ACTIVE" ? 1 : 0 },
+          qualifications: [{ course_name: "Abordagem", result: "APPROVED", recorded_at: now - 2_592_000_000 }],
+          punishments: [],
+          flags: [],
+          personnel_actions: [{
+            id: 1,
+            action_type: "PROMOTION_APPROVED",
+            reason: "Determinação do Comando",
+            created_at: now - 604_800_000,
+          }],
+        },
+      });
+      return;
+    }
+
+    if (path === "/v1/career" && request.method === "GET") {
+      respond(response, 200, {
+        generated_at: now,
+        members: rosterMembers.map((member, index) => ({
+          ...member,
+          rank_since: now - (index + 1) * 2_592_000_000,
+          active_warnings: index === 2 ? 1 : 0,
+          progression_next_rank_name: index === 0 ? null : index === 1 ? "Subtenente" : "3º Sargento",
+          progression_target_ms: index === 1 ? 36_000_000 : 28_800_000,
+          merit_count: index + 1,
+          positive_merit_weight: index + 2,
+          negative_merit_weight: index === 2 ? 1 : 0,
+        })),
+        movements: [{
+          created_at: now - 604_800_000,
+          discord_id: "700000000000000001",
+          mta_nick: "MILITAR ALFA",
+          action_type: "PROMOTION_APPROVED",
+          from_rank_name: "Cabo",
+          to_rank_name: "1º Sargento",
+          reason: "Determinação do Comando",
+        }],
+        officer_applications: { SUBMITTED: 1, IN_REVIEW: 1, INTERVIEW_REQUIRED: 0 },
+      });
+      return;
+    }
+
+    if (path === "/v1/qualifications" && request.method === "GET") {
+      respond(response, 200, {
+        courses: courseCatalog.map(({ id, internal_code, name }) => ({ id, internal_code, name })),
+        members: rosterMembers.map((member, index) => ({
+          member: {
+            discord_id: member.discord_id,
+            mta_nick: member.mta_nick,
+            rank_name: member.rank_name,
+          },
+          courses: { ABORD: index !== 2, CQ: index === 0 },
+        })),
+      });
+      return;
+    }
+
+    if (path === "/v1/course-system" && request.method === "GET") {
+      respond(response, 200, courseSystemFixture);
+      return;
+    }
+
+    if (path === "/v1/trainings" && request.method === "GET") {
+      respond(response, 200, {
+        catalog: courseCatalog,
+        active: [{
+          id: 1101,
+          name: "Abordagem",
+          scheduled_at: now + 86_400_000,
+          status: "SCHEDULED",
+          capacity: 20,
+        }],
+        history: [{ id: 1201, name: "Códigos Q", completed_at: now - 604_800_000 }],
+      });
+      return;
+    }
+
     const application = currentApplication(request);
 
     if (path === "/v1/recruitment/eligibility" && request.method === "GET") {

@@ -19,6 +19,10 @@ from .shifts import ShiftService
 from .time_utils import utc_now_ms
 
 DAY_MS = 86_400_000
+HOUR_MS = 3_600_000
+ACTIVITY_MILESTONE_KEY = "HOURS_100"
+ACTIVITY_MILESTONE_HOURS = 100
+ACTIVITY_MILESTONE_MS = ACTIVITY_MILESTONE_HOURS * HOUR_MS
 
 
 def period_bounds_at(period: str, timezone_name: str, now_ms: int) -> tuple[int, int]:
@@ -164,6 +168,161 @@ class ActivityService:
         if not member:
             raise NotFoundError("Membro não cadastrado.")
         raise ValidationError("Seu status atual não participa do quadro semanal.")
+
+    async def milestone_candidates(
+        self, guild_id: int, *, threshold_ms: int = ACTIVITY_MILESTONE_MS
+    ) -> list[dict[str, object]]:
+        """Return current members whose canonical valid hours reached a milestone."""
+
+        members = await self.database.fetchall(
+            """
+            SELECT id, discord_id, mta_nick, status
+            FROM members
+            WHERE guild_id=? AND status NOT IN ('PENDING','DISMISSED')
+            ORDER BY id
+            """,
+            (guild_id,),
+        )
+        totals = await asyncio.gather(
+            *(self.shifts.total_for_member(guild_id, int(row["discord_id"])) for row in members)
+        )
+        candidates: list[dict[str, object]] = []
+        for member, total_ms in zip(members, totals, strict=True):
+            if int(total_ms) < threshold_ms:
+                continue
+            item = dict(member)
+            item["total_ms"] = int(total_ms)
+            candidates.append(item)
+        return candidates
+
+    async def register_milestone_award(
+        self,
+        guild_id: int,
+        discord_id: int,
+        *,
+        milestone_key: str = ACTIVITY_MILESTONE_KEY,
+        milestone_hours: int = ACTIVITY_MILESTONE_HOURS,
+        threshold_ms: int = ACTIVITY_MILESTONE_MS,
+        total_ms: int | None = None,
+    ) -> dict[str, object] | None:
+        """Persist one eligible milestone before touching Discord.
+
+        The unique key makes concurrent callbacks and startup backfill converge
+        to one award. The row remains pending until role and announcement
+        delivery are both confirmed.
+        """
+
+        measured_total = (
+            int(total_ms)
+            if total_ms is not None
+            else await self.shifts.total_for_member(guild_id, discord_id)
+        )
+        if measured_total < threshold_ms:
+            return None
+        now = self.clock()
+        correlation_id = f"activity-milestone-{guild_id}-{discord_id}-{milestone_key}"
+        async with self.database.transaction() as connection:
+            member = await connection.execute(
+                """
+                SELECT id, status FROM members
+                WHERE guild_id=? AND discord_id=?
+                """,
+                (guild_id, discord_id),
+            )
+            member_row = await member.fetchone()
+            if not member_row or str(member_row["status"]) in {"PENDING", "DISMISSED"}:
+                return None
+            cursor = await connection.execute(
+                """
+                INSERT OR IGNORE INTO activity_milestone_awards(
+                    guild_id, member_id, discord_id, milestone_key, milestone_hours,
+                    total_ms, correlation_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    guild_id,
+                    int(member_row["id"]),
+                    discord_id,
+                    milestone_key,
+                    milestone_hours,
+                    measured_total,
+                    correlation_id,
+                    now,
+                    now,
+                ),
+            )
+            row = await connection.execute(
+                """
+                SELECT * FROM activity_milestone_awards
+                WHERE guild_id=? AND discord_id=? AND milestone_key=?
+                """,
+                (guild_id, discord_id, milestone_key),
+            )
+            award = await row.fetchone()
+            if cursor.rowcount == 1:
+                await self.audit.record(
+                    guild_id,
+                    "ACTIVITY_MILESTONE_ELIGIBLE",
+                    target_id=discord_id,
+                    after={
+                        "milestone_key": milestone_key,
+                        "milestone_hours": milestone_hours,
+                        "total_ms": measured_total,
+                    },
+                    reason="Marco de horas válidas do bate-ponto atingido.",
+                    connection=connection,
+                )
+        return dict(award) if award else None
+
+    async def pending_milestone_awards(self, guild_id: int) -> list[dict[str, object]]:
+        rows = await self.database.fetchall(
+            """
+            SELECT * FROM activity_milestone_awards
+            WHERE guild_id=? AND status != 'DELIVERED'
+            ORDER BY id
+            """,
+            (guild_id,),
+        )
+        return [dict(row) for row in rows]
+
+    async def mark_milestone_role_granted(
+        self, award_id: int, role_id: int, *, error: str | None = None
+    ) -> None:
+        now = self.clock()
+        await self.database.execute(
+            """
+            UPDATE activity_milestone_awards
+            SET role_id=?, role_granted_at=COALESCE(role_granted_at, ?),
+                attempts=attempts+1, status=CASE WHEN ? IS NULL THEN status ELSE 'FAILED' END,
+                last_error=?, updated_at=?
+            WHERE id=?
+            """,
+            (role_id, now, error, error, now, award_id),
+        )
+
+    async def mark_milestone_announced(
+        self, award_id: int, channel_id: int, message_id: int
+    ) -> None:
+        now = self.clock()
+        await self.database.execute(
+            """
+            UPDATE activity_milestone_awards
+            SET announcement_channel_id=?, announcement_message_id=?, announced_at=?,
+                status='DELIVERED', last_error=NULL, updated_at=?
+            WHERE id=?
+            """,
+            (channel_id, message_id, now, now, award_id),
+        )
+
+    async def mark_milestone_failure(self, award_id: int, error: str) -> None:
+        await self.database.execute(
+            """
+            UPDATE activity_milestone_awards
+            SET status='FAILED', attempts=attempts+1, last_error=?, updated_at=?
+            WHERE id=?
+            """,
+            (error[:500], self.clock(), award_id),
+        )
 
     async def snapshot_history(self, guild_id: int, discord_id: int, *, limit: int = 12):
         return await self.database.fetchall(

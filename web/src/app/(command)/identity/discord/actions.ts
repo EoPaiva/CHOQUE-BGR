@@ -5,12 +5,13 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { commandCenterFetch } from "@/lib/api";
+import { discordSnowflakeSchema } from "@/lib/snowflake";
 
 import { decodePermissionSubject } from "./permissions";
 
 const optionalId = z.union([z.literal(""), z.string().regex(/^\d+$/)]).optional();
 const mappingSchema = z.object({
-  discordRoleId: z.coerce.number().int().positive(),
+  discordRoleId: discordSnowflakeSchema,
   mappingType: z.enum(["RANK", "POSITION", "QUALIFICATION", "SYSTEM", "COSMETIC", "ACCESS"]),
   internalCode: z.string().trim().min(2).max(80).transform((value) => value.toUpperCase().replaceAll(/[^A-Z0-9_]/g, "_")),
   displayName: z.string().trim().min(2).max(100),
@@ -52,7 +53,7 @@ export async function upsertDiscordRoleMapping(formData: FormData) {
 }
 
 const memberSyncSchema = z.object({
-  discordId: z.coerce.number().int().positive(),
+  discordId: discordSnowflakeSchema,
 });
 
 export async function syncDiscordIdentity(formData: FormData) {

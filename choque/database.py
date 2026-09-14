@@ -5675,6 +5675,36 @@ UPDATE course_panel_sync
 SET instructor_status='DIRTY';
 """
 
+MIGRATION_090 = """
+-- Reconhecimentos automáticos de marcos de atividade. O marco é persistido
+-- antes de qualquer efeito no Discord para que restart/retry seja idempotente.
+CREATE TABLE IF NOT EXISTS activity_milestone_awards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    milestone_key TEXT NOT NULL,
+    milestone_hours INTEGER NOT NULL CHECK (milestone_hours > 0),
+    total_ms INTEGER NOT NULL CHECK (total_ms >= 0),
+    role_id INTEGER,
+    role_granted_at INTEGER,
+    announcement_channel_id INTEGER,
+    announcement_message_id INTEGER,
+    announced_at INTEGER,
+    status TEXT NOT NULL DEFAULT 'PENDING'
+        CHECK (status IN ('PENDING','DELIVERED','FAILED')),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    last_error TEXT,
+    correlation_id TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, discord_id, milestone_key)
+);
+
+CREATE INDEX IF NOT EXISTS ix_activity_milestone_awards_delivery
+ON activity_milestone_awards(guild_id, status, updated_at, id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5765,6 +5795,7 @@ MIGRATIONS = (
     (87, MIGRATION_087),
     (88, MIGRATION_088),
     (89, MIGRATION_089),
+    (90, MIGRATION_090),
 )
 
 

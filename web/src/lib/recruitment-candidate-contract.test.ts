@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/identity", () => ({
   getDiscordSessionIdentity: mocks.sessionIdentity,
   getRecruitmentCandidateIdentity: mocks.candidateIdentity,
+  getRecruitmentDiscordSessionIdentity: mocks.sessionIdentity,
   getRecruitmentGuestIdentity: mocks.guestIdentity,
 }));
 vi.mock("@/lib/recruitment-guild", () => ({

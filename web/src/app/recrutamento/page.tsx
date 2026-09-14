@@ -14,7 +14,10 @@ import Link from "next/link";
 
 import { RecruitmentProgress } from "@/components/recruitment-progress";
 import { recruitmentCandidateFetch, recruitmentPublicFetch } from "@/lib/api";
-import { getDiscordSessionIdentity, getRecruitmentCandidateIdentity } from "@/lib/identity";
+import {
+  getRecruitmentCandidateIdentity,
+  getRecruitmentDiscordSessionIdentity,
+} from "@/lib/identity";
 
 import { startRecruitmentApplication } from "./actions";
 
@@ -85,8 +88,18 @@ const steps = [
   },
 ];
 
-export default async function RecruitmentLandingPage() {
-  const sessionIdentity = await getDiscordSessionIdentity();
+const startNotices: Record<string, string> = {
+  "invalid-form": "Confira os campos obrigatórios e informe um ID Discord válido antes de continuar.",
+  "start-failed": "Não foi possível iniciar a candidatura agora. Nenhum dado foi confirmado; tente novamente.",
+};
+
+export default async function RecruitmentLandingPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ notice?: string; reference?: string }>;
+} = {}) {
+  const query = searchParams ? await searchParams : {};
+  const sessionIdentity = await getRecruitmentDiscordSessionIdentity();
   const identity = sessionIdentity ?? await getRecruitmentCandidateIdentity();
   let campaign: Campaign | null = null;
   let eligibility: Eligibility | null = null;
@@ -120,7 +133,7 @@ export default async function RecruitmentLandingPage() {
       <header className="recruitment-masthead">
         <Link className="recruitment-brand" href="/recrutamento">
           <span className="recruitment-brand-mark">
-            <Image alt="" aria-hidden="true" height={38} priority src="/choque-emblem.png" width={38} />
+            <Image alt="" aria-hidden="true" height={38} priority src="/choque-command-shield.png" width={38} />
           </span>
           <div><strong>CHOQUE BGR</strong><small>POSTO DIGITAL DE ALISTAMENTO</small></div>
         </Link>
@@ -155,7 +168,7 @@ export default async function RecruitmentLandingPage() {
         <aside className="enlistment-brief">
           <span className="enlistment-serial">DIRETRIZ / 01</span>
           <div className="enlistment-emblem" aria-hidden="true">
-            <Image alt="" fill priority sizes="(max-width: 980px) 132px, 168px" src="/choque-emblem.png" />
+            <Image alt="" fill priority sizes="(max-width: 980px) 132px, 168px" src="/choque-command-shield.png" />
           </div>
           <h2>O que você precisa</h2>
           <ul>
@@ -199,6 +212,12 @@ export default async function RecruitmentLandingPage() {
 
           <div className="intake-operation">
             <RecruitmentProgress current="identification" />
+            {query.notice && startNotices[query.notice] && (
+              <p className="candidate-notice" role="alert">
+                {startNotices[query.notice]}
+                {query.reference ? <> Referência: <code>{query.reference}</code>.</> : null}
+              </p>
+            )}
             <div className="campaign-state">
               <i className={open ? "operational" : "closed"} />
               <div><span>SITUAÇÃO</span><strong>{campaign?.status ?? "INDISPONÍVEL"}</strong></div>

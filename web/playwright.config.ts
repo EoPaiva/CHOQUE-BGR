@@ -4,6 +4,7 @@ const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL?.replace(/\/$/, "");
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "admin-visual.spec.ts",
   outputDir: "./test-results",
   reporter: [["list"]],
   use: {

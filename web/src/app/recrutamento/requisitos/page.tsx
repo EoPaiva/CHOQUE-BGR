@@ -5,6 +5,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { RecruitmentProgress } from "@/components/recruitment-progress";
+import { RecruitmentLoadFailure } from "@/components/recruitment-load-failure";
 import { recruitmentCandidateFetch, recruitmentPublicFetch } from "@/lib/api";
 import { getRecruitmentCandidateIdentity } from "@/lib/identity";
 
@@ -30,14 +31,20 @@ export default async function RecruitmentRequirementsPage() {
   const identity = await getRecruitmentCandidateIdentity();
   if (!identity) redirect("/recrutamento");
 
-  const [campaignResult, current] = await Promise.all([
-    recruitmentPublicFetch<{ campaign: Campaign | null }>("/v1/recruitment/current"),
-    recruitmentCandidateFetch<{ application: Application } | null>(
-      "/v1/me/recruitment/application",
-      {},
-      { preferGuest: true },
-    ),
-  ]);
+  let campaignResult: { campaign: Campaign | null };
+  let current: { application: Application } | null;
+  try {
+    [campaignResult, current] = await Promise.all([
+      recruitmentPublicFetch<{ campaign: Campaign | null }>("/v1/recruitment/current"),
+      recruitmentCandidateFetch<{ application: Application } | null>(
+        "/v1/me/recruitment/application",
+        {},
+        { preferGuest: true },
+      ),
+    ]);
+  } catch (error) {
+    return <RecruitmentLoadFailure error={error} retryHref="/recrutamento/requisitos" />;
+  }
 
   if (!current) redirect("/recrutamento");
   if (current.application.status !== "DRAFT") redirect("/minha-candidatura");
@@ -57,7 +64,7 @@ export default async function RecruitmentRequirementsPage() {
       <header className="assessment-header">
         <Link href="/recrutamento">
           <span className="recruitment-brand-mark">
-            <Image alt="" aria-hidden="true" height={38} src="/choque-emblem.png" width={38} />
+            <Image alt="" aria-hidden="true" height={38} src="/choque-command-shield.png" width={38} />
           </span>
           <div><strong>REQUISITOS DO ALISTAMENTO</strong><small>CHOQUE BGR • DIRETRIZ DA CAMPANHA</small></div>
         </Link>

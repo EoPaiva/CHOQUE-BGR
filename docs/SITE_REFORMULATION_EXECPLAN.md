@@ -6,9 +6,10 @@
 
 **Fonte operacional:** este plano, `docs/SITE_REFORMULATION_HANDOFF.md`, `SESSION_HANDOFF.md` e o
 estado real do Git.
-**Destino Git canônico:** `private/main` (`EoPaiva/CHOQUE-BGR`). O remoto público `origin`
-(`EoPaiva/BotDiscordOasisCustom`) não recebe estes cortes sem uma ordem explícita que reverta esta
-decisão.
+**Destino Git de desenvolvimento:** `private/Desenvolvimento` (`EoPaiva/CHOQUE-BGR`). A branch
+`main` é protegida e só recebe promoção após gates e autorização explícita. O remoto público
+`origin` (`EoPaiva/BotDiscordOasisCustom`) não recebe estes cortes sem uma ordem explícita que
+reverta esta decisão.
 
 ## Objetivo
 
@@ -54,7 +55,7 @@ contexto atingir aproximadamente 10% restante:
 4. reservar a faixa entre aproximadamente 10% e 5% somente para gates, revisão, reconciliação
    remota, correções do checkpoint, commit e push;
 5. fazer commit atômico somente do bloco íntegro;
-6. fazer push para `private/main` e confirmar o SHA remoto;
+6. fazer push para `private/Desenvolvimento` e confirmar o SHA remoto;
 7. nunca enviar código quebrado ou parcialmente implementado apenas para transportar trabalho;
 8. se houver trabalho parcial inevitável, preservá-lo em branch `codex/*` e descrevê-lo no handoff,
    sem promovê-lo à produção.
@@ -110,8 +111,8 @@ P0 identidade OAuth comprovada
 - [x] Preservar candidatura ativa somente quando a sessão ou o cookie assinado corresponder ao
   dono técnico da ficha.
 - [x] Impedir que a identidade guest seja promovida a membro Discord durante a aprovação.
-- [ ] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
-- [ ] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
+- [x] Invalidar/recusar cookie guest incompatível sem apagar candidatura ou histórico.
+- [x] Cobrir CSRF/state/return URL segura, sessão expirada, conta trocada e candidato fora da guild.
 - [ ] Revisão de segurança independente antes do merge.
 
 ### P1 — jornada pública completa de recrutamento
@@ -120,17 +121,17 @@ P0 identidade OAuth comprovada
   possam divergir da campanha.
 - [x] Etapa própria de requisitos, mínimo de idade vindo da campanha e checklist explícito.
 - [x] Stepper `Identificação -> Requisitos -> Avaliação -> Revisão -> Envio` em desktop e mobile.
-- [ ] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
-- [ ] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
+- [x] Avaliação com posição, total e percentual visíveis; estado selecionado não apenas por cor.
+- [x] Navegação anterior explícita: habilitada somente quando a regra `allow_back` permitir;
   desabilitada com explicação nos demais casos.
-- [ ] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
+- [x] Autosave com `Salvando`, `Salvo`, `Erro`, retry, blur/visibility e proteção apenas enquanto
   houver alteração não confirmada.
 - [x] Revisão read-only de identificação, requisitos e todas as respostas; correção somente onde o
   domínio permitir.
 - [x] Confirmação final separada com resumo, voltar e envio irreversível.
 - [x] Sucesso comprovado pelo estado `SUBMITTED`, com protocolo, data, próxima etapa e CTAs.
 - [ ] Retomada em outro dispositivo via OAuth, sem busca pública por protocolo.
-- [ ] Erros inline orientados a ação e skeletons específicos de cada rota.
+- [x] Erros inline orientados a ação e skeletons identificados por etapa, sem presumir sucesso.
 - [ ] Matriz 320/390/768/1024/1440/ultrawide, 125% zoom, teclado e leitor de tela.
 
 ### P2 — design system executável e regressão visual real
@@ -139,11 +140,11 @@ P0 identidade OAuth comprovada
   gráficos, feedback, toast e tooltip sem criar abstrações especulativas.
 - [ ] Registrar mapa de telas, wireframes, arquitetura de componentes, estratégia mobile, plano de
   migração visual e checklist de regressão que faltaram antes do código inicial.
-- [ ] Adotar `toHaveScreenshot` com baselines estáveis, mascarando somente dados realmente
-  dinâmicos; captura simples não conta como regressão visual.
+- [x] Adotar `toHaveScreenshot` com baselines estáveis nas superfícies públicas, sem mascarar
+  conteúdo factual; ampliar a mesma proteção para superfícies administrativas no corte autenticado.
 - [ ] Cobrir rotas públicas e administrativas autenticadas em desktop/mobile/tablet/ultrawide.
 - [ ] Executar axe/contraste, navegação por teclado, reduced motion e verificação de overflow.
-- [ ] Definir orçamento de LCP, CLS, JS inicial e polling antes de introduzir charts ou 3D.
+- [x] Definir orçamento de LCP, CLS, JS inicial e polling antes de introduzir charts ou 3D.
 
 ### P3 — comando, prontidão, efetivo e carreira
 
@@ -197,10 +198,106 @@ P0 identidade OAuth comprovada
   aplicável, auditoria de dependências, scanner de segredos e `git diff --check`.
 - [ ] QA independente de fluxos, acessibilidade, compatibilidade, segurança e performance.
 - [ ] Review independente por corte crítico; achados corrigidos e revalidados.
-- [ ] Push apenas para `private/main`; confirmar que `origin/main` não mudou.
+- [ ] Push de desenvolvimento apenas para `private/Desenvolvimento`; confirmar que `origin/main`
+  não mudou. Promoção para `main` exige autorização explícita.
 - [ ] Confirmar deploy Vercel pelo SHA, HTTP/CSP/logs e páginas públicas.
 - [ ] Confirmar runtime Discloud separado, migration/health/Gateway quando o backend mudar.
 - [ ] Registrar smokes humanos pendentes sem chamá-los de concluídos.
+
+### Evidência local do corte P1 de resiliência e navegação — 2026-09-13
+
+- O retorno de questão respeita `allow_back`, posse, estado e vencimento no serviço canônico; ao
+  reabrir, preserva o cronômetro original e o rascunho, invalida o token anterior e não permite duas
+  questões ativas.
+- A identidade OAuth do recrutamento verifica a guild REC configurada e retém apenas os IDs das
+  guilds relevantes; presença apenas no servidor principal não prova ingresso no REC.
+- Cada etapa pública possui loading nomeado e progresso coerente. O ícone decorativo do loading não
+  usa `next/image`, evitando o chunk sem nonce que a matriz reproduziu e que a CSP bloqueava.
+- A matriz automatizada cobre 320, 390, 768, 1024, 1440 e 1920 px nas superfícies públicas, sem
+  overflow, controles sem nome, heading inválido, erro de console, erro de página ou request real
+  falho. Axe WCAG 2 A/AA e navegação por teclado também passaram.
+- Evidência fresca: 1.025 testes Python passaram e 1 foi pulado; 167 testes Web e 23 E2E passaram,
+  com 9 skips intencionais porque os 3 gates da matriz rodam uma única vez no Chromium. Ruff,
+  compileall, `main.py --check`, ESLint, typecheck, build, auditoria npm e `git diff --check`
+  passaram.
+- Não houve deploy, restart, migration ou alteração no Discord. Zoom 125%, leitor de tela manual,
+  autenticação visual administrativa e baselines continuam pendentes para o próximo corte.
+
+### Evidência local do corte P0/P2 de identidade e regressão visual — 2026-09-13
+
+- O OAuth Discord declara explicitamente `pkce` e `state`; a configuração não desativa a proteção
+  CSRF do Auth.js. O timestamp de autenticação recente só é renovado em callback OAuth real e uma
+  conta Discord trocada substitui a identidade anterior sem conservar a associação de guilds.
+- O destino pós-login aceita apenas caminhos internos. Formas externas, protocol-relative,
+  backslashes, separadores codificados, caracteres de controle e percent-encoding inválido caem em
+  `/dashboard`. A tela `reauth=1` sempre exige novo login, mesmo se o cookie antigo ainda existir.
+- Cookie guest válido, expirado, emitido no futuro ou adulterado; troca posterior de conta; e
+  presença apenas no servidor principal ou no REC possuem testes separados. A candidatura guest
+  continua pertencendo ao navegador original e não é silenciosamente vinculada a outra conta.
+- As três superfícies públicas possuem baselines `toHaveScreenshot` revisados em Chromium desktop
+  e mobile. A matriz também valida reflow em escala de layout 125%, axe WCAG 2 A/AA, teclado e a
+  árvore de acessibilidade exposta pelo Chromium. Teste manual em leitor de tela permanece pendente.
+- Portaria, Tickets e Configurações compartilham um primitive de seleção do registry Discord. Os
+  controles antes renderizados sem associação programática agora têm `label`/`htmlFor`, preservando
+  os nomes enviados pelas Server Actions e os IDs como texto lossless.
+- Evidência fresca: 179 testes Web, typecheck, ESLint e build passaram; 27 E2E passaram e 17 foram
+  pulados intencionalmente por matriz de projeto. Nenhum deploy, restart, migration ou Discord real
+  foi alterado.
+
+### Evidência local do primeiro corte administrativo autenticado — 2026-09-13
+
+- Um servidor Next de desenvolvimento isolado usa identidade administrativa e API inteiramente
+  sintéticas nos testes. O mecanismo existente `WEB_DEV_DISCORD_ID` continua bloqueado em
+  `NODE_ENV=production`; não foi criada rota, cookie ou bypass de autenticação para produção.
+- Portaria, Atendimentos e Configurações foram exercitados em 1440 px, 820 px, mobile e ultrawide,
+  além do equivalente de browser zoom 125%. A matriz falha por erro de console, erro de página,
+  request falho, overflow raiz ou controle sem nome.
+- Os seis baselines `toHaveScreenshot` de desktop/mobile foram revisados com fixtures estáveis. O
+  badge de ferramentas do próprio Next em desenvolvimento é excluído da comparação, sem mascarar
+  nenhum elemento da aplicação.
+- Axe WCAG 2 A/AA, contraste, reduced motion e abertura/fechamento do drawer por teclado passaram.
+  O gate encontrou e corrigiu quatro controles de decisão sem nome programático na Portaria e o
+  contraste limítrofe dos cabeçalhos de tabela.
+- Evidência fresca: 10 verificações administrativas passaram e 15 foram puladas intencionalmente
+  conforme o escopo de cada projeto da matriz.
+- Nenhuma Server Action foi executada, nenhum dado real foi lido e nenhum deploy, restart, migration
+  ou alteração no Discord foi realizado.
+
+### Evidência local do segundo corte administrativo autenticado — 2026-09-13
+
+- A matriz administrativa passou a cobrir Perfil, Central de Patrulhas e Efetivo, além das sete
+  superfícies anteriores. As fixtures sintéticas seguem os DTOs reais de `/v1/members/:discord_id`,
+  `/v1/patrols` e `/v1/members`; nenhum navegador acessa produção durante esses testes.
+- Perfil exercita identidade, atividade, qualificações e timeline. Patrulhas exercita operação ativa,
+  duração, call e fila FIFO. Efetivo exercita filtros, estados funcionais e vínculo de identidade.
+- As novas baselines desktop/mobile foram inspecionadas: reflow, contraste, hierarquia, rótulos e
+  navegação lateral permanecem íntegros, sem overflow horizontal.
+- A matriz completa terminou com 10 cenários aprovados e 15 skips intencionais. Axe WCAG A/AA,
+  escala equivalente a 125% e reduced motion também passaram.
+- Não houve Server Action, dado real, deploy, restart, migration ou alteração no Discord.
+
+### Evidência local do corte P2 — página pública importada da UXLAB — 2026-09-14
+
+- A página inicial pública de `private/UXLAB` foi portada seletivamente para `/`; os históricos Git
+  não possuem base comum, portanto não houve merge de branches nem importação do dashboard de
+  demonstração.
+- A composição visual mantém a referência UXLAB — navegação institucional, hero tático, indicadores,
+  pilares, requisitos, processo e canais oficiais — usando o brasão já aprovado do portal e os tokens
+  canônicos. `/dashboard` continua sendo a Central de Comando autenticada, sem alteração.
+- Os quatro indicadores vêm de `/v1/public/landing`, chamado somente pelo servidor Next com a
+  credencial interna. O contrato devolve exclusivamente agregados canônicos de horas, efetivo,
+  entradas recentes e formações; indisponibilidade produz travessões e estado degradado, nunca dados
+  inventados nem identidades pessoais.
+- A soma de horas usa segmentos válidos e ajustes canônicos com clamp por membro, sem executar toda a
+  análise administrativa a cada visita pública. A cobertura confirma o agregado ajustado e também a
+  ausência de `discord_id` e listas de membros no payload.
+- A matriz visual cobre a nova raiz em 320, 390, 768, 1024, 1440 e 1920 px, além de escala 125%, Axe
+  WCAG A/AA, erros de console/rede, controles nomeados e overflow. Baselines desktop/mobile foram
+  geradas e revisadas localmente. O orçamento medido da raiz ficou em LCP 504 ms, CLS 0, 146.326
+  bytes de JavaScript inicial e 468.190 bytes transferidos.
+- Evidência fresca: 181 testes Web, 44 testes da API do Centro de Comando, 28 E2E aprovados com 20
+  skips intencionais da matriz, lint, typecheck, build, Ruff, compileall, scanner de segredos e
+  `git diff --check`. Nenhum deploy, restart, migration ou alteração no Discord ocorreu.
 
 ## Sequência de commits prevista
 
@@ -234,9 +331,82 @@ P0 identidade OAuth comprovada
   etapas implementados e validados localmente em Chromium/Firefox, desktop/mobile.
 - [x] Segundo corte P1: revisão read-only, confirmação explícita e tela de envio separada, com
   endpoint candidato limitado à ficha própria e sem critérios internos de avaliação.
+- [x] Terceiro corte P1 local: CSP estrita ajustada pelos hashes exatos emitidos pelo `next/image`,
+  snowflakes preservados como strings na fronteira do navegador, autosave recuperável e falhas de
+  carregamento/ações públicas contidas na própria jornada com referência de suporte.
+- [x] Identidade visual visível atualizada para o escudo dourado fornecido, preservando o favicon
+  leve anterior e sem introduzir recurso remoto.
+- [x] Quarto corte P1 local: retorno à última resposta implementado com posse server-side,
+  `allow_back` do snapshot, token renovado, rascunho preservado, tempo original sem reinício,
+  bloqueio de questão expirada/ativa e reavaliação segura das condicionais ainda não iniciadas.
+- [x] A sessão OAuth agora conserva somente os IDs dos servidores operacionais relevantes e a
+  evidência de ingresso é calculada contra o servidor REC configurado, sem reutilizar por engano
+  o booleano do servidor principal.
+- [x] Orçamento público automatizado para LCP, CLS, JavaScript inicial, bytes, recursos e polling;
+  o skeleton passou a otimizar a mesma marca visual sem introduzir componente cliente.
+- [x] Segundo corte da matriz autenticada: Centro de Comando, Prontidão, Mudanças e Auditoria
+  adicionados às três superfícies administrativas já cobertas.
+- [x] Terceiro corte da matriz autenticada: Carreira, Qualificações e Treinamentos adicionados com
+  fixtures contratuais sintéticas, incluindo elegibilidade, matriz de cursos e agenda semanal.
+- [x] Quarto corte da matriz autenticada: Caixa de entrada e Disciplina adicionadas com pendências,
+  ocorrências e medidas sintéticas, preservando as decisões como Server Actions não executadas.
 
 ## Próxima ação exata
 
-Próximo: endurecer autosave/retomada, implementar navegação anterior conforme `allow_back` e
-concluir a revisão de segurança da posse guest. Smoke humano do fluxo público sem sessão continua
-obrigatório antes de marcar qualquer rollout como encerrado.
+Próximo: ampliar a matriz autenticada para os fluxos administrativos restantes que possuem páginas
+dedicadas (Oficialato e Central de solicitações), sempre com fixtures contratuais e sem executar
+Server Actions. Depois vêm a revisão independente de segurança e o smoke humano do fluxo público. A
+retomada em outro dispositivo permanece como decisão de produto pendente porque o modelo guest
+deliberadamente não oferece busca pública por protocolo. Nenhum rollout é autorizado por este plano;
+publicação continua condicionada à autorização explícita do proprietário.
+
+### Orçamento público de performance — 2026-09-13
+
+- O gate de produção local cobre `/login`, `/recrutamento` e `/access-denied` com limites de LCP,
+  CLS, JavaScript inicial, bytes codificados, quantidade de recursos e polling após estabilização.
+- O skeleton de recrutamento carregava o PNG bruto de aproximadamente 2,10 MB por CSS. A mesma
+  marca agora usa diretamente o otimizador interno de imagens do Next; a transferência observada da
+  rota caiu de aproximadamente 2,40 MB para cerca de 314 KB incluindo o documento HTML, sem trocar
+  o arquivo visual fornecido nem introduzir chunk cliente incompatível com a CSP.
+- Os limites, método, baseline e pré-condições para charts/3D estão em
+  `docs/SITE_PERFORMANCE_BUDGET.md`. O gate de laboratório não substitui p75 de campo após rollout.
+- Evidência fresca: 179 testes Web, typecheck, ESLint e build passaram; a matriz pública completa
+  fechou com 28 E2E aprovados e 20 skips intencionais por projeto.
+
+### Segundo corte administrativo autenticado — 2026-09-13
+
+- Centro de Comando, Prontidão, Mudanças e Auditoria agora usam fixtures contratuais sintéticas e
+  entram nos mesmos gates de desktop, tablet, mobile, ultrawide, escala 125%, reduced motion, axe,
+  nomes acessíveis, overflow, console e rede.
+- A revisão dos oito novos baselines encontrou uma colisão visual entre status e nome na composição
+  da Prontidão, além de alerta executivo sem espaçamento. O layout foi corrigido e os baselines foram
+  regenerados e revistos em desktop/mobile.
+- A matriz autenticada agora protege sete superfícies com 14 baselines revisados. A execução final
+  teve 10 verificações aprovadas e 15 skips intencionais de projeto; nenhum dado real ou ação
+  administrativa entrou no harness.
+
+### Terceiro corte administrativo autenticado — 2026-09-14
+
+- Carreira, Qualificações e Treinamentos agora possuem fixtures sintéticas alinhadas aos contratos
+  de `/v1/career`, `/v1/qualifications`, `/v1/course-system` e `/v1/trainings`. A matriz não usa
+  respostas genéricas nem acessa produção.
+- Carreira cobre efetivo, elegibilidade, objetivo de progressão e movimentação aprovada; a matriz de
+  qualificação cobre concessão e ausência de cursos; treinamentos cobre catálogo, agenda e pendência
+  administrativa. Nenhuma fixture permite escalonamento automático de instrutor.
+- Seis baselines adicionais, em desktop e mobile, foram regenerados e revistos. Não houve overflow,
+  perda de hierarquia, contraste insuficiente ou falha de navegação lateral nos três módulos.
+- A verificação dirigida de reflow passou após a criação dos contratos. Acessibilidade (axe WCAG A/AA),
+  escala equivalente a 125% e reduced motion também passaram, sem executar Server Action, mutation,
+  deploy, restart ou alteração no Discord.
+
+### Quarto corte administrativo autenticado — 2026-09-14
+
+- Caixa de entrada e Disciplina entraram na matriz por meio dos contratos de `/v1/inbox` e
+  `/v1/discipline`. As pendências incluem revisão de jornada e registro de portaria; a disciplina
+  inclui uma ocorrência aberta e uma medida ativa para exercitar tabelas e estados sem dado real.
+- Os formulários de decisão aparecem somente como interface: nenhum Server Action é chamado no
+  Playwright. Isso protege o gate de que testes de visualização jamais alterem cadastro, jornada,
+  ocorrência ou medida disciplinar.
+- Quatro baselines adicionais, em desktop e mobile, foram regenerados e revistos. Caixa de entrada
+  mantém a lista e o painel de decisão legíveis; Disciplina preserva tabela, métricas e estados sem
+  overflow horizontal.

@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  devIndicators: process.env.PLAYWRIGHT_ADMIN_TEST === "1" ? false : undefined,
   allowedDevOrigins: ["127.0.0.1"],
   async redirects() {
     return [

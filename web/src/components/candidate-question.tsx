@@ -1,33 +1,21 @@
 "use client";
 
 import clsx from "clsx";
-import { Check, Clock3, LockKeyhole, Save, ShieldAlert } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ArrowLeft, Check, Clock3, LockKeyhole, Save, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
   type CandidateQuestionPayload,
+  type CandidateQuestionState,
   recordRecruitmentIntegrity,
+  reopenPreviousRecruitmentQuestion,
   saveRecruitmentAnswer,
   startRecruitmentQuestion,
 } from "@/app/recrutamento/actions";
 
-export type ReadyQuestion = {
-  complete: boolean;
-  id?: number;
-  ordinal?: number;
-  total?: number;
-  status?: string;
-  security_level?: string;
-  time_seconds?: number;
-  question?: CandidateQuestionPayload["question"];
-  started_at?: number;
-  expires_at?: number | null;
-  draft?: unknown;
-  question_token?: string;
-  application_version?: number;
-};
+export type ReadyQuestion = CandidateQuestionState;
 
 function initialAnswer(payload: CandidateQuestionPayload | null): string | boolean | string[] {
   const value = payload?.draft;
@@ -67,9 +55,12 @@ export function CandidateQuestion({
   const [answer, setAnswer] = useState<string | boolean | string[]>(initialAnswer(initialPayload));
   const [remaining, setRemaining] = useState<number | null>(null);
   const [notice, setNotice] = useState<string>("");
+  const [saveState, setSaveState] = useState<"idle" | "dirty" | "saving" | "saved" | "error">("idle");
   const [advancing, setAdvancing] = useState(false);
   const [pending, startTransition] = useTransition();
   const savedRef = useRef<string>(JSON.stringify(initialAnswer(initialPayload)));
+  const latestAnswerRef = useRef<string | boolean | string[]>(initialAnswer(initialPayload));
+  const savingRef = useRef(false);
   const blurStarted = useRef<number | null>(null);
   const readyIdentityRef = useRef(readyIdentity(ready));
   const timeoutSubmissionRef = useRef<number | null>(null);
@@ -87,12 +78,56 @@ export function CandidateQuestion({
     const nextAnswer = initialAnswer(nextPayload);
     setPayload(nextPayload);
     setAnswer(nextAnswer);
+    latestAnswerRef.current = nextAnswer;
     savedRef.current = JSON.stringify(nextAnswer);
     timeoutSubmissionRef.current = null;
     setRemaining(null);
     setNotice("");
+    setSaveState("idle");
     setAdvancing(false);
   }, [ready]);
+
+  const updateAnswer = useCallback((nextAnswer: string | boolean | string[]) => {
+    latestAnswerRef.current = nextAnswer;
+    setAnswer(nextAnswer);
+    setNotice("");
+    setSaveState(JSON.stringify(nextAnswer) === savedRef.current ? "saved" : "dirty");
+  }, []);
+
+  const saveDraft = useCallback(async () => {
+    if (!payload || advancing || savingRef.current) return false;
+    const currentAnswer = latestAnswerRef.current;
+    const serialized = JSON.stringify(currentAnswer);
+    if (serialized === savedRef.current) return true;
+    savingRef.current = true;
+    setSaveState("saving");
+    setNotice("Salvando rascunho...");
+    try {
+      const result = await saveRecruitmentAnswer({
+        applicationId,
+        questionId: payload.question.id,
+        answer: currentAnswer,
+        questionToken: payload.question_token,
+        submit: false,
+      });
+      if (result.ok) {
+        savedRef.current = serialized;
+        const unchanged = JSON.stringify(latestAnswerRef.current) === serialized;
+        setSaveState(unchanged ? "saved" : "dirty");
+        setNotice(unchanged ? "Rascunho salvo com segurança." : "Nova alteração aguardando salvamento.");
+        return true;
+      }
+      setSaveState("error");
+      setNotice(result.error ?? "Não foi possível salvar o rascunho.");
+      return false;
+    } catch {
+      setSaveState("error");
+      setNotice("A comunicação foi interrompida antes de confirmar o salvamento.");
+      return false;
+    } finally {
+      savingRef.current = false;
+    }
+  }, [advancing, applicationId, payload]);
 
   useEffect(() => {
     if (!payload?.expires_at) return;
@@ -103,26 +138,23 @@ export function CandidateQuestion({
   }, [payload?.expires_at]);
 
   useEffect(() => {
-    if (!payload || pending || advancing) return;
+    if (!payload || pending || advancing || saveState !== "dirty") return;
     const serialized = JSON.stringify(answer);
     if (serialized === savedRef.current) return;
-    const timer = window.setTimeout(async () => {
-      const result = await saveRecruitmentAnswer({
-        applicationId,
-        questionId: payload.question.id,
-        answer,
-        questionToken: payload.question_token,
-        submit: false,
-      });
-      if (result.ok) {
-        savedRef.current = serialized;
-        setNotice("Rascunho salvo com segurança.");
-      } else {
-        setNotice(result.error ?? "Rascunho pendente.");
-      }
-    }, 3_000);
+    const timer = window.setTimeout(() => void saveDraft(), 3_000);
     return () => window.clearTimeout(timer);
-  }, [answer, applicationId, payload, pending, advancing]);
+  }, [answer, payload, pending, advancing, saveDraft, saveState]);
+
+  useEffect(() => {
+    const hasUnsavedChanges = ["dirty", "saving", "error"].includes(saveState);
+    if (!hasUnsavedChanges) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [saveState]);
 
   useEffect(() => {
     if (!payload) return;
@@ -134,10 +166,14 @@ export function CandidateQuestion({
         durationMs,
       });
     };
-    const onVisibility = () => record(document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE");
+    const onVisibility = () => {
+      record(document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE");
+      if (document.hidden) void saveDraft();
+    };
     const onBlur = () => {
       blurStarted.current = Date.now();
       record("WINDOW_BLURRED");
+      void saveDraft();
     };
     const onFocus = () => {
       record("WINDOW_FOCUSED", blurStarted.current ? Date.now() - blurStarted.current : undefined);
@@ -151,7 +187,7 @@ export function CandidateQuestion({
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
     };
-  }, [applicationId, payload]);
+  }, [applicationId, payload, saveDraft]);
 
   useEffect(() => {
     if (!payload || !clipboardRestricted) return;
@@ -195,6 +231,10 @@ export function CandidateQuestion({
           timeoutSubmissionRef.current = null;
           setNotice(result.error ?? "Não foi possível finalizar a questão.");
         }
+      }).catch(() => {
+        timeoutSubmissionRef.current = null;
+        setSaveState("error");
+        setNotice("A comunicação foi interrompida antes de finalizar a questão.");
       });
     }, 5_200);
     return () => window.clearTimeout(timer);
@@ -205,6 +245,36 @@ export function CandidateQuestion({
     () => Math.round(((ready.ordinal ?? ready.total ?? 1) / (ready.total ?? 1)) * 100),
     [ready.ordinal, ready.total],
   );
+
+  const returnToPreviousQuestion = () => startTransition(async () => {
+    setNotice("Reabrindo a questão anterior...");
+    try {
+      const result = await reopenPreviousRecruitmentQuestion(applicationId);
+      if (!result.ok) {
+        setNotice(result.error);
+        return;
+      }
+      setNotice("Questão anterior reaberta com a resposta preservada.");
+      router.refresh();
+    } catch {
+      setNotice("A comunicação foi interrompida antes de reabrir a questão anterior.");
+    }
+  });
+
+  const backControl = ready.has_previous ? (
+    <div className="candidate-back-control">
+      <button
+        className="button button-secondary"
+        disabled={pending || !ready.can_go_back}
+        onClick={returnToPreviousQuestion}
+        title={ready.back_reason ?? undefined}
+        type="button"
+      >
+        <ArrowLeft size={15} aria-hidden="true" /> Voltar à questão anterior
+      </button>
+      {!ready.can_go_back && ready.back_reason && <small>{ready.back_reason}</small>}
+    </div>
+  ) : null;
 
   const blocked = (event: React.SyntheticEvent, type: string) => {
     if (!payload || !clipboardRestricted) return;
@@ -226,6 +296,7 @@ export function CandidateQuestion({
         <Link className="button button-primary" href="/recrutamento/revisao">
           Revisar candidatura
         </Link>
+        {backControl}
         {notice && <p className="candidate-notice" role="status">{notice}</p>}
       </section>
     );
@@ -235,7 +306,7 @@ export function CandidateQuestion({
     return (
       <section className="candidate-card question-ready">
         <LockKeyhole size={30} aria-hidden="true" />
-        <span className="eyebrow">QUESTÃO {String(ready.ordinal).padStart(2, "0")} DE {ready.total}</span>
+        <span className="eyebrow">QUESTÃO {String(ready.ordinal).padStart(2, "0")} DE {ready.total} • {progress}%</span>
         <h2>Questão pronta</h2>
         <p>O enunciado será liberado somente após o início. O cronômetro é controlado pelo servidor e não reinicia ao atualizar a página.</p>
         <div className="ready-time"><Clock3 size={18} /><strong>{Math.ceil((ready.time_seconds ?? 0) / 60)} min</strong><span>tempo estimado</span></div>
@@ -254,6 +325,7 @@ export function CandidateQuestion({
         >
           Iniciar questão
         </button>
+        {backControl}
         {notice && <p className="candidate-notice" role="status">{notice}</p>}
       </section>
     );
@@ -262,7 +334,7 @@ export function CandidateQuestion({
   const question = payload.question;
   const expired = remaining === 0;
   const common = {
-    disabled: pending || expired || advancing,
+    disabled: pending || expired || advancing || saveState === "saving",
     onPaste: (event: React.ClipboardEvent) => blocked(event, "PASTE_BLOCKED"),
     onDrop: (event: React.DragEvent) => blocked(event, "DROP_BLOCKED"),
     onContextMenu: (event: React.MouseEvent) => {
@@ -276,7 +348,7 @@ export function CandidateQuestion({
     <section className={clsx("candidate-card", "question-active", question.security_level === "STRICT" && "strict-question")}>
       <header className="question-command-strip">
         <div><span>PROTOCOLO</span><strong>{protocol}</strong></div>
-        <div><span>PROGRESSO</span><strong>{ready.ordinal} / {ready.total}</strong></div>
+        <div><span>PROGRESSO</span><strong>{ready.ordinal} / {ready.total} • {progress}%</strong></div>
         <div className={clsx("timer-readout", remaining !== null && remaining <= 30 && "danger")}>
           <span>TEMPO RESTANTE</span>
           <strong>{remaining === null ? "—" : `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`}</strong>
@@ -299,7 +371,7 @@ export function CandidateQuestion({
             <div className="candidate-options candidate-options-single">
               {[["true", "Sim"], ["false", "Não"]].map(([value, label], index) => (
                 <label className={clsx(answer === (value === "true") && "selected")} key={value}>
-                  <input checked={answer === (value === "true")} name={`question-${question.id}`} onChange={() => setAnswer(value === "true")} type="radio" value={value} />
+                  <input checked={answer === (value === "true")} name={`question-${question.id}`} onChange={() => updateAnswer(value === "true")} type="radio" value={value} />
                   <span className="candidate-option-index">{String.fromCharCode(65 + index)}</span><span>{label}</span>
                 </label>
               ))}
@@ -311,7 +383,7 @@ export function CandidateQuestion({
             <div className="candidate-options candidate-options-single">
               {question.options.map((option, index) => (
                 <label className={clsx(answer === option && "selected")} key={option}>
-                  <input checked={answer === option} name={`question-${question.id}`} onChange={() => setAnswer(option)} type="radio" value={option} />
+                  <input checked={answer === option} name={`question-${question.id}`} onChange={() => updateAnswer(option)} type="radio" value={option} />
                   <span className="candidate-option-index">{String.fromCharCode(65 + index)}</span><span>{option}</span>
                 </label>
               ))}
@@ -320,22 +392,22 @@ export function CandidateQuestion({
         ) : question.type === "MULTI_SELECT" ? (
           <fieldset className="candidate-answer candidate-choice-field" disabled={common.disabled}>
             <legend>SUA RESPOSTA</legend>
-            <div className="candidate-options">{question.options.map((option, index) => <label className={clsx(Array.isArray(answer) && answer.includes(option) && "selected")} key={option}><input checked={Array.isArray(answer) && answer.includes(option)} type="checkbox" onChange={(event) => setAnswer((current) => {
-              const list = Array.isArray(current) ? current : [];
-              return event.target.checked ? [...list, option] : list.filter((item) => item !== option);
-            })} /><span className="candidate-option-index">{String.fromCharCode(65 + index)}</span><span>{option}</span></label>)}</div>
+            <div className="candidate-options">{question.options.map((option, index) => <label className={clsx(Array.isArray(answer) && answer.includes(option) && "selected")} key={option}><input checked={Array.isArray(answer) && answer.includes(option)} type="checkbox" onChange={(event) => {
+              const list = Array.isArray(latestAnswerRef.current) ? latestAnswerRef.current : [];
+              updateAnswer(event.target.checked ? [...list, option] : list.filter((item) => item !== option));
+            }} /><span className="candidate-option-index">{String.fromCharCode(65 + index)}</span><span>{option}</span></label>)}</div>
           </fieldset>
         ) : (
           <label className="candidate-answer">
             <span>SUA RESPOSTA</span>
             {question.type === "NUMBER" ? (
-              <input {...common} inputMode="numeric" type="number" value={String(answer)} onChange={(event) => setAnswer(event.target.value)} />
+              <input {...common} inputMode="numeric" type="number" value={String(answer)} onChange={(event) => updateAnswer(event.target.value)} />
             ) : question.type === "DATE" ? (
-              <input {...common} type="date" value={String(answer)} onChange={(event) => setAnswer(event.target.value)} />
+              <input {...common} type="date" value={String(answer)} onChange={(event) => updateAnswer(event.target.value)} />
             ) : question.type === "SHORT_TEXT" ? (
-              <input {...common} maxLength={question.max_length ?? undefined} type="text" value={String(answer)} onChange={(event) => setAnswer(event.target.value)} />
+              <input {...common} maxLength={question.max_length ?? undefined} type="text" value={String(answer)} onChange={(event) => updateAnswer(event.target.value)} />
             ) : (
-              <textarea {...common} maxLength={question.max_length ?? undefined} rows={9} value={String(answer)} onChange={(event) => setAnswer(event.target.value)} />
+              <textarea {...common} maxLength={question.max_length ?? undefined} rows={9} value={String(answer)} onChange={(event) => updateAnswer(event.target.value)} />
             )}
           </label>
         )}
@@ -346,22 +418,33 @@ export function CandidateQuestion({
           {question.clipboard_adapted && <span><ShieldAlert size={13} /> Clipboard adaptado por acessibilidade</span>}
         </div>
         <footer className="question-actions">
-          <span role="status"><Save size={13} /> {notice || "Autosave a cada 3 segundos"}</span>
-          <button aria-busy={pending || advancing} className="button button-primary" disabled={pending || expired || advancing} onClick={() => startTransition(async () => {
-            const result = await saveRecruitmentAnswer({
-              applicationId,
-              questionId: question.id,
-              answer,
-              questionToken: payload.question_token,
-              submit: true,
-            });
-            if (result.ok) {
-              setAdvancing(true);
-              setNotice("Resposta confirmada. Preparando a próxima questão...");
-              router.refresh();
-            }
-            else {
+          <span role="status"><Save size={13} /> {notice || (saveState === "dirty" ? "Alteração aguardando autosave" : "Autosave a cada 3 segundos")}</span>
+          {backControl}
+          {saveState === "error" && <button className="button button-secondary compact" onClick={() => void saveDraft()} type="button">Tentar salvar novamente</button>}
+          <button aria-busy={pending || advancing} className="button button-primary" disabled={pending || expired || advancing || saveState === "saving"} onClick={() => startTransition(async () => {
+            setSaveState("saving");
+            setNotice("Confirmando resposta...");
+            try {
+              const result = await saveRecruitmentAnswer({
+                applicationId,
+                questionId: question.id,
+                answer: latestAnswerRef.current,
+                questionToken: payload.question_token,
+                submit: true,
+              });
+              if (result.ok) {
+                savedRef.current = JSON.stringify(latestAnswerRef.current);
+                setSaveState("saved");
+                setAdvancing(true);
+                setNotice("Resposta confirmada. Preparando a próxima questão...");
+                router.refresh();
+                return;
+              }
+              setSaveState("error");
               setNotice(result.error ?? "Não foi possível confirmar.");
+            } catch {
+              setSaveState("error");
+              setNotice("A comunicação foi interrompida antes de confirmar a resposta.");
             }
           })} type="button">{pending || advancing ? "Salvando..." : "Salvar e próxima questão"}</button>
         </footer>

@@ -5,9 +5,9 @@ export type IdentityReference = {
 };
 
 export type AccessContext = {
-  guild_id: number;
+  guild_id: string;
   member: {
-    discord_id: number;
+    discord_id: string;
     mta_nick: string;
     character_id: string | null;
     status: string;
@@ -59,6 +59,11 @@ function nullableInteger(value: unknown): number | null {
   if (value == null || value === "") return null;
   const parsed = integer(value, Number.NaN);
   return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+function decimalId(value: unknown): string {
+  const normalized = String(value ?? "").trim();
+  return /^\d{1,22}$/.test(normalized) ? normalized : "0";
 }
 
 function booleanValue(value: unknown, fallback: boolean): boolean {
@@ -131,9 +136,9 @@ export function normalizeAccessContext(value: unknown): AccessContext {
   );
 
   return {
-    guild_id: integer(root.guild_id ?? root.guildId),
+    guild_id: decimalId(root.guild_id ?? root.guildId),
     member: {
-      discord_id: integer(member.discord_id ?? member.discordId),
+      discord_id: decimalId(member.discord_id ?? member.discordId),
       mta_nick: text(member.mta_nick ?? member.mtaNick, "Membro"),
       character_id: nullableText(member.character_id ?? member.characterId),
       status: text(member.status, "UNKNOWN"),
@@ -240,7 +245,7 @@ export function canAccessPath(context: AccessContext, pathname: string): boolean
 
   const memberMatch = path.match(/^\/members\/(\d+)$/);
   if (memberMatch) {
-    return Number(memberMatch[1]) === context.member.discord_id || can(context, "dossier.view");
+    return memberMatch[1] === context.member.discord_id || can(context, "dossier.view");
   }
   if (/^\/recruitment\/\d+$/.test(path)) return can(context, "recruitment.read");
   if (/^\/officer-candidacies\/\d+$/.test(path)) return can(context, "officer.review");

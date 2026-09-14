@@ -1,41 +1,18 @@
-import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
+import { DataTable, MetricStrip, PageHeader, RegistryResourceSetting, SectionHeader, Status, type RegistryResource } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
 import { dateTime, label } from "@/lib/format";
 
 import { updateTicketConfiguration } from "../actions";
 
 type Row = Record<string, unknown>;
-type Resource = { resource_id: number; name: string };
 type TicketOperationsData = {
   counts: Record<string, number>;
   tickets: Row[];
   rooms: Row[];
   configuration: Record<string, unknown>;
-  resources: { roles: Resource[]; channels: Resource[]; categories: Resource[] };
+  resources: { roles: RegistryResource[]; channels: RegistryResource[]; categories: RegistryResource[] };
   validation: { ready: boolean; hierarchy_valid: boolean; blockers: string[] };
 };
-
-function ResourceSetting({
-  title,
-  settingKey,
-  current,
-  resources,
-}: {
-  title: string;
-  settingKey: string;
-  current: unknown;
-  resources: Resource[];
-}) {
-  return <form action={updateTicketConfiguration} className="setting-row">
-    <div><strong>{title}</strong><span>Recurso validado pelo registry Discord</span></div>
-    <input name="key" type="hidden" value={settingKey} />
-    <select defaultValue={String(current ?? "")} name="value" required>
-      <option disabled value="">Selecione por ID</option>
-      {resources.map((resource) => <option key={resource.resource_id} value={resource.resource_id}>{resource.name}</option>)}
-    </select>
-    <button className="button button-secondary compact" type="submit">Vincular</button>
-  </form>;
-}
 
 export default async function TicketOperationsPage() {
   const data = await commandCenterFetch<TicketOperationsData>("/v1/tickets/operations");
@@ -67,11 +44,11 @@ export default async function TicketOperationsPage() {
 
     <section className="command-section settings-section"><SectionHeader index="02" title="Configuração Discord" meta="Preview e validação antes de qualquer alteração estrutural" />
       <div className="settings-grid">
-        <ResourceSetting title="Categoria de tickets ativos" settingKey="ticket_active_category_id" current={config.ticket_active_category_id} resources={data.resources.categories} />
-        <ResourceSetting title="Categoria de tickets arquivados" settingKey="ticket_archive_category_id" current={config.ticket_archive_category_id} resources={data.resources.categories} />
-        <ResourceSetting title="Cargo responsável" settingKey="ticket_responsible_role_id" current={config.ticket_responsible_role_id} resources={data.resources.roles} />
-        <ResourceSetting title="Canal privado de transcrições" settingKey="ticket_transcript_channel_id" current={config.ticket_transcript_channel_id} resources={data.resources.channels} />
-        <form action={updateTicketConfiguration} className="setting-row"><div><strong>Intervalo entre avisos</strong><span>30–3600 segundos</span></div><input name="key" type="hidden" value="ticket_requester_notify_cooldown_seconds" /><input defaultValue={String(config.ticket_requester_notify_cooldown_seconds ?? 60)} max={3600} min={30} name="value" type="number" /><button className="button button-secondary compact" type="submit">Salvar</button></form>
+        <RegistryResourceSetting action={updateTicketConfiguration} title="Categoria de tickets ativos" detail="Recurso validado pelo registry Discord" settingKey="ticket_active_category_id" current={config.ticket_active_category_id} resources={data.resources.categories} />
+        <RegistryResourceSetting action={updateTicketConfiguration} title="Categoria de tickets arquivados" detail="Recurso validado pelo registry Discord" settingKey="ticket_archive_category_id" current={config.ticket_archive_category_id} resources={data.resources.categories} />
+        <RegistryResourceSetting action={updateTicketConfiguration} title="Cargo responsável" detail="Recurso validado pelo registry Discord" settingKey="ticket_responsible_role_id" current={config.ticket_responsible_role_id} resources={data.resources.roles} />
+        <RegistryResourceSetting action={updateTicketConfiguration} title="Canal privado de transcrições" detail="Recurso validado pelo registry Discord" settingKey="ticket_transcript_channel_id" current={config.ticket_transcript_channel_id} resources={data.resources.channels} />
+        <form action={updateTicketConfiguration} className="setting-row"><label htmlFor="setting-ticket-notify-cooldown"><strong>Intervalo entre avisos</strong><span>30–3600 segundos</span></label><input name="key" type="hidden" value="ticket_requester_notify_cooldown_seconds" /><input id="setting-ticket-notify-cooldown" defaultValue={String(config.ticket_requester_notify_cooldown_seconds ?? 60)} max={3600} min={30} name="value" type="number" /><button className="button button-secondary compact" type="submit">Salvar</button></form>
       </div>
       {data.validation.blockers.length ? <div className="notice danger"><strong>Bloqueadores</strong><span>{data.validation.blockers.join(" • ")}</span></div> : null}
     </section>

@@ -14,7 +14,7 @@ export default async function ReadinessPage() {
     <MetricStrip items={Object.entries(counts).map(([key, value]) => ({ label: label(key), value }))} />
     <section className="command-section">
       <SectionHeader index="01" title="Leitura executiva" meta={`${alertCount} situação(ões) que exigem atenção`} />
-      {alertCount ? <p role="status">Há membros afastados, indisponíveis ou suspensos. Consulte as faixas abaixo antes de distribuir novas patrulhas.</p> : <EmptyState title="Prontidão estável" detail="Nenhuma situação crítica foi encontrada na leitura atual." />}
+      {alertCount ? <p className="readiness-alert" role="status">Há membros afastados, indisponíveis ou suspensos. Consulte as faixas abaixo antes de distribuir novas patrulhas.</p> : <EmptyState title="Prontidão estável" detail="Nenhuma situação crítica foi encontrada na leitura atual." />}
     </section>
     <section className="command-section">
       <SectionHeader index="02" title="Efetivo operacional" meta={`${data.members.length} registros`} />
@@ -32,7 +32,7 @@ export default async function ReadinessPage() {
       <div className="dashboard-grid">
         {Object.entries(details).map(([status, rows]) => <article className="command-section" key={status}>
           <SectionHeader index="•" title={label(status)} meta={`${rows.length} membro(s)`} />
-          {rows.length ? <ul className="briefing-lines" aria-label={`Membros em ${label(status)}`}>{rows.slice(0, 12).map((row) => <li key={String(row.discord_id)}><Status value={status} /><strong>{String(row.mta_nick ?? row.discord_id)}</strong></li>)}</ul> : <EmptyState title="Nenhum membro" detail="Esta faixa está vazia agora." />}
+          {rows.length ? <ul className="briefing-lines readiness-members" aria-label={`Membros em ${label(status)}`}>{rows.slice(0, 12).map((row) => <li key={String(row.discord_id)}><Status value={status} /><strong>{String(row.mta_nick ?? row.discord_id)}</strong></li>)}</ul> : <EmptyState title="Nenhum membro" detail="Esta faixa está vazia agora." />}
         </article>)}
       </div>
     </section>

@@ -28,10 +28,6 @@ export const metadata: Metadata = {
     template: "%s | CHOQUE - BGR",
   },
   description: "Portal oficial de recrutamento, formação e gestão operacional da CHOQUE - BGR.",
-  icons: {
-    icon: "/choque-emblem.png",
-    apple: "/choque-emblem.png",
-  },
   openGraph: {
     type: "website",
     locale: "pt_BR",

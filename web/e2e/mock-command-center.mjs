@@ -106,6 +106,68 @@ const rosterMembers = [
     rank_sync_status: "PENDING",
   },
 ];
+const courseCatalog = [
+  {
+    id: 501,
+    internal_code: "ABORD",
+    name: "Abordagem",
+    category_name: "Operacional",
+    active: true,
+    duration_minute: 60,
+    capacity: 20,
+    presence_min_percent: 80,
+    minimum_rank_level: 10,
+    minimum_valid_hours_ms: 7_200_000,
+    minimum_tenure_days: 7,
+    prerequisite_course_name: null,
+    enrollment_status: "ELIGIBLE",
+  },
+  {
+    id: 502,
+    internal_code: "CQ",
+    name: "Códigos Q",
+    category_name: "Comunicação",
+    active: true,
+    duration_minute: 45,
+    capacity: 20,
+    presence_min_percent: 80,
+    minimum_rank_level: 10,
+    minimum_valid_hours_ms: 3_600_000,
+    minimum_tenure_days: 3,
+    prerequisite_course_name: null,
+    enrollment_status: "PENDING",
+  },
+];
+const courseSystemFixture = {
+  categories: [{ id: 91, code: "operacional", name: "Operacional" }],
+  courses: courseCatalog,
+  instructors: [{
+    id: 701,
+    discord_id: "222222222222222222",
+    display_name: "OPERADOR E2E",
+    reserve_mode: false,
+    active: true,
+  }],
+  schedule: [{ id: 801, course_id: 501, weekday: 2, start_minute: 1_140, duration_minute: 60 }],
+  dashboard: {
+    pending_count: 1,
+    classes: [{
+      id: 901,
+      course_name: "Abordagem",
+      scheduled_at: now + 86_400_000,
+      primary_instructor_name: "OPERADOR E2E",
+      status: "SCHEDULED",
+    }],
+  },
+  booster: null,
+  promotion_rules: [{
+    id: 1001,
+    name: "Formação operacional",
+    required_course_name: "Abordagem",
+    applies_to: "ALL",
+    effective_from: now - 2_592_000_000,
+  }],
+};
 
 const server = http.createServer(async (request, response) => {
   try {
@@ -392,6 +454,68 @@ const server = http.createServer(async (request, response) => {
             created_at: now - 604_800_000,
           }],
         },
+      });
+      return;
+    }
+
+    if (path === "/v1/career" && request.method === "GET") {
+      respond(response, 200, {
+        generated_at: now,
+        members: rosterMembers.map((member, index) => ({
+          ...member,
+          rank_since: now - (index + 1) * 2_592_000_000,
+          active_warnings: index === 2 ? 1 : 0,
+          progression_next_rank_name: index === 0 ? null : index === 1 ? "Subtenente" : "3º Sargento",
+          progression_target_ms: index === 1 ? 36_000_000 : 28_800_000,
+          merit_count: index + 1,
+          positive_merit_weight: index + 2,
+          negative_merit_weight: index === 2 ? 1 : 0,
+        })),
+        movements: [{
+          created_at: now - 604_800_000,
+          discord_id: "700000000000000001",
+          mta_nick: "MILITAR ALFA",
+          action_type: "PROMOTION_APPROVED",
+          from_rank_name: "Cabo",
+          to_rank_name: "1º Sargento",
+          reason: "Determinação do Comando",
+        }],
+        officer_applications: { SUBMITTED: 1, IN_REVIEW: 1, INTERVIEW_REQUIRED: 0 },
+      });
+      return;
+    }
+
+    if (path === "/v1/qualifications" && request.method === "GET") {
+      respond(response, 200, {
+        courses: courseCatalog.map(({ id, internal_code, name }) => ({ id, internal_code, name })),
+        members: rosterMembers.map((member, index) => ({
+          member: {
+            discord_id: member.discord_id,
+            mta_nick: member.mta_nick,
+            rank_name: member.rank_name,
+          },
+          courses: { ABORD: index !== 2, CQ: index === 0 },
+        })),
+      });
+      return;
+    }
+
+    if (path === "/v1/course-system" && request.method === "GET") {
+      respond(response, 200, courseSystemFixture);
+      return;
+    }
+
+    if (path === "/v1/trainings" && request.method === "GET") {
+      respond(response, 200, {
+        catalog: courseCatalog,
+        active: [{
+          id: 1101,
+          name: "Abordagem",
+          scheduled_at: now + 86_400_000,
+          status: "SCHEDULED",
+          capacity: 20,
+        }],
+        history: [{ id: 1201, name: "Códigos Q", completed_at: now - 604_800_000 }],
       });
       return;
     }

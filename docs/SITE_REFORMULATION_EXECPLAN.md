@@ -323,15 +323,17 @@ P0 identidade OAuth comprovada
   o skeleton passou a otimizar a mesma marca visual sem introduzir componente cliente.
 - [x] Segundo corte da matriz autenticada: Centro de Comando, Prontidão, Mudanças e Auditoria
   adicionados às três superfícies administrativas já cobertas.
+- [x] Terceiro corte da matriz autenticada: Carreira, Qualificações e Treinamentos adicionados com
+  fixtures contratuais sintéticas, incluindo elegibilidade, matriz de cursos e agenda semanal.
 
 ## Próxima ação exata
 
-Próximo: ampliar progressivamente a matriz autenticada para os módulos de carreira e formação, com
-fixtures sintéticas por contrato em vez de respostas genéricas. Depois vêm a revisão independente de
-segurança e o smoke humano do fluxo público. A retomada em outro dispositivo permanece como decisão
-de produto pendente porque o modelo guest deliberadamente não oferece busca pública por protocolo.
-Nenhum rollout é autorizado por este plano; publicação continua condicionada à autorização explícita
-do proprietário.
+Próximo: ampliar a matriz autenticada para as superfícies administrativas especializadas restantes
+(Caixa de entrada, Portaria Digital, Atendimentos e Disciplina), sempre com fixtures contratuais e
+sem executar Server Actions. Depois vêm a revisão independente de segurança e o smoke humano do
+fluxo público. A retomada em outro dispositivo permanece como decisão de produto pendente porque o
+modelo guest deliberadamente não oferece busca pública por protocolo. Nenhum rollout é autorizado
+por este plano; publicação continua condicionada à autorização explícita do proprietário.
 
 ### Orçamento público de performance — 2026-09-13
 
@@ -357,3 +359,17 @@ do proprietário.
 - A matriz autenticada agora protege sete superfícies com 14 baselines revisados. A execução final
   teve 10 verificações aprovadas e 15 skips intencionais de projeto; nenhum dado real ou ação
   administrativa entrou no harness.
+
+### Terceiro corte administrativo autenticado — 2026-09-14
+
+- Carreira, Qualificações e Treinamentos agora possuem fixtures sintéticas alinhadas aos contratos
+  de `/v1/career`, `/v1/qualifications`, `/v1/course-system` e `/v1/trainings`. A matriz não usa
+  respostas genéricas nem acessa produção.
+- Carreira cobre efetivo, elegibilidade, objetivo de progressão e movimentação aprovada; a matriz de
+  qualificação cobre concessão e ausência de cursos; treinamentos cobre catálogo, agenda e pendência
+  administrativa. Nenhuma fixture permite escalonamento automático de instrutor.
+- Seis baselines adicionais, em desktop e mobile, foram regenerados e revistos. Não houve overflow,
+  perda de hierarquia, contraste insuficiente ou falha de navegação lateral nos três módulos.
+- A verificação dirigida de reflow passou após a criação dos contratos. Acessibilidade (axe WCAG A/AA),
+  escala equivalente a 125% e reduced motion também passaram, sem executar Server Action, mutation,
+  deploy, restart ou alteração no Discord.

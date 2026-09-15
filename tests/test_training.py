@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
+import discord
 import pytest
 
 import cogs.training_commands as training_commands
 from choque.config import Branding
 from choque.course_system import CourseManagementService
-from choque.errors import ConflictError
+from choque.errors import ConflictError, ValidationError
 from cogs.training_commands import (
     CourseInstructorAdminView,
     CourseInstructorCentralView,
@@ -175,7 +177,9 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
         dispatch_course_notifications=AsyncMock(),
         _week_window=TrainingCommands._week_window,
     )
-    monkeypatch.setattr(training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
+    )
 
     await TrainingCommands._refresh_course_schedule_for_guild(cog, guild)
 
@@ -183,9 +187,7 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     cog.publish_instructor_course_panel.assert_awaited_once_with(
         guild, instructor_channel, update_existing=False
     )
-    cog.reconcile_course_class_messages.assert_awaited_once_with(
-        guild, update_existing=False
-    )
+    cog.reconcile_course_class_messages.assert_awaited_once_with(guild, update_existing=False)
     course_system.retire_pending_staff_invitations.assert_awaited_once_with(123)
 
 
@@ -200,7 +202,9 @@ async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
     cog = SimpleNamespace(
         bot=SimpleNamespace(user=SimpleNamespace(id=900)),
         services=SimpleNamespace(
-            database=SimpleNamespace(fetchone=AsyncMock(return_value={"instructor_status": "SYNCED"})),
+            database=SimpleNamespace(
+                fetchone=AsyncMock(return_value={"instructor_status": "SYNCED"})
+            ),
             course_system=course_system,
         ),
         sync_role_based_staff=AsyncMock(),
@@ -217,7 +221,9 @@ async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
         dispatch_course_notifications=AsyncMock(),
         _week_window=TrainingCommands._week_window,
     )
-    monkeypatch.setattr(training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
+    )
 
     await TrainingCommands._refresh_course_schedule_for_guild(cog, guild)
 
@@ -416,7 +422,7 @@ async def test_course_claim_uses_atomic_service_and_refreshes_surfaces(monkeypat
     course_system = SimpleNamespace(
         claim_class_staff_role=AsyncMock(return_value={"status": "CLAIMED"})
     )
-    cog = SimpleNamespace(refresh_course_surfaces=AsyncMock())
+    cog = SimpleNamespace(schedule_course_surface_refresh=Mock())
     bot = SimpleNamespace(
         services=SimpleNamespace(course_system=course_system),
         get_cog=lambda _name: cog,
@@ -439,10 +445,42 @@ async def test_course_claim_uses_atomic_service_and_refreshes_surfaces(monkeypat
     course_system.claim_class_staff_role.assert_awaited_once_with(
         123, 71, 321, 321, role="AUXILIARY"
     )
-    cog.refresh_course_surfaces.assert_awaited_once_with(guild)
+    cog.schedule_course_surface_refresh.assert_called_once_with(guild, class_id=71)
     response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
     assert "auxiliar" in followup.send.await_args.args[0]
     assert followup.send.await_args.kwargs["ephemeral"] is True
+
+
+@pytest.mark.asyncio
+async def test_course_enrollment_confirms_before_scheduling_any_discord_refresh(monkeypatch):
+    events: list[str] = []
+    guild = SimpleNamespace(id=123)
+    member = SimpleNamespace(id=321, guild=guild, roles=[])
+    service = SimpleNamespace(enroll_in_class=AsyncMock(return_value={"status": "ENROLLED"}))
+    cog = SimpleNamespace(
+        schedule_course_surface_refresh=Mock(
+            side_effect=lambda *_args, **_kwargs: events.append("refresh_scheduled")
+        )
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=service),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(training_commands, "require_member", AsyncMock(return_value=member))
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(
+            send=AsyncMock(side_effect=lambda *_args, **_kwargs: events.append("confirmed"))
+        ),
+    )
+
+    await training_commands.CourseClassEnrollmentView(801).children[0].callback(interaction)
+
+    assert events == ["confirmed", "refresh_scheduled"]
+    service.enroll_in_class.assert_awaited_once()
+    cog.schedule_course_surface_refresh.assert_called_once_with(guild, class_id=801)
 
 
 @pytest.mark.asyncio
@@ -451,6 +489,40 @@ async def test_individual_course_buttons_validate_only_after_acknowledgement(mon
 
     assert isinstance(view, training_commands.ErrorView)
     assert not isinstance(view, training_commands.MemberView)
+
+
+@pytest.mark.asyncio
+async def test_start_course_does_not_commit_when_voice_channel_is_missing(monkeypatch):
+    service = SimpleNamespace(start_class=AsyncMock())
+    bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"voice_channel_id": None})),
+            course_system=service,
+        ),
+        get_cog=lambda _name: None,
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=321)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    view = training_commands.CourseClassActionsView(
+        801,
+        class_row=_class_management_row(status="SCHEDULED"),
+        actor_discord_id=321,
+        is_admin=False,
+    )
+
+    with pytest.raises(ValidationError, match="call"):
+        await view._action_items["course.class.start"].callback(interaction)
+
+    service.start_class.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -469,6 +541,11 @@ async def test_individual_course_buttons_validate_only_after_acknowledgement(mon
 async def test_every_direct_course_action_acknowledges_before_permission_and_work(
     monkeypatch, action_id
 ):
+    class FakeVoiceChannel:
+        members = []
+
+    channel = FakeVoiceChannel()
+    monkeypatch.setattr(training_commands.discord, "VoiceChannel", FakeVoiceChannel)
     events: list[str] = []
     response_state = {"done": False}
 
@@ -511,13 +588,15 @@ async def test_every_direct_course_action_acknowledges_before_permission_and_wor
             {"id": 31},
         ]
         if action_id == "course.class.confirm_presence"
-        else [{"voice_channel_id": None}]
+        else [{"voice_channel_id": 55 if action_id == "course.class.start" else None}]
     )
     database = SimpleNamespace(fetchone=AsyncMock(side_effect=database_rows))
     cog = SimpleNamespace(
         lock_course_call=AsyncMock(),
         unlock_course_call=AsyncMock(),
-        refresh_course_surfaces=AsyncMock(),
+        schedule_course_surface_refresh=Mock(
+            side_effect=lambda *_args, **_kwargs: events.append("refresh_scheduled")
+        ),
     )
     bot = SimpleNamespace(
         config=SimpleNamespace(branding=Branding()),
@@ -527,7 +606,7 @@ async def test_every_direct_course_action_acknowledges_before_permission_and_wor
     monkeypatch.setattr(training_commands, "require_course_operator", require_operator)
     monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
     interaction = SimpleNamespace(
-        guild=SimpleNamespace(id=123, get_channel=lambda _channel_id: None),
+        guild=SimpleNamespace(id=123, get_channel=lambda _channel_id: channel),
         response=SimpleNamespace(
             defer=AsyncMock(side_effect=defer),
             send_message=AsyncMock(),
@@ -544,8 +623,140 @@ async def test_every_direct_course_action_acknowledges_before_permission_and_wor
     await view._action_items[action_id].callback(interaction)
 
     assert events[0:2] == ["defer", "permission"]
-    assert events[-1] == "followup"
+    if action_id in {
+        "course.class.start",
+        "course.class.finish",
+        "course.class.approve_present",
+        "course.class.confirm_presence",
+    }:
+        assert events[-2:] == ["followup", "refresh_scheduled"]
+        cog.schedule_course_surface_refresh.assert_called_once_with(interaction.guild, class_id=801)
+    else:
+        assert events[-1] == "followup"
     interaction.response.send_message.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action_id", ("course.class.start", "course.class.finish", "course.class.approve_present")
+)
+async def test_course_class_action_shows_progress_before_slow_voice_permissions(
+    monkeypatch, action_id
+):
+    class FakeVoiceChannel:
+        members = []
+
+    channel = FakeVoiceChannel()
+    monkeypatch.setattr(training_commands.discord, "VoiceChannel", FakeVoiceChannel)
+    access_started = asyncio.Event()
+    release_access = asyncio.Event()
+    feedback_sent = asyncio.Event()
+
+    async def slow_voice(*_args):
+        access_started.set()
+        await release_access.wait()
+
+    course_system = SimpleNamespace(
+        start_class=AsyncMock(),
+        finalize_class=AsyncMock(return_value={"participants": 0}),
+        approve_all_present=AsyncMock(return_value={"participants": 0}),
+    )
+    cog = SimpleNamespace(
+        lock_course_call=AsyncMock(side_effect=slow_voice),
+        unlock_course_call=AsyncMock(side_effect=slow_voice),
+        schedule_course_surface_refresh=Mock(),
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"voice_channel_id": 55})),
+            course_system=course_system,
+        ),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=321)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123, get_channel=lambda _channel_id: channel),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(
+            send=AsyncMock(side_effect=lambda *_args, **_kwargs: feedback_sent.set())
+        ),
+    )
+    row = _class_management_row(
+        status="IN_PROGRESS" if action_id != "course.class.start" else "SCHEDULED"
+    )
+    view = training_commands.CourseClassActionsView(
+        801, class_row=row, actor_discord_id=321, is_admin=False
+    )
+
+    task = asyncio.create_task(view._action_items[action_id].callback(interaction))
+    try:
+        await asyncio.wait_for(access_started.wait(), timeout=0.2)
+        await asyncio.wait_for(feedback_sent.wait(), timeout=0.1)
+        assert not release_access.is_set()
+    finally:
+        release_access.set()
+        await task
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action_id", ("course.class.start", "course.class.finish", "course.class.approve_present")
+)
+async def test_course_state_is_projected_and_voice_failure_is_reported(monkeypatch, action_id):
+    class FakeVoiceChannel:
+        members = []
+
+    channel = FakeVoiceChannel()
+    monkeypatch.setattr(training_commands.discord, "VoiceChannel", FakeVoiceChannel)
+    voice_error = discord.HTTPException(
+        SimpleNamespace(status=403, reason="Forbidden", headers={}), "missing permission"
+    )
+    course_system = SimpleNamespace(
+        start_class=AsyncMock(),
+        finalize_class=AsyncMock(return_value={"participants": 0}),
+        approve_all_present=AsyncMock(return_value={"participants": 0}),
+    )
+    cog = SimpleNamespace(
+        lock_course_call=AsyncMock(side_effect=voice_error),
+        unlock_course_call=AsyncMock(side_effect=voice_error),
+        schedule_course_surface_refresh=Mock(),
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"voice_channel_id": 55})),
+            course_system=course_system,
+        ),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=321)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123, get_channel=lambda _channel_id: channel),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    view = training_commands.CourseClassActionsView(
+        801,
+        class_row=_class_management_row(
+            status="SCHEDULED" if action_id == "course.class.start" else "IN_PROGRESS"
+        ),
+        actor_discord_id=321,
+        is_admin=False,
+    )
+
+    await view._action_items[action_id].callback(interaction)
+
+    assert "não foi" in interaction.followup.send.await_args.args[0].lower()
+    cog.schedule_course_surface_refresh.assert_called_once_with(interaction.guild, class_id=801)
 
 
 @pytest.mark.asyncio
@@ -687,13 +898,16 @@ async def test_member_leave_deactivates_manual_instructor_and_refreshes_surfaces
     monkeypatch.setattr(
         training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
     )
-    database = SimpleNamespace(fetchone=AsyncMock(return_value={"id": 44}))
-    course_system = SimpleNamespace(deactivate_instructor=AsyncMock())
+    database = SimpleNamespace(
+        fetchone=AsyncMock(return_value={"id": 44}),
+        fetchall=AsyncMock(return_value=[{"id": 801}]),
+    )
+    course_system = SimpleNamespace(deactivate_instructor=AsyncMock(), clock=lambda: 2_000_000)
     services = SimpleNamespace(database=database, course_system=course_system)
     cog = SimpleNamespace(
         bot=SimpleNamespace(check_mode=False, user=SimpleNamespace(id=900)),
         services=services,
-        refresh_course_surfaces=AsyncMock(),
+        schedule_course_surface_refresh=Mock(),
     )
     member = SimpleNamespace(id=321, guild=SimpleNamespace(id=123))
 
@@ -709,7 +923,7 @@ async def test_member_leave_deactivates_manual_instructor_and_refreshes_surfaces
         900,
         reason="Saída automática do servidor Discord",
     )
-    cog.refresh_course_surfaces.assert_awaited_once_with(member.guild)
+    cog.schedule_course_surface_refresh.assert_called_once_with(member.guild, class_id=801)
 
 
 @pytest.mark.asyncio
@@ -722,7 +936,7 @@ async def test_member_leave_ignores_non_instructor_and_is_idempotent(monkeypatch
     cog = SimpleNamespace(
         bot=SimpleNamespace(check_mode=False, user=SimpleNamespace(id=900)),
         services=SimpleNamespace(database=database, course_system=course_system),
-        refresh_course_surfaces=AsyncMock(),
+        schedule_course_surface_refresh=Mock(),
     )
     member = SimpleNamespace(id=321, guild=SimpleNamespace(id=123))
 
@@ -731,7 +945,7 @@ async def test_member_leave_ignores_non_instructor_and_is_idempotent(monkeypatch
 
     assert database.fetchone.await_count == 2
     course_system.deactivate_instructor.assert_not_awaited()
-    cog.refresh_course_surfaces.assert_not_awaited()
+    cog.schedule_course_surface_refresh.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -773,15 +987,16 @@ async def test_staff_replacement_acknowledges_before_database_and_surface_refres
     async def assign(*_args, **_kwargs):
         events.append("assign")
 
-    async def refresh(_guild):
-        events.append("refresh")
+    def schedule(_guild, *, class_id):
+        assert class_id == 801
+        events.append("refresh_scheduled")
 
     async def send(message, **_kwargs):
         events.append("followup")
         assert message == expected_message
 
     course_system = SimpleNamespace(**{service_method: AsyncMock(side_effect=assign)})
-    cog = SimpleNamespace(refresh_course_surfaces=AsyncMock(side_effect=refresh))
+    cog = SimpleNamespace(schedule_course_surface_refresh=Mock(side_effect=schedule))
     bot = SimpleNamespace(
         services=SimpleNamespace(course_system=course_system),
         get_cog=lambda _name: cog,
@@ -798,7 +1013,7 @@ async def test_staff_replacement_acknowledges_before_database_and_surface_refres
 
     await select.callback(interaction)
 
-    assert events == ["defer", "permission", "assign", "refresh", "followup"]
+    assert events == ["defer", "permission", "assign", "followup", "refresh_scheduled"]
     if service_method == "assign_auxiliary":
         course_system.assign_auxiliary.assert_awaited_once_with(
             123, 801, 45, 900, replace_existing=True, expected_version=7
@@ -807,6 +1022,553 @@ async def test_staff_replacement_acknowledges_before_database_and_surface_refres
         course_system.assign_substitute.assert_awaited_once_with(
             123, 801, 44, 900, expected_version=7
         )
+
+
+@pytest.mark.asyncio
+async def test_course_staff_release_confirms_before_refresh(monkeypatch):
+    events: list[str] = []
+    guild = SimpleNamespace(id=123)
+    service = SimpleNamespace(
+        release_class_staff_role=AsyncMock(return_value={"status": "RELEASED"})
+    )
+    cog = SimpleNamespace(
+        schedule_course_surface_refresh=Mock(
+            side_effect=lambda *_args, **_kwargs: events.append("refresh_scheduled")
+        )
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=service), get_cog=lambda _name: cog
+    )
+    monkeypatch.setattr(
+        training_commands, "require_member", AsyncMock(return_value=SimpleNamespace(id=321))
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=321)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(is_done=lambda: False, defer=AsyncMock()),
+        followup=SimpleNamespace(
+            send=AsyncMock(side_effect=lambda *_args, **_kwargs: events.append("confirmed"))
+        ),
+    )
+    view = training_commands.CourseClassActionsView(
+        801, class_row=_class_management_row(), actor_discord_id=321, is_admin=False
+    )
+
+    await view.release_staff_role(interaction, role="PRIMARY", target_discord_id=321)
+
+    assert events == ["confirmed", "refresh_scheduled"]
+    cog.schedule_course_surface_refresh.assert_called_once_with(guild, class_id=801)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "modal_factory,service_method",
+    [
+        (lambda: training_commands.RescheduleCourseModal(801), "reschedule_class"),
+        (lambda: training_commands.CancelCourseModal(801), "cancel_class"),
+    ],
+)
+async def test_course_modal_confirms_before_refresh(monkeypatch, modal_factory, service_method):
+    events: list[str] = []
+    guild = SimpleNamespace(id=123)
+    service = SimpleNamespace(**{service_method: AsyncMock()})
+    database = SimpleNamespace(fetchone=AsyncMock(return_value={"version": 7}))
+    cog = SimpleNamespace(
+        unlock_course_call=AsyncMock(),
+        schedule_course_surface_refresh=Mock(
+            side_effect=lambda *_args, **_kwargs: events.append("refresh_scheduled")
+        ),
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=service, database=database),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=321)),
+    )
+    monkeypatch.setattr(
+        training_commands, "parse_course_datetime", AsyncMock(return_value=2_000_000)
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(
+            send=AsyncMock(side_effect=lambda *_args, **_kwargs: events.append("confirmed"))
+        ),
+    )
+
+    await modal_factory().on_submit(interaction)
+
+    assert events == (
+        ["confirmed", "confirmed", "refresh_scheduled"]
+        if service_method == "cancel_class"
+        else ["confirmed", "refresh_scheduled"]
+    )
+    service.__dict__[service_method].assert_awaited_once()
+    cog.schedule_course_surface_refresh.assert_called_once_with(guild, class_id=801)
+    assert "avisos em processamento" in interaction.followup.send.await_args.args[0].lower()
+
+
+@pytest.mark.asyncio
+async def test_cancel_course_reports_state_before_slow_voice_unlock(monkeypatch):
+    unlock_started = asyncio.Event()
+    release_unlock = asyncio.Event()
+    feedback_sent = asyncio.Event()
+
+    async def slow_unlock(*_args):
+        unlock_started.set()
+        await release_unlock.wait()
+
+    service = SimpleNamespace(cancel_class=AsyncMock())
+    cog = SimpleNamespace(
+        unlock_course_call=AsyncMock(side_effect=slow_unlock),
+        schedule_course_surface_refresh=Mock(),
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=service), get_cog=lambda _name: cog
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=321)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(
+            send=AsyncMock(side_effect=lambda *_args, **_kwargs: feedback_sent.set())
+        ),
+    )
+    modal = training_commands.CancelCourseModal(801)
+
+    task = asyncio.create_task(modal.on_submit(interaction))
+    try:
+        await asyncio.wait_for(unlock_started.wait(), timeout=0.2)
+        await asyncio.wait_for(feedback_sent.wait(), timeout=0.1)
+        assert not release_unlock.is_set()
+    finally:
+        release_unlock.set()
+        await task
+
+
+@pytest.mark.asyncio
+async def test_cancel_course_reports_failed_voice_unlock_without_losing_class_projection(
+    monkeypatch,
+):
+    voice_error = discord.HTTPException(
+        SimpleNamespace(status=403, reason="Forbidden", headers={}), "missing permission"
+    )
+    service = SimpleNamespace(cancel_class=AsyncMock())
+    cog = SimpleNamespace(
+        unlock_course_call=AsyncMock(side_effect=voice_error),
+        schedule_course_surface_refresh=Mock(),
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=service), get_cog=lambda _name: cog
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=321)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+
+    await training_commands.CancelCourseModal(801).on_submit(interaction)
+
+    assert "não foi liberada" in interaction.followup.send.await_args.args[0].lower()
+    cog.schedule_course_surface_refresh.assert_called_once_with(interaction.guild, class_id=801)
+
+
+@pytest.mark.asyncio
+async def test_exceptional_course_entry_reports_saved_permission_before_discord_acl(monkeypatch):
+    acl_started = asyncio.Event()
+    release_acl = asyncio.Event()
+    feedback_sent = asyncio.Event()
+
+    async def slow_acl(*_args, **_kwargs):
+        acl_started.set()
+        await release_acl.wait()
+
+    class FakeVoiceChannel:
+        def __init__(self):
+            self.set_permissions = AsyncMock(side_effect=slow_acl)
+
+    channel = FakeVoiceChannel()
+    monkeypatch.setattr(training_commands.discord, "VoiceChannel", FakeVoiceChannel)
+    guild = SimpleNamespace(
+        id=123,
+        get_member=lambda _member_id: SimpleNamespace(id=321),
+        get_channel=lambda _channel_id: channel,
+    )
+    course_system = SimpleNamespace(release_call_exception=AsyncMock())
+    bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"voice_channel_id": 55})),
+            course_system=course_system,
+        )
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=900)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(
+            send=AsyncMock(side_effect=lambda *_args, **_kwargs: feedback_sent.set())
+        ),
+    )
+    modal = training_commands.CallExceptionModal(801)
+    modal.discord_id._value = "321"
+    modal.reason._value = "Autorização operacional"
+
+    task = asyncio.create_task(modal.on_submit(interaction))
+    try:
+        await asyncio.wait_for(acl_started.wait(), timeout=0.2)
+        await asyncio.wait_for(feedback_sent.wait(), timeout=0.1)
+        assert not release_acl.is_set()
+    finally:
+        release_acl.set()
+        await task
+
+
+@pytest.mark.asyncio
+async def test_exceptional_entry_does_not_claim_voice_access_when_channel_is_missing(monkeypatch):
+    service = SimpleNamespace(release_call_exception=AsyncMock())
+    bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"voice_channel_id": 55})),
+            course_system=service,
+        )
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=900)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(
+            id=123, get_member=lambda _member_id: None, get_channel=lambda _channel_id: None
+        ),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    modal = training_commands.CallExceptionModal(801)
+    modal.discord_id._value = "321"
+    modal.reason._value = "Autorização operacional"
+
+    await modal.on_submit(interaction)
+
+    assert "não foi aplicada" in interaction.followup.send.await_args.args[0].lower()
+    service.release_call_exception.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_exceptional_entry_reports_acl_failure_after_registration(monkeypatch):
+    voice_error = discord.HTTPException(
+        SimpleNamespace(status=403, reason="Forbidden", headers={}), "missing permission"
+    )
+
+    class FakeVoiceChannel:
+        def __init__(self):
+            self.set_permissions = AsyncMock(side_effect=voice_error)
+
+    channel = FakeVoiceChannel()
+    monkeypatch.setattr(training_commands.discord, "VoiceChannel", FakeVoiceChannel)
+    service = SimpleNamespace(release_call_exception=AsyncMock())
+    bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"voice_channel_id": 55})),
+            course_system=service,
+        )
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=900)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(
+            id=123,
+            get_member=lambda _member_id: SimpleNamespace(id=321),
+            get_channel=lambda _channel_id: channel,
+        ),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    modal = training_commands.CallExceptionModal(801)
+    modal.discord_id._value = "321"
+    modal.reason._value = "Autorização operacional"
+
+    await modal.on_submit(interaction)
+
+    assert "não foi aplicada" in interaction.followup.send.await_args.args[0].lower()
+    service.release_call_exception.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_substitute_confirmation_does_not_wait_for_discord_panel_refresh(monkeypatch):
+    refresh_started = asyncio.Event()
+    release_refresh = asyncio.Event()
+    confirmation_sent = asyncio.Event()
+
+    async def slow_refresh(_guild, *, class_ids=None):
+        refresh_started.set()
+        await release_refresh.wait()
+
+    async def send_confirmation(_message, **_kwargs):
+        confirmation_sent.set()
+
+    course_system = SimpleNamespace(assign_substitute=AsyncMock())
+    queue = training_commands.CourseSurfaceRefreshQueue(slow_refresh)
+    cog = SimpleNamespace(schedule_course_surface_refresh=queue.schedule)
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=course_system),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=900)),
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=SimpleNamespace(id=123),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock(side_effect=send_confirmation)),
+    )
+    select = training_commands.SubstituteCourseView(
+        801, [{"id": 44, "display_name": "Novo instrutor", "priority": 1}], expected_version=7
+    ).children[0]
+    select._values = ["44"]
+
+    task = asyncio.create_task(select.callback(interaction))
+    try:
+        await asyncio.wait_for(confirmation_sent.wait(), timeout=0.1)
+        assert course_system.assign_substitute.await_count == 1
+        assert not release_refresh.is_set()
+        await asyncio.wait_for(task, timeout=0.1)
+    finally:
+        release_refresh.set()
+        if not task.done():
+            await task
+        await queue.close()
+
+
+@pytest.mark.asyncio
+async def test_course_surface_queue_batches_changed_classes_and_does_not_replay_all_cards():
+    observed: list[tuple[int, ...] | None] = []
+    complete = asyncio.Event()
+
+    async def refresh(_guild, *, class_ids=None):
+        observed.append(class_ids)
+        complete.set()
+
+    queue = training_commands.CourseSurfaceRefreshQueue(refresh)
+    guild = SimpleNamespace(id=123)
+    try:
+        queue.schedule(guild, class_id=801)
+        queue.schedule(guild, class_id=802)
+        await asyncio.wait_for(complete.wait(), timeout=0.2)
+        assert observed == [(801, 802)]
+    finally:
+        await queue.close()
+
+
+@pytest.mark.asyncio
+async def test_course_staff_change_refreshes_hub_without_fetching_every_old_class_card():
+    observed: list[tuple[int, ...] | None] = []
+    complete = asyncio.Event()
+
+    async def refresh(_guild, *, class_ids=None):
+        observed.append(class_ids)
+        complete.set()
+
+    queue = training_commands.CourseSurfaceRefreshQueue(refresh)
+    try:
+        queue.schedule(SimpleNamespace(id=123))
+        await asyncio.wait_for(complete.wait(), timeout=0.2)
+        assert observed == [()]
+    finally:
+        await queue.close()
+
+
+@pytest.mark.asyncio
+async def test_staff_removal_refreshes_only_future_classes_and_live_auxiliary_assignment():
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    connection.execute(
+        "CREATE TABLE course_classes(id INTEGER, guild_id INTEGER, scheduled_at INTEGER, status TEXT, primary_instructor_id INTEGER, auxiliary_instructor_id INTEGER)"
+    )
+    connection.execute(
+        "CREATE TABLE course_class_auxiliaries(class_id INTEGER, instructor_id INTEGER)"
+    )
+    connection.executemany(
+        "INSERT INTO course_classes VALUES(?,?,?,?,?,?)",
+        [
+            (801, 123, 2_100_000, "SCHEDULED", 41, None),
+            (802, 123, 1_900_000, "IN_PROGRESS", 42, None),
+            (803, 123, 1_900_000, "COMPLETED", 41, None),
+            (804, 123, 1_900_000, "SCHEDULED", 41, None),
+            (805, 123, 2_100_000, "SCHEDULED", 42, None),
+        ],
+    )
+    connection.execute("INSERT INTO course_class_auxiliaries VALUES(802,41)")
+
+    class InMemoryDatabase:
+        async def fetchall(self, sql, params):
+            return connection.execute(sql, params).fetchall()
+
+    try:
+        ids = await training_commands.affected_course_class_ids(
+            InMemoryDatabase(), 123, 41, 2_000_000
+        )
+        assert ids == (801, 802)
+    finally:
+        connection.close()
+
+
+@pytest.mark.asyncio
+async def test_course_surface_queue_retries_transient_discord_throttle_without_replaying_other_classes():
+    attempts: list[tuple[int, ...]] = []
+    complete = asyncio.Event()
+
+    async def refresh(_guild, *, class_ids=None):
+        attempts.append(class_ids)
+        if len(attempts) == 1:
+            raise discord.HTTPException(
+                SimpleNamespace(status=429, reason="Too Many Requests", headers={}),
+                "rate limited",
+            )
+        complete.set()
+
+    queue = training_commands.CourseSurfaceRefreshQueue(refresh, retry_delay_seconds=0.01)
+    try:
+        queue.schedule(SimpleNamespace(id=123), class_id=801)
+        await asyncio.wait_for(complete.wait(), timeout=0.3)
+        assert attempts == [(801,), (801,)]
+    finally:
+        await queue.close()
+
+
+@pytest.mark.asyncio
+async def test_instructor_agenda_confirmation_updates_only_assigned_class_after_feedback(
+    monkeypatch,
+):
+    events: list[str] = []
+    guild = SimpleNamespace(id=123)
+    service = SimpleNamespace(
+        clock=lambda: 2_000_000,
+        classes=AsyncMock(
+            return_value=[{"id": 801, "primary_instructor_id": 41, "auxiliary_instructor_id": None}]
+        ),
+        confirm_instructor=AsyncMock(),
+    )
+    cog = SimpleNamespace(
+        schedule_course_surface_refresh=Mock(
+            side_effect=lambda *_args, **_kwargs: events.append("refresh_scheduled")
+        )
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"id": 41})),
+            course_system=service,
+        ),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        user=SimpleNamespace(id=321),
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(
+            send=AsyncMock(side_effect=lambda *_args, **_kwargs: events.append("confirmed"))
+        ),
+    )
+
+    await training_commands.InstructorAgendaView(guild_id=123)._respond(
+        interaction, available=True, reason=""
+    )
+
+    assert events == ["confirmed", "refresh_scheduled"]
+    cog.schedule_course_surface_refresh.assert_called_once_with(guild, class_id=801)
+    service.confirm_instructor.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_targeted_course_refresh_updates_only_changed_class_before_hub():
+    guild = SimpleNamespace(id=123)
+    instructor_channel = SimpleNamespace(id=456)
+    events: list[str] = []
+
+    async def publish_class(_guild, class_id):
+        events.append(f"class:{class_id}")
+
+    async def publish_hub(*_args):
+        events.append("hub")
+
+    cog = SimpleNamespace(
+        publish_course_class_message=AsyncMock(side_effect=publish_class),
+        reconcile_course_class_messages=AsyncMock(),
+        _configured_surface=AsyncMock(return_value=instructor_channel),
+        publish_instructor_course_panel=AsyncMock(side_effect=publish_hub),
+        publish_instructor_roster_panel=AsyncMock(),
+        dispatch_course_notifications=AsyncMock(),
+    )
+
+    await TrainingCommands.refresh_course_surfaces(cog, guild, class_ids=(801, 802))
+
+    assert events == ["class:801", "class:802", "hub"]
+    cog.reconcile_course_class_messages.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_one_rate_limited_class_card_does_not_block_other_cards_or_notifications():
+    guild = SimpleNamespace(id=123)
+    events: list[str] = []
+
+    async def publish_class(_guild, class_id):
+        events.append(f"class:{class_id}")
+        if class_id == 801:
+            raise discord.HTTPException(
+                SimpleNamespace(status=429, reason="Too Many Requests", headers={}),
+                "rate limited",
+            )
+
+    cog = SimpleNamespace(
+        publish_course_class_message=AsyncMock(side_effect=publish_class),
+        _configured_surface=AsyncMock(return_value=SimpleNamespace(id=456)),
+        publish_instructor_course_panel=AsyncMock(side_effect=lambda *_args: events.append("hub")),
+        publish_instructor_roster_panel=AsyncMock(
+            side_effect=lambda *_args: events.append("roster")
+        ),
+        dispatch_course_notifications=AsyncMock(
+            side_effect=lambda *_args: events.append("notifications")
+        ),
+    )
+
+    with pytest.raises(discord.HTTPException):
+        await TrainingCommands.refresh_course_surfaces(cog, guild, class_ids=(801, 802))
+
+    assert events == ["class:801", "class:802", "hub", "roster", "notifications"]
 
 
 @pytest.mark.asyncio
@@ -820,8 +1582,9 @@ async def test_course_team_removal_acknowledges_before_mutation_and_refresh(monk
     async def deactivate(*_args, **_kwargs):
         events.append("deactivate")
 
-    async def refresh(_guild):
-        events.append("refresh")
+    def schedule(_guild, *, class_id):
+        assert class_id == 801
+        events.append("refresh_scheduled")
 
     async def send(_message, **_kwargs):
         events.append("followup")
@@ -830,11 +1593,13 @@ async def test_course_team_removal_acknowledges_before_mutation_and_refresh(monk
     guild = SimpleNamespace(id=123, get_member=lambda _member_id: None, roles=[])
     course_system = SimpleNamespace(
         deactivate_instructor=AsyncMock(side_effect=deactivate),
+        clock=lambda: 2_000_000,
     )
     database = SimpleNamespace(
         fetchone=AsyncMock(return_value={"id": 44}),
+        fetchall=AsyncMock(return_value=[{"id": 801}]),
     )
-    cog = SimpleNamespace(refresh_course_surfaces=AsyncMock(side_effect=refresh))
+    cog = SimpleNamespace(schedule_course_surface_refresh=Mock(side_effect=schedule))
     bot = SimpleNamespace(
         services=SimpleNamespace(database=database, course_system=course_system),
         get_cog=lambda _name: cog,
@@ -854,10 +1619,107 @@ async def test_course_team_removal_acknowledges_before_mutation_and_refresh(monk
 
     await select.callback(interaction)
 
-    assert events == ["defer", "permission", "deactivate", "refresh", "followup"]
+    assert events == ["defer", "permission", "deactivate", "followup", "refresh_scheduled"]
     course_system.deactivate_instructor.assert_awaited_once_with(
         123, 44, 900, reason="Removido pela Central do Instrutor."
     )
+
+
+@pytest.mark.asyncio
+async def test_course_team_selection_reports_saved_profile_before_role_sync(monkeypatch):
+    roles_started = asyncio.Event()
+    release_roles = asyncio.Event()
+    first_feedback = asyncio.Event()
+
+    async def slow_roles(_guild):
+        roles_started.set()
+        await release_roles.wait()
+
+    async def send_feedback(*_args, **_kwargs):
+        first_feedback.set()
+
+    guild = SimpleNamespace(id=123, roles=[])
+    member = SimpleNamespace(id=321, display_name="Instrutor", mention="<@321>", roles=[])
+    course_system = SimpleNamespace(
+        upsert_instructor=AsyncMock(return_value={"id": 41}),
+        set_instructor_course_selections=AsyncMock(),
+    )
+    cog = SimpleNamespace(
+        ensure_course_roles=AsyncMock(side_effect=slow_roles),
+        sync_course_staff_roles=AsyncMock(return_value="Cargos atualizados."),
+        schedule_course_surface_refresh=Mock(),
+    )
+    bot = SimpleNamespace(
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value=None)),
+            course_system=course_system,
+        ),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(
+        training_commands, "require_training_admin", AsyncMock(return_value=SimpleNamespace(id=900))
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock(side_effect=send_feedback)),
+    )
+    view = training_commands.InstructorCourseRegistrationView(
+        member=member, courses=[{"id": 71, "name": "P1"}], auxiliary_only=False
+    )
+    select = next(
+        item for item in view.children if isinstance(item, training_commands.InstructorCourseSelect)
+    )
+    select._values = ["71"]
+
+    task = asyncio.create_task(select.callback(interaction))
+    try:
+        await asyncio.wait_for(roles_started.wait(), timeout=0.2)
+        await asyncio.wait_for(first_feedback.wait(), timeout=0.1)
+        assert course_system.set_instructor_course_selections.await_count == 1
+        assert not release_roles.is_set()
+    finally:
+        release_roles.set()
+        await task
+
+
+@pytest.mark.asyncio
+async def test_clear_course_selections_uses_instructor_select_not_clear_button(monkeypatch):
+    guild = SimpleNamespace(id=123)
+    member = SimpleNamespace(id=321, roles=[])
+    service = SimpleNamespace(set_instructor_course_selections=AsyncMock())
+    cog = SimpleNamespace(
+        ensure_course_roles=AsyncMock(),
+        sync_course_staff_roles=AsyncMock(return_value="Cargos sincronizados"),
+        schedule_course_surface_refresh=Mock(),
+    )
+    bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"id": 41})),
+            course_system=service,
+        ),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(
+        training_commands, "require_training_admin", AsyncMock(return_value=SimpleNamespace(id=900))
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    view = training_commands.InstructorCourseRegistrationView(
+        member=member, courses=[{"id": 71, "name": "P1"}], auxiliary_only=False
+    )
+    clear_button = next(item for item in view.children if item.label == "Limpar seleções")
+
+    await clear_button.callback(interaction)
+
+    service.set_instructor_course_selections.assert_awaited_once_with(123, 900, 41, [])
+    assert interaction.followup.send.await_count == 2
 
 
 @pytest.mark.asyncio

@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 
 import { DataTable, MetricStrip, PageHeader, SectionHeader, Status } from "@/components/ui";
 import { commandCenterFetch } from "@/lib/api";
-import { dateTime, duration, label } from "@/lib/format";
+import { dateTime, duration, isoDateTime, label } from "@/lib/format";
 
 import { changeRank } from "../../actions";
+import styles from "./member.module.css";
 
 type Row = Record<string, unknown>;
 type MemberData = {
@@ -112,24 +113,24 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             ))}</div> : <p className="muted">Nenhuma função secundária vinculada.</p>}
           </div>
         </section>
-        <section className="command-section dossier-section"><SectionHeader index="03" title="Carreira" />
-          <div className="timeline">{data.dossier.personnel_actions.length ? data.dossier.personnel_actions.map((row) => <div key={String(row.id)}><time>{dateTime(Number(row.created_at))}</time><span /><div><strong>{label(row.action_type)}</strong><p>{String(row.reason ?? "Sem observação")}</p></div></div>) : <p className="muted">Nenhuma movimentação registrada.</p>}</div>
-        </section>
-        <section className="command-section dossier-section"><SectionHeader index="04" title="Qualificações" />
+        <details className={`command-section dossier-section ${styles.disclosure}`} open><summary><span>03</span><strong>Carreira</strong><small>{data.dossier.personnel_actions.length} movimentação(ões)</small></summary>
+          <div className="timeline">{data.dossier.personnel_actions.length ? data.dossier.personnel_actions.map((row) => <div key={String(row.id)}><time dateTime={isoDateTime(Number(row.created_at))}>{dateTime(Number(row.created_at))}</time><span /><div><strong>{label(row.action_type)}</strong><p>{String(row.reason ?? "Sem observação")}</p></div></div>) : <p className="muted">Nenhuma movimentação registrada.</p>}</div>
+        </details>
+        <details className={`command-section dossier-section ${styles.disclosure}`}><summary><span>04</span><strong>Qualificações</strong><small>{data.dossier.qualifications.length} registro(s)</small></summary>
           <DataTable caption="Qualificações do membro" rows={data.dossier.qualifications} columns={[
             { key: "course_name", label: "CURSO", render: (row) => <strong>{String(row.course_name)}</strong> },
             { key: "result", label: "RESULTADO", render: (row) => <Status value={row.result} /> },
             { key: "recorded_at", label: "REGISTRO", render: (row) => dateTime(Number(row.recorded_at)) },
           ]} />
-        </section>
-        <section className="command-section dossier-section"><SectionHeader index="05" title="Disciplina e integridade" />
+        </details>
+        <details className={`command-section dossier-section ${styles.disclosure}`}><summary><span>05</span><strong>Disciplina e integridade</strong><small>{data.dossier.punishments.length + data.dossier.flags.length} registro(s)</small></summary>
           <DataTable caption="Disciplina e integridade do membro" rows={[...data.dossier.punishments, ...data.dossier.flags]} columns={[
             { key: "id", label: "REGISTRO", render: (row) => <code>#{String(row.id)}</code> },
             { key: "punishment_type", label: "TIPO", render: (row) => label(row.punishment_type ?? row.flag_type) },
             { key: "status", label: "STATUS", render: (row) => <Status value={row.status} /> },
             { key: "reason", label: "MOTIVO" },
           ]} />
-        </section>
+        </details>
       </div>
       <aside className="eligibility-panel">
         <span className="technical-index">CAR / ANÁLISE</span><h2>Elegibilidade</h2>

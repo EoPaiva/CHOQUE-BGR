@@ -6,7 +6,7 @@ import pytest
 
 from choque.career import DEFAULT_PROGRESSION, HOUR_MS, CareerService
 from choque.config import Branding
-from choque.errors import ConflictError, ValidationError
+from choque.errors import ConflictError, NotFoundError, ValidationError
 from cogs.career_commands import CareerCommands
 
 from .conftest import DISCORD_ID, GUILD_ID
@@ -213,6 +213,20 @@ async def test_automatic_progression_uses_existing_valid_hours_and_is_idempotent
         "PENDING",
         "career_promotion_channel_id",
     )
+
+
+@pytest.mark.asyncio
+async def test_recovery_skips_member_removed_between_snapshot_and_processing(
+    service_bundle, monkeypatch
+) -> None:
+    career = await prepare_progression(service_bundle)
+
+    async def missing_member(*args, **kwargs):
+        raise NotFoundError("Membro ou patente atual não encontrados.")
+
+    monkeypatch.setattr(career, "process_member", missing_member)
+
+    assert await career.process_all(GUILD_ID, source="RECOVERY") == []
 
 
 @pytest.mark.asyncio

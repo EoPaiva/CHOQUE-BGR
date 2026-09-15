@@ -644,7 +644,7 @@ class CourseManagementService:
                             1,
                             int(primary),
                             int(auxiliary),
-                            int(primary),
+                            int(primary or auxiliary),
                             0,
                             "{}",
                             scope,
@@ -655,6 +655,19 @@ class CourseManagementService:
                     )
                     created += 1
                 else:
+                    # The minute reconciliation runs for every guild. A no-op
+                    # UPDATE still fires roster-dirty triggers and appends an
+                    # audit event, so write only when Discord role state or
+                    # the visible name actually changed.
+                    if (
+                        str(row["display_name"]) == item["display_name"]
+                        and int(row["active"]) == 1
+                        and str(row["role_scope"]) == scope
+                        and (not primary or int(row["can_primary"]) == 1)
+                        and (not auxiliary or int(row["can_auxiliary"]) == 1)
+                        and int(row["can_assume"]) == 1
+                    ):
+                        continue
                     await db.execute(
                         """UPDATE course_instructor_profiles
                            SET display_name=?,active=1,role_scope=?,
@@ -668,7 +681,7 @@ class CourseManagementService:
                             scope,
                             int(primary),
                             int(auxiliary),
-                            int(primary),
+                            int(primary or auxiliary),
                             now,
                             guild_id,
                             discord_id,

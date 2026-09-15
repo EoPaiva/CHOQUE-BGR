@@ -62,9 +62,19 @@ nem artefato exato do código anterior por essa API.
 
 Depois do commit Discloud, o serviço iniciou e respondeu health 200, mas ficou
 Offline na checagem seguinte e permaneceu assim. Console de comando retornou
-erro 500; nenhuma mensagem de log real foi lida. A causa ainda precisa de
-diagnóstico de inicialização sanitizado; foi pedida autorização específica ao
-proprietário para isso. Não repetir deploys/restarts às cegas. Recuperar somente
+erro 500. Após autorização específica do proprietário, os logs foram lidos
+somente fora do repositório e resumidos sem IDs, dados pessoais ou conteúdo de
+mensagens. A inicialização registrou `CHECK_OK`, carregamento do Cog de cursos
+e conexão ao Gateway. Há erros tratados de tickets/carreira e uma sequência de
+HTTP 429, mas nenhum traceback fatal ou marcador `CHILD_EXITED`. A plataforma
+informou `exitCode=137`, `ramKilled=false`, `autoRestart=false` apesar do
+`AUTORESTART=true` no arquivo de configuração. Uma única tentativa controlada
+de `app start` em 2026-09-15T11:10:22Z tornou o serviço Online e health 200;
+ele voltou a ficar Offline em menos de um minuto, com o mesmo código 137.
+O último marcador do log foi HTTP 429 em 2026-09-15T11:11:04Z. Esses 429 são
+um problema operacional, mas não demonstram que causaram o encerramento do
+contêiner. É necessária a causa do SIGKILL no nível do provedor; não repetir
+deploys/restarts às cegas. Recuperar somente
 o código por artefato anterior auditado ou patch compatível, sem apagar ou
 restaurar o banco ativo. Uma reversão de SQLite requer autorização e drill
 próprios. O Git `main` permanece sem promoção para não incluir frontend alheio

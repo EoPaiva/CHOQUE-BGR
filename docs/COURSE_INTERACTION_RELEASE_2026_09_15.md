@@ -35,21 +35,37 @@ promover nem publicar o frontend neste corte. Nenhuma migration nova foi feita.
 - [x] Testes de progresso/falha de ACL em início, fim, aprovação, cancelamento
   e entrada excepcional; fila, retry, coalescência e atualização dirigida.
 - [x] Suíte específica de cursos: 222 testes passaram no estado final.
-- [ ] Suíte completa, Ruff, compileall, `git diff --check` no estado final.
-- [ ] Revisar nomes de arquivos staged; excluir `.serena/`, dados, bancos,
+- [x] Suíte completa: 1081 testes passaram; Ruff, compileall, `git diff
+  --check` e scan de segredos passaram no estado final.
+- [x] Revisar nomes de arquivos staged; excluir `.serena/`, dados, bancos,
   backups, `.env`, segredos e logs.
-- [ ] Commit/push somente em `Desenvolvimento`; registrar SHA exato.
-- [ ] Exportar SHA limpo; verificar que stage exclui `web`, dados e artefatos.
-- [ ] Capturar estado anterior do serviço sem ler logs/dados; publicar pacote
+- [x] Commit/push somente em `Desenvolvimento`: `c4a2982`; `main` intocado.
+- [x] Exportar SHA limpo; stage de 181 arquivos, hash do código conferido,
+  `web`, requirements, dados e artefatos excluídos; RAM 2048 MB.
+- [x] Capturar estado anterior do serviço sem ler logs/dados; publicar pacote
   de bot com requirements remotos preservados.
-- [ ] Confirmar sucesso real da CLI, serviço Online estável e health HTTP 200.
+- [ ] Confirmar sucesso real da CLI, serviço Online estável e health HTTP 200:
+  CLI retornou HTTP 200 e Online/health 200 logo após o reinício, mas o app
+  ficou Offline na observação seguinte. Este gate **não passou**.
 - [ ] Smoke autenticado de todos os botões no Discord depende de operador e
   acesso real, não é substituído por testes locais ou pelo status Online.
 
 ## Recuperação
 
-Se o serviço ficar Offline, parar a validação de novos fluxos e recuperar
-somente o código por artefato anterior auditado, sem apagar/restaurar o banco
-ativo. Uma reversão do estado SQLite requer autorização e drill próprios.
-Não repetir deploys/restarts às cegas. O Git `main` permanece sem promoção
-neste corte, para não incluir a entrega de frontend alheia ao escopo.
+Antes do corte, o serviço estava Online com 2048 MB e health 200. A cópia
+opaca de código pela API Discloud falhou com HTTP 524. O utilitário versionado
+criou backup SQLite consistente **no próprio provedor**: migration 90,
+`integrity=ok`, `fk=0`, SHA-256
+`75c09abe48f66a7c0351bfa4ea427a82b5ece318a7969197fa505f26cc8ef55d`;
+o restore drill em cópia descartável passou. Não há backup off-site confirmado
+nem artefato exato do código anterior por essa API.
+
+Depois do commit Discloud, o serviço iniciou e respondeu health 200, mas ficou
+Offline na checagem seguinte e permaneceu assim. Console de comando retornou
+erro 500; nenhuma mensagem de log real foi lida. A causa ainda precisa de
+diagnóstico de inicialização sanitizado; foi pedida autorização específica ao
+proprietário para isso. Não repetir deploys/restarts às cegas. Recuperar somente
+o código por artefato anterior auditado ou patch compatível, sem apagar ou
+restaurar o banco ativo. Uma reversão de SQLite requer autorização e drill
+próprios. O Git `main` permanece sem promoção para não incluir frontend alheio
+ao escopo. O smoke dos botões no Discord está bloqueado enquanto o app Offline.

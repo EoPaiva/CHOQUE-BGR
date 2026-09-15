@@ -615,14 +615,23 @@ class CareerService:
     ) -> list[dict[str, object]]:
         rows = await self.database.fetchall(
             """
-            SELECT discord_id FROM members
-            WHERE guild_id=? AND status='ACTIVE' ORDER BY id
+            SELECT m.discord_id FROM members AS m
+            JOIN ranks AS r ON r.id=m.rank_id
+            WHERE m.guild_id=? AND m.status='ACTIVE' ORDER BY m.id
             """,
             (guild_id,),
         )
         results: list[dict[str, object]] = []
         for row in rows:
-            result = await self.process_member(guild_id, int(row["discord_id"]), source=source)
+            try:
+                result = await self.process_member(
+                    guild_id, int(row["discord_id"]), source=source
+                )
+            except NotFoundError:
+                # A member can be removed or have its rank repaired between the
+                # snapshot and this iteration.  Recovery must skip that stale
+                # row instead of aborting the whole guild cycle.
+                continue
             if result["status"] == "PROMOTED":
                 results.append(result)
         return results

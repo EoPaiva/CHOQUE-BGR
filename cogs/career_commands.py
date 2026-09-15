@@ -592,6 +592,7 @@ class CareerCommands(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = cast("ChoqueBot", bot)
         self._panel_lock = asyncio.Lock()
+        self._initialization_lock = asyncio.Lock()
         self._initialized_guilds: set[int] = set()
         self.bot.add_view(CareerPanelView())
         if not self.bot.check_mode:
@@ -605,16 +606,23 @@ class CareerCommands(commands.Cog):
     async def _initialize_guild(self, guild: discord.Guild) -> None:
         if guild.id in self._initialized_guilds:
             return
-        await self.bot.services.career.ensure_default_progression(guild.id, actor_id=None)
-        await self.bot.services.career.ensure_officer_questionnaire(guild.id, actor_id=None)
-        await self.bot.services.career.process_all(guild.id, source="RECOVERY")
-        self._initialized_guilds.add(guild.id)
+        async with self._initialization_lock:
+            if guild.id in self._initialized_guilds:
+                return
+            await self.bot.services.career.ensure_default_progression(guild.id, actor_id=None)
+            await self.bot.services.career.ensure_officer_questionnaire(guild.id, actor_id=None)
+            await self.bot.services.career.process_all(guild.id, source="RECOVERY")
+            self._initialized_guilds.add(guild.id)
 
     @tasks.loop(seconds=60)
     async def progression_loop(self) -> None:
         for guild in self.bot.guilds:
             try:
-                await self._initialize_guild(guild)
+                if guild.id not in self._initialized_guilds:
+                    await self._initialize_guild(guild)
+                    # The recovery pass above already processed all active
+                    # members; do not immediately run the same pass again.
+                    continue
                 enabled = await self.bot.services.settings.get(
                     guild.id, "career_progression_enabled", True
                 )

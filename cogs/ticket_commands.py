@@ -2586,6 +2586,34 @@ class TicketCommands(commands.Cog):
             for ticket in await self.services.tickets.tickets_requiring_rooms(guild.id):
                 try:
                     await self.ensure_ticket_room(guild, int(ticket["id"]))
+                except ValidationError as exc:
+                    if "solicitante não está mais disponível" not in str(exc).casefold():
+                        LOGGER.exception(
+                            "Falha ao restaurar canal privado do ticket %s", ticket["id"]
+                        )
+                        continue
+                    actor_id = int(
+                        self.bot.user.id
+                        if self.bot.user is not None
+                        else (guild.owner_id or 1)
+                    )
+                    try:
+                        await self.services.tickets.close_by_request(
+                            guild.id,
+                            int(ticket["id"]),
+                            actor_id,
+                            "Solicitante não está mais no servidor; atendimento encerrado na recuperação.",
+                        )
+                    except Exception:
+                        LOGGER.exception(
+                            "Falha ao encerrar ticket órfão %s durante a recuperação",
+                            ticket["id"],
+                        )
+                    else:
+                        LOGGER.warning(
+                            "Ticket %s encerrado na recuperação: solicitante ausente",
+                            ticket["id"],
+                        )
                 except Exception:
                     LOGGER.exception("Falha ao restaurar canal privado do ticket %s", ticket["id"])
             rooms = await self.services.database.fetchall(

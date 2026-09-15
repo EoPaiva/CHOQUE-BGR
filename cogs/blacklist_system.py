@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, cast
 
@@ -153,6 +154,10 @@ class BlacklistSystem(commands.Cog):
     async def on_ready(self) -> None:
         if self.bot.check_mode:
             return
+        # The complete member snapshot is intentionally deferred.  It is the
+        # heaviest startup Discord operation and must not race panel recovery
+        # and career/ticket reconciliation after a reconnect.
+        await asyncio.sleep(15)
         for guild in self.bot.guilds:
             if guild.id in self._startup_done or not await self._is_principal(guild):
                 continue

@@ -11,7 +11,7 @@ import discord
 import pytest
 
 from choque.models import PersonnelActionType
-from choque.rank_sync import format_member_nickname
+from choque.rank_sync import COMMAND_UNIT_FIXED_ROLE_IDS, format_member_nickname
 from cogs.member_sync import sync_member_status_roles
 from cogs.rank_sync_system import RankSyncSystem
 
@@ -516,6 +516,28 @@ async def test_on_ready_paces_startup_reconciliation(service_bundle):
         source="STARTUP_RECONCILIATION",
         batch_delay_seconds=0.5,
     )
+
+
+@pytest.mark.asyncio
+async def test_unit_command_nickname_backfill_restores_rank_prefix(service_bundle):
+    ranks, _ = await seed_ranks(service_bundle, current_level=2)
+    unit_command_role = FakeRole(
+        COMMAND_UNIT_FIXED_ROLE_IDS["GRAER"], "Comando GRAER"
+    )
+    guild = FakeGuild([*ranks.values(), unit_command_role])
+    member = FakeMember(
+        guild,
+        DISCORD_ID,
+        [ranks[2], unit_command_role],
+        nick="[CMD-A] Choque_User [77]",
+    )
+    guild.members = [member]
+    bot = FakeBot(SimpleNamespace(**service_bundle))
+    bot.guilds = [guild]
+    cog = RankSyncSystem(bot)
+
+    assert await cog._reconcile_unit_command_nicknames(guild) == 1
+    assert member.nick == "[SD] Choque_User [77]"
 
 
 @pytest.mark.asyncio

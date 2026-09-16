@@ -11,7 +11,7 @@ from discord.ext import commands
 
 from choque.channel_names import command_role_target_name
 from choque.models import MemberStatus
-from choque.rank_sync import ReconciliationSummary
+from choque.rank_sync import COMMAND_UNIT_FIXED_ROLE_IDS, ReconciliationSummary
 
 LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +66,57 @@ class RankSyncSystem(commands.Cog):
                 await refresh(guild)
             except (discord.Forbidden, discord.HTTPException):
                 LOGGER.exception("Falha ao atualizar painel de hierarquia da guild %s", guild.id)
+
+    async def _reconcile_unit_command_nicknames(self, guild: discord.Guild) -> int:
+        """Restore rank prefixes for members previously labeled with ``CMD-*``.
+
+        Unit-command roles are kept intact.  Only the visible nickname is
+        reconciled, and only for members already available in the guild cache,
+        so this corrective pass adds no member-fetch burst during startup.
+        """
+        rows = await self.services.database.fetchall(
+            """
+            SELECT command_role_id
+            FROM special_unit_guild_resources
+            WHERE guild_id=? AND command_role_id IS NOT NULL
+            """,
+            (guild.id,),
+        )
+        command_role_ids = set(COMMAND_UNIT_FIXED_ROLE_IDS.values())
+        command_role_ids.update(int(row["command_role_id"]) for row in rows)
+        if not command_role_ids:
+            return 0
+
+        actor_id = self.bot.user.id if self.bot.user else None
+        updated = 0
+        for member in guild.members:
+            legacy_nickname = str(member.nick or "").lstrip().upper()
+            if (
+                member.bot
+                or not legacy_nickname.startswith(("[CMD-", "CMD-"))
+                or not command_role_ids.intersection(int(role.id) for role in member.roles)
+            ):
+                continue
+            try:
+                result = await self.services.rank_sync.sync_from_member(
+                    member,
+                    source="UNIT_COMMAND_PREFIX_BACKFILL",
+                    actor_id=actor_id,
+                    # This is intentionally a nickname-only corrective pass.
+                    # Unit command assignments and every other Discord role
+                    # remain exactly as they were.
+                    apply_rank_role_changes=False,
+                )
+            except Exception:
+                LOGGER.exception(
+                    "Falha ao restaurar prefixo de patente do membro %s na guild %s",
+                    member.id,
+                    guild.id,
+                )
+                continue
+            if result.registered:
+                updated += 1
+        return updated
 
     async def _standardize_command_roles(self, guild: discord.Guild) -> None:
         """Repair command-role emoji/name presentation once, without changing access."""
@@ -691,6 +742,7 @@ class RankSyncSystem(commands.Cog):
                     continue
                 try:
                     await self._standardize_command_roles(guild)
+                    await self._reconcile_unit_command_nicknames(guild)
                     for member in guild.members:
                         if not member.bot:
                             await self._import_satellite_approval(member)

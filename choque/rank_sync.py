@@ -2358,6 +2358,7 @@ class RankSyncService:
         actor_id: int | None = None,
         expected_roles_hash: str | None = None,
         correlation_id: str | None = None,
+        apply_rank_role_changes: bool = True,
     ) -> RankSyncResult:
         guild_id = target.guild.id
         operation_correlation_id = _operation_correlation_id(correlation_id)
@@ -2384,7 +2385,7 @@ class RankSyncService:
             )
             remove_ids = (
                 set(result.matched_role_ids) - {result.rank_role_id}
-                if auto_remove and result.rank_role_id
+                if apply_rank_role_changes and auto_remove and result.rank_role_id
                 else set()
             )
             outcome = await self._apply_discord_state(

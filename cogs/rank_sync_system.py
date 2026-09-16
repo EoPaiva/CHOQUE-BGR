@@ -699,6 +699,11 @@ class RankSyncSystem(commands.Cog):
                     summary = await self.services.rank_sync.reconcile_guild(
                         guild,
                         source="STARTUP_RECONCILIATION",
+                        # A full reconciliation may include historical
+                        # registrations that are not present in the local
+                        # member cache. Pace that Discord fetch workload so a
+                        # reconnect never floods the member endpoint.
+                        batch_delay_seconds=0.5,
                     )
                 except Exception:
                     LOGGER.exception(

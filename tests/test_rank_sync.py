@@ -497,6 +497,28 @@ async def test_08_startup_reconciliation_uses_discord_as_truth(service_bundle):
 
 
 @pytest.mark.asyncio
+async def test_on_ready_paces_startup_reconciliation(service_bundle):
+    guild = FakeGuild([])
+    guild.members = []
+    bot = FakeBot(SimpleNamespace(**service_bundle))
+    bot.guilds = [guild]
+    cog = RankSyncSystem(bot)
+    cog._standardize_command_roles = AsyncMock()
+    cog._recover_recent_member_audits = AsyncMock()
+    bot.services.rank_sync.reconcile_guild = AsyncMock(
+        return_value=SimpleNamespace(checked=0, changed=0, absent=0, failed=0)
+    )
+
+    await cog.on_ready()
+
+    bot.services.rank_sync.reconcile_guild.assert_awaited_once_with(
+        guild,
+        source="STARTUP_RECONCILIATION",
+        batch_delay_seconds=0.5,
+    )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["PENDING", "PROCESSING", "FAILED"])
 @pytest.mark.parametrize("source", [
     "STARTUP_RECONCILIATION", "PERIODIC_RECONCILIATION", "DISCORD_BOT_ROLE_CHANGE",

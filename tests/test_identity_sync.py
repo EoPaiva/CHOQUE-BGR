@@ -7,10 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from choque.models import PersonnelActionType
-from choque.rank_sync import (
-    COMMAND_UNIT_FIXED_ROLE_IDS,
-    COMMAND_UNIT_NICKNAME_ABBREVIATIONS,
-)
+from choque.rank_sync import COMMAND_UNIT_FIXED_ROLE_IDS
 
 from .conftest import DISCORD_ID, GUILD_ID
 
@@ -366,7 +363,7 @@ async def test_rank_change_reuses_rank_sync_and_nickname(service_bundle):
 
 
 @pytest.mark.asyncio
-async def test_special_unit_command_role_projects_nickname_abbreviation(service_bundle):
+async def test_special_unit_command_role_keeps_rank_nickname_abbreviation(service_bundle):
     database = service_bundle["database"]
     await database.execute(
         """
@@ -381,35 +378,23 @@ async def test_special_unit_command_role_projects_nickname_abbreviation(service_
         GUILD_ID, "[CEL]", {73_001}
     )
 
-    assert prefix == "CMD-T"
+    assert prefix == "[CEL]"
     assert await service_bundle["rank_sync"].relevant_role_ids(GUILD_ID) >= {73_001}
-
-
-def test_special_unit_command_abbreviations_reserve_cmd_g_for_general() -> None:
-    assert COMMAND_UNIT_NICKNAME_ABBREVIATIONS == {
-        "TATICO": "CMD-T",
-        "GRAER": "CMD-A",
-        "ELITE": "CMD-E",
-        "CORREGEDORIA": "CMD-C",
-        "ROCAM": "CMD-R",
-        "SPEED": "CMD-S",
-    }
-    assert "CMD-G" not in COMMAND_UNIT_NICKNAME_ABBREVIATIONS.values()
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("unit_code", "expected_prefix"),
-    (("GRAER", "CMD-A"), ("SPEED", "CMD-S")),
+    "unit_code",
+    ("GRAER", "SPEED"),
 )
-async def test_fixed_unit_command_role_projects_nickname_without_resource_row(
-    service_bundle, unit_code, expected_prefix
+async def test_fixed_unit_command_role_keeps_rank_prefix_without_resource_row(
+    service_bundle, unit_code
 ):
     prefix = await service_bundle["rank_sync"]._nickname_prefix_for_roles(
         GUILD_ID, "[CEL]", {COMMAND_UNIT_FIXED_ROLE_IDS[unit_code]}
     )
 
-    assert prefix == expected_prefix
+    assert prefix == "[CEL]"
 
 
 @pytest.mark.asyncio

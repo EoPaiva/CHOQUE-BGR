@@ -16,7 +16,7 @@ from .audit import AuditService
 from .database import Database
 from .rbac import PROFILE_METADATA
 from .settings import SettingsService
-from .special_units import COMMAND_UNIT_NICKNAME_ABBREVIATIONS, UNIT_FIXED_ROLE_IDS
+from .special_units import UNIT_FIXED_ROLE_IDS
 from .time_utils import utc_now_ms
 
 # Fixed command roles keep identity sync functional even before guild-resource
@@ -401,34 +401,13 @@ class RankSyncService:
     async def _nickname_prefix_for_roles(
         self, guild_id: int, rank_prefix: str, role_ids: set[int]
     ) -> str:
-        """Apply the approved Companheiro de Farda identity prefix.
+        """Return the rank prefix, preserving the Companheiro de Farda exception.
 
-        This role changes only the visible nickname prefix. It is deliberately
-        not modeled as a rank and therefore does not alter rank, RBAC or career
-        state.
+        Unit-command roles are operational assignments, not patente. They must
+        never replace the member's rank abbreviation in the visible nickname.
+        The Companheiro de Farda role remains the sole explicit nickname-prefix
+        exception and does not change rank, RBAC or career state.
         """
-        special_rows = await self.database.fetchall(
-            """
-            SELECT unit_code, command_role_id FROM special_unit_guild_resources
-            WHERE guild_id=? AND command_role_id IS NOT NULL
-            ORDER BY unit_code
-            """,
-            (guild_id,),
-        )
-        for row in special_rows:
-            if int(row["command_role_id"]) in role_ids:
-                abbreviation = COMMAND_UNIT_NICKNAME_ABBREVIATIONS.get(
-                    str(row["unit_code"]).upper()
-                )
-                if abbreviation:
-                    return abbreviation
-
-        for unit_code, command_role_id in COMMAND_UNIT_FIXED_ROLE_IDS.items():
-            if command_role_id in role_ids:
-                abbreviation = COMMAND_UNIT_NICKNAME_ABBREVIATIONS.get(unit_code)
-                if abbreviation:
-                    return abbreviation
-
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id and int(companion_role_id) in role_ids:
             return "COMP.F"

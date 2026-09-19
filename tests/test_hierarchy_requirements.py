@@ -209,12 +209,12 @@ async def test_hierarchy_startup_restores_rules_before_refreshing_existing_panel
         assert current_guild is guild
         order.append("panel")
 
-    async def announce(current_guild) -> None:
+    def announce(current_guild) -> None:
         assert current_guild is guild
         order.append("notice")
 
     cog.refresh_configured_panel = refresh
-    cog.publish_course_requirements_announcement = announce
+    cog.schedule_course_requirements_announcement = announce
     cog.bot.config = SimpleNamespace(default_guild_id=GUILD_ID)
 
     await cog.on_ready()

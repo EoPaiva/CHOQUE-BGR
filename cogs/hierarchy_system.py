@@ -15,6 +15,7 @@ from choque.time_utils import format_duration
 
 LOGGER = logging.getLogger(__name__)
 COURSE_REQUIREMENTS_NOTICE_PANEL = "HIERARCHY_COURSE_REQUIREMENTS_NOTICE_V1"
+COURSE_REQUIREMENTS_NOTICE_DELAY_SECONDS = 90
 
 
 def promotion_requirement_text(row: object) -> str:
@@ -96,6 +97,12 @@ class HierarchyCommands(commands.Cog):
         self.bot = cast("ChoqueBot", bot)
         self.services = self.bot.services
         self._panel_lock = asyncio.Lock()
+        self._course_notice_tasks: dict[int, asyncio.Task[None]] = {}
+
+    def cog_unload(self) -> None:
+        for task in self._course_notice_tasks.values():
+            task.cancel()
+        self._course_notice_tasks.clear()
 
     async def build_embed(self, guild_id: int) -> discord.Embed:
         rows = await self.services.database.fetchall(
@@ -244,6 +251,43 @@ class HierarchyCommands(commands.Cog):
         )
         return message
 
+    async def _publish_course_requirements_after_startup(
+        self, guild: discord.Guild
+    ) -> None:
+        try:
+            await asyncio.sleep(COURSE_REQUIREMENTS_NOTICE_DELAY_SECONDS)
+            message = await self.publish_course_requirements_announcement(guild)
+            if message is not None:
+                LOGGER.info(
+                    "Aviso de requisitos de progressão confirmado na guild %s, mensagem %s",
+                    guild.id,
+                    message.id,
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            LOGGER.exception(
+                "Falha ao publicar aviso de requisitos de progressão na guild %s",
+                guild.id,
+            )
+
+    def schedule_course_requirements_announcement(self, guild: discord.Guild) -> None:
+        current = self._course_notice_tasks.get(guild.id)
+        if current is not None and not current.done():
+            return
+        task = asyncio.create_task(
+            self._publish_course_requirements_after_startup(guild),
+            name=f"hierarchy-course-notice-{guild.id}",
+        )
+        self._course_notice_tasks[guild.id] = task
+        task.add_done_callback(
+            lambda completed, guild_id=guild.id: self._course_notice_tasks.pop(
+                guild_id, None
+            )
+            if self._course_notice_tasks.get(guild_id) is completed
+            else None
+        )
+
     @app_commands.command(name="hierarquia", description="Mostra a hierarquia CHOQUE - BGR.")
     @app_commands.describe(publicar="Publica e armazena o painel neste canal")
     async def hierarchy(self, interaction: discord.Interaction, publicar: bool = False) -> None:
@@ -283,7 +327,7 @@ class HierarchyCommands(commands.Cog):
                 await self.refresh_configured_panel(guild)
                 default_guild_id = getattr(self.bot.config, "default_guild_id", None)
                 if default_guild_id is None or guild.id == int(default_guild_id):
-                    await self.publish_course_requirements_announcement(guild)
+                    self.schedule_course_requirements_announcement(guild)
             except Exception:
                 LOGGER.exception("Falha ao restaurar painel de hierarquia da guild %s", guild.id)
 

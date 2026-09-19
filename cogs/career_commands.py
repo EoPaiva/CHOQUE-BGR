@@ -19,6 +19,7 @@ from cogs.member_sync import sync_rank_to_discord
 
 LOGGER = logging.getLogger(__name__)
 HISTORY_PAGE_SIZE = 10
+CAREER_PROGRESSION_BATCH_SIZE = 5
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
@@ -597,6 +598,7 @@ class CareerCommands(commands.Cog):
         self._panel_lock = asyncio.Lock()
         self._initialization_lock = asyncio.Lock()
         self._initialized_guilds: set[int] = set()
+        self._progression_cursor_by_guild: dict[int, int] = {}
         self.bot.add_view(CareerPanelView())
         if not self.bot.check_mode:
             self.progression_loop.start()
@@ -606,16 +608,6 @@ class CareerCommands(commands.Cog):
         self.progression_loop.cancel()
         self.notification_loop.cancel()
 
-    @staticmethod
-    def _member_role_ids(
-        guild: discord.Guild,
-    ) -> dict[int, frozenset[int]]:
-        return {
-            member.id: frozenset(int(role.id) for role in member.roles)
-            for member in guild.members
-            if not member.bot
-        }
-
     async def _initialize_guild(self, guild: discord.Guild) -> None:
         if guild.id in self._initialized_guilds:
             return
@@ -624,12 +616,56 @@ class CareerCommands(commands.Cog):
                 return
             await self.bot.services.career.ensure_default_progression(guild.id, actor_id=None)
             await self.bot.services.career.ensure_officer_questionnaire(guild.id, actor_id=None)
-            await self.bot.services.career.process_all(
-                guild.id,
-                source="RECOVERY",
-                member_role_ids_by_discord_id=self._member_role_ids(guild),
-            )
             self._initialized_guilds.add(guild.id)
+
+    async def _process_progression_batch(
+        self,
+        guild: discord.Guild,
+        *,
+        source: str,
+    ) -> list[dict[str, object]]:
+        """Process a rotating, bounded slice instead of bursting the Discord API."""
+        cursor = self._progression_cursor_by_guild.get(guild.id, 0)
+        params = (guild.id, cursor, CAREER_PROGRESSION_BATCH_SIZE)
+        rows = await self.bot.services.database.fetchall(
+            """
+            SELECT id, discord_id FROM members
+            WHERE guild_id=? AND status='ACTIVE' AND id>?
+            ORDER BY id LIMIT ?
+            """,
+            params,
+        )
+        if not rows and cursor:
+            cursor = 0
+            rows = await self.bot.services.database.fetchall(
+                """
+                SELECT id, discord_id FROM members
+                WHERE guild_id=? AND status='ACTIVE' AND id>?
+                ORDER BY id LIMIT ?
+                """,
+                (guild.id, cursor, CAREER_PROGRESSION_BATCH_SIZE),
+            )
+        if not rows:
+            self._progression_cursor_by_guild[guild.id] = 0
+            return []
+
+        results: list[dict[str, object]] = []
+        for row in rows:
+            self._progression_cursor_by_guild[guild.id] = int(row["id"])
+            member = guild.get_member(int(row["discord_id"]))
+            if member is None or member.bot:
+                continue
+            try:
+                result = await self.bot.services.career.process_member(
+                    guild.id,
+                    member.id,
+                    source=source,
+                    member_role_ids={int(role.id) for role in member.roles},
+                )
+            except NotFoundError:
+                continue
+            results.append(result)
+        return results
 
     @tasks.loop(seconds=60)
     async def progression_loop(self) -> None:
@@ -637,18 +673,14 @@ class CareerCommands(commands.Cog):
             try:
                 if guild.id not in self._initialized_guilds:
                     await self._initialize_guild(guild)
-                    # The recovery pass above already processed all active
-                    # members; do not immediately run the same pass again.
-                    continue
+                    source = "RECOVERY"
+                else:
+                    source = "AUTOMATIC_HOURS"
                 enabled = await self.bot.services.settings.get(
                     guild.id, "career_progression_enabled", True
                 )
                 if enabled:
-                    await self.bot.services.career.process_all(
-                        guild.id,
-                        source="AUTOMATIC_HOURS",
-                        member_role_ids_by_discord_id=self._member_role_ids(guild),
-                    )
+                    await self._process_progression_batch(guild, source=source)
             except Exception:
                 LOGGER.exception("Falha no ciclo durável de progressão de carreira")
 

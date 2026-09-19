@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -8,7 +9,7 @@ from choque.career import DEFAULT_PROGRESSION, HOUR_MS, CareerService
 from choque.config import Branding
 from choque.errors import ConflictError, NotFoundError, ValidationError
 from choque.settings import SettingsService
-from cogs.career_commands import CareerCommands
+from cogs.career_commands import CAREER_PROGRESSION_BATCH_SIZE, CareerCommands
 
 from .conftest import DISCORD_ID, GUILD_ID
 
@@ -55,6 +56,45 @@ def test_promotion_notifications_have_canonical_channel_default() -> None:
         (1146622062895579186, "career_promotion_channel_id")
     ] == 1541331442934751402
     assert SettingsService.DEFAULTS["career_promotion_channel_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_progression_worker_rotates_bounded_batches_without_fetching_members() -> None:
+    rows = [{"id": index, "discord_id": 10_000 + index} for index in range(1, 8)]
+
+    async def fetchall(_query, params):
+        _guild_id, cursor, limit = params
+        return [row for row in rows if row["id"] > cursor][:limit]
+
+    members = {
+        row["discord_id"]: SimpleNamespace(
+            id=row["discord_id"],
+            bot=False,
+            roles=[SimpleNamespace(id=20_000 + row["id"])],
+        )
+        for row in rows
+    }
+    process_member = AsyncMock(return_value={"status": "WAITING_HOURS"})
+    cog = object.__new__(CareerCommands)
+    cog._progression_cursor_by_guild = {}
+    cog.bot = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchall=fetchall),
+            career=SimpleNamespace(process_member=process_member),
+        )
+    )
+    guild = SimpleNamespace(id=123, get_member=members.get)
+
+    first = await cog._process_progression_batch(guild, source="RECOVERY")
+    second = await cog._process_progression_batch(guild, source="AUTOMATIC_HOURS")
+    third = await cog._process_progression_batch(guild, source="AUTOMATIC_HOURS")
+
+    assert len(first) == CAREER_PROGRESSION_BATCH_SIZE
+    assert len(second) == 2
+    assert len(third) == CAREER_PROGRESSION_BATCH_SIZE
+    assert process_member.await_count == 12
+    assert process_member.await_args_list[0].kwargs["member_role_ids"] == {20_001}
+    assert process_member.await_args_list[5].args[1] == 10_006
 
 
 async def seed_valid_hours(bundle, hours: int) -> None:

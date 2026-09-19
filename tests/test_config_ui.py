@@ -558,7 +558,9 @@ async def test_high_command_registration_manager_exposes_safe_complete_controls(
     permission = "registration.directory.manage"
     assert permission in PROFILE_PERMISSIONS[RbacProfile.HIGH_COMMAND.value]
     assert permission not in PROFILE_PERMISSIONS[RbacProfile.COMMAND.value]
-    assert "Gerenciar cadastros" in {item.label for item in RegistrationAdminView().children}
+    registration_labels = {item.label for item in RegistrationAdminView().children}
+    assert "Gerenciar cadastros" in registration_labels
+    assert "Reativar cadastro" in registration_labels
     rows = [
         {
             "id": index + 1,

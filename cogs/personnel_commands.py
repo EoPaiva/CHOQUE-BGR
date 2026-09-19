@@ -341,6 +341,11 @@ async def require_registration_permission(
 
 
 class RegistrationAdminView(AdminView):
+    @discord.ui.button(label="Reativar cadastro", emoji="♻️", style=discord.ButtonStyle.success)
+    async def reactivate(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await require_registration_permission(interaction, "registration.directory.manage")
+        await interaction.response.send_modal(RegistrationReactivationModal())
+
     @discord.ui.button(label="Gerenciar cadastros", emoji="🗂️", style=discord.ButtonStyle.danger)
     async def directory(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.directory.manage")
@@ -456,6 +461,76 @@ class RegistrationAdminView(AdminView):
             "Configurações críticas da Portaria. A ativação só é aceita após validação sem falhas.",
             view=RegistrationSecuritySettingsView(),
             ephemeral=True,
+        )
+
+
+class RegistrationReactivationModal(ErrorModal, title="Reativar cadastro desligado"):
+    discord_id = discord.ui.TextInput(
+        label="ID Discord",
+        placeholder="Ex.: 777223419577630765",
+        min_length=15,
+        max_length=22,
+    )
+    reason = discord.ui.TextInput(
+        label="Motivo obrigatório",
+        placeholder="Informe por que o cadastro será reativado",
+        style=discord.TextStyle.paragraph,
+        min_length=3,
+        max_length=500,
+    )
+    confirmation = discord.ui.TextInput(
+        label="Digite REATIVAR para confirmar",
+        placeholder="REATIVAR",
+        min_length=8,
+        max_length=8,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        actor = await require_registration_permission(
+            interaction, "registration.directory.manage"
+        )
+        normalized_discord_id = str(self.discord_id).strip()
+        if not normalized_discord_id.isdigit():
+            raise ValidationError("Informe um ID Discord numérico válido.")
+        if str(self.confirmation).strip().upper() != "REATIVAR":
+            raise ValidationError("Digite REATIVAR exatamente para confirmar.")
+
+        bot = get_bot(interaction)
+        record = await bot.services.registration_gate.reactivate_by_discord_id(
+            actor.guild.id,
+            int(normalized_discord_id),
+            actor_id=actor.id,
+            reason=str(self.reason),
+        )
+        target = actor.guild.get_member(int(record["discord_id"]))
+        gate_cog = bot.get_cog("RegistrationGateSystem")
+        synced = bool(
+            target
+            and gate_cog
+            and hasattr(gate_cog, "sync_member_access")
+            and await gate_cog.sync_member_access(target, record, actor_id=actor.id)
+        )
+        detail = await bot.services.registration_gate.directory_record(int(record["id"]))
+        if detail is None:
+            raise NotFoundError("Cadastro reativado, mas o detalhe não pôde ser recarregado.")
+
+        if synced:
+            status_message = "✅ Cadastro reativado e acesso sincronizado no Discord."
+        elif target is None:
+            status_message = (
+                "✅ Cadastro reativado. O membro não está no servidor; "
+                "a sincronização será concluída quando ele entrar."
+            )
+        else:
+            status_message = (
+                "✅ Cadastro reativado. A sincronização de acesso permanece pendente "
+                "e será repetida pelo sistema."
+            )
+        await interaction.edit_original_response(
+            content=status_message,
+            embed=build_registration_directory_record_embed(bot, detail),
+            view=RegistrationDirectoryActionView(int(record["id"]), query="", page=0),
         )
 
 

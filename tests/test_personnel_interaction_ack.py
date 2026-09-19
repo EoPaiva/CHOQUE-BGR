@@ -110,3 +110,74 @@ async def test_former_member_reentry_requires_high_command_permission(
         reason=str(modal.reason),
         expected_version=4,
     )
+
+
+@pytest.mark.asyncio
+async def test_direct_registration_reactivation_requires_literal_and_syncs_member(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = SimpleNamespace(id=456)
+    guild = SimpleNamespace(id=123, get_member=lambda discord_id: target if discord_id == 456 else None)
+    actor = SimpleNamespace(id=777, guild=guild)
+    permissions: list[str] = []
+
+    async def require_permission(_interaction, permission):
+        permissions.append(permission)
+        return actor
+
+    detail = {
+        "id": 91,
+        "guild_id": 123,
+        "discord_id": 456,
+        "status": "REGISTERED",
+        "mta_nick": "Membro",
+        "bgr_id": "456",
+        "rank_name": "Soldado",
+        "unit": None,
+        "member_status": "ACTIVE",
+        "access_tier": "MEMBER",
+        "sync_status": "SYNCED",
+        "member_id": 10,
+        "conflict_code": None,
+        "version": 5,
+    }
+    gate = SimpleNamespace(
+        reactivate_by_discord_id=AsyncMock(
+            return_value={"id": 91, "discord_id": 456, "status": "REGISTERED"}
+        ),
+        directory_record=AsyncMock(return_value=detail),
+    )
+    gate_cog = SimpleNamespace(sync_member_access=AsyncMock(return_value=True))
+    bot = SimpleNamespace(
+        config=SimpleNamespace(branding=SimpleNamespace()),
+        services=SimpleNamespace(registration_gate=gate),
+        get_cog=lambda name: gate_cog if name == "RegistrationGateSystem" else None,
+    )
+    interaction = SimpleNamespace(
+        response=SimpleNamespace(defer=AsyncMock()),
+        edit_original_response=AsyncMock(),
+        client=bot,
+    )
+    monkeypatch.setattr(personnel_commands, "require_registration_permission", require_permission)
+    monkeypatch.setattr(personnel_commands, "get_bot", lambda _: bot)
+    monkeypatch.setattr(
+        personnel_commands,
+        "build_registration_directory_record_embed",
+        lambda _bot, _detail: "record-embed",
+    )
+
+    modal = personnel_commands.RegistrationReactivationModal()
+    modal.discord_id._value = "456"
+    modal.reason._value = "Retorno autorizado pelo Alto Comando"
+    modal.confirmation._value = "REATIVAR"
+    await modal.on_submit(interaction)
+
+    assert permissions == ["registration.directory.manage"]
+    gate.reactivate_by_discord_id.assert_awaited_once_with(
+        123,
+        456,
+        actor_id=777,
+        reason="Retorno autorizado pelo Alto Comando",
+    )
+    gate_cog.sync_member_access.assert_awaited_once_with(target, gate.reactivate_by_discord_id.return_value, actor_id=777)
+    interaction.edit_original_response.assert_awaited_once()

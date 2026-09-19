@@ -4217,6 +4217,20 @@ class TrainingCommands(commands.Cog):
     async def reconcile_course_class_messages(
         self, guild: discord.Guild, *, update_existing: bool = True
     ) -> list[int]:
+        """Serialize weekly projections so startup and the minute loop cannot duplicate cards."""
+        locks = getattr(self, "_course_reconciliation_locks", None)
+        if locks is None:
+            locks = {}
+            self._course_reconciliation_locks = locks
+        lock = locks.setdefault(guild.id, asyncio.Lock())
+        async with lock:
+            return await TrainingCommands._reconcile_course_class_messages_unlocked(
+                self, guild, update_existing=update_existing
+            )
+
+    async def _reconcile_course_class_messages_unlocked(
+        self, guild: discord.Guild, *, update_existing: bool = True
+    ) -> list[int]:
         """Keep only the current week, in chronological order, without edit floods."""
         now = int(self.services.course_system.clock())
         timezone_name = await configured_course_timezone(self.services, guild.id)

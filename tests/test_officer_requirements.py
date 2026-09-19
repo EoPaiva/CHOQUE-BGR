@@ -9,7 +9,11 @@ from choque.officer_requirements import officer_formation, promotion_requires_fo
 
 from .conftest import DISCORD_ID, GUILD_ID
 from .officer_requirements_support import seed_formation
-from .test_career_progression import prepare_progression, seed_valid_hours
+from .test_career_progression import (
+    prepare_progression,
+    seed_progression_course,
+    seed_valid_hours,
+)
 from .test_officer_candidacy import _answer_all, _prepare_eligible_member, _rank
 
 
@@ -258,6 +262,7 @@ async def test_creation_rechecks_formation_after_initial_preview(service_bundle,
 async def test_hours_until_cadet_unaffected_and_stale_above_cadet_rule_is_manual(service_bundle):
     career = await prepare_progression(service_bundle)
     db = service_bundle["database"]
+    await seed_progression_course(service_bundle, 1543832444371869837)
     await seed_valid_hours(service_bundle, 80)
     await db.execute(
         """UPDATE members SET rank_id=(SELECT id FROM ranks WHERE name='SUBTENENTE'),

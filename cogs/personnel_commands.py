@@ -1796,7 +1796,13 @@ class RankActionView(AdminView):
 
 
 class RankChangeModal(ErrorModal, title="Movimentação de patente"):
-    reason = discord.ui.TextInput(label="Motivo", style=discord.TextStyle.paragraph, max_length=500)
+    reason = discord.ui.TextInput(
+        label="Motivo",
+        style=discord.TextStyle.paragraph,
+        required=False,
+        max_length=500,
+        placeholder="Obrigatório, exceto para autorização do Alto Comando",
+    )
 
     def __init__(self, target_id: int, action: PersonnelActionType) -> None:
         super().__init__()
@@ -1811,7 +1817,12 @@ class RankChangeModal(ErrorModal, title="Movimentação de patente"):
         await interaction.response.defer(ephemeral=True, thinking=True)
         bot = get_bot(interaction)
         result = await bot.services.personnel.change_rank(
-            actor.guild.id, target.id, self.action, actor.id, str(self.reason)
+            actor.guild.id,
+            target.id,
+            self.action,
+            actor.id,
+            str(self.reason),
+            actor_role_ids={int(role.id) for role in actor.roles},
         )
         warning = await sync_rank_to_discord(bot, actor.guild, target, result, actor.id)
         action_label = "promovido" if self.action is PersonnelActionType.PROMOTION else "rebaixado"

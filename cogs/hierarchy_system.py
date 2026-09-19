@@ -24,11 +24,16 @@ def promotion_requirement_text(row: object) -> str:
             if tenure_ms == 0
             else f"{format_duration(tenure_ms)} na patente atual"
         )
+        course_name = row["required_course_name"] or "Configuração pendente"
+        course_line = f"**Curso obrigatório:** {course_name}"
+        if row["required_course_role_id"] is None:
+            course_line += " ⚠️"
         return (
             f"**Próxima:** {row['next_rank_name']}\n"
             f"**Requisito:** {format_duration(int(target_total_ms))} totais • {tenure}\n"
-            "**Tipo:** progressão automática, após validações de cadastro, vínculo, "
-            "punições e sincronização"
+            f"{course_line}\n"
+            "**Tipo:** horas mínimas + curso obrigatório; progressão automática após "
+            "validações de cadastro, vínculo, punições e sincronização"
         )
     if int(row["level"]) == 8:
         return (
@@ -66,6 +71,13 @@ class HierarchyCommands(commands.Cog):
             SELECT r.level, r.name, r.prefix, r.discord_role_id, r.rbac_profile,
                    COUNT(m.id) AS member_count,
                    cpr.target_total_ms, cpr.minimum_tenure_ms,
+                   cpr.required_course_role_id, cpr.automatic_enabled,
+                   (
+                       SELECT cc.name FROM course_catalog cc
+                       WHERE cc.course_role_id=cpr.required_course_role_id
+                       ORDER BY cc.active DESC, cc.id
+                       LIMIT 1
+                   ) AS required_course_name,
                    nr.name AS next_rank_name
             FROM ranks r LEFT JOIN members m ON m.rank_id=r.id AND m.status='ACTIVE'
             LEFT JOIN career_progression_rules cpr
@@ -82,7 +94,9 @@ class HierarchyCommands(commands.Cog):
             description=(
                 "Patentes e requisitos oficiais da carreira. As horas são cumulativas e contam "
                 "somente pontos encerrados e validados. Até Cadete, o sistema pode promover "
-                "automaticamente; acima disso, toda decisão é humana."
+                "automaticamente quando horas e curso obrigatório forem confirmados; acima "
+                "disso, toda decisão é humana. Promoções sem todos os requisitos só podem ser "
+                "autorizadas manualmente pelo Alto Comando."
             ),
         )
         if not rows:
@@ -187,6 +201,11 @@ class HierarchyCommands(commands.Cog):
             return
         for guild in self.bot.guilds:
             try:
+                # The hierarchy message must only be rendered after the
+                # canonical progression/course mapping has been restored.
+                await self.services.career.ensure_default_progression(
+                    guild.id, actor_id=None
+                )
                 await self.refresh_configured_panel(guild)
             except Exception:
                 LOGGER.exception("Falha ao restaurar painel de hierarquia da guild %s", guild.id)

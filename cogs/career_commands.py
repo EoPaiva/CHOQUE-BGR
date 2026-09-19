@@ -409,8 +409,9 @@ class CareerReasonModal(ErrorModal, title="Motivo da movimentação"):
     reason = discord.ui.TextInput(
         label="Motivo",
         style=discord.TextStyle.paragraph,
-        min_length=3,
+        required=False,
         max_length=500,
+        placeholder="Obrigatório, exceto para autorização do Alto Comando",
     )
 
     def __init__(
@@ -514,6 +515,7 @@ class CareerConfirmationView(AdminView):
             self.action,
             actor.id,
             self.reason,
+            actor_role_ids={int(role.id) for role in actor.roles},
         )
         warning = await sync_rank_to_discord(bot, actor.guild, target, result, actor.id)
         suffix = f"\n⚠️ {warning}" if warning else ""
@@ -743,6 +745,13 @@ class CareerCommands(commands.Cog):
                 f"**Responsável:** {responsible}\n"
                 f"**Motivo:** {payload.get('reason') or 'Progressão automática por critérios válidos.'}"
             )
+            if payload.get("required_course_name"):
+                description += f"\n**Curso validado:** {payload['required_course_name']}"
+            if payload.get("high_command_bypass") is True:
+                description += (
+                    "\n**Autorização excepcional:** Alto Comando "
+                    "(requisitos pendentes registrados em auditoria)"
+                )
         elif notification_type == "MERIT":
             description = (
                 f"**{payload.get('merit_type')} • {payload.get('category')}** "
@@ -950,8 +959,9 @@ class CareerCommands(commands.Cog):
                 self.bot.config.branding,
                 title="📈 Gestão de Carreira",
                 description=(
-                    "Selecione a operação. Toda promoção ou rebaixamento exige patente de destino, "
-                    "motivo e confirmação explícita."
+                    "Selecione a operação. Toda movimentação exige patente de destino e confirmação "
+                    "explícita. O motivo só pode ser omitido em promoção autorizada pelo Alto "
+                    "Comando; a exceção fica registrada em auditoria."
                 ),
             ),
             view=CareerAdminView(),

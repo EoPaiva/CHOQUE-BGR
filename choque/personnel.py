@@ -11,7 +11,12 @@ from .database import Database
 from .dismissals import enqueue_dismissal_notification
 from .errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from .models import AbsenceStatus, MemberStatus, PersonnelActionType, PunishmentType
-from .officer_requirements import promotion_requires_formation, require_officer_formation
+from .officer_requirements import (
+    course_completion_status,
+    promotion_requires_formation,
+    require_officer_formation,
+)
+from .promotion_policy import HIGH_COMMAND_BYPASS_ROLE_ID
 from .shift_validation import closed_validation_values, countable_shift_clause
 from .time_utils import utc_now_ms
 
@@ -30,8 +35,8 @@ class PersonnelService:
 
     async def _promotion_course_gate(
         self, connection: aiosqlite.Connection, guild_id: int, member_id: int, *, automatic: bool
-    ) -> None:
-        """Apply active, versioned course prerequisites to every promotion path."""
+    ) -> list[str]:
+        """Return missing legacy course prerequisites for non-progression promotions."""
         flag = "block_automatic" if automatic else "block_manual"
         now = self.clock()
         rules = await (
@@ -40,6 +45,7 @@ class PersonnelService:
                 (guild_id, now, now),
             )
         ).fetchall()
+        missing: list[str] = []
         for rule in rules:
             completed = await (
                 await connection.execute(
@@ -48,9 +54,118 @@ class PersonnelService:
                 )
             ).fetchone()
             if completed is None:
-                raise ConflictError(
-                    f"PROMOÇÃO BLOQUEADA: curso obrigatório {rule['course_name']} não concluído."
-                )
+                missing.append(str(rule["course_name"]))
+        return missing
+
+    async def _manual_progression_requirements(
+        self,
+        connection: aiosqlite.Connection,
+        guild_id: int,
+        discord_id: int,
+        member_id: int,
+        current_rank_id: int | None,
+        target_rank_id: int,
+    ) -> dict[str, object] | None:
+        if current_rank_id is None:
+            return None
+        rule = await (
+            await connection.execute(
+                """
+                SELECT cpr.*, fr.name AS from_rank_name, tr.name AS to_rank_name
+                FROM career_progression_rules cpr
+                JOIN ranks fr ON fr.id=cpr.from_rank_id
+                JOIN ranks tr ON tr.id=cpr.to_rank_id
+                WHERE cpr.guild_id=? AND cpr.from_rank_id=? AND cpr.enabled=1
+                """,
+                (guild_id, current_rank_id),
+            )
+        ).fetchone()
+        if not rule:
+            return None
+        if int(rule["to_rank_id"]) != target_rank_id:
+            raise ConflictError(
+                "A promoção deve respeitar a próxima patente da sequência hierárquica: "
+                f"{rule['to_rank_name']}."
+            )
+        hours_row = await (
+            await connection.execute(
+                """
+                SELECT COALESCE(SUM(
+                    s.patrol_duration_ms + COALESCE((
+                        SELECT SUM(sa.delta_ms) FROM shift_adjustments sa WHERE sa.shift_id=s.id
+                    ), 0)
+                ), 0) AS total_ms
+                FROM shifts s
+                WHERE s.guild_id=? AND s.member_id=? AND s.status='CLOSED'
+                  AND s.validation_status='VALID'
+                """,
+                (guild_id, member_id),
+            )
+        ).fetchone()
+        valid_hours_ms = max(0, int(hours_row["total_ms"] if hours_row else 0))
+        tenure_row = await (
+            await connection.execute(
+                """
+                SELECT COALESCE((
+                    SELECT MAX(changed_at) FROM (
+                        SELECT pa.created_at AS changed_at
+                        FROM personnel_actions pa
+                        WHERE pa.guild_id=m.guild_id AND pa.member_id=m.id
+                          AND pa.to_rank_id=m.rank_id
+                        UNION ALL
+                        SELECT rse.created_at AS changed_at
+                        FROM rank_sync_events rse
+                        WHERE rse.guild_id=m.guild_id AND rse.member_id=m.id
+                          AND rse.to_rank_id=m.rank_id
+                          AND rse.from_rank_id IS NOT rse.to_rank_id
+                    )
+                ), m.joined_at) AS rank_since
+                FROM members m WHERE m.id=?
+                """,
+                (member_id,),
+            )
+        ).fetchone()
+        rank_tenure_ms = max(0, self.clock() - int(tenure_row["rank_since"]))
+        required_course_role_id = rule["required_course_role_id"]
+        course = (
+            await course_completion_status(
+                self.database,
+                guild_id,
+                discord_id,
+                int(required_course_role_id),
+            )
+            if required_course_role_id is not None
+            else {
+                "configured": False,
+                "qualified": False,
+                "course_role_id": None,
+                "course_name": None,
+            }
+        )
+        missing: list[str] = []
+        if valid_hours_ms < int(rule["target_total_ms"]):
+            missing.append("HORAS")
+        if rank_tenure_ms < int(rule["minimum_tenure_ms"]):
+            missing.append("PERMANENCIA")
+        if not course["configured"]:
+            missing.append("CONFIGURACAO_CURSO")
+        elif not course["qualified"]:
+            missing.append("CURSO")
+        return {
+            "rule_id": int(rule["id"]),
+            "from_rank_name": str(rule["from_rank_name"]),
+            "to_rank_name": str(rule["to_rank_name"]),
+            "valid_hours_ms": valid_hours_ms,
+            "target_total_ms": int(rule["target_total_ms"]),
+            "rank_tenure_ms": rank_tenure_ms,
+            "minimum_tenure_ms": int(rule["minimum_tenure_ms"]),
+            "required_course_role_id": (
+                int(required_course_role_id) if required_course_role_id is not None else None
+            ),
+            "required_course_name": course["course_name"],
+            "course_completed": bool(course["qualified"]),
+            "missing": missing,
+        }
 
     async def change_rank(
         self,
@@ -59,6 +174,8 @@ class PersonnelService:
         action: PersonnelActionType,
         actor_id: int,
         reason: str,
+        *,
+        actor_role_ids: set[int] | frozenset[int] | None = None,
     ) -> dict[str, object]:
         targets = await self.rank_targets(guild_id, discord_id, action)
         if not targets:
@@ -75,6 +192,7 @@ class PersonnelService:
             action,
             actor_id,
             reason,
+            actor_role_ids=actor_role_ids,
         )
 
     async def rank_targets(
@@ -87,6 +205,21 @@ class PersonnelService:
         if member["status"] == MemberStatus.DISMISSED.value:
             raise ConflictError("Membro desligado não pode ter a patente alterada.")
         if action is PersonnelActionType.PROMOTION:
+            progression = await self.database.fetchone(
+                """
+                SELECT to_rank_id FROM career_progression_rules
+                WHERE guild_id=? AND from_rank_id=? AND enabled=1
+                """,
+                (guild_id, member["rank_id"]),
+            )
+            if progression:
+                return await self.database.fetchall(
+                    """
+                    SELECT id, level, name, prefix, discord_role_id
+                    FROM ranks WHERE guild_id=? AND active=1 AND id=?
+                    """,
+                    (guild_id, int(progression["to_rank_id"])),
+                )
             operator, order = ">", "ASC"
             current_level = int(member["rank_level"] or 0)
         else:
@@ -118,8 +251,16 @@ class PersonnelService:
         observations: str | None = None,
         article_code: str | None = None,
         correlation_id: str | None = None,
+        actor_role_ids: set[int] | frozenset[int] | None = None,
     ) -> dict[str, object]:
+        has_high_command_role = HIGH_COMMAND_BYPASS_ROLE_ID in set(actor_role_ids or ())
         movement_reason = reason.strip()
+        if (
+            not movement_reason
+            and action is PersonnelActionType.PROMOTION
+            and has_high_command_role
+        ):
+            movement_reason = "Promoção manual autorizada pelo Alto Comando"
         if not movement_reason:
             raise ValidationError("Informe o motivo da movimentação.")
         if discord_id == actor_id:
@@ -162,14 +303,60 @@ class PersonnelService:
                 if member["rank_level"] is None or target_level >= current_level:
                     raise ValidationError("A nova patente precisa estar abaixo da patente atual.")
 
+            promotion_requirements = None
+            bypass_used = False
             if action is PersonnelActionType.PROMOTION:
                 if await promotion_requires_formation(
                     self.database, guild_id, current_level, target_level
                 ):
                     await require_officer_formation(self.database, guild_id, discord_id)
-                await self._promotion_course_gate(
-                    connection, guild_id, int(member["id"]), automatic=False
+                promotion_requirements = await self._manual_progression_requirements(
+                    connection,
+                    guild_id,
+                    discord_id,
+                    int(member["id"]),
+                    int(member["rank_id"]) if member["rank_id"] is not None else None,
+                    int(target["id"]),
                 )
+                missing = list(promotion_requirements["missing"]) if promotion_requirements else []
+                if promotion_requirements is None:
+                    legacy_missing = await self._promotion_course_gate(
+                        connection, guild_id, int(member["id"]), automatic=False
+                    )
+                    if legacy_missing:
+                        promotion_requirements = {
+                            "legacy_required_courses": legacy_missing,
+                            "missing": ["CURSO_LEGADO"],
+                        }
+                        missing = ["CURSO_LEGADO"]
+                bypassable = {
+                    "HORAS",
+                    "CURSO",
+                    "CONFIGURACAO_CURSO",
+                    "CURSO_LEGADO",
+                }
+                hard_missing = [item for item in missing if item not in bypassable]
+                bypass_used = bool(
+                    has_high_command_role and any(item in bypassable for item in missing)
+                )
+                unresolved = hard_missing + (
+                    []
+                    if has_high_command_role
+                    else [item for item in missing if item in bypassable]
+                )
+                if unresolved:
+                    labels = {
+                        "HORAS": "horas mínimas",
+                        "PERMANENCIA": "permanência mínima na patente",
+                        "CURSO": "curso obrigatório",
+                        "CONFIGURACAO_CURSO": "configuração do curso obrigatório",
+                        "CURSO_LEGADO": "curso obrigatório da regra institucional",
+                    }
+                    raise ConflictError(
+                        "PROMOÇÃO BLOQUEADA: requisitos pendentes: "
+                        + ", ".join(labels[item] for item in unresolved)
+                        + "."
+                    )
 
             now = self.clock()
             cursor = await connection.execute(
@@ -222,11 +409,33 @@ class PersonnelService:
                     "evidence_locator": evidence_locator,
                     "observations": observations,
                     "article_code": article_code,
+                    "promotion_requirements": promotion_requirements,
+                    "high_command_bypass": bypass_used,
                 },
                 reason=movement_reason,
                 correlation_id=f"personnel-rank-{action_correlation_id}",
                 connection=connection,
             )
+            if bypass_used:
+                await self.audit.record(
+                    guild_id,
+                    "PROMOTION_HIGH_COMMAND_BYPASS",
+                    actor_id=actor_id,
+                    target_id=discord_id,
+                    before={
+                        "rank_id": member["rank_id"],
+                        "rank_name": member["rank_name"],
+                    },
+                    after={
+                        "rank_id": target["id"],
+                        "rank_name": target["name"],
+                        "authorization": "ALTO_COMANDO",
+                        "requirements": promotion_requirements,
+                    },
+                    reason="Promoção manual autorizada pelo Alto Comando",
+                    correlation_id=f"high-command-promotion-{action_correlation_id}",
+                    connection=connection,
+                )
             notification_type = (
                 "PROMOTION" if action is PersonnelActionType.PROMOTION else "DEMOTION"
             )
@@ -257,6 +466,8 @@ class PersonnelService:
                             "reason": movement_reason,
                             "source": source,
                             "actor_id": actor_id,
+                            "high_command_bypass": bypass_used,
+                            "promotion_requirements": promotion_requirements,
                         },
                         ensure_ascii=False,
                     ),
@@ -308,6 +519,8 @@ class PersonnelService:
             "to_role_id": target["discord_role_id"],
             "sync_correlation_id": sync_correlation_id,
             "correlation_id": action_correlation_id,
+            "promotion_requirements": promotion_requirements,
+            "high_command_bypass": bypass_used,
         }
 
     async def career_profile(self, guild_id: int, discord_id: int):

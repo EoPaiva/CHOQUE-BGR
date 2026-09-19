@@ -5705,6 +5705,24 @@ CREATE INDEX IF NOT EXISTS ix_activity_milestone_awards_delivery
 ON activity_milestone_awards(guild_id, status, updated_at, id);
 """
 
+MIGRATION_091 = """
+ALTER TABLE career_progression_rules
+ADD COLUMN required_course_role_id INTEGER;
+
+ALTER TABLE career_progression_rules
+ADD COLUMN automatic_enabled INTEGER NOT NULL DEFAULT 1
+CHECK(automatic_enabled IN (0,1));
+
+ALTER TABLE career_progression_events
+ADD COLUMN required_course_role_id INTEGER;
+
+ALTER TABLE career_progression_events
+ADD COLUMN required_course_name TEXT;
+
+ALTER TABLE career_progression_events
+ADD COLUMN course_verified_at INTEGER;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5796,6 +5814,7 @@ MIGRATIONS = (
     (88, MIGRATION_088),
     (89, MIGRATION_089),
     (90, MIGRATION_090),
+    (91, MIGRATION_091),
 )
 
 

@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from zoneinfo import ZoneInfo
 
 import discord
 import pytest
@@ -19,6 +21,7 @@ from cogs.training_commands import (
     CoursePanelView,
     TrainingCommands,
     build_course_catalog_embed,
+    build_course_class_embed,
     build_course_panel_embed,
 )
 
@@ -2002,13 +2005,42 @@ async def test_startup_reuses_existing_catalog_and_course_panel(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_operational_course_message_retries_after_failure():
-    row = {"id": 801, "status": "SCHEDULED", "message_id": 701}
+    now = 1_800_000_000_000
+    start, _ = TrainingCommands._week_window(now)
+    row = {
+        "id": 801,
+        "status": "SCHEDULED",
+        "scheduled_at": start + DAY_MS,
+        "message_id": 701,
+    }
     publisher = AsyncMock(side_effect=[RuntimeError("API indisponível"), SimpleNamespace(id=702)])
+    settings = SimpleNamespace(
+        get=AsyncMock(
+            side_effect=lambda _guild_id, key, default=None: (
+                "America/Sao_Paulo"
+                if key == "timezone"
+                else {
+                    "week_start": start,
+                    "local_day": datetime.fromtimestamp(
+                        now / 1000, ZoneInfo("America/Sao_Paulo")
+                    ).date().isoformat(),
+                    "signature": [{"id": 801, "scheduled_at": start + DAY_MS}],
+                }
+            )
+        ),
+        set=AsyncMock(),
+    )
     cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
         services=SimpleNamespace(
-            course_system=SimpleNamespace(classes=AsyncMock(return_value=[row]))
+            course_system=SimpleNamespace(
+                clock=lambda: now,
+                classes=AsyncMock(return_value=[row]),
+            ),
+            settings=settings,
         ),
         publish_course_class_message=publisher,
+        _week_window=TrainingCommands._week_window,
     )
     guild = SimpleNamespace(id=123)
 
@@ -2018,6 +2050,155 @@ async def test_operational_course_message_retries_after_failure():
     assert first == []
     assert second == [801]
     assert publisher.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
+    now = 1_800_000_000_000
+    start, end = TrainingCommands._week_window(now)
+    sunday = {"id": 807, "scheduled_at": end - DAY_MS, "message_id": 70_807}
+    monday = {"id": 801, "scheduled_at": start + 60_000, "message_id": 70_801}
+    course_system = SimpleNamespace(
+        clock=lambda: now,
+        classes=AsyncMock(return_value=[sunday, monday]),
+    )
+    settings = SimpleNamespace(
+        get=AsyncMock(
+            side_effect=lambda _guild_id, key, default=None: (
+                "America/Sao_Paulo" if key == "timezone" else {}
+            )
+        ),
+        set=AsyncMock(),
+    )
+    published: list[int] = []
+
+    async def publish(_guild, class_id, *, update_existing=True):
+        published.append(class_id)
+        return SimpleNamespace(id=class_id)
+
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(course_system=course_system, settings=settings),
+        _week_window=TrainingCommands._week_window,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _delete_course_class_message=AsyncMock(return_value=True),
+        publish_course_class_message=publish,
+    )
+    guild = SimpleNamespace(id=123)
+
+    reconciled = await TrainingCommands.reconcile_course_class_messages(
+        cog, guild, update_existing=False
+    )
+
+    assert reconciled == [801, 807]
+    assert published == [801, 807]
+    course_system.classes.assert_awaited_once_with(123, starts_at=start, ends_at=end)
+    saved = settings.set.await_args.args[2]
+    assert [item["id"] for item in saved["signature"]] == [801, 807]
+
+
+def test_course_week_and_elapsed_day_follow_sao_paulo_midnight():
+    timezone = ZoneInfo("America/Sao_Paulo")
+    wednesday = datetime(2026, 9, 23, 0, 5, tzinfo=timezone)
+    monday = datetime(2026, 9, 21, 0, 0, tzinfo=timezone)
+    sunday_end = datetime(2026, 9, 28, 0, 0, tzinfo=timezone)
+    now_ms = int(wednesday.timestamp() * 1000)
+
+    assert TrainingCommands._week_window(now_ms) == (
+        int(monday.timestamp() * 1000),
+        int(sunday_end.timestamp() * 1000),
+    )
+    assert training_commands.course_class_day_has_elapsed(
+        int(datetime(2026, 9, 22, 23, 59, tzinfo=timezone).timestamp() * 1000),
+        now_ms,
+    )
+    assert not training_commands.course_class_day_has_elapsed(
+        int(datetime(2026, 9, 23, 0, 0, tzinfo=timezone).timestamp() * 1000),
+        now_ms,
+    )
+
+
+@pytest.mark.asyncio
+async def test_elapsed_course_card_is_dimmed_without_falsely_marking_completion():
+    row = {
+        "id": 801,
+        "course_name": "Abordagem",
+        "scheduled_at": 1_800_000_000_000,
+        "status": "SCHEDULED",
+        "capacity": 20,
+        "primary_instructor_discord_id": None,
+        "auxiliary_instructor_discord_id": None,
+        "auxiliary_instructor_discord_ids": "",
+    }
+    course_system = SimpleNamespace(
+        classes=AsyncMock(return_value=[row]),
+        class_roster=AsyncMock(return_value=[]),
+    )
+    bot = SimpleNamespace(
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(course_system=course_system),
+    )
+
+    embed = await build_course_class_embed(bot, 123, 801, elapsed_day=True)
+
+    assert embed.title == "⬛ Abordagem • DIA ENCERRADO"
+    assert embed.color.value == 0x4B5563
+    status = next(field.value for field in embed.fields if field.name == "Situação")
+    assert "resultado administrativo pendente" in status
+    assert "Concluído" not in status
+
+
+@pytest.mark.asyncio
+async def test_old_course_message_cleanup_is_batched_to_avoid_discord_flood():
+    rows = [
+        {"id": index, "scheduled_at": 1_700_000_000_000 + index, "message_id": 8_000 + index}
+        for index in range(12)
+    ]
+    remover = AsyncMock(return_value=True)
+    cog = SimpleNamespace(
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(classes=AsyncMock(return_value=rows))
+        ),
+        _delete_course_class_message=remover,
+    )
+
+    completed = await TrainingCommands._remove_course_messages_outside_week(
+        cog,
+        SimpleNamespace(id=123),
+        start=1_800_000_000_000,
+        end=1_800_604_800_000,
+    )
+
+    assert completed is False
+    assert remover.await_count == training_commands.COURSE_WEEKLY_CLEANUP_BATCH_SIZE
+
+
+@pytest.mark.asyncio
+async def test_individual_course_publish_removes_cards_outside_current_week():
+    now = 1_800_000_000_000
+    _, week_end = TrainingCommands._week_window(now)
+    row = {
+        "id": 901,
+        "scheduled_at": week_end + DAY_MS,
+        "message_id": 7_901,
+        "channel_id": 7_000,
+    }
+    remover = AsyncMock(return_value=True)
+    cog = SimpleNamespace(
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(
+                clock=lambda: now,
+                classes=AsyncMock(return_value=[row]),
+            )
+        ),
+        _delete_course_class_message=remover,
+    )
+    guild = SimpleNamespace(id=123)
+
+    message = await TrainingCommands.publish_course_class_message(cog, guild, 901)
+
+    assert message is None
+    remover.assert_awaited_once_with(guild, row)
 
 
 @pytest.mark.asyncio

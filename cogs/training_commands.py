@@ -23,6 +23,7 @@ from cogs.config_ui import respond_error
 COURSE_FALLBACK_CHANNEL_NAME = format_channel_name("Convocações de cursos", "📣")
 COURSE_FALLBACK_SETTING = "course_instructor_fallback_channel_id"
 COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS = 15
+COURSE_WEEKLY_CLEANUP_BATCH_SIZE = 10
 LOGGER = logging.getLogger(__name__)
 
 
@@ -426,7 +427,37 @@ def course_class_status_label(status: str) -> str:
     }.get(status, status)
 
 
-async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int) -> discord.Embed:
+def course_timezone(timezone_name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(timezone_name)
+    except ZoneInfoNotFoundError:
+        return ZoneInfo("America/Sao_Paulo")
+
+
+async def configured_course_timezone(services: object, guild_id: int) -> str:
+    settings = getattr(services, "settings", None)
+    if settings is None:
+        return "America/Sao_Paulo"
+    configured = await settings.get(guild_id, "timezone", "America/Sao_Paulo")
+    return str(configured or "America/Sao_Paulo")
+
+
+def course_class_day_has_elapsed(
+    scheduled_at: int, now_ms: int, timezone_name: str = "America/Sao_Paulo"
+) -> bool:
+    timezone = course_timezone(timezone_name)
+    scheduled_day = datetime.fromtimestamp(scheduled_at / 1000, timezone).date()
+    current_day = datetime.fromtimestamp(now_ms / 1000, timezone).date()
+    return scheduled_day < current_day
+
+
+async def build_course_class_embed(
+    bot: ChoqueBot,
+    guild_id: int,
+    class_id: int,
+    *,
+    elapsed_day: bool | None = None,
+) -> discord.Embed:
     rows = await bot.services.course_system.classes(guild_id, class_id=class_id, limit=1)
     row = rows[0] if rows else None
     if row is None:
@@ -448,13 +479,31 @@ async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int)
     if not auxiliary_ids and row["auxiliary_instructor_discord_id"]:
         auxiliary_ids = [str(row["auxiliary_instructor_discord_id"])]
     auxiliary = ", ".join(f"<@{int(item)}>" for item in auxiliary_ids) or "`Não definido`"
+    if elapsed_day is None:
+        timezone_name = await configured_course_timezone(bot.services, guild_id)
+        elapsed_day = course_class_day_has_elapsed(
+            int(row["scheduled_at"]),
+            int(bot.services.course_system.clock()),
+            str(timezone_name or "America/Sao_Paulo"),
+        )
+    terminal = str(row["status"]) in {"COMPLETED", "CANCELLED"}
+    visually_closed = bool(elapsed_day and not terminal)
     embed = branded_embed(
         bot.config.branding,
-        title=f"🎓 {row['course_name']}",
+        title=(
+            f"⬛ {row['course_name']} • DIA ENCERRADO"
+            if visually_closed
+            else f"🎓 {row['course_name']}"
+        ),
         description=(
-            "Inscrição vinculada ao cronograma semanal de cursos. "
+            "O dia desta turma já foi encerrado. As inscrições e ações públicas foram "
+            "fechadas; o histórico permanece disponível para o registro administrativo "
+            "do resultado."
+            if visually_closed
+            else "Inscrição vinculada ao cronograma semanal de cursos. "
             "Confira data, horário e equipe antes de confirmar."
         ),
+        color=0x4B5563 if visually_closed else None,
     )
     embed.add_field(name="Responsável", value=primary)
     embed.add_field(name="Auxiliar(es)", value=auxiliary)
@@ -462,7 +511,14 @@ async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int)
         name="Data e horário", value=discord_timestamp(int(row["scheduled_at"]), "F"), inline=False
     )
     embed.add_field(name="Vagas", value=f"**{enrolled_count} / {int(row['capacity'])}**")
-    embed.add_field(name="Situação", value=course_class_status_label(str(row["status"])))
+    embed.add_field(
+        name="Situação",
+        value=(
+            "⚫ Dia encerrado • resultado administrativo pendente"
+            if visually_closed
+            else course_class_status_label(str(row["status"]))
+        ),
+    )
     embed.set_footer(text=f"CHOQUE BGR  •  Turma #{class_id}")
     return embed
 
@@ -3545,9 +3601,10 @@ class TrainingCommands(commands.Cog):
         await self.sync_role_based_staff(guild)
         await self.reconcile_departed_instructors(guild)
         now = self.services.course_system.clock()
-        start, _ = self._week_window(now)
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._week_window(now, timezone_name)
         await self.services.course_system.generate_classes(
-            guild.id, 0, starts_at=start, ends_at=start + 14 * 86_400_000
+            guild.id, 0, starts_at=start, ends_at=end
         )
         retired_invitations = await self.services.course_system.retire_pending_staff_invitations(
             guild.id
@@ -3563,7 +3620,7 @@ class TrainingCommands(commands.Cog):
             "SELECT instructor_status FROM course_panel_sync WHERE guild_id=?",
             (guild.id,),
         )
-        await self.dispatch_weekly_instructor_agenda(guild, start=start, end=start + 7 * 86_400_000)
+        await self.dispatch_weekly_instructor_agenda(guild, start=start, end=end)
         await self.reconcile_course_class_messages(guild, update_existing=False)
         # Existing projections are refreshed by transactional course actions;
         # do not edit every old Discord message once per minute.
@@ -4072,6 +4129,12 @@ class TrainingCommands(commands.Cog):
         row = rows[0] if rows else None
         if row is None:
             return None
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        now = int(self.services.course_system.clock())
+        week_start, week_end = TrainingCommands._week_window(now, timezone_name)
+        if not week_start <= int(row["scheduled_at"]) < week_end:
+            await self._delete_course_class_message(guild, row)
+            return None
         if channel is None and row["channel_id"]:
             candidate = guild.get_channel(int(row["channel_id"]))
             channel = candidate if isinstance(candidate, discord.TextChannel) else None
@@ -4090,9 +4153,16 @@ class TrainingCommands(commands.Cog):
         if channel is None:
             return None
 
-        embed = await build_course_class_embed(self.bot, guild.id, int(class_id))
+        elapsed_day = course_class_day_has_elapsed(
+            int(row["scheduled_at"]),
+            now,
+            timezone_name,
+        )
+        embed = await build_course_class_embed(
+            self.bot, guild.id, int(class_id), elapsed_day=elapsed_day
+        )
         status = str(row["status"])
-        active = status not in {"COMPLETED", "CANCELLED"}
+        active = status not in {"COMPLETED", "CANCELLED"} and not elapsed_day
         enrollment_open = status in {
             "WAITING_INSTRUCTOR",
             "SCHEDULED",
@@ -4144,37 +4214,67 @@ class TrainingCommands(commands.Cog):
     async def reconcile_course_class_messages(
         self, guild: discord.Guild, *, update_existing: bool = True
     ) -> list[int]:
-        """Retry/recreate operational messages without polling old cards forever.
-
-        Startup and the minute scheduler only need to create cards that do not
-        exist yet. Existing cards are persistent Discord views and are refreshed
-        by transactional paths after a real course change. Editing every card
-        on every scheduler pass hits Discord's old-message edit limit and delays
-        component acknowledgements.
-        """
+        """Keep only the current week, in chronological order, without edit floods."""
+        now = int(self.services.course_system.clock())
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._week_window(now, timezone_name)
         try:
-            rows = await self.services.course_system.classes(guild.id)
+            rows = await self.services.course_system.classes(
+                guild.id, starts_at=start, ends_at=end
+            )
         except Exception:
             LOGGER.exception(
                 "Falha ao buscar turmas para reconciliar mensagens operacionais na guild %s",
                 guild.id,
             )
             return []
-        targets = [
-            row
-            for row in rows
-            if str(row["status"]) not in {"COMPLETED", "CANCELLED"} or row["message_id"]
+        targets = sorted(rows, key=lambda row: (int(row["scheduled_at"]), int(row["id"])))
+        signature = [
+            {
+                "id": int(row["id"]),
+                "scheduled_at": int(row["scheduled_at"]),
+            }
+            for row in targets
         ]
+        layout_key = "course_weekly_message_layout_v2"
+        layout = await self.services.settings.get(guild.id, layout_key, {})
+        local_day = datetime.fromtimestamp(
+            now / 1000, course_timezone(timezone_name)
+        ).date().isoformat()
+        layout_changed = not isinstance(layout, dict) or (
+            int(layout.get("week_start", 0)) != start
+            or layout.get("signature") != signature
+        )
+        if layout_changed:
+            cleanup_ok = await self._remove_course_messages_outside_week(
+                guild, start=start, end=end
+            )
+            for row in targets:
+                cleanup_ok = await self._delete_course_class_message(guild, row) and cleanup_ok
+            if not cleanup_ok:
+                return []
+        elif layout.get("local_day") == local_day and not update_existing:
+            return [int(row["id"]) for row in targets]
+
         reconciled: list[int] = []
         for row in targets:
-            if not update_existing and row["message_id"]:
+            elapsed_day = course_class_day_has_elapsed(
+                int(row["scheduled_at"]), now, timezone_name
+            )
+            refresh_for_day_rollover = layout.get("local_day") != local_day and elapsed_day
+            if (
+                not layout_changed
+                and not update_existing
+                and row["message_id"]
+                and not refresh_for_day_rollover
+            ):
                 reconciled.append(int(row["id"]))
                 continue
             try:
                 message = await self.publish_course_class_message(
                     guild,
                     int(row["id"]),
-                    update_existing=update_existing,
+                    update_existing=update_existing or refresh_for_day_rollover,
                 )
             except Exception:
                 LOGGER.exception(
@@ -4185,14 +4285,75 @@ class TrainingCommands(commands.Cog):
                 continue
             if message is not None:
                 reconciled.append(int(row["id"]))
+        if len(reconciled) == len(targets):
+            await self.services.settings.set(
+                guild.id,
+                layout_key,
+                {
+                    "week_start": start,
+                    "week_end": end,
+                    "local_day": local_day,
+                    "signature": signature,
+                },
+                self.bot.user.id if self.bot.user else None,
+            )
         return reconciled
 
+    async def _delete_course_class_message(self, guild: discord.Guild, row: object) -> bool:
+        message_id = self._row_value(row, "message_id")
+        channel_id = self._row_value(row, "channel_id")
+        if not message_id or not channel_id:
+            return True
+        channel = guild.get_channel(int(channel_id))
+        if not isinstance(channel, discord.TextChannel):
+            return False
+        try:
+            message = await channel.fetch_message(int(message_id))
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except (discord.Forbidden, discord.HTTPException):
+            LOGGER.exception(
+                "Falha ao remover cartão antigo da turma %s na guild %s",
+                self._row_value(row, "id"),
+                guild.id,
+            )
+            return False
+        await self.services.database.execute(
+            "UPDATE course_classes SET message_id=NULL,updated_at=? WHERE guild_id=? AND id=?",
+            (
+                self.services.course_system.clock(),
+                guild.id,
+                int(self._row_value(row, "id")),
+            ),
+        )
+        return True
+
+    async def _remove_course_messages_outside_week(
+        self, guild: discord.Guild, *, start: int, end: int
+    ) -> bool:
+        succeeded = True
+        processed = 0
+        rows = await self.services.course_system.classes(guild.id)
+        for row in rows:
+            scheduled_at = int(row["scheduled_at"])
+            if row["message_id"] and not start <= scheduled_at < end:
+                if processed >= COURSE_WEEKLY_CLEANUP_BATCH_SIZE:
+                    return False
+                succeeded = await self._delete_course_class_message(guild, row) and succeeded
+                processed += 1
+        return succeeded
+
     @staticmethod
-    def _week_window(now_ms: int) -> tuple[int, int]:
-        current = datetime.fromtimestamp(now_ms / 1000, tz=ZoneInfo("UTC"))
+    def _week_window(
+        now_ms: int, timezone_name: str = "America/Sao_Paulo"
+    ) -> tuple[int, int]:
+        timezone = course_timezone(timezone_name)
+        current = datetime.fromtimestamp(now_ms / 1000, tz=timezone)
         start = current.replace(hour=0, minute=0, second=0, microsecond=0)
         start = start - timedelta(days=start.weekday())
-        return int(start.timestamp() * 1000), int((start.timestamp() + 7 * 86400) * 1000)
+        end = start + timedelta(days=7)
+        return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
     async def _configured_surface(
         self, guild: discord.Guild, setting_key: str, name_prefixes: tuple[str, ...]

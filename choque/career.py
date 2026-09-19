@@ -359,14 +359,25 @@ class CareerService:
         discord_id: int,
         *,
         source: str = "AUTOMATIC_HOURS",
+        member_role_ids: set[int] | frozenset[int] | None = None,
     ) -> dict[str, object]:
         if source not in {"AUTOMATIC_HOURS", "RECOVERY"}:
             raise ValidationError("Origem da progressão inválida.")
         async with self._member_lock(guild_id, discord_id):
-            return await self._process_member_locked(guild_id, discord_id, source=source)
+            return await self._process_member_locked(
+                guild_id,
+                discord_id,
+                source=source,
+                member_role_ids=member_role_ids,
+            )
 
     async def _process_member_locked(
-        self, guild_id: int, discord_id: int, *, source: str
+        self,
+        guild_id: int,
+        discord_id: int,
+        *,
+        source: str,
+        member_role_ids: set[int] | frozenset[int] | None,
     ) -> dict[str, object]:
         now = self.clock()
         async with self.database.transaction() as connection:
@@ -482,22 +493,19 @@ class CareerService:
                     "from_rank_name": member["rank_name"],
                     "to_rank_name": rule["to_rank_name"],
                 }
+            required_course_role_id = int(required_course_role_id)
             course = await course_completion_status(
                 self.database,
                 guild_id,
                 discord_id,
-                int(required_course_role_id),
+                required_course_role_id,
             )
-            if not course["configured"]:
-                return {
-                    "status": "BLOCKED_COURSE_CONFIGURATION",
-                    "required_course_role_id": int(required_course_role_id),
-                }
-            if not course["qualified"]:
+            course_name = course["course_name"] or f"<@&{required_course_role_id}>"
+            if required_course_role_id not in set(member_role_ids or ()):
                 return {
                     "status": "WAITING_COURSE",
-                    "required_course_role_id": int(required_course_role_id),
-                    "required_course_name": course["course_name"],
+                    "required_course_role_id": required_course_role_id,
+                    "required_course_name": course_name,
                     "valid_hours_ms": valid_hours_ms,
                     "target_total_ms": int(rule["target_total_ms"]),
                 }
@@ -524,7 +532,7 @@ class CareerService:
                 raise ConflictError("A patente ou situação do membro mudou durante a progressão.")
             reason = (
                 "Progressão automática por horas válidas, permanência mínima e curso "
-                f"obrigatório concluído ({course['course_name']})."
+                f"obrigatório confirmado pelo cargo Discord ({course_name})."
             )
             cursor = await connection.execute(
                 """
@@ -568,8 +576,8 @@ class CareerService:
                     idempotency_key,
                     correlation_id,
                     now,
-                    int(required_course_role_id),
-                    course["course_name"],
+                    required_course_role_id,
+                    course_name,
                     now,
                 ),
             )
@@ -610,8 +618,9 @@ class CareerService:
                     "from_rank_name": member["rank_name"],
                     "to_rank_name": rule["to_rank_name"],
                     "valid_hours_ms": valid_hours_ms,
-                    "required_course_role_id": int(required_course_role_id),
-                    "required_course_name": course["course_name"],
+                    "required_course_role_id": required_course_role_id,
+                    "required_course_name": course_name,
+                    "course_verification_source": "DISCORD_ROLE",
                     "source": source,
                 },
                 correlation_id=f"career-notification-{correlation_id}",
@@ -631,9 +640,10 @@ class CareerService:
                     "rank_name": rule["to_rank_name"],
                     "valid_hours_ms": valid_hours_ms,
                     "rank_tenure_ms": rank_tenure_ms,
-                    "required_course_role_id": int(required_course_role_id),
-                    "required_course_name": course["course_name"],
+                    "required_course_role_id": required_course_role_id,
+                    "required_course_name": course_name,
                     "course_verified_at": now,
+                    "course_verification_source": "DISCORD_ROLE",
                     "source": source,
                     "discord_sync": "PENDING",
                 },
@@ -652,13 +662,18 @@ class CareerService:
             "to_role_id": rule["to_role_id"],
             "valid_hours_ms": valid_hours_ms,
             "rank_tenure_ms": rank_tenure_ms,
-            "required_course_role_id": int(required_course_role_id),
-            "required_course_name": course["course_name"],
+            "required_course_role_id": required_course_role_id,
+            "required_course_name": course_name,
+            "course_verification_source": "DISCORD_ROLE",
             "discord_sync": "PENDING",
         }
 
     async def process_all(
-        self, guild_id: int, *, source: str = "RECOVERY"
+        self,
+        guild_id: int,
+        *,
+        source: str = "RECOVERY",
+        member_role_ids_by_discord_id: dict[int, set[int] | frozenset[int]] | None = None,
     ) -> list[dict[str, object]]:
         rows = await self.database.fetchall(
             """
@@ -672,7 +687,12 @@ class CareerService:
         for row in rows:
             try:
                 result = await self.process_member(
-                    guild_id, int(row["discord_id"]), source=source
+                    guild_id,
+                    int(row["discord_id"]),
+                    source=source,
+                    member_role_ids=(member_role_ids_by_discord_id or {}).get(
+                        int(row["discord_id"]), frozenset()
+                    ),
                 )
             except NotFoundError:
                 # A member can be removed or have its rank repaired between the

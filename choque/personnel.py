@@ -65,6 +65,7 @@ class PersonnelService:
         member_id: int,
         current_rank_id: int | None,
         target_rank_id: int,
+        member_role_ids: set[int] | frozenset[int] | None,
     ) -> dict[str, object] | None:
         if current_rank_id is None:
             return None
@@ -147,10 +148,13 @@ class PersonnelService:
             missing.append("HORAS")
         if rank_tenure_ms < int(rule["minimum_tenure_ms"]):
             missing.append("PERMANENCIA")
-        if not course["configured"]:
+        if required_course_role_id is None:
             missing.append("CONFIGURACAO_CURSO")
-        elif not course["qualified"]:
+        elif int(required_course_role_id) not in set(member_role_ids or ()):
             missing.append("CURSO")
+        course_name = course["course_name"]
+        if required_course_role_id is not None and not course_name:
+            course_name = f"<@&{int(required_course_role_id)}>"
         return {
             "rule_id": int(rule["id"]),
             "from_rank_name": str(rule["from_rank_name"]),
@@ -162,8 +166,12 @@ class PersonnelService:
             "required_course_role_id": (
                 int(required_course_role_id) if required_course_role_id is not None else None
             ),
-            "required_course_name": course["course_name"],
-            "course_completed": bool(course["qualified"]),
+            "required_course_name": course_name,
+            "course_completed": (
+                required_course_role_id is not None
+                and int(required_course_role_id) in set(member_role_ids or ())
+            ),
+            "course_verification_source": "DISCORD_ROLE",
             "missing": missing,
         }
 
@@ -176,6 +184,7 @@ class PersonnelService:
         reason: str,
         *,
         actor_role_ids: set[int] | frozenset[int] | None = None,
+        member_role_ids: set[int] | frozenset[int] | None = None,
     ) -> dict[str, object]:
         targets = await self.rank_targets(guild_id, discord_id, action)
         if not targets:
@@ -193,6 +202,7 @@ class PersonnelService:
             actor_id,
             reason,
             actor_role_ids=actor_role_ids,
+            member_role_ids=member_role_ids,
         )
 
     async def rank_targets(
@@ -252,6 +262,7 @@ class PersonnelService:
         article_code: str | None = None,
         correlation_id: str | None = None,
         actor_role_ids: set[int] | frozenset[int] | None = None,
+        member_role_ids: set[int] | frozenset[int] | None = None,
     ) -> dict[str, object]:
         has_high_command_role = HIGH_COMMAND_BYPASS_ROLE_ID in set(actor_role_ids or ())
         movement_reason = reason.strip()
@@ -317,6 +328,7 @@ class PersonnelService:
                     int(member["id"]),
                     int(member["rank_id"]) if member["rank_id"] is not None else None,
                     int(target["id"]),
+                    member_role_ids,
                 )
                 missing = list(promotion_requirements["missing"]) if promotion_requirements else []
                 if promotion_requirements is None:

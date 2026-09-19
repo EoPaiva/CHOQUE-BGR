@@ -516,6 +516,7 @@ class CareerConfirmationView(AdminView):
             actor.id,
             self.reason,
             actor_role_ids={int(role.id) for role in actor.roles},
+            member_role_ids={int(role.id) for role in target.roles},
         )
         warning = await sync_rank_to_discord(bot, actor.guild, target, result, actor.id)
         suffix = f"\n⚠️ {warning}" if warning else ""
@@ -605,6 +606,16 @@ class CareerCommands(commands.Cog):
         self.progression_loop.cancel()
         self.notification_loop.cancel()
 
+    @staticmethod
+    def _member_role_ids(
+        guild: discord.Guild,
+    ) -> dict[int, frozenset[int]]:
+        return {
+            member.id: frozenset(int(role.id) for role in member.roles)
+            for member in guild.members
+            if not member.bot
+        }
+
     async def _initialize_guild(self, guild: discord.Guild) -> None:
         if guild.id in self._initialized_guilds:
             return
@@ -613,7 +624,11 @@ class CareerCommands(commands.Cog):
                 return
             await self.bot.services.career.ensure_default_progression(guild.id, actor_id=None)
             await self.bot.services.career.ensure_officer_questionnaire(guild.id, actor_id=None)
-            await self.bot.services.career.process_all(guild.id, source="RECOVERY")
+            await self.bot.services.career.process_all(
+                guild.id,
+                source="RECOVERY",
+                member_role_ids_by_discord_id=self._member_role_ids(guild),
+            )
             self._initialized_guilds.add(guild.id)
 
     @tasks.loop(seconds=60)
@@ -629,7 +644,11 @@ class CareerCommands(commands.Cog):
                     guild.id, "career_progression_enabled", True
                 )
                 if enabled:
-                    await self.bot.services.career.process_all(guild.id, source="AUTOMATIC_HOURS")
+                    await self.bot.services.career.process_all(
+                        guild.id,
+                        source="AUTOMATIC_HOURS",
+                        member_role_ids_by_discord_id=self._member_role_ids(guild),
+                    )
             except Exception:
                 LOGGER.exception("Falha no ciclo durável de progressão de carreira")
 

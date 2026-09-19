@@ -10,12 +10,9 @@ from discord.ext import commands
 
 from choque.embeds import branded_embed
 from choque.errors import PermissionDenied, ValidationError
-from choque.promotion_policy import DEFAULT_PROGRESSION
 from choque.time_utils import format_duration
 
 LOGGER = logging.getLogger(__name__)
-COURSE_REQUIREMENTS_NOTICE_PANEL = "HIERARCHY_COURSE_REQUIREMENTS_NOTICE_V1"
-COURSE_REQUIREMENTS_NOTICE_DELAY_SECONDS = 90
 
 
 def promotion_requirement_text(row: object) -> str:
@@ -65,44 +62,11 @@ def promotion_requirement_text(row: object) -> str:
     return "**Tipo:** promoção manual; nenhuma regra automática ativa"
 
 
-def build_course_requirements_announcement(branding: object) -> discord.Embed:
-    course_lines = [
-        (
-            f"**{definition.from_rank.title()} → {definition.to_rank.title()}**\n"
-            f"<@&{definition.required_course_role_id}>"
-        )
-        for definition in DEFAULT_PROGRESSION
-    ]
-    return branded_embed(
-        branding,
-        title="📢 Atualização da progressão de carreira",
-        description=(
-            "A progressão automática das Praças até **Cadete** agora considera, em conjunto, "
-            "as horas válidas, o tempo mínimo na patente e o curso obrigatório de cada etapa.\n\n"
-            "**Cursos vinculados à progressão**\n"
-            + "\n".join(course_lines)
-            + "\n\n**Atenção**\n"
-            "Cumprir apenas as horas não garante promoção. O cadastro deve estar regular, sem "
-            "bloqueios disciplinares ou de vínculo, e o curso correspondente precisa constar "
-            "como concluído no sistema. Assim que todas as validações forem confirmadas, a "
-            "progressão elegível será processada automaticamente.\n\n"
-            "O painel de hierarquia foi atualizado e agora menciona diretamente o cargo de "
-            "cada curso obrigatório."
-        ),
-    )
-
-
 class HierarchyCommands(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = cast("ChoqueBot", bot)
         self.services = self.bot.services
         self._panel_lock = asyncio.Lock()
-        self._course_notice_tasks: dict[int, asyncio.Task[None]] = {}
-
-    def cog_unload(self) -> None:
-        for task in self._course_notice_tasks.values():
-            task.cancel()
-        self._course_notice_tasks.clear()
 
     async def build_embed(self, guild_id: int) -> discord.Embed:
         rows = await self.services.database.fetchall(
@@ -209,85 +173,6 @@ class HierarchyCommands(commands.Cog):
         if isinstance(channel, discord.TextChannel):
             await self.publish_or_refresh(guild, channel)
 
-    async def publish_course_requirements_announcement(
-        self, guild: discord.Guild
-    ) -> discord.Message | None:
-        channel_id = await self.services.settings.get(guild.id, "hierarchy_channel_id")
-        channel = guild.get_channel(int(channel_id)) if channel_id else None
-        if not isinstance(channel, discord.TextChannel):
-            return None
-
-        embed = build_course_requirements_announcement(self.bot.config.branding)
-        panel = await self.services.settings.get_panel(
-            guild.id, COURSE_REQUIREMENTS_NOTICE_PANEL
-        )
-        if panel and int(panel["channel_id"]) == channel.id:
-            try:
-                message = await channel.fetch_message(int(panel["message_id"]))
-                await message.edit(
-                    content="@everyone",
-                    embed=embed,
-                    allowed_mentions=discord.AllowedMentions.none(),
-                )
-                return message
-            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                pass
-
-        message = await channel.send(
-            content="@everyone",
-            embed=embed,
-            allowed_mentions=discord.AllowedMentions(
-                everyone=True,
-                users=False,
-                roles=False,
-                replied_user=False,
-            ),
-        )
-        await self.services.settings.upsert_panel(
-            guild.id,
-            COURSE_REQUIREMENTS_NOTICE_PANEL,
-            channel.id,
-            message.id,
-        )
-        return message
-
-    async def _publish_course_requirements_after_startup(
-        self, guild: discord.Guild
-    ) -> None:
-        try:
-            await asyncio.sleep(COURSE_REQUIREMENTS_NOTICE_DELAY_SECONDS)
-            message = await self.publish_course_requirements_announcement(guild)
-            if message is not None:
-                LOGGER.info(
-                    "Aviso de requisitos de progressão confirmado na guild %s, mensagem %s",
-                    guild.id,
-                    message.id,
-                )
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            LOGGER.exception(
-                "Falha ao publicar aviso de requisitos de progressão na guild %s",
-                guild.id,
-            )
-
-    def schedule_course_requirements_announcement(self, guild: discord.Guild) -> None:
-        current = self._course_notice_tasks.get(guild.id)
-        if current is not None and not current.done():
-            return
-        task = asyncio.create_task(
-            self._publish_course_requirements_after_startup(guild),
-            name=f"hierarchy-course-notice-{guild.id}",
-        )
-        self._course_notice_tasks[guild.id] = task
-        task.add_done_callback(
-            lambda completed, guild_id=guild.id: self._course_notice_tasks.pop(
-                guild_id, None
-            )
-            if self._course_notice_tasks.get(guild_id) is completed
-            else None
-        )
-
     @app_commands.command(name="hierarquia", description="Mostra a hierarquia CHOQUE - BGR.")
     @app_commands.describe(publicar="Publica e armazena o painel neste canal")
     async def hierarchy(self, interaction: discord.Interaction, publicar: bool = False) -> None:
@@ -325,9 +210,6 @@ class HierarchyCommands(commands.Cog):
                     guild.id, actor_id=None
                 )
                 await self.refresh_configured_panel(guild)
-                default_guild_id = getattr(self.bot.config, "default_guild_id", None)
-                if default_guild_id is None or guild.id == int(default_guild_id):
-                    self.schedule_course_requirements_announcement(guild)
             except Exception:
                 LOGGER.exception("Falha ao restaurar painel de hierarquia da guild %s", guild.id)
 

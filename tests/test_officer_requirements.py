@@ -269,7 +269,13 @@ async def test_hours_until_cadet_unaffected_and_stale_above_cadet_rule_is_manual
             joined_at=?, rank_sync_status='SYNCED'""",
         (service_bundle["clock"]() - 7 * 86400000,),
     )
-    assert (await career.process_member(GUILD_ID, DISCORD_ID))["status"] == "PROMOTED"
+    assert (
+        await career.process_member(
+            GUILD_ID,
+            DISCORD_ID,
+            member_role_ids={1543832444371869837},
+        )
+    )["status"] == "PROMOTED"
     cadet = await db.fetchone("SELECT id FROM ranks WHERE name='CADETE'")
     officer = await _rank(service_bundle, "2º TENENTE", 90)
     await db.execute(

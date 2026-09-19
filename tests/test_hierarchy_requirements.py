@@ -6,11 +6,7 @@ import pytest
 
 from choque.config import Branding
 from choque.promotion_policy import DEFAULT_PROGRESSION
-from cogs.hierarchy_system import (
-    HierarchyCommands,
-    build_course_requirements_announcement,
-    promotion_requirement_text,
-)
+from cogs.hierarchy_system import HierarchyCommands, promotion_requirement_text
 
 from .conftest import DISCORD_ID, GUILD_ID
 
@@ -125,17 +121,6 @@ def test_commander_general_is_owner_only_and_not_a_promotion() -> None:
     assert "não é promoção nem upamento" in text
 
 
-def test_course_requirements_announcement_mentions_every_required_course() -> None:
-    embed = build_course_requirements_announcement(Branding())
-    description = embed.description or ""
-
-    assert "horas válidas" in description
-    assert "tempo mínimo na patente" in description
-    assert "Cumprir apenas as horas não garante promoção" in description
-    for definition in DEFAULT_PROGRESSION:
-        assert f"<@&{definition.required_course_role_id}>" in description
-
-
 @pytest.mark.asyncio
 async def test_hierarchy_embed_keeps_hours_adds_real_course_and_high_command_note(
     service_bundle,
@@ -209,14 +194,8 @@ async def test_hierarchy_startup_restores_rules_before_refreshing_existing_panel
         assert current_guild is guild
         order.append("panel")
 
-    def announce(current_guild) -> None:
-        assert current_guild is guild
-        order.append("notice")
-
     cog.refresh_configured_panel = refresh
-    cog.schedule_course_requirements_announcement = announce
-    cog.bot.config = SimpleNamespace(default_guild_id=GUILD_ID)
 
     await cog.on_ready()
 
-    assert order == ["rules", "panel", "notice"]
+    assert order == ["rules", "panel"]

@@ -221,7 +221,7 @@ async def test_high_command_can_bypass_missing_hours_and_course_without_reason(
     assert result["high_command_bypass"] is True
     assert set(result["promotion_requirements"]["missing"]) == {
         "HORAS",
-        "CONFIGURACAO_CURSO",
+        "CURSO",
     }
 
 
@@ -314,6 +314,7 @@ async def test_regular_manual_promotion_accepts_hours_and_exact_course(service_b
         actor_id=999,
         reason="Requisitos conferidos",
         actor_role_ids=set(),
+        member_role_ids={DEFAULT_PROGRESSION[0].required_course_role_id},
     )
 
     assert result["to_rank_name"] == "Soldado"
@@ -349,7 +350,7 @@ async def test_high_command_bypass_writes_dedicated_audit_record(service_bundle)
     assert after["authorization"] == "ALTO_COMANDO"
     assert set(after["requirements"]["missing"]) == {
         "HORAS",
-        "CONFIGURACAO_CURSO",
+        "CURSO",
     }
 
 

@@ -1823,6 +1823,7 @@ class RankChangeModal(ErrorModal, title="Movimentação de patente"):
             actor.id,
             str(self.reason),
             actor_role_ids={int(role.id) for role in actor.roles},
+            member_role_ids={int(role.id) for role in target.roles},
         )
         warning = await sync_rank_to_discord(bot, actor.guild, target, result, actor.id)
         action_label = "promovido" if self.action is PersonnelActionType.PROMOTION else "rebaixado"

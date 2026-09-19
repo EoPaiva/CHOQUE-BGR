@@ -254,9 +254,14 @@ async def test_automatic_progression_uses_existing_valid_hours_and_is_idempotent
     )
     await seed_valid_hours(service_bundle, 4)
 
-    waiting = await career.process_member(GUILD_ID, DISCORD_ID)
+    course_roles = {DEFAULT_PROGRESSION[0].required_course_role_id}
+    waiting = await career.process_member(
+        GUILD_ID, DISCORD_ID, member_role_ids=course_roles
+    )
     await seed_valid_hours(service_bundle, 4)
-    first = await career.process_member(GUILD_ID, DISCORD_ID)
+    first = await career.process_member(
+        GUILD_ID, DISCORD_ID, member_role_ids=course_roles
+    )
     second = await career.process_member(GUILD_ID, DISCORD_ID)
 
     assert waiting["status"] == "WAITING_HOURS"
@@ -357,21 +362,39 @@ async def test_progression_requires_tenure_and_stops_at_cadet(service_bundle) ->
     await seed_all_progression_courses(service_bundle)
     await seed_valid_hours(service_bundle, 80)
 
-    assert (await career.process_member(GUILD_ID, DISCORD_ID))["to_rank_name"] == "SOLDADO"
+    assert (
+        await career.process_member(
+            GUILD_ID,
+            DISCORD_ID,
+            member_role_ids={DEFAULT_PROGRESSION[0].required_course_role_id},
+        )
+    )["to_rank_name"] == "SOLDADO"
     waiting = await career.process_member(GUILD_ID, DISCORD_ID)
     assert waiting["status"] == "WAITING_TENURE"
     service_bundle["clock"].advance(4 * HOUR_MS)
-    assert (await career.process_member(GUILD_ID, DISCORD_ID))["to_rank_name"] == "CABO"
+    assert (
+        await career.process_member(
+            GUILD_ID,
+            DISCORD_ID,
+            member_role_ids={DEFAULT_PROGRESSION[1].required_course_role_id},
+        )
+    )["to_rank_name"] == "CABO"
 
-    for minimum_hours, expected in (
-        (6, "3º SARGENTO"),
-        (8, "2º SARGENTO"),
-        (10, "1º SARGENTO"),
-        (10, "SUBTENENTE"),
-        (12, "CADETE"),
+    for definition, minimum_hours, expected in (
+        (DEFAULT_PROGRESSION[2], 6, "3º SARGENTO"),
+        (DEFAULT_PROGRESSION[3], 8, "2º SARGENTO"),
+        (DEFAULT_PROGRESSION[4], 10, "1º SARGENTO"),
+        (DEFAULT_PROGRESSION[5], 10, "SUBTENENTE"),
+        (DEFAULT_PROGRESSION[6], 12, "CADETE"),
     ):
         service_bundle["clock"].advance(minimum_hours * HOUR_MS)
-        assert (await career.process_member(GUILD_ID, DISCORD_ID))["to_rank_name"] == expected
+        assert (
+            await career.process_member(
+                GUILD_ID,
+                DISCORD_ID,
+                member_role_ids={definition.required_course_role_id},
+            )
+        )["to_rank_name"] == expected
 
     stopped = await career.process_member(GUILD_ID, DISCORD_ID)
     assert stopped["status"] == "COMPLETE"
@@ -379,22 +402,27 @@ async def test_progression_requires_tenure_and_stops_at_cadet(service_bundle) ->
 
 
 @pytest.mark.asyncio
-async def test_hours_without_configured_course_fail_closed(service_bundle) -> None:
+async def test_course_role_promotes_without_course_system_registration(service_bundle) -> None:
     career = await prepare_progression(service_bundle)
     await seed_valid_hours(service_bundle, 8)
 
-    result = await career.process_member(GUILD_ID, DISCORD_ID)
+    result = await career.process_member(
+        GUILD_ID,
+        DISCORD_ID,
+        member_role_ids={DEFAULT_PROGRESSION[0].required_course_role_id},
+    )
 
-    assert result["status"] == "BLOCKED_COURSE_CONFIGURATION"
+    assert result["status"] == "PROMOTED"
     assert result["required_course_role_id"] == DEFAULT_PROGRESSION[0].required_course_role_id
+    assert result["course_verification_source"] == "DISCORD_ROLE"
 
 
 @pytest.mark.asyncio
-async def test_hours_without_course_completion_wait(service_bundle) -> None:
+async def test_course_ledger_without_discord_role_does_not_promote(service_bundle) -> None:
     career = await prepare_progression(service_bundle)
     definition = DEFAULT_PROGRESSION[0]
     await seed_progression_course(
-        service_bundle, definition.required_course_role_id, qualified=False
+        service_bundle, definition.required_course_role_id, qualified=True
     )
     await seed_valid_hours(service_bundle, definition.total_hours)
 
@@ -410,7 +438,9 @@ async def test_course_without_hours_waits_for_hours(service_bundle) -> None:
     definition = DEFAULT_PROGRESSION[0]
     await seed_progression_course(service_bundle, definition.required_course_role_id)
 
-    result = await career.process_member(GUILD_ID, DISCORD_ID)
+    result = await career.process_member(
+        GUILD_ID, DISCORD_ID, member_role_ids={definition.required_course_role_id}
+    )
 
     assert result["status"] == "WAITING_HOURS"
     assert result["valid_hours_ms"] == 0
@@ -432,14 +462,13 @@ async def test_neither_hours_nor_course_never_promotes(service_bundle) -> None:
 async def test_course_completed_after_hours_is_revalidated(service_bundle) -> None:
     career = await prepare_progression(service_bundle)
     definition = DEFAULT_PROGRESSION[0]
-    await seed_progression_course(
-        service_bundle, definition.required_course_role_id, qualified=False
-    )
+    await seed_progression_course(service_bundle, definition.required_course_role_id)
     await seed_valid_hours(service_bundle, definition.total_hours)
     assert (await career.process_member(GUILD_ID, DISCORD_ID))["status"] == "WAITING_COURSE"
 
-    await seed_progression_course(service_bundle, definition.required_course_role_id)
-    result = await career.process_member(GUILD_ID, DISCORD_ID)
+    result = await career.process_member(
+        GUILD_ID, DISCORD_ID, member_role_ids={definition.required_course_role_id}
+    )
 
     assert result["status"] == "PROMOTED"
     assert result["to_rank_name"] == "SOLDADO"
@@ -457,14 +486,20 @@ async def test_unrelated_course_never_satisfies_exact_transition(service_bundle)
     )
     await seed_valid_hours(service_bundle, required.total_hours)
 
-    result = await career.process_member(GUILD_ID, DISCORD_ID)
+    result = await career.process_member(
+        GUILD_ID,
+        DISCORD_ID,
+        member_role_ids={DEFAULT_PROGRESSION[1].required_course_role_id},
+    )
 
     assert result["status"] == "WAITING_COURSE"
     assert result["required_course_role_id"] == required.required_course_role_id
 
 
 @pytest.mark.asyncio
-async def test_latest_course_revocation_blocks_future_promotion(service_bundle) -> None:
+async def test_discord_course_role_is_authoritative_after_ledger_revocation(
+    service_bundle,
+) -> None:
     career = await prepare_progression(service_bundle)
     definition = DEFAULT_PROGRESSION[0]
     await seed_progression_course(service_bundle, definition.required_course_role_id)
@@ -476,9 +511,11 @@ async def test_latest_course_revocation_blocks_future_promotion(service_bundle) 
     )
     await seed_valid_hours(service_bundle, definition.total_hours)
 
-    result = await career.process_member(GUILD_ID, DISCORD_ID)
+    result = await career.process_member(
+        GUILD_ID, DISCORD_ID, member_role_ids={definition.required_course_role_id}
+    )
 
-    assert result["status"] == "WAITING_COURSE"
+    assert result["status"] == "PROMOTED"
 
 
 @pytest.mark.asyncio
@@ -487,7 +524,13 @@ async def test_course_revocation_after_promotion_never_demotes(service_bundle) -
     definition = DEFAULT_PROGRESSION[0]
     await seed_progression_course(service_bundle, definition.required_course_role_id)
     await seed_valid_hours(service_bundle, definition.total_hours)
-    assert (await career.process_member(GUILD_ID, DISCORD_ID))["status"] == "PROMOTED"
+    assert (
+        await career.process_member(
+            GUILD_ID,
+            DISCORD_ID,
+            member_role_ids={definition.required_course_role_id},
+        )
+    )["status"] == "PROMOTED"
 
     await seed_progression_course(
         service_bundle,
@@ -508,8 +551,17 @@ async def test_recovery_promotes_eligible_member_only_once(service_bundle) -> No
     await seed_progression_course(service_bundle, definition.required_course_role_id)
     await seed_valid_hours(service_bundle, definition.total_hours)
 
-    first = await career.process_all(GUILD_ID, source="RECOVERY")
-    second = await career.process_all(GUILD_ID, source="RECOVERY")
+    role_map = {DISCORD_ID: {definition.required_course_role_id}}
+    first = await career.process_all(
+        GUILD_ID,
+        source="RECOVERY",
+        member_role_ids_by_discord_id=role_map,
+    )
+    second = await career.process_all(
+        GUILD_ID,
+        source="RECOVERY",
+        member_role_ids_by_discord_id=role_map,
+    )
 
     assert len(first) == 1
     assert second == []
@@ -527,7 +579,7 @@ async def test_automatic_progression_never_has_manual_bypass(service_bundle) -> 
 
     result = await career.process_member(GUILD_ID, DISCORD_ID)
 
-    assert result["status"] == "BLOCKED_COURSE_CONFIGURATION"
+    assert result["status"] == "WAITING_COURSE"
     assert not await service_bundle["database"].fetchone(
         "SELECT 1 FROM audit_logs WHERE action='PROMOTION_HIGH_COMMAND_BYPASS'"
     )
@@ -542,7 +594,9 @@ async def test_promotion_event_persists_validated_course_and_cumulative_hours(
     await seed_progression_course(service_bundle, definition.required_course_role_id)
     await seed_valid_hours(service_bundle, 10)
 
-    await career.process_member(GUILD_ID, DISCORD_ID)
+    await career.process_member(
+        GUILD_ID, DISCORD_ID, member_role_ids={definition.required_course_role_id}
+    )
     event = await service_bundle["database"].fetchone(
         """
         SELECT valid_hours_ms, required_course_role_id, required_course_name

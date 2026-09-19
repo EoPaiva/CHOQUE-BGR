@@ -5723,6 +5723,31 @@ ALTER TABLE career_progression_events
 ADD COLUMN course_verified_at INTEGER;
 """
 
+MIGRATION_092 = """
+-- O canal institucional de promoções do servidor principal é um destino
+-- operacional fixado pelo Comando. O upsert também corrige configurações
+-- anteriores para que nenhuma promoção continue sendo publicada no canal
+-- legado depois do corte.
+INSERT INTO guild_settings(
+    guild_id, setting_key, value_json, updated_at, updated_by
+) SELECT
+    1146622062895579186,
+    'career_promotion_channel_id',
+    '1541331442934751402',
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+    NULL
+WHERE EXISTS (
+    SELECT 1 FROM guild_settings WHERE guild_id=1146622062895579186
+)
+   OR EXISTS (
+    SELECT 1 FROM members WHERE guild_id=1146622062895579186
+)
+ON CONFLICT(guild_id, setting_key) DO UPDATE SET
+    value_json=excluded.value_json,
+    updated_at=excluded.updated_at,
+    updated_by=excluded.updated_by;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5815,6 +5840,7 @@ MIGRATIONS = (
     (89, MIGRATION_089),
     (90, MIGRATION_090),
     (91, MIGRATION_091),
+    (92, MIGRATION_092),
 )
 
 

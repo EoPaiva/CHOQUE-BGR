@@ -32,6 +32,10 @@ MODULE_DEFAULTS = {key: True for key, _, _ in MODULE_DEFINITIONS}
 
 
 class SettingsService:
+    GUILD_DEFAULTS: dict[tuple[int, str], Any] = {
+        (1146622062895579186, "career_promotion_channel_id"): 1541331442934751402,
+    }
+
     DEFAULTS: dict[str, Any] = {
         "timezone": "America/Sao_Paulo",
         "grace_period_seconds": 60,
@@ -180,6 +184,8 @@ class SettingsService:
         "promotion_required_courses": [],
         "career_progression_enabled": True,
         "career_progression_interval_seconds": 60,
+        "career_promotion_channel_id": None,
+        "career_demotion_channel_id": None,
         "promotion_channel_id": None,
         "automatic_progression_channel_id": None,
         "demotion_channel_id": None,
@@ -246,7 +252,9 @@ class SettingsService:
             (guild_id, key),
         )
         if not row:
-            return self.DEFAULTS.get(key, default)
+            return self.GUILD_DEFAULTS.get(
+                (guild_id, key), self.DEFAULTS.get(key, default)
+            )
         return json.loads(row["value_json"])
 
     async def set(

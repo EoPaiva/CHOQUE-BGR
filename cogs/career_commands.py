@@ -749,28 +749,82 @@ class CareerCommands(commands.Cog):
             return embed
 
         titles = {
-            "PROMOTION": "⬆️ Promoção registrada",
             "DEMOTION": "⬇️ Rebaixamento registrado",
             "MERIT": "🏅 Registro de mérito",
             "OFFICER_SUBMITTED": "🛡️ Nova candidatura ao Oficialato",
             "OFFICER_DECISION": "🛡️ Decisão da candidatura ao Oficialato",
         }
-        if notification_type in {"PROMOTION", "DEMOTION"}:
+        if notification_type == "PROMOTION":
+            actor_id = payload.get("actor_id")
+            responsible = f"<@{actor_id}>" if actor_id else "Comando da CHOQUE"
+            embed = branded_embed(
+                self.bot.config.branding,
+                title="🎖️ PROMOÇÃO DE EFETIVO • CHOQUE BGR",
+                description=(
+                    "A CHOQUE registra oficialmente uma nova progressão em seu efetivo. "
+                    "A promoção reconhece o cumprimento dos critérios da carreira e a "
+                    "continuidade do compromisso com a Corporação."
+                ),
+            )
+            embed.add_field(
+                name="Militar promovido",
+                value=f"<@{int(payload['discord_id'])}>",
+                inline=False,
+            )
+            embed.add_field(
+                name="Movimentação",
+                value=(
+                    f"**{payload.get('from_rank_name') or 'Sem patente'}** "
+                    f"→ **{payload.get('to_rank_name') or 'Sem patente'}**"
+                ),
+                inline=False,
+            )
+            embed.add_field(
+                name="Motivo",
+                value=str(
+                    payload.get("reason")
+                    or "Progressão concedida após validação dos critérios aplicáveis."
+                ),
+                inline=False,
+            )
+            recognition: list[str] = []
+            if payload.get("valid_hours_ms") is not None:
+                recognition.append(
+                    f"Horas válidas: **{format_duration(int(payload['valid_hours_ms']))}**"
+                )
+            if payload.get("required_course_name"):
+                recognition.append(f"Curso obrigatório: **{payload['required_course_name']}**")
+            if recognition:
+                embed.add_field(
+                    name="Critérios reconhecidos",
+                    value="\n".join(recognition),
+                    inline=False,
+                )
+            embed.add_field(name="Responsável", value=responsible, inline=False)
+            if payload.get("high_command_bypass") is True:
+                embed.add_field(
+                    name="Autorização excepcional",
+                    value=(
+                        "Alto Comando • requisitos pendentes preservados no registro de auditoria."
+                    ),
+                    inline=False,
+                )
+            embed.set_footer(
+                text=(
+                    "Disciplina • Honra • Lealdade | "
+                    "Registro oficial, auditado e de entrega idempotente."
+                )
+            )
+            return embed
+        if notification_type == "DEMOTION":
             actor_id = payload.get("actor_id")
             responsible = f"<@{actor_id}>" if actor_id else "Comando da CHOQUE"
             description = (
                 f"<@{payload['discord_id']}> • **{payload.get('from_rank_name') or 'Sem patente'}** "
                 f"→ **{payload.get('to_rank_name') or 'Sem patente'}**\n"
                 f"**Responsável:** {responsible}\n"
-                f"**Motivo:** {payload.get('reason') or 'Progressão automática por critérios válidos.'}"
+                f"**Motivo:** {payload.get('reason') or 'Movimentação administrativa registrada.'}"
             )
-            if payload.get("required_course_name"):
-                description += f"\n**Curso validado:** {payload['required_course_name']}"
-            if payload.get("high_command_bypass") is True:
-                description += (
-                    "\n**Autorização excepcional:** Alto Comando "
-                    "(requisitos pendentes registrados em auditoria)"
-                )
         elif notification_type == "MERIT":
             description = (
                 f"**{payload.get('merit_type')} • {payload.get('category')}** "
@@ -895,7 +949,9 @@ class CareerCommands(commands.Cog):
                 if not isinstance(channel, discord.TextChannel):
                     raise NotFoundError("Canal configurado para a notificação não foi encontrado.")
                 content = None
-                if row["notification_type"] == "OFFICER_SUBMITTED":
+                if row["notification_type"] == "PROMOTION":
+                    content = f"🎖️ <@{int(payload['discord_id'])}>"
+                elif row["notification_type"] == "OFFICER_SUBMITTED":
                     role_id = await self.bot.services.settings.get(
                         guild.id, "officer_upamento_role_id"
                     )

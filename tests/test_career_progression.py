@@ -7,6 +7,7 @@ import pytest
 from choque.career import DEFAULT_PROGRESSION, HOUR_MS, CareerService
 from choque.config import Branding
 from choque.errors import ConflictError, NotFoundError, ValidationError
+from choque.settings import SettingsService
 from cogs.career_commands import CareerCommands
 
 from .conftest import DISCORD_ID, GUILD_ID
@@ -41,10 +42,19 @@ def test_rank_movement_announcement_identifies_responsible_and_reason() -> None:
         },
     )
 
-    assert embed.title == "⬆️ Promoção registrada"
-    assert "<@456>" in embed.description
-    assert "**Responsável:** <@999>" in embed.description
-    assert "**Motivo:** Promoção determinada pelo Comando" in embed.description
+    assert embed.title == "🎖️ PROMOÇÃO DE EFETIVO • CHOQUE BGR"
+    fields = {field.name: field.value for field in embed.fields}
+    assert fields["Militar promovido"] == "<@456>"
+    assert fields["Responsável"] == "<@999>"
+    assert fields["Motivo"].startswith("Promoção determinada pelo Comando")
+    assert fields["Movimentação"] == "**Tenente-Coronel** → **Coronel**"
+
+
+def test_promotion_notifications_have_canonical_channel_default() -> None:
+    assert SettingsService.GUILD_DEFAULTS[
+        (1146622062895579186, "career_promotion_channel_id")
+    ] == 1541331442934751402
+    assert SettingsService.DEFAULTS["career_promotion_channel_id"] is None
 
 
 async def seed_valid_hours(bundle, hours: int) -> None:

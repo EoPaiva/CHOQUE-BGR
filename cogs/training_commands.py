@@ -23,7 +23,10 @@ from cogs.config_ui import respond_error
 COURSE_FALLBACK_CHANNEL_NAME = format_channel_name("Convocações de cursos", "📣")
 COURSE_FALLBACK_SETTING = "course_instructor_fallback_channel_id"
 COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS = 15
-COURSE_WEEKLY_CLEANUP_BATCH_SIZE = 10
+# The first weekly-layout cut can encounter many historical cards. One remote
+# deletion per cycle keeps startup below Discord/provider burst thresholds;
+# the durable message ids make the cleanup converge across later cycles.
+COURSE_WEEKLY_CLEANUP_BATCH_SIZE = 1
 LOGGER = logging.getLogger(__name__)
 
 

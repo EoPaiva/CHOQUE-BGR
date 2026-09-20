@@ -4217,30 +4217,6 @@ class TrainingCommands(commands.Cog):
     async def reconcile_course_class_messages(
         self, guild: discord.Guild, *, update_existing: bool = True
     ) -> list[int]:
-        """Run one weekly projection per guild and drop overlapping recovery cycles.
-
-        Startup and the minute worker can race after reconnects. Waiting behind a
-        long-lived lock keeps additional reconciliation tasks alive while Discord
-        rate limits the active pass. A periodic recovery job does not need to
-        queue stale work: the next minute will retry anything still pending.
-        """
-        active_guilds = getattr(self, "_course_reconciliation_active_guilds", None)
-        if active_guilds is None:
-            active_guilds = set()
-            self._course_reconciliation_active_guilds = active_guilds
-        if guild.id in active_guilds:
-            return []
-        active_guilds.add(guild.id)
-        try:
-            return await TrainingCommands._reconcile_course_class_messages_unlocked(
-                self, guild, update_existing=update_existing
-            )
-        finally:
-            active_guilds.discard(guild.id)
-
-    async def _reconcile_course_class_messages_unlocked(
-        self, guild: discord.Guild, *, update_existing: bool = True
-    ) -> list[int]:
         """Keep only the current week, in chronological order, without edit floods."""
         now = int(self.services.course_system.clock())
         timezone_name = await configured_course_timezone(self.services, guild.id)

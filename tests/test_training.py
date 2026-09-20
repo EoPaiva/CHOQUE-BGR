@@ -2097,67 +2097,6 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
     assert [item["id"] for item in saved["signature"]] == [801, 807]
 
 
-@pytest.mark.asyncio
-async def test_weekly_course_reconciliation_drops_overlapping_minute_loop():
-    now = 1_800_000_000_000
-    start, _ = TrainingCommands._week_window(now)
-    row = {
-        "id": 801,
-        "scheduled_at": start + 60_000,
-        "message_id": 70_801,
-    }
-    state: dict[str, object] = {}
-
-    async def get_setting(_guild_id, key, default=None):
-        if key == "timezone":
-            return "America/Sao_Paulo"
-        return state.get(key, default)
-
-    async def set_setting(_guild_id, key, value, _actor_id):
-        state[key] = value
-
-    settings = SimpleNamespace(
-        get=AsyncMock(side_effect=get_setting),
-        set=AsyncMock(side_effect=set_setting),
-    )
-    publisher = AsyncMock()
-
-    async def publish(_guild, class_id, *, update_existing=True):
-        await asyncio.sleep(0.01)
-        return SimpleNamespace(id=class_id)
-
-    publisher.side_effect = publish
-    cog = SimpleNamespace(
-        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
-        services=SimpleNamespace(
-            course_system=SimpleNamespace(
-                clock=lambda: now,
-                classes=AsyncMock(return_value=[row]),
-            ),
-            settings=settings,
-        ),
-        _week_window=TrainingCommands._week_window,
-        _remove_course_messages_outside_week=AsyncMock(return_value=True),
-        _delete_course_class_message=AsyncMock(return_value=True),
-        publish_course_class_message=publisher,
-        _course_reconciliation_active_guilds=set(),
-    )
-    guild = SimpleNamespace(id=123)
-
-    first, second = await asyncio.gather(
-        TrainingCommands.reconcile_course_class_messages(
-            cog, guild, update_existing=False
-        ),
-        TrainingCommands.reconcile_course_class_messages(
-            cog, guild, update_existing=False
-        ),
-    )
-
-    assert sorted((first, second), key=len) == [[], [801]]
-    publisher.assert_awaited_once()
-    cog._delete_course_class_message.assert_awaited_once()
-
-
 def test_course_week_and_elapsed_day_follow_sao_paulo_midnight():
     timezone = ZoneInfo("America/Sao_Paulo")
     wednesday = datetime(2026, 9, 23, 0, 5, tzinfo=timezone)

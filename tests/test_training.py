@@ -2098,7 +2098,7 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
 
 
 @pytest.mark.asyncio
-async def test_weekly_course_reconciliation_serializes_startup_and_minute_loop():
+async def test_weekly_course_reconciliation_drops_overlapping_minute_loop():
     now = 1_800_000_000_000
     start, _ = TrainingCommands._week_window(now)
     row = {
@@ -2140,7 +2140,7 @@ async def test_weekly_course_reconciliation_serializes_startup_and_minute_loop()
         _remove_course_messages_outside_week=AsyncMock(return_value=True),
         _delete_course_class_message=AsyncMock(return_value=True),
         publish_course_class_message=publisher,
-        _course_reconciliation_locks={},
+        _course_reconciliation_active_guilds=set(),
     )
     guild = SimpleNamespace(id=123)
 
@@ -2153,8 +2153,7 @@ async def test_weekly_course_reconciliation_serializes_startup_and_minute_loop()
         ),
     )
 
-    assert first == [801]
-    assert second == [801]
+    assert sorted((first, second), key=len) == [[], [801]]
     publisher.assert_awaited_once()
     cog._delete_course_class_message.assert_awaited_once()
 

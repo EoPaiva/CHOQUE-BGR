@@ -287,7 +287,7 @@ class RecruitmentService:
                             {
                                 "network_grace_seconds": 5,
                                 "seed_revision": DEFAULT_FORM_REVISION,
-                                "question_count": len(DEFAULT_QUESTIONS),
+                                "question_count": sum(group[3] for group in GROUPS),
                             }
                         ),
                         now,

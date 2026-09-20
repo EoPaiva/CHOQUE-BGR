@@ -258,7 +258,7 @@ async def test_defaults_seed_hard_roleplay_form(recruitment_bundle) -> None:
     service = recruitment_bundle["service"]
     database = recruitment_bundle["database"]
     assert len(DEFAULT_QUESTIONS) == 40
-    assert sum(group[3] for group in GROUPS) == 30
+    assert sum(group[3] for group in GROUPS) == 10
     questions = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_questions WHERE guild_id=?",
         (GUILD_ID,),
@@ -277,9 +277,9 @@ async def test_defaults_seed_hard_roleplay_form(recruitment_bundle) -> None:
         (application["id"],),
     )
     assert int(questions["total"]) == 40
-    assert int(assigned["total"]) == 30
-    assert settings["seed_revision"] == 4
-    assert settings["question_count"] == 40
+    assert int(assigned["total"]) == 10
+    assert settings["seed_revision"] == 5
+    assert settings["question_count"] == 10
     assert all(
         question["difficulty"] == "HARD"
         and question["security_level"] == "STRICT"
@@ -2238,9 +2238,10 @@ async def test_group_distribution_is_versioned_and_new_form_changes_only_new_app
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
         (second["id"],),
     )
-    assert int(first_total["total"]) == 30
+    default_total = sum(group[3] for group in GROUPS)
+    assert int(first_total["total"]) == default_total
     roleplay_default_count = next(group[3] for group in GROUPS if group[0] == "ROLEPLAY")
-    assert int(second_total["total"]) == 30 - roleplay_default_count + 1
+    assert int(second_total["total"]) == default_total - roleplay_default_count + 1
 
 
 @pytest.mark.asyncio
@@ -2513,7 +2514,7 @@ async def test_simulated_candidate_completes_form_and_reaches_rec_discord_channe
             answer=answer, question_token=str(started["question_token"]), submit=True,
         )
         answered += 1
-    assert answered == 30
+    assert answered == sum(group[3] for group in GROUPS)
     review = await service.candidate_review(GUILD_ID, CANDIDATE_ID, application_id)
     assert len(review["questions"]) == answered
     submitted = await service.submit_application(
@@ -2644,7 +2645,7 @@ async def test_simulated_candidate_completes_form_and_reaches_rec_discord_channe
     assert private_card["content"] == "🔔 <@&91> <@&92> <@&93>"
     assert [role.id for role in private_card["allowed_mentions"].roles] == [91, 92, 93]
     assert private_card["file"].filename == f"{submitted['protocol']}-respostas.txt"
-    assert b"Q30" in private_card["file"].fp.getvalue()
+    assert b"Q10" in private_card["file"].fp.getvalue()
     assert submitted["protocol"] in str(public_status["embed"].to_dict())
     assert submitted["candidate_nick"] not in str(public_status["embed"].to_dict())
     rows = await database.fetchall(

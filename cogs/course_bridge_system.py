@@ -45,8 +45,12 @@ class CourseBridgeSystem(commands.Cog):
                 if not await self.bridge.ingest_audit():
                     return
                 await self.bridge.provision_catalog()
-                while await self.bridge.ingest() == 500:
-                    pass
+                # ``ingest`` is deliberately capped at 500 changes.  Do not
+                # drain an arbitrary historical backlog in one startup: that
+                # kept the event loop and CPU busy long enough for the host to
+                # terminate the process.  The five-second worker tick resumes
+                # from the persisted cursor, so no course event is discarded.
+                await self.bridge.ingest()
                 if not await self.bridge.settings.get(pair[0], "course_bridge_backfill_done", False):
                     await self.bridge.import_history()
                     # Complete REST enumeration, never infer absence from the cache.

@@ -2356,6 +2356,38 @@ async def test_similar_response_creates_review_evidence_without_auto_decision(
         """,
         (first["id"], second["id"]),
     )
+    if common is None:
+        first_long = await database.fetchone(
+            """
+            SELECT id, question_id, question_snapshot_json
+            FROM recruitment_application_questions
+            WHERE application_id=?
+              AND json_extract(question_snapshot_json, '$.question_type')='LONG_TEXT'
+            ORDER BY ordinal LIMIT 1
+            """,
+            (first["id"],),
+        )
+        second_row = await database.fetchone(
+            """
+            SELECT id FROM recruitment_application_questions
+            WHERE application_id=? ORDER BY ordinal LIMIT 1
+            """,
+            (second["id"],),
+        )
+        assert first_long is not None
+        assert second_row is not None
+        await database.execute(
+            """
+            UPDATE recruitment_application_questions
+            SET question_id=?, question_snapshot_json=? WHERE id=?
+            """,
+            (
+                first_long["question_id"],
+                first_long["question_snapshot_json"],
+                second_row["id"],
+            ),
+        )
+        common = {"first_id": first_long["id"], "second_id": second_row["id"]}
     for question_id in (common["first_id"], common["second_id"]):
         await database.execute(
             "UPDATE recruitment_application_questions SET final_answer_json=? WHERE id=?",

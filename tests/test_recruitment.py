@@ -271,6 +271,7 @@ async def test_defaults_seed_hard_roleplay_form(recruitment_bundle) -> None:
         (GUILD_ID,),
     )
     settings = json.loads(published_version["settings_json"])
+    campaign = await service.current_campaign(GUILD_ID)
     application = await _start(service)
     assigned = await database.fetchone(
         "SELECT COUNT(*) AS total FROM recruitment_application_questions WHERE application_id=?",
@@ -280,6 +281,7 @@ async def test_defaults_seed_hard_roleplay_form(recruitment_bundle) -> None:
     assert int(assigned["total"]) == 10
     assert settings["seed_revision"] == 5
     assert settings["question_count"] == 10
+    assert campaign["question_count"] == 10
     assert all(
         question["difficulty"] == "HARD"
         and question["security_level"] == "STRICT"

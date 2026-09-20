@@ -4231,7 +4231,14 @@ class TrainingCommands(commands.Cog):
                 guild.id,
             )
             return []
-        targets = sorted(rows, key=lambda row: (int(row["scheduled_at"]), int(row["id"])))
+        targets = sorted(
+            (
+                row
+                for row in rows
+                if str(TrainingCommands._row_value(row, "status", "")) != "CANCELLED"
+            ),
+            key=lambda row: (int(row["scheduled_at"]), int(row["id"])),
+        )
         signature = [
             {
                 "id": int(row["id"]),
@@ -4340,7 +4347,10 @@ class TrainingCommands(commands.Cog):
         rows = await self.services.course_system.classes(guild.id)
         for row in rows:
             scheduled_at = int(row["scheduled_at"])
-            if row["message_id"] and not start <= scheduled_at < end:
+            cancelled = (
+                str(TrainingCommands._row_value(row, "status", "")) == "CANCELLED"
+            )
+            if row["message_id"] and (cancelled or not start <= scheduled_at < end):
                 if processed >= COURSE_WEEKLY_CLEANUP_BATCH_SIZE:
                     return False
                 succeeded = await self._delete_course_class_message(guild, row) and succeeded

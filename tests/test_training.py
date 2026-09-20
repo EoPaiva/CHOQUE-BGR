@@ -2058,9 +2058,15 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
     start, end = TrainingCommands._week_window(now)
     sunday = {"id": 807, "scheduled_at": end - DAY_MS, "message_id": 70_807}
     monday = {"id": 801, "scheduled_at": start + 60_000, "message_id": 70_801}
+    cancelled = {
+        "id": 804,
+        "scheduled_at": start + 3 * DAY_MS,
+        "message_id": 70_804,
+        "status": "CANCELLED",
+    }
     course_system = SimpleNamespace(
         clock=lambda: now,
-        classes=AsyncMock(return_value=[sunday, monday]),
+        classes=AsyncMock(return_value=[sunday, cancelled, monday]),
     )
     settings = SimpleNamespace(
         get=AsyncMock(
@@ -2171,6 +2177,34 @@ async def test_old_course_message_cleanup_is_batched_to_avoid_discord_flood():
 
     assert completed is False
     assert remover.await_count == training_commands.COURSE_WEEKLY_CLEANUP_BATCH_SIZE
+
+
+@pytest.mark.asyncio
+async def test_cancelled_course_message_is_removed_even_inside_current_week():
+    start = 1_800_000_000_000
+    row = {
+        "id": 801,
+        "scheduled_at": start + DAY_MS,
+        "message_id": 8_001,
+        "status": "CANCELLED",
+    }
+    remover = AsyncMock(return_value=True)
+    cog = SimpleNamespace(
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(classes=AsyncMock(return_value=[row]))
+        ),
+        _delete_course_class_message=remover,
+    )
+
+    completed = await TrainingCommands._remove_course_messages_outside_week(
+        cog,
+        SimpleNamespace(id=123),
+        start=start,
+        end=start + 7 * DAY_MS,
+    )
+
+    assert completed is True
+    remover.assert_awaited_once_with(SimpleNamespace(id=123), row)
 
 
 @pytest.mark.asyncio

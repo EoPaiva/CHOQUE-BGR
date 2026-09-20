@@ -1124,10 +1124,16 @@ class CourseManagementService:
                         continue
                     if at < starts_at or at >= ends_at or await self._is_blocked(db, guild_id, at):
                         continue
+                    # A remarcação altera ``scheduled_at``, mas a turma continua
+                    # representando a mesma ocorrência semanal. Consultar apenas o
+                    # horário atual fazia uma nova execução do materializador criar
+                    # outra turma para a data original.
                     exists = await (
                         await db.execute(
-                            "SELECT id FROM course_classes WHERE guild_id=? AND schedule_rule_id=? AND scheduled_at=?",
-                            (guild_id, rule["id"], at),
+                            """SELECT id FROM course_classes
+                               WHERE guild_id=? AND schedule_rule_id=?
+                                 AND (scheduled_at=? OR original_scheduled_at=?)""",
+                            (guild_id, rule["id"], at, at),
                         )
                     ).fetchone()
                     if exists:

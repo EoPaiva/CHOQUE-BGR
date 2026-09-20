@@ -52,6 +52,48 @@ async def test_course_system_generates_recurring_class_and_waitlist(service_bund
     assert (await courses.enroll_in_class(123, classes[0]["id"], 456))["status"] == "ENROLLED"
 
 
+async def test_rescheduled_recurring_class_is_not_materialized_twice(service_bundle):
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=service_bundle["clock"])
+    course = await courses.create_course(123, 456, internal_code="remarcado", name="Remarcado")
+    await courses.create_schedule_rule(
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=20,
+    )
+    starts_at = 1699833600000
+    ends_at = 1700438400000
+    generated = await courses.generate_classes(
+        123, 456, starts_at=starts_at, ends_at=ends_at
+    )
+    original_at = int(generated[0]["scheduled_at"])
+
+    await courses.reschedule_class(
+        123,
+        generated[0]["id"],
+        456,
+        scheduled_at=original_at + 30 * 60_000,
+        reason="Ajuste de horário",
+        affect_future=False,
+    )
+
+    assert (
+        await courses.generate_classes(123, 456, starts_at=starts_at, ends_at=ends_at)
+        == []
+    )
+    rows = await db.fetchall(
+        "SELECT id,scheduled_at,original_scheduled_at FROM course_classes WHERE guild_id=?",
+        (123,),
+    )
+    assert len(rows) == 1
+    assert int(rows[0]["scheduled_at"]) == original_at + 30 * 60_000
+    assert int(rows[0]["original_scheduled_at"]) == original_at
+
+
 async def test_duplicate_class_never_copies_existing_staff(service_bundle):
     courses = CourseManagementService(
         service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]

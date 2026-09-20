@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 import discord
 from discord.ext import commands, tasks
 
+from choque.blacklist import BLACKLIST_ROLE_SETTING_KEY
 from choque.embeds import branded_embed
 from choque.errors import PermissionDenied, ValidationError
 from choque.registration_gate import ACCESS_CLASSES
@@ -344,6 +345,12 @@ class RegistrationGateSystem(commands.Cog):
         if record["status"] == "REGISTERED":
             if unregistered:
                 remove_ids.add(unregistered.id)
+            blacklist_role = await self._role(member.guild, BLACKLIST_ROLE_SETTING_KEY)
+            if (
+                blacklist_role
+                and not await self.services.blacklist.is_blacklisted(member.guild.id, member.id)
+            ):
+                remove_ids.add(blacklist_role.id)
             if record["access_tier"] == "CANDIDATE" and candidate:
                 add_ids.add(candidate.id)
             elif candidate:

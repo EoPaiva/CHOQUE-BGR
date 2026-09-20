@@ -203,6 +203,22 @@ async def test_registration_can_be_reactivated_by_discord_id(service_bundle):
         """,
         (GUILD_ID, int(member["id"]), DISCORD_ID, "Desligamento formal", DISCORD_ID + 2),
     )
+    await database.execute(
+        """
+        INSERT INTO member_blacklists(
+            guild_id, discord_id, member_id, reason, source, status, created_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+        """,
+        (
+            GUILD_ID,
+            DISCORD_ID,
+            int(member["id"]),
+            "Desligamento anterior",
+            "ADMIN",
+            DISCORD_ID + 2,
+            1,
+        ),
+    )
 
     reopened = await gate.reactivate_by_discord_id(
         GUILD_ID,
@@ -219,6 +235,23 @@ async def test_registration_can_be_reactivated_by_discord_id(service_bundle):
         (int(member["id"]),),
     )
     assert (punishment["status"], punishment["revoked_by"]) == ("REVOKED", DISCORD_ID + 1)
+    blacklist = await database.fetchone(
+        "SELECT status, revoked_by, revoke_reason FROM member_blacklists WHERE member_id=?",
+        (int(member["id"]),),
+    )
+    assert (blacklist["status"], blacklist["revoked_by"], blacklist["revoke_reason"]) == (
+        "REVOKED",
+        DISCORD_ID + 1,
+        "Reativação solicitada pelo Alto Comando",
+    )
+    blacklist_audit = await database.fetchone(
+        """
+        SELECT COUNT(*) AS total FROM audit_logs
+        WHERE guild_id=? AND target_id=? AND action='MEMBER_BLACKLIST_REVOKED'
+        """,
+        (GUILD_ID, DISCORD_ID),
+    )
+    assert int(blacklist_audit["total"]) == 1
     intent = await gate.registration_intent(GUILD_ID, DISCORD_ID)
     assert (intent["mode"], intent["kind"]) == ("STATUS", "REGISTERED")
 

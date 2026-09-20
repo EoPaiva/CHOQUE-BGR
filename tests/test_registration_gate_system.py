@@ -80,6 +80,39 @@ async def test_registration_gate_persists_sync_failure_without_manage_roles() ->
 
 
 @pytest.mark.asyncio
+async def test_registered_member_without_active_blacklist_loses_blacklist_role() -> None:
+    blacklist_role = SimpleNamespace(id=901)
+    guild = SimpleNamespace(
+        id=123,
+        get_role=lambda role_id: blacklist_role if role_id == blacklist_role.id else None,
+    )
+    member = SimpleNamespace(id=456, guild=guild)
+    system = object.__new__(RegistrationGateSystem)
+    system.services = SimpleNamespace(
+        settings=FakeSettings(
+            {
+                "blacklist_role_id": blacklist_role.id,
+                "unregistered_role_id": None,
+                "candidate_role_id": None,
+            }
+        ),
+        registration_gate=SimpleNamespace(
+            reset_preserves_member_access=AsyncMock(return_value=False)
+        ),
+        blacklist=SimpleNamespace(is_blacklisted=AsyncMock(return_value=False)),
+    )
+
+    add_ids, remove_ids = await system._expected_role_state(
+        member,
+        {"status": "REGISTERED", "access_tier": "MEMBER"},
+    )
+
+    assert add_ids == set()
+    assert remove_ids == {blacklist_role.id}
+    system.services.blacklist.is_blacklisted.assert_awaited_once_with(123, 456)
+
+
+@pytest.mark.asyncio
 async def test_rank_compliance_expiration_removes_only_originating_rank_role() -> None:
     rank_role = SimpleNamespace(id=501, name="Major")
     unrelated_role = SimpleNamespace(id=502, name="Companheiro de Farda")

@@ -170,7 +170,7 @@ async def test_blacklist_blocks_registration_and_recruitment(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_active_blacklist_wins_over_idempotent_reactivation_snapshot(tmp_path):
+async def test_stale_reactivation_snapshot_cannot_revoke_active_blacklist(tmp_path):
     database = Database(tmp_path / "blacklist-reactivation-race.db")
     await database.open()
     settings = SettingsService(database)
@@ -197,16 +197,23 @@ async def test_active_blacklist_wins_over_idempotent_reactivation_snapshot(tmp_p
         (123, 456, int(member["id"]), "Corrida simulada", "TEST", 999, 1),
     )
 
-    with pytest.raises(ConflictError, match="Blacklist ativa"):
+    with pytest.raises(ConflictError, match="A ficha mudou"):
         await gate.reactivate_by_discord_id(
             123,
             456,
             actor_id=777,
             reason="Clique repetido em snapshot antigo",
-            expected_version=int(record["version"]),
+            expected_version=int(record["version"]) - 1,
         )
     unchanged = await members.get(123, 456)
     assert unchanged["status"] == "ACTIVE"
+    assert await database.fetchone(
+        """
+        SELECT 1 FROM member_blacklists
+        WHERE guild_id=? AND discord_id=? AND status='ACTIVE'
+        """,
+        (123, 456),
+    )
     await database.close()
 
 
@@ -301,25 +308,11 @@ async def test_revoked_blacklist_allows_reviewed_reentry_without_silent_reactiva
         actor_id=999,
         reason="Blacklist reativada durante a revisão",
     )
-    with pytest.raises(ConflictError, match="Blacklist ativa"):
-        await gate.reactivate_by_discord_id(
-            123,
-            456,
-            actor_id=777,
-            reason="Aprovação concorrente não deve vencer a blacklist",
-            expected_version=int(submitted["version"]),
-        )
-    await blacklist.revoke(
-        123,
-        456,
-        actor_id=777,
-        reason="Nova retirada administrativa confirmada",
-    )
     approved = await gate.reactivate_by_discord_id(
         123,
         456,
         actor_id=777,
-        reason="Novo ingresso aprovado após revisão da blacklist",
+        reason="Reativação aprovada com retirada automática da blacklist",
         expected_version=int(submitted["version"]),
     )
     member = await members.get(123, 456)
@@ -335,6 +328,18 @@ async def test_revoked_blacklist_allows_reviewed_reentry_without_silent_reactiva
     )
     assert (punishment["status"], punishment["revoked_by"]) == ("REVOKED", 777)
     assert not await blacklist.is_blacklisted(123, 456)
+    revoked = await database.fetchone(
+        """
+        SELECT status, revoked_by, revoke_reason FROM member_blacklists
+        WHERE guild_id=? AND discord_id=?
+        """,
+        (123, 456),
+    )
+    assert (revoked["status"], revoked["revoked_by"], revoked["revoke_reason"]) == (
+        "REVOKED",
+        777,
+        "Reativação aprovada com retirada automática da blacklist",
+    )
 
     await members.change_status(
         123,

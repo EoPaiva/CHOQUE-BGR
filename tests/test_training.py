@@ -2181,7 +2181,7 @@ async def test_old_course_message_cleanup_is_batched_to_avoid_discord_flood():
 
 
 @pytest.mark.asyncio
-async def test_cancelled_course_message_is_removed_even_inside_current_week():
+async def test_periodic_course_cleanup_does_not_delete_cancelled_card_during_startup():
     start = 1_800_000_000_000
     row = {
         "id": 801,
@@ -2205,7 +2205,7 @@ async def test_cancelled_course_message_is_removed_even_inside_current_week():
     )
 
     assert completed is True
-    remover.assert_awaited_once_with(SimpleNamespace(id=123), row)
+    remover.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -2310,7 +2310,7 @@ async def test_terminal_course_card_is_deleted_instead_of_edited_or_recreated(st
 
 
 @pytest.mark.asyncio
-async def test_cancelled_card_cleanup_runs_even_when_weekly_layout_is_unchanged():
+async def test_unchanged_weekly_layout_does_not_sweep_course_history_every_minute():
     now = 1_800_000_000_000
     start, end = TrainingCommands._week_window(now)
     scheduled = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": "SCHEDULED"}
@@ -2337,7 +2337,8 @@ async def test_cancelled_card_cleanup_runs_even_when_weekly_layout_is_unchanged(
     result = await TrainingCommands.reconcile_course_class_messages(cog, guild, update_existing=False)
 
     assert result == [801]
-    delete.assert_awaited_once_with(guild, cancelled)
+    assert cog.services.course_system.classes.await_count == 1
+    delete.assert_not_awaited()
     cog.publish_course_class_message.assert_not_awaited()
 
 

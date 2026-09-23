@@ -4276,9 +4276,11 @@ class TrainingCommands(commands.Cog):
             and [item for item in previous_signature if item in signature] == signature
         )
         rebuild_required = layout_changed and not removed_only
-        cleanup_ok = await self._remove_course_messages_outside_week(
-            guild, start=start, end=end
-        )
+        cleanup_ok = True
+        if layout_changed:
+            cleanup_ok = await self._remove_course_messages_outside_week(
+                guild, start=start, end=end
+            )
         if not cleanup_ok and rebuild_required:
             return []
         if rebuild_required:
@@ -4384,11 +4386,7 @@ class TrainingCommands(commands.Cog):
         rows = await self.services.course_system.classes(guild.id)
         for row in rows:
             scheduled_at = int(row["scheduled_at"])
-            scheduled = (
-                str(TrainingCommands._row_value(row, "status", ""))
-                in COURSE_SCHEDULED_STATUSES
-            )
-            if row["message_id"] and (not scheduled or not start <= scheduled_at < end):
+            if row["message_id"] and not start <= scheduled_at < end:
                 if processed >= COURSE_WEEKLY_CLEANUP_BATCH_SIZE:
                     return False
                 succeeded = await self._delete_course_class_message(guild, row) and succeeded

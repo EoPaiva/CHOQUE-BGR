@@ -27,6 +27,9 @@ COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS = 15
 # deletion per cycle keeps startup below Discord/provider burst thresholds;
 # the durable message ids make the cleanup converge across later cycles.
 COURSE_WEEKLY_CLEANUP_BATCH_SIZE = 1
+COURSE_SCHEDULED_STATUSES = frozenset(
+    {"SCHEDULED", "CHANGED", "POSTPONED", "WAITING_INSTRUCTOR"}
+)
 LOGGER = logging.getLogger(__name__)
 
 
@@ -1728,6 +1731,13 @@ class CancelCourseModal(ErrorModal, title="Cancelar curso"):
         )
         cog = bot.get_cog("TrainingCommands")
         if cog:
+            try:
+                await cog.publish_course_class_message(interaction.guild, self.class_id)
+            except Exception:
+                LOGGER.exception(
+                    "Falha ao remover imediatamente o cartão da turma cancelada %s",
+                    self.class_id,
+                )
             await interaction.followup.send("Turma cancelada. Liberando a call…", ephemeral=True)
             try:
                 await cog.unlock_course_call(interaction.guild, self.class_id)
@@ -4135,7 +4145,10 @@ class TrainingCommands(commands.Cog):
         timezone_name = await configured_course_timezone(self.services, guild.id)
         now = int(self.services.course_system.clock())
         week_start, week_end = TrainingCommands._week_window(now, timezone_name)
-        if not week_start <= int(row["scheduled_at"]) < week_end:
+        if (
+            str(row["status"]) not in COURSE_SCHEDULED_STATUSES
+            or not week_start <= int(row["scheduled_at"]) < week_end
+        ):
             await self._delete_course_class_message(guild, row)
             return None
         if channel is None and row["channel_id"]:
@@ -4235,7 +4248,8 @@ class TrainingCommands(commands.Cog):
             (
                 row
                 for row in rows
-                if str(TrainingCommands._row_value(row, "status", "")) != "CANCELLED"
+                if str(TrainingCommands._row_value(row, "status", ""))
+                in COURSE_SCHEDULED_STATUSES
             ),
             key=lambda row: (int(row["scheduled_at"]), int(row["id"])),
         )
@@ -4255,15 +4269,24 @@ class TrainingCommands(commands.Cog):
             int(layout.get("week_start", 0)) != start
             or layout.get("signature") != signature
         )
-        if layout_changed:
-            cleanup_ok = await self._remove_course_messages_outside_week(
-                guild, start=start, end=end
-            )
+        previous_signature = layout.get("signature") if isinstance(layout, dict) else None
+        removed_only = (
+            isinstance(previous_signature, list)
+            and int(layout.get("week_start", 0)) == start
+            and [item for item in previous_signature if item in signature] == signature
+        )
+        rebuild_required = layout_changed and not removed_only
+        cleanup_ok = await self._remove_course_messages_outside_week(
+            guild, start=start, end=end
+        )
+        if not cleanup_ok and rebuild_required:
+            return []
+        if rebuild_required:
             for row in targets:
                 cleanup_ok = await self._delete_course_class_message(guild, row) and cleanup_ok
             if not cleanup_ok:
                 return []
-        elif layout.get("local_day") == local_day and not update_existing:
+        elif not layout_changed and layout.get("local_day") == local_day and not update_existing:
             return [int(row["id"]) for row in targets]
 
         reconciled: list[int] = []
@@ -4273,7 +4296,7 @@ class TrainingCommands(commands.Cog):
             )
             refresh_for_day_rollover = layout.get("local_day") != local_day and elapsed_day
             if (
-                not layout_changed
+                not rebuild_required
                 and not update_existing
                 and row["message_id"]
                 and not refresh_for_day_rollover
@@ -4295,7 +4318,7 @@ class TrainingCommands(commands.Cog):
                 continue
             if message is not None:
                 reconciled.append(int(row["id"]))
-        if len(reconciled) == len(targets):
+        if cleanup_ok and len(reconciled) == len(targets):
             await self.services.settings.set(
                 guild.id,
                 layout_key,
@@ -4312,16 +4335,30 @@ class TrainingCommands(commands.Cog):
     async def _delete_course_class_message(self, guild: discord.Guild, row: object) -> bool:
         message_id = self._row_value(row, "message_id")
         channel_id = self._row_value(row, "channel_id")
-        if not message_id or not channel_id:
+        if not channel_id:
             return True
         channel = guild.get_channel(int(channel_id))
         if not isinstance(channel, discord.TextChannel):
             return False
         try:
-            message = await channel.fetch_message(int(message_id))
-            await message.delete()
-        except discord.NotFound:
-            pass
+            message = None
+            if message_id:
+                try:
+                    message = await channel.fetch_message(int(message_id))
+                except discord.NotFound:
+                    pass
+            if message is None and self.bot.user is not None:
+                footer = f"CHOQUE BGR  •  Turma #{int(self._row_value(row, 'id'))}"
+                async for candidate in channel.history(limit=50):
+                    if (
+                        candidate.author.id == self.bot.user.id
+                        and candidate.embeds
+                        and candidate.embeds[0].footer.text == footer
+                    ):
+                        message = candidate
+                        break
+            if message is not None:
+                await message.delete()
         except (discord.Forbidden, discord.HTTPException):
             LOGGER.exception(
                 "Falha ao remover cartão antigo da turma %s na guild %s",
@@ -4347,10 +4384,11 @@ class TrainingCommands(commands.Cog):
         rows = await self.services.course_system.classes(guild.id)
         for row in rows:
             scheduled_at = int(row["scheduled_at"])
-            cancelled = (
-                str(TrainingCommands._row_value(row, "status", "")) == "CANCELLED"
+            scheduled = (
+                str(TrainingCommands._row_value(row, "status", ""))
+                in COURSE_SCHEDULED_STATUSES
             )
-            if row["message_id"] and (cancelled or not start <= scheduled_at < end):
+            if row["message_id"] and (not scheduled or not start <= scheduled_at < end):
                 if processed >= COURSE_WEEKLY_CLEANUP_BATCH_SIZE:
                     return False
                 succeeded = await self._delete_course_class_message(guild, row) and succeeded

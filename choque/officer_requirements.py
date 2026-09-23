@@ -73,6 +73,7 @@ async def course_completion_status(
             "configured": False,
             "qualified": False,
             "course_role_id": required_course_role_id,
+            "equivalent_role_ids": (required_course_role_id,),
             "course_name": None,
             "internal_code": None,
             "event_at": None,
@@ -81,6 +82,14 @@ async def course_completion_status(
     catalog = catalogs[0]
     internal_code = str(catalog["internal_code"])
     course_name = str(catalog["name"])
+    equivalent_roles = await database.fetchall(
+        f"""SELECT course_role_id FROM course_catalog
+            WHERE guild_id IN ({placeholders}) AND internal_code=? AND active=1""",
+        (*sorted(guilds), internal_code),
+    )
+    equivalent_role_ids = tuple(
+        sorted({required_course_role_id, *(int(row["course_role_id"]) for row in equivalent_roles)})
+    )
     events: list[tuple[int, bool]] = []
     for course_guild in guilds:
         rows = await database.fetchall(
@@ -132,6 +141,7 @@ async def course_completion_status(
         "configured": True,
         "qualified": qualified,
         "course_role_id": required_course_role_id,
+        "equivalent_role_ids": equivalent_role_ids,
         "course_name": course_name,
         "internal_code": internal_code,
         "event_at": event_at,

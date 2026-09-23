@@ -12,7 +12,8 @@ from discord.ext import commands, tasks
 from choque.dismissals import backfill_historical_dismissals, dismissal_public_reason
 from choque.embeds import branded_embed
 from choque.errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
-from choque.models import PersonnelActionType
+from choque.models import PersonnelActionType, ShiftStatus
+from choque.promotion_policy import DEFAULT_PROGRESSION
 from choque.time_utils import discord_timestamp, format_duration, period_bounds
 from cogs.config_ui import respond_error
 from cogs.member_sync import sync_rank_to_discord
@@ -599,7 +600,9 @@ class CareerCommands(commands.Cog):
         self._initialization_lock = asyncio.Lock()
         self._initialized_guilds: set[int] = set()
         self._progression_cursor_by_guild: dict[int, int] = {}
+        self._catchup_tasks: dict[int, asyncio.Task[None]] = {}
         self.bot.add_view(CareerPanelView())
+        self.bot.services.shifts.add_state_change_callback(self.on_shift_state_change)
         if not self.bot.check_mode:
             self.progression_loop.start()
             self.notification_loop.start()
@@ -607,6 +610,128 @@ class CareerCommands(commands.Cog):
     def cog_unload(self) -> None:
         self.progression_loop.cancel()
         self.notification_loop.cancel()
+        for task in self._catchup_tasks.values():
+            task.cancel()
+        self.bot.services.shifts.remove_state_change_callback(self.on_shift_state_change)
+
+    async def _course_pair(self) -> tuple[int, int] | None:
+        bridge = getattr(self.bot, "course_bridge", None)
+        return await bridge.pair() if bridge is not None else None
+
+    async def _member_role_ids(self, guild: discord.Guild, member: discord.Member) -> set[int]:
+        role_ids = {int(role.id) for role in member.roles}
+        pair = await self._course_pair()
+        if pair and guild.id == pair[0]:
+            course_guild = self.bot.get_guild(pair[1])
+            course_member = course_guild.get_member(member.id) if course_guild else None
+            if course_member:
+                role_ids.update(int(role.id) for role in course_member.roles)
+        return role_ids
+
+    async def _process_member_now(
+        self,
+        guild: discord.Guild,
+        member: discord.Member,
+        *,
+        additional_role_ids: set[int] | None = None,
+        source: str = "AUTOMATIC_HOURS",
+    ) -> dict[str, object] | None:
+        if member.bot or not await self.bot.services.settings.get(
+            guild.id, "career_progression_enabled", True
+        ):
+            return None
+        role_ids = await self._member_role_ids(guild, member)
+        role_ids.update(additional_role_ids or ())
+        try:
+            return await self.bot.services.career.process_member(
+                guild.id,
+                member.id,
+                source=source,
+                member_role_ids=role_ids,
+            )
+        except NotFoundError:
+            return None
+
+    async def _catch_up_progression(self, guild: discord.Guild) -> None:
+        """Recheck existing members after startup without waiting for a full rotation."""
+        if not await self.bot.services.settings.get(
+            guild.id, "career_progression_enabled", True
+        ):
+            return
+        rows = await self.bot.services.database.fetchall(
+            "SELECT discord_id FROM members WHERE guild_id=? AND status='ACTIVE' ORDER BY id",
+            (guild.id,),
+        )
+        for index, row in enumerate(rows, start=1):
+            member = guild.get_member(int(row["discord_id"]))
+            if member is not None:
+                try:
+                    await self._process_member_now(guild, member, source="RECOVERY")
+                except Exception:
+                    LOGGER.exception("Falha ao recuperar progressão do membro %s", member.id)
+            if index % CAREER_PROGRESSION_BATCH_SIZE == 0:
+                await asyncio.sleep(1)
+
+    async def _run_catch_up_progression(self, guild: discord.Guild) -> None:
+        try:
+            await self._catch_up_progression(guild)
+        except Exception:
+            LOGGER.exception("Falha na recuperação inicial de progressões da guild %s", guild.id)
+
+    async def on_shift_state_change(
+        self, guild_id: int, discord_id: int, status: ShiftStatus
+    ) -> None:
+        if self.bot.check_mode or status is not ShiftStatus.CLOSED:
+            return
+        guild = self.bot.get_guild(guild_id)
+        if guild is None:
+            return
+        member = guild.get_member(discord_id)
+        if member is None:
+            try:
+                member = await guild.fetch_member(discord_id)
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                return
+        await self._process_member_now(guild, member)
+
+    @commands.Cog.listener()
+    async def on_member_update(self, before: discord.Member, after: discord.Member) -> None:
+        if self.bot.check_mode or after.bot:
+            return
+        added_roles = {int(role.id) for role in after.roles} - {
+            int(role.id) for role in before.roles
+        }
+        if not added_roles:
+            return
+        try:
+            pair = await self._course_pair()
+            if pair and after.guild.id == pair[1]:
+                guild = self.bot.get_guild(pair[0])
+            else:
+                guild = after.guild
+            if guild is None or (pair and after.guild.id not in pair):
+                return
+            catalog = await self.bot.services.database.fetchall(
+                "SELECT course_role_id FROM course_catalog WHERE guild_id=? AND active=1",
+                (after.guild.id,),
+            )
+            course_role_ids = {int(row["course_role_id"]) for row in catalog}
+            course_role_ids.update(
+                definition.required_course_role_id for definition in DEFAULT_PROGRESSION
+            )
+            if not added_roles.intersection(course_role_ids):
+                return
+            member = guild.get_member(after.id)
+            if member is None:
+                try:
+                    member = await guild.fetch_member(after.id)
+                except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                    return
+            await self._process_member_now(
+                guild, member, additional_role_ids=added_roles
+            )
+        except Exception:
+            LOGGER.exception("Falha ao reavaliar progressão após receber cargo de curso")
 
     async def _initialize_guild(self, guild: discord.Guild) -> None:
         if guild.id in self._initialized_guilds:
@@ -660,7 +785,7 @@ class CareerCommands(commands.Cog):
                     guild.id,
                     member.id,
                     source=source,
-                    member_role_ids={int(role.id) for role in member.roles},
+                    member_role_ids=await self._member_role_ids(guild, member),
                 )
             except NotFoundError:
                 continue
@@ -1104,6 +1229,12 @@ class CareerCommands(commands.Cog):
         for guild in self.bot.guilds:
             try:
                 await self._initialize_guild(guild)
+                if guild.id not in self._catchup_tasks:
+                    task = asyncio.create_task(
+                        self._run_catch_up_progression(guild),
+                        name=f"career-catchup-{guild.id}",
+                    )
+                    self._catchup_tasks[guild.id] = task
             except Exception:
                 LOGGER.exception("Falha ao restaurar o núcleo de carreira e oficialato")
             try:

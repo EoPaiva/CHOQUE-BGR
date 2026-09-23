@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,6 +9,7 @@ import pytest
 from choque.career import DEFAULT_PROGRESSION, HOUR_MS, CareerService
 from choque.config import Branding
 from choque.errors import ConflictError, NotFoundError, ValidationError
+from choque.models import ShiftStatus
 from choque.settings import SettingsService
 from cogs.career_commands import CAREER_PROGRESSION_BATCH_SIZE, CareerCommands
 
@@ -95,6 +97,100 @@ async def test_progression_worker_rotates_bounded_batches_without_fetching_membe
     assert process_member.await_count == 12
     assert process_member.await_args_list[0].kwargs["member_role_ids"] == {20_001}
     assert process_member.await_args_list[5].args[1] == 10_006
+
+
+@pytest.mark.asyncio
+async def test_course_role_added_in_linked_server_rechecks_promotion_immediately() -> None:
+    source_member = SimpleNamespace(id=456, bot=False, roles=[SimpleNamespace(id=111)])
+    source_guild = SimpleNamespace(id=123, get_member=lambda _id: source_member)
+    course_guild = SimpleNamespace(id=222, get_member=lambda _id: None)
+    before = SimpleNamespace(id=456, bot=False, guild=course_guild, roles=[])
+    after = SimpleNamespace(
+        id=456, bot=False, guild=course_guild, roles=[SimpleNamespace(id=555)]
+    )
+    process_member = AsyncMock(return_value={"status": "PROMOTED"})
+    cog = object.__new__(CareerCommands)
+    cog.bot = SimpleNamespace(
+        check_mode=False,
+        course_bridge=SimpleNamespace(pair=AsyncMock(return_value=(123, 222))),
+        get_guild=lambda guild_id: {123: source_guild, 222: course_guild}.get(guild_id),
+        services=SimpleNamespace(
+            settings=SimpleNamespace(get=AsyncMock(return_value=True)),
+            database=SimpleNamespace(
+                fetchall=AsyncMock(return_value=[{"course_role_id": 555}])
+            ),
+            career=SimpleNamespace(process_member=process_member),
+        ),
+    )
+
+    await cog.on_member_update(before, after)
+
+    process_member.assert_awaited_once_with(
+        123,
+        456,
+        source="AUTOMATIC_HOURS",
+        member_role_ids={111, 555},
+    )
+
+
+@pytest.mark.asyncio
+async def test_closed_shift_rechecks_member_with_linked_course_roles() -> None:
+    source_member = SimpleNamespace(id=456, bot=False, roles=[SimpleNamespace(id=111)])
+    course_member = SimpleNamespace(id=456, roles=[SimpleNamespace(id=555)])
+    source_guild = SimpleNamespace(id=123, get_member=lambda _id: source_member)
+    course_guild = SimpleNamespace(id=222, get_member=lambda _id: course_member)
+    process_member = AsyncMock(return_value={"status": "PROMOTED"})
+    cog = object.__new__(CareerCommands)
+    cog.bot = SimpleNamespace(
+        check_mode=False,
+        course_bridge=SimpleNamespace(pair=AsyncMock(return_value=(123, 222))),
+        get_guild=lambda guild_id: {123: source_guild, 222: course_guild}.get(guild_id),
+        services=SimpleNamespace(
+            settings=SimpleNamespace(get=AsyncMock(return_value=True)),
+            career=SimpleNamespace(process_member=process_member),
+        ),
+    )
+
+    await cog.on_shift_state_change(123, 456, ShiftStatus.ACTIVE)
+    process_member.assert_not_awaited()
+    await cog.on_shift_state_change(123, 456, ShiftStatus.CLOSED)
+
+    process_member.assert_awaited_once_with(
+        123,
+        456,
+        source="AUTOMATIC_HOURS",
+        member_role_ids={111, 555},
+    )
+
+
+@pytest.mark.asyncio
+async def test_startup_rechecks_existing_members_in_bounded_groups(monkeypatch) -> None:
+    members = {index: SimpleNamespace(id=index) for index in range(1, 8)}
+    cog = object.__new__(CareerCommands)
+    cog.bot = SimpleNamespace(
+        services=SimpleNamespace(
+            settings=SimpleNamespace(get=AsyncMock(return_value=True)),
+            database=SimpleNamespace(
+                fetchall=AsyncMock(
+                    return_value=[{"discord_id": index} for index in members]
+                )
+            ),
+        )
+    )
+    cog._process_member_now = AsyncMock()
+    sleep = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+
+    await cog._catch_up_progression(
+        SimpleNamespace(id=123, get_member=members.get)
+    )
+
+    assert cog._process_member_now.await_count == 7
+    assert all(
+        call.kwargs["source"] == "RECOVERY"
+        for call in cog._process_member_now.await_args_list
+    )
+    sleep.assert_awaited_once_with(1)
 
 
 async def seed_valid_hours(bundle, hours: int) -> None:
@@ -465,6 +561,53 @@ async def test_course_role_promotes_without_course_system_registration(service_b
     assert result["status"] == "PROMOTED"
     assert result["required_course_role_id"] == DEFAULT_PROGRESSION[0].required_course_role_id
     assert result["course_verification_source"] == "DISCORD_ROLE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("linked", [True, False])
+async def test_linked_server_course_role_is_accepted_only_for_validated_pair(
+    service_bundle, linked: bool
+) -> None:
+    career = await prepare_progression(service_bundle)
+    definition = DEFAULT_PROGRESSION[0]
+    await seed_valid_hours(service_bundle, definition.total_hours)
+    await seed_progression_course(
+        service_bundle, definition.required_course_role_id, qualified=False
+    )
+    database = service_bundle["database"]
+    mirror_role_id = 987_654
+    await database.execute(
+        "UPDATE course_catalog SET course_role_id=? WHERE guild_id=? AND course_role_id=?",
+        (mirror_role_id, GUILD_ID, definition.required_course_role_id),
+    )
+    await database.execute(
+        """INSERT INTO course_catalog(
+            guild_id,internal_code,name,description,course_role_id,course_role_name,
+            passing_score,cooldown_days,enrollment_status,source_channel_id,
+            source_message_id,source_content_sha256,active,created_at,updated_at
+        ) VALUES (?,?,?,'Curso obrigatório',?,'Cargo do curso',70,0,'CLOSED',?,?,?,1,?,?)""",
+        (
+            222,
+            f"PROMOTION_{definition.required_course_role_id}",
+            "Formação",
+            definition.required_course_role_id,
+            222,
+            333,
+            "test-course",
+            service_bundle["clock"](),
+            service_bundle["clock"](),
+        ),
+    )
+    settings = service_bundle["settings"]
+    await settings.set(GUILD_ID, "course_qualification_bridge_enabled", True, 999)
+    await settings.set(GUILD_ID, "course_qualification_bridge_target_guild_id", 222, 999)
+    await settings.set(222, "identity_source_guild_id", GUILD_ID if linked else 333, 999)
+
+    result = await career.process_member(
+        GUILD_ID, DISCORD_ID, member_role_ids={mirror_role_id}
+    )
+
+    assert result["status"] == ("PROMOTED" if linked else "WAITING_COURSE")
 
 
 @pytest.mark.asyncio

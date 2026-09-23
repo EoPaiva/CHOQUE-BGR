@@ -264,7 +264,7 @@ async def build_member_profile_embed(
     elif inactivity_ms >= 14 * 86_400_000 or total_30 == 0:
         status = "🔴 Inatividade"
     elif progression and int(career["valid_hours_ms"]) >= int(progression["target_total_ms"]):
-        status = "🟢 Requisito de horas atingido — aguardando análise do comando"
+        status = "🟢 Horas atingidas — promoção automática depende dos demais requisitos"
     elif (
         progression
         and int(progression["target_total_ms"]) > 0
@@ -373,7 +373,7 @@ async def build_member_profile_embed(
             inline=False,
         )
     embed.set_footer(
-        text="Resumo factual para decisão humana • nenhuma ação é aplicada automaticamente"
+        text="Ficha informativa • a progressão automática segue as regras da carreira"
     )
     return embed
 

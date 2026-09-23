@@ -501,7 +501,10 @@ class CareerService:
                 required_course_role_id,
             )
             course_name = course["course_name"] or f"<@&{required_course_role_id}>"
-            if required_course_role_id not in set(member_role_ids or ()):
+            held_course_roles = set(member_role_ids or ()).intersection(
+                course["equivalent_role_ids"]
+            )
+            if not held_course_roles:
                 return {
                     "status": "WAITING_COURSE",
                     "required_course_role_id": required_course_role_id,

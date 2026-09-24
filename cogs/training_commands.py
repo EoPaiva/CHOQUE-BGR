@@ -27,6 +27,7 @@ COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS = 15
 # deletion per cycle keeps startup below Discord/provider burst thresholds;
 # the durable message ids make the cleanup converge across later cycles.
 COURSE_WEEKLY_CLEANUP_BATCH_SIZE = 1
+COURSE_WEEKLY_PUBLISH_BATCH_SIZE = 1
 COURSE_SCHEDULED_STATUSES = frozenset(
     {"SCHEDULED", "CHANGED", "POSTPONED", "WAITING_INSTRUCTOR"}
 )
@@ -4281,6 +4282,7 @@ class TrainingCommands(commands.Cog):
             return [int(row["id"]) for row in targets]
 
         reconciled: list[int] = []
+        published = 0
         for row in targets:
             elapsed_day = course_class_day_has_elapsed(
                 int(row["scheduled_at"]), now, timezone_name
@@ -4292,6 +4294,8 @@ class TrainingCommands(commands.Cog):
                 and not refresh_for_day_rollover
             ):
                 reconciled.append(int(row["id"]))
+                continue
+            if not update_existing and published >= COURSE_WEEKLY_PUBLISH_BATCH_SIZE:
                 continue
             try:
                 message = await self.publish_course_class_message(
@@ -4307,6 +4311,7 @@ class TrainingCommands(commands.Cog):
                 )
                 continue
             if message is not None:
+                published += 1
                 reconciled.append(int(row["id"]))
         if len(reconciled) == len(targets):
             await self.services.settings.set(
@@ -4363,13 +4368,24 @@ class TrainingCommands(commands.Cog):
     ) -> bool:
         succeeded = True
         processed = 0
-        rows = await self.services.course_system.classes(guild.id)
+        # Do not use course_system.classes here: it filters out inactive
+        # catalog entries, leaving their old Discord cards behind forever.
+        rows = await self.services.database.fetchall(
+            """SELECT c.id,c.status,c.scheduled_at,c.message_id,c.channel_id,
+                      COALESCE(cc.active,0) AS course_active
+               FROM course_classes c
+               LEFT JOIN course_catalog cc ON cc.id=c.course_id
+               WHERE c.guild_id=? AND c.message_id IS NOT NULL
+               ORDER BY c.scheduled_at,c.id""",
+            (guild.id,),
+        )
         if now_ms is None:
             now_ms = int(self.services.course_system.clock())
         for row in rows:
             scheduled_at = int(row["scheduled_at"])
             available = (
-                str(TrainingCommands._row_value(row, "status", "SCHEDULED"))
+                bool(row["course_active"])
+                and str(TrainingCommands._row_value(row, "status", "SCHEDULED"))
                 in COURSE_SCHEDULED_STATUSES
                 and start <= scheduled_at < end
                 and not course_class_day_has_elapsed(scheduled_at, now_ms, timezone_name)
@@ -5138,7 +5154,8 @@ class TrainingCommands(commands.Cog):
                 await self.publish_configured_course_panels(guild, update_existing=False)
             except discord.DiscordException:
                 pass
-            await self.reconcile_course_class_messages(guild, update_existing=False)
+            # The minute worker reconciles at a bounded rate. Startup already
+            # performs several Discord operations; do not add a bulk card pass.
             instructor_channel = await self._configured_surface(
                 guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
             )

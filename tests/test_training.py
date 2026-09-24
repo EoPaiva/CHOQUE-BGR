@@ -2076,6 +2076,10 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
 
     async def publish(_guild, class_id, *, update_existing=True):
         published.append(class_id)
+        if class_id == 801:
+            monday["message_id"] = class_id
+        if class_id == 807:
+            sunday["message_id"] = class_id
         return SimpleNamespace(id=class_id)
 
     cog = SimpleNamespace(
@@ -2088,13 +2092,17 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
     )
     guild = SimpleNamespace(id=123)
 
-    reconciled = await TrainingCommands.reconcile_course_class_messages(
+    first = await TrainingCommands.reconcile_course_class_messages(
+        cog, guild, update_existing=False
+    )
+    second = await TrainingCommands.reconcile_course_class_messages(
         cog, guild, update_existing=False
     )
 
-    assert reconciled == [801, 807]
+    assert first == [801]
+    assert second == [801, 807]
     assert published == [801, 807]
-    course_system.classes.assert_awaited_once_with(123, starts_at=start, ends_at=end)
+    assert course_system.classes.await_count == 2
     saved = settings.set.await_args.args[2]
     assert [item["id"] for item in saved["signature"]] == [801, 807]
 
@@ -2182,10 +2190,31 @@ async def test_weekly_layout_change_preserves_existing_course_cards():
 @pytest.mark.parametrize("status", ["CANCELLED", "COMPLETED", "IN_PROGRESS"])
 async def test_weekly_cleanup_removes_non_available_course_cards(status):
     start = 1_800_000_000_000
-    row = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": status}
+    row = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": status, "course_active": 1}
+    remove = AsyncMock(return_value=True)
+    fetchall = AsyncMock(return_value=[row])
+    cog = SimpleNamespace(
+        services=SimpleNamespace(database=SimpleNamespace(fetchall=fetchall)),
+        _delete_course_class_message=remove,
+    )
+
+    completed = await TrainingCommands._remove_course_messages_outside_week(
+        cog, SimpleNamespace(id=123), start=start, end=start + 7 * DAY_MS,
+        now_ms=start, timezone_name="America/Sao_Paulo",
+    )
+
+    assert completed is True
+    remove.assert_awaited_once()
+    assert "LEFT JOIN course_catalog" in fetchall.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_weekly_cleanup_removes_inactive_course_card():
+    start = 1_800_000_000_000
+    row = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": "SCHEDULED", "course_active": 0}
     remove = AsyncMock(return_value=True)
     cog = SimpleNamespace(
-        services=SimpleNamespace(course_system=SimpleNamespace(classes=AsyncMock(return_value=[row]))),
+        services=SimpleNamespace(database=SimpleNamespace(fetchall=AsyncMock(return_value=[row]))),
         _delete_course_class_message=remove,
     )
 
@@ -2202,10 +2231,10 @@ async def test_weekly_cleanup_removes_non_available_course_cards(status):
 async def test_weekly_cleanup_removes_previous_day_course_card():
     now = int(datetime(2026, 9, 23, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
     start, end = TrainingCommands._week_window(now)
-    row = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": "SCHEDULED"}
+    row = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": "SCHEDULED", "course_active": 1}
     remove = AsyncMock(return_value=True)
     cog = SimpleNamespace(
-        services=SimpleNamespace(course_system=SimpleNamespace(classes=AsyncMock(return_value=[row]))),
+        services=SimpleNamespace(database=SimpleNamespace(fetchall=AsyncMock(return_value=[row]))),
         _delete_course_class_message=remove,
     )
 
@@ -2304,13 +2333,13 @@ async def test_elapsed_course_card_is_dimmed_without_falsely_marking_completion(
 @pytest.mark.asyncio
 async def test_old_course_message_cleanup_is_batched_to_avoid_discord_flood():
     rows = [
-        {"id": index, "scheduled_at": 1_700_000_000_000 + index, "message_id": 8_000 + index}
+        {"id": index, "scheduled_at": 1_700_000_000_000 + index, "message_id": 8_000 + index, "course_active": 1}
         for index in range(12)
     ]
     remover = AsyncMock(return_value=True)
     cog = SimpleNamespace(
         services=SimpleNamespace(
-            course_system=SimpleNamespace(classes=AsyncMock(return_value=rows))
+            database=SimpleNamespace(fetchall=AsyncMock(return_value=rows))
         ),
         _delete_course_class_message=remover,
     )

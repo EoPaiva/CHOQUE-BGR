@@ -44,14 +44,19 @@ async def test_staff_course_selection_is_replaced_and_can_be_cleared(service_bun
 
 
 @pytest.mark.asyncio
-async def test_forbidden_staff_cannot_select_courses(service_bundle):
-    db = service_bundle["database"]
-    courses = CourseManagementService(db, service_bundle["audit"], clock=service_bundle["clock"])
+async def test_previously_blocked_member_can_register_and_select_courses(service_bundle):
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
     await courses.ensure_defaults(123, 456)
-    profile_error = None
-    with pytest.raises(Exception) as exc_info:
-        await courses.upsert_instructor(
-            123, 456, discord_id=395061579101503491, display_name="Bloqueado"
-        )
-    profile_error = exc_info.value
-    assert "bloqueado" in str(profile_error).lower()
+    profile = await courses.upsert_instructor(
+        123, 456, discord_id=395061579101503491, display_name="Instrutor"
+    )
+    course_id = int((await courses.courses(123, active_only=True))[0]["id"])
+    assert await courses.set_instructor_course_selections(
+        123, 456, profile["id"], [course_id]
+    ) == [course_id]
+    listed = await courses.instructors(123, active_only=True)
+    assert 395061579101503491 in {int(row["discord_id"]) for row in listed}
+    eligible = await courses.habilitated_instructors(123, course_id)
+    assert 395061579101503491 in {int(row["discord_id"]) for row in eligible}

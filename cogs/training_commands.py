@@ -3511,7 +3511,7 @@ class TrainingCommands(commands.Cog):
         payload = []
         observed: list[int] = []
         for item in members:
-            if item.bot or item.id == 395061579101503491:
+            if item.bot:
                 continue
             observed.append(item.id)
             is_instructor = instructor_role is not None and instructor_role in item.roles
@@ -3823,13 +3823,10 @@ class TrainingCommands(commands.Cog):
         staff = [
             member
             for member in guild.members
-            if member.id != 395061579101503491
-            and any(role in member.roles for role in (instructor_role, auxiliary_role) if role)
+            if any(role in member.roles for role in (instructor_role, auxiliary_role) if role)
         ]
         profiles = await self.services.course_system.instructors(guild.id, active_only=True)
         for profile in profiles:
-            if int(profile["discord_id"]) == 395061579101503491:
-                continue
             member = guild.get_member(int(profile["discord_id"]))
             if member and member not in staff:
                 staff.append(member)
@@ -4753,7 +4750,7 @@ class TrainingCommands(commands.Cog):
                FROM course_instructor_profiles i
                LEFT JOIN course_instructor_habilitations h ON h.instructor_id=i.id AND h.active=1
                LEFT JOIN course_catalog c ON c.id=h.course_id AND c.active=1
-               WHERE i.guild_id=? AND i.active=1 AND i.discord_id<>395061579101503491
+               WHERE i.guild_id=? AND i.active=1
                GROUP BY i.id ORDER BY i.display_name""",
             (guild.id,),
         )
@@ -5006,18 +5003,6 @@ class TrainingCommands(commands.Cog):
 
     async def sync_course_staff_roles(self, guild: discord.Guild, member: discord.Member) -> str:
         """Apply exactly the selected per-course roles and remove stale ones."""
-        if member.id == 395061579101503491:
-            managed = await self.services.database.fetchall(
-                "SELECT role_id FROM course_staff_roles WHERE guild_id=? AND active=1", (guild.id,)
-            )
-            stale = [
-                role
-                for role in member.roles
-                if any(int(row["role_id"]) == role.id for row in managed)
-            ]
-            if stale:
-                await member.remove_roles(*stale, reason="Membro bloqueado para equipe de cursos")
-            return "Nenhum cargo de equipe foi aplicado a este membro bloqueado."
         profile = await self.services.database.fetchone(
             "SELECT id,can_primary,can_auxiliary FROM course_instructor_profiles WHERE guild_id=? AND discord_id=? AND active=1",
             (guild.id, member.id),

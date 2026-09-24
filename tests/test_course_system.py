@@ -1391,14 +1391,16 @@ async def test_declining_allocated_staff_releases_slot_for_next_volunteer(servic
     assert {int(item["discord_id"]) for item in candidates} == {822}
 
 
-async def test_course_allows_multiple_auxiliaries_and_excludes_forbidden_staff(service_bundle):
+async def test_course_allows_previously_blocked_member_as_auxiliary(service_bundle):
     courses = CourseManagementService(
         service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
     )
     course = await courses.create_course(123, 456, internal_code="multiaux", name="Multi Aux")
     primary = await courses.upsert_instructor(123, 456, discord_id=801, display_name="Principal")
     aux_one = await courses.upsert_instructor(123, 456, discord_id=802, display_name="Auxiliar 1")
-    aux_two = await courses.upsert_instructor(123, 456, discord_id=803, display_name="Auxiliar 2")
+    aux_two = await courses.upsert_instructor(
+        123, 456, discord_id=395061579101503491, display_name="Auxiliar 2"
+    )
     for profile in (primary, aux_one, aux_two):
         await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
     created = await courses.create_extra_class(
@@ -1412,10 +1414,6 @@ async def test_course_allows_multiple_auxiliaries_and_excludes_forbidden_staff(s
     await courses.assign_auxiliary(123, created["id"], aux_one["id"], 802)
     await courses.assign_auxiliary(123, created["id"], aux_two["id"], 803)
     auxiliaries = await courses.class_auxiliaries(123, created["id"])
-    assert {int(row["discord_id"]) for row in auxiliaries} == {802, 803}
+    assert {int(row["discord_id"]) for row in auxiliaries} == {802, 395061579101503491}
     listed = await courses.classes(123, class_id=created["id"])
-    assert listed[0]["auxiliary_instructor_discord_ids"] == "802,803"
-    with pytest.raises(PermissionDenied):
-        await courses.upsert_instructor(
-            123, 456, discord_id=395061579101503491, display_name="Bloqueado"
-        )
+    assert listed[0]["auxiliary_instructor_discord_ids"] == "802,395061579101503491"

@@ -31,6 +31,35 @@ DAY_MS = 86_400_000
 
 
 @pytest.mark.asyncio
+async def test_previously_blocked_member_receives_selected_course_staff_role():
+    discord_id = 395061579101503491
+    course_role = SimpleNamespace(id=77)
+    guild = SimpleNamespace(id=123, roles=[course_role])
+    member = SimpleNamespace(id=discord_id, roles=[])
+
+    async def add_roles(*roles, reason):
+        member.roles.extend(roles)
+
+    member.add_roles = add_roles
+    member.remove_roles = AsyncMock()
+    database = SimpleNamespace(
+        fetchone=AsyncMock(return_value={"id": 11, "can_primary": 1, "can_auxiliary": 0}),
+        fetchall=AsyncMock(
+            side_effect=[
+                [{"course_id": 9}],
+                [{"course_id": 9, "staff_type": "INSTRUCTOR", "role_id": 77}],
+            ]
+        ),
+    )
+    cog = SimpleNamespace(services=SimpleNamespace(database=database))
+
+    result = await TrainingCommands.sync_course_staff_roles(cog, guild, member)
+
+    assert member.roles == [course_role]
+    assert result == "Cargos específicos sincronizados: 1 adicionados, 0 removidos."
+
+
+@pytest.mark.asyncio
 async def test_instructor_central_collapses_secondary_actions_into_one_context_menu():
     view = CourseInstructorCentralView()
 

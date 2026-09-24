@@ -17,10 +17,6 @@ from .time_utils import utc_now_ms
 
 DAY_MS = 86_400_000
 STAFF_INVITATION_MAX_MINUTES = 30
-# Hard safety boundary supplied by command: this account must never receive
-# instructor or auxiliary responsibilities, even if a stale UI/request sends
-# its Discord id.
-FORBIDDEN_COURSE_STAFF_DISCORD_ID = 395061579101503491
 
 
 class CourseManagementService:
@@ -30,11 +26,6 @@ class CourseManagementService:
         self, database: Database, audit: AuditService, *, clock: Callable[[], int] = utc_now_ms
     ):
         self.database, self.audit, self.clock = database, audit, clock
-
-    @staticmethod
-    def _assert_allowed_staff_discord_id(discord_id: int) -> None:
-        if int(discord_id) == FORBIDDEN_COURSE_STAFF_DISCORD_ID:
-            raise PermissionDenied("Este membro está bloqueado para a equipe de cursos.")
 
     @staticmethod
     def _role_scope_allows(profile: aiosqlite.Row, role: str) -> bool:
@@ -504,8 +495,8 @@ class CourseManagementService:
     async def instructors(self, guild_id: int, *, active_only: bool = False):
         where = "AND active=1" if active_only else ""
         return await self.database.fetchall(
-            f"SELECT * FROM course_instructor_profiles WHERE guild_id=? AND discord_id<>? {where} ORDER BY display_name",
-            (guild_id, FORBIDDEN_COURSE_STAFF_DISCORD_ID),
+            f"SELECT * FROM course_instructor_profiles WHERE guild_id=? {where} ORDER BY display_name",
+            (guild_id,),
         )
 
     async def instructor_history(self, guild_id: int, discord_id: int) -> dict[str, Any]:
@@ -544,7 +535,6 @@ class CourseManagementService:
         max_courses: int | None = None,
         notes: str | None = None,
     ):
-        self._assert_allowed_staff_discord_id(discord_id)
         now = self.clock()
         async with self.database.transaction() as db:
             await db.execute(
@@ -599,9 +589,6 @@ class CourseManagementService:
         normalized: dict[int, dict[str, Any]] = {}
         for item in staff:
             discord_id = int(item["discord_id"])
-            if discord_id == FORBIDDEN_COURSE_STAFF_DISCORD_ID:
-                continue
-            self._assert_allowed_staff_discord_id(discord_id)
             scope = str(item["role_scope"]).upper()
             if scope not in {"INSTRUCTOR", "AUXILIARY", "BOTH"}:
                 raise ValidationError("Escopo automático de cursos inválido.")
@@ -819,7 +806,6 @@ class CourseManagementService:
             ).fetchone()
             if not profile:
                 raise NotFoundError("Instrutor não encontrado.")
-            self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
             course = await (
                 await db.execute(
                     "SELECT id FROM course_catalog WHERE guild_id=? AND id=? AND active=1",
@@ -866,7 +852,6 @@ class CourseManagementService:
             ).fetchone()
             if not profile:
                 raise NotFoundError("Instrutor não encontrado.")
-            self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
             valid = await (
                 await db.execute(
                     "SELECT id FROM course_catalog WHERE guild_id=? AND active=1",
@@ -995,7 +980,6 @@ class CourseManagementService:
                     raise ValidationError(
                         "Instrutor selecionado não possui habilitação operacional."
                     )
-                self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
                 role = "PRIMARY" if capability == "can_primary" else "AUXILIARY"
                 if not await self._profile_course_allowed(db, profile, course_id, role):
                     raise ValidationError("Instrutor não está habilitado neste curso.")
@@ -1437,10 +1421,10 @@ class CourseManagementService:
             suffix += " LIMIT ?"
             params.append(max(0, int(limit)))
         return await self.database.fetchall(
-            "SELECT c.*, cc.name AS course_name, cc.course_role_id, cc.course_role_name, pi.display_name AS primary_instructor_name, pi.discord_id AS primary_instructor_discord_id, ai.display_name AS auxiliary_instructor_name, ai.discord_id AS auxiliary_instructor_discord_id, (SELECT GROUP_CONCAT(p.display_name, ', ') FROM course_class_auxiliaries ca JOIN course_instructor_profiles p ON p.id=ca.instructor_id WHERE ca.class_id=c.id AND p.discord_id<>?) AS auxiliary_instructor_names, (SELECT GROUP_CONCAT(CAST(p.discord_id AS TEXT), ',') FROM course_class_auxiliaries ca JOIN course_instructor_profiles p ON p.id=ca.instructor_id WHERE ca.class_id=c.id AND p.discord_id<>?) AS auxiliary_instructor_discord_ids FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id LEFT JOIN course_instructor_profiles pi ON pi.id=c.primary_instructor_id LEFT JOIN course_instructor_profiles ai ON ai.id=c.auxiliary_instructor_id WHERE "
+            "SELECT c.*, cc.name AS course_name, cc.course_role_id, cc.course_role_name, pi.display_name AS primary_instructor_name, pi.discord_id AS primary_instructor_discord_id, ai.display_name AS auxiliary_instructor_name, ai.discord_id AS auxiliary_instructor_discord_id, (SELECT GROUP_CONCAT(p.display_name, ', ') FROM course_class_auxiliaries ca JOIN course_instructor_profiles p ON p.id=ca.instructor_id WHERE ca.class_id=c.id) AS auxiliary_instructor_names, (SELECT GROUP_CONCAT(CAST(p.discord_id AS TEXT), ',') FROM course_class_auxiliaries ca JOIN course_instructor_profiles p ON p.id=ca.instructor_id WHERE ca.class_id=c.id) AS auxiliary_instructor_discord_ids FROM course_classes c JOIN course_catalog cc ON cc.id=c.course_id LEFT JOIN course_instructor_profiles pi ON pi.id=c.primary_instructor_id LEFT JOIN course_instructor_profiles ai ON ai.id=c.auxiliary_instructor_id WHERE "
             + " AND ".join(clauses)
             + suffix,
-            [FORBIDDEN_COURSE_STAFF_DISCORD_ID, FORBIDDEN_COURSE_STAFF_DISCORD_ID, *params],
+            params,
         )
 
     async def open_classes(self, guild_id: int, *, limit: int = 25):
@@ -1477,9 +1461,9 @@ class CourseManagementService:
                FROM course_class_auxiliaries ca
                JOIN course_classes c ON c.id=ca.class_id AND c.guild_id=?
                JOIN course_instructor_profiles p ON p.id=ca.instructor_id
-               WHERE ca.class_id=? AND p.discord_id<>?
+               WHERE ca.class_id=?
                ORDER BY ca.assigned_at, p.display_name""",
-            (guild_id, class_id, FORBIDDEN_COURSE_STAFF_DISCORD_ID),
+            (guild_id, class_id),
         )
 
     @block_source_cutover_writes("Turmas")
@@ -1905,8 +1889,8 @@ class CourseManagementService:
                         )
             auxiliaries = await (
                 await db.execute(
-                    "SELECT p.discord_id FROM course_class_auxiliaries ca JOIN course_instructor_profiles p ON p.id=ca.instructor_id WHERE ca.class_id=? AND p.discord_id<>?",
-                    (class_id, FORBIDDEN_COURSE_STAFF_DISCORD_ID),
+                    "SELECT p.discord_id FROM course_class_auxiliaries ca JOIN course_instructor_profiles p ON p.id=ca.instructor_id WHERE ca.class_id=?",
+                    (class_id,),
                 )
             ).fetchall()
             for auxiliary in auxiliaries:
@@ -2022,7 +2006,6 @@ class CourseManagementService:
                LEFT JOIN course_instructor_habilitations h
                  ON h.instructor_id=i.id AND h.active=1 AND h.course_id=?
                WHERE i.guild_id=? AND i.active=1 AND i.can_assume=1 AND i.can_primary=1
-                 AND i.discord_id<>?
                  AND (h.course_id IS NOT NULL OR i.role_scope IN ('INSTRUCTOR','BOTH'))
                  AND i.id<>COALESCE(?,0)
                  AND NOT EXISTS (SELECT 1 FROM course_class_confirmations refused
@@ -2033,7 +2016,6 @@ class CourseManagementService:
             (
                 cls["course_id"],
                 guild_id,
-                FORBIDDEN_COURSE_STAFF_DISCORD_ID,
                 cls["primary_instructor_id"],
                 class_id,
                 class_id,
@@ -2064,7 +2046,6 @@ class CourseManagementService:
             profile = await self._instructor_profile_for_discord(db, guild_id, discord_id)
             if not profile or not bool(profile["can_assume"]):
                 raise PermissionDenied("Seu perfil não está habilitado para assumir cursos.")
-            self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
             cls = await self._class_with_course(db, guild_id, class_id)
             if not cls:
                 raise NotFoundError("Turma não encontrada.")
@@ -2478,7 +2459,6 @@ class CourseManagementService:
                 not force and not bool(profile["can_assume"])
             ):
                 raise PermissionDenied("Instrutor não habilitado para assumir esta turma.")
-            self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
             if int(cls["primary_instructor_id"] or 0) == int(instructor_id):
                 return {
                     "class_id": class_id,
@@ -2596,7 +2576,7 @@ class CourseManagementService:
                LEFT JOIN course_instructor_habilitations h
                  ON h.instructor_id=i.id AND h.course_id=? AND h.active=1
                WHERE i.guild_id=? AND i.active=1 AND i.can_auxiliary=1
-                 AND i.discord_id<>? AND i.id<>COALESCE(?,0)
+                 AND i.id<>COALESCE(?,0)
                  AND (i.role_scope IN ('AUXILIARY','BOTH') OR h.course_id IS NOT NULL OR NOT EXISTS (
                    SELECT 1 FROM course_instructor_habilitations any_h
                    WHERE any_h.instructor_id=i.id AND any_h.active=1
@@ -2620,7 +2600,6 @@ class CourseManagementService:
             (
                 cls["course_id"],
                 guild_id,
-                FORBIDDEN_COURSE_STAFF_DISCORD_ID,
                 cls["primary_instructor_id"],
                 class_id,
                 class_id,
@@ -2653,7 +2632,7 @@ class CourseManagementService:
                 LEFT JOIN course_instructor_habilitations h
                   ON h.instructor_id=i.id AND h.course_id=? AND h.active=1
                 WHERE i.guild_id=? AND i.active=1 AND i.{capability}=1
-                  AND i.discord_id<>? AND i.id<>COALESCE(?,0) AND i.id<>COALESCE(?,0)
+                  AND i.id<>COALESCE(?,0) AND i.id<>COALESCE(?,0)
                   AND (i.role_scope IN ({"'INSTRUCTOR','BOTH'" if role == "PRIMARY" else "'AUXILIARY','BOTH'"}) OR h.course_id IS NOT NULL OR NOT EXISTS (
                     SELECT 1 FROM course_instructor_habilitations any_h
                     WHERE any_h.instructor_id=i.id AND any_h.active=1
@@ -2677,7 +2656,6 @@ class CourseManagementService:
             (
                 cls["course_id"],
                 guild_id,
-                FORBIDDEN_COURSE_STAFF_DISCORD_ID,
                 current_id,
                 other_id,
                 class_id,
@@ -3174,7 +3152,6 @@ class CourseManagementService:
             ).fetchone()
             if not profile or not profile["can_auxiliary"]:
                 raise PermissionDenied("Instrutor não habilitado como auxiliar.")
-            self._assert_allowed_staff_discord_id(int(profile["discord_id"]))
             if int(cls["primary_instructor_id"] or 0) == int(instructor_id):
                 raise ConflictError("O instrutor principal não pode assumir também como auxiliar.")
             if not volunteer and not await self._profile_course_allowed(

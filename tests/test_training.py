@@ -2087,6 +2087,7 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
         services=SimpleNamespace(course_system=course_system, settings=settings),
         _week_window=TrainingCommands._week_window,
         _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
         _delete_course_class_message=AsyncMock(return_value=True),
         publish_course_class_message=publish,
     )
@@ -2103,6 +2104,7 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
     assert second == [801, 807]
     assert published == [801, 807]
     assert course_system.classes.await_count == 2
+    assert cog._clean_orphan_course_cards.await_count == 2
     saved = settings.set.await_args.args[2]
     assert [item["id"] for item in saved["signature"]] == [801, 807]
 
@@ -2131,6 +2133,7 @@ async def test_weekly_reconciliation_does_not_delete_current_cards_until_old_cle
         ),
         _week_window=TrainingCommands._week_window,
         _remove_course_messages_outside_week=cleanup,
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
         _delete_course_class_message=delete,
         publish_course_class_message=publish,
     )
@@ -2141,6 +2144,7 @@ async def test_weekly_reconciliation_does_not_delete_current_cards_until_old_cle
 
     assert result == []
     cleanup.assert_awaited_once()
+    cog._clean_orphan_course_cards.assert_not_awaited()
     delete.assert_not_awaited()
     publish.assert_not_awaited()
     settings.set.assert_not_awaited()
@@ -2170,6 +2174,7 @@ async def test_weekly_layout_change_preserves_existing_course_cards():
         ),
         _week_window=TrainingCommands._week_window,
         _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
         _delete_course_class_message=delete,
         publish_course_class_message=publish,
     )
@@ -2179,6 +2184,7 @@ async def test_weekly_layout_change_preserves_existing_course_cards():
     )
 
     assert result == [801]
+    cog._clean_orphan_course_cards.assert_awaited_once()
     delete.assert_not_awaited()
     publish.assert_not_awaited()
     assert settings.set.await_args.args[2]["signature"] == [
@@ -2354,6 +2360,137 @@ async def test_old_course_message_cleanup_is_batched_to_avoid_discord_flood():
 
     assert completed is False
     assert remover.await_count == training_commands.COURSE_WEEKLY_CLEANUP_BATCH_SIZE
+
+
+@pytest.mark.asyncio
+async def test_orphan_course_scan_deletes_only_bot_cards_one_per_cycle(monkeypatch):
+    class FakeTextChannel:
+        id = 700
+
+        def __init__(self, messages):
+            self.messages = messages
+
+        def history(self, *, limit, before=None):
+            async def page():
+                for message in self.messages:
+                    if before is None or message.id < before.id:
+                        yield message
+
+            return page()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+
+    def card(message_id, author_id, footer):
+        return SimpleNamespace(
+            id=message_id,
+            author=SimpleNamespace(id=author_id),
+            embeds=[SimpleNamespace(footer=SimpleNamespace(text=footer))],
+            delete=AsyncMock(),
+        )
+
+    old_a = card(703, 900, "CHOQUE BGR  •  Turma #801")
+    other_bot = card(702, 901, "CHOQUE BGR  •  Turma #802")
+    old_b = card(701, 900, "CHOQUE BGR  •  Turma #803")
+    channel = FakeTextChannel([old_a, other_bot, old_b])
+    state = {}
+
+    async def get_setting(_guild_id, key, default=None):
+        return state.get(key, default)
+
+    async def save_setting(_guild_id, key, value, _actor):
+        state[key] = value
+
+    async def fetchall(sql, _params):
+        return [{"channel_id": 700}] if "SELECT DISTINCT" in sql else []
+
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchall=AsyncMock(side_effect=fetchall)),
+            settings=SimpleNamespace(get=get_setting, set=save_setting),
+        ),
+    )
+    guild = SimpleNamespace(id=123, get_channel=lambda channel_id: channel if channel_id == 700 else None)
+    start = 1_800_000_000_000
+
+    first = await TrainingCommands._clean_orphan_course_cards(
+        cog, guild, start=start, end=start + 7 * DAY_MS, now_ms=start, channel_id=700,
+    )
+    second = await TrainingCommands._clean_orphan_course_cards(
+        cog, guild, start=start, end=start + 7 * DAY_MS, now_ms=start, channel_id=700,
+    )
+
+    assert (first, second) == (1, 1)
+    old_a.delete.assert_awaited_once()
+    old_b.delete.assert_awaited_once()
+    other_bot.delete.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("canonical_is_card", [True, False])
+async def test_orphan_course_scan_verifies_canonical_before_removing_duplicate(
+    monkeypatch, canonical_is_card
+):
+    class FakeTextChannel:
+        id = 700
+
+        def __init__(self, messages):
+            self.messages = messages
+
+        def history(self, *, limit, before=None):
+            async def page():
+                for message in self.messages:
+                    if before is None or message.id < before.id:
+                        yield message
+
+            return page()
+
+        async def fetch_message(self, message_id):
+            return next(message for message in self.messages if message.id == message_id)
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    footer = SimpleNamespace(text="CHOQUE BGR  •  Turma #801")
+    canonical = SimpleNamespace(
+        id=705, author=SimpleNamespace(id=900 if canonical_is_card else 901),
+        embeds=[SimpleNamespace(footer=footer)],
+        delete=AsyncMock(),
+    )
+    duplicate = SimpleNamespace(
+        id=704, author=SimpleNamespace(id=900), embeds=[SimpleNamespace(footer=footer)],
+        delete=AsyncMock(),
+    )
+    channel = FakeTextChannel([canonical, duplicate])
+    start = 1_800_000_000_000
+    row = {
+        "id": 801, "status": "SCHEDULED", "scheduled_at": start + DAY_MS,
+        "message_id": 705, "channel_id": 700, "course_active": 1,
+    }
+
+    async def fetchall(sql, _params):
+        return [{"channel_id": 700}] if "SELECT DISTINCT" in sql else [row]
+
+    execute = AsyncMock()
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchall=AsyncMock(side_effect=fetchall), execute=execute),
+            settings=SimpleNamespace(get=AsyncMock(return_value={}), set=AsyncMock()),
+        ),
+    )
+
+    result = await TrainingCommands._clean_orphan_course_cards(
+        cog, SimpleNamespace(id=123, get_channel=lambda channel_id: channel if channel_id == 700 else None),
+        start=start, end=start + 7 * DAY_MS, now_ms=start, channel_id=700,
+    )
+
+    assert result == (1 if canonical_is_card else 0)
+    canonical.delete.assert_not_awaited()
+    if canonical_is_card:
+        duplicate.delete.assert_awaited_once()
+        execute.assert_not_awaited()
+    else:
+        duplicate.delete.assert_not_awaited()
+        assert execute.await_args.args[1][1] == 704
 
 
 @pytest.mark.asyncio

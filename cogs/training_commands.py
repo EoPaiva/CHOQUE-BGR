@@ -28,6 +28,7 @@ COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS = 15
 # the durable message ids make the cleanup converge across later cycles.
 COURSE_WEEKLY_CLEANUP_BATCH_SIZE = 1
 COURSE_WEEKLY_PUBLISH_BATCH_SIZE = 1
+COURSE_ORPHAN_CLEANUP_CHANNEL_ID = 1543694594443714610
 COURSE_SCHEDULED_STATUSES = frozenset(
     {"SCHEDULED", "CHANGED", "POSTPONED", "WAITING_INSTRUCTOR"}
 )
@@ -4278,6 +4279,16 @@ class TrainingCommands(commands.Cog):
         )
         if not cleanup_ok:
             return []
+        if not update_existing:
+            try:
+                await self._clean_orphan_course_cards(
+                    guild, start=start, end=end, now_ms=now,
+                    timezone_name=timezone_name,
+                )
+            except Exception:
+                LOGGER.exception(
+                    "Falha na varredura limitada de cartões de cursos da guild %s", guild.id
+                )
         if not layout_changed and layout.get("local_day") == local_day and not update_existing:
             return [int(row["id"]) for row in targets]
 
@@ -4396,6 +4407,145 @@ class TrainingCommands(commands.Cog):
                 succeeded = await self._delete_course_class_message(guild, row) and succeeded
                 processed += 1
         return succeeded
+
+    async def _clean_orphan_course_cards(
+        self,
+        guild: discord.Guild,
+        *,
+        start: int,
+        end: int,
+        now_ms: int,
+        timezone_name: str = "America/Sao_Paulo",
+        channel_id: int = COURSE_ORPHAN_CLEANUP_CHANNEL_ID,
+    ) -> int:
+        """Scan one page of the requested channel, removing at most one orphan."""
+        if self.bot.user is None:
+            return 0
+        key = "course_orphan_card_scan_v1"
+        saved = await self.services.settings.get(guild.id, key, {})
+        cursor = saved if isinstance(saved, dict) else {}
+        before_id = int(cursor.get("before_id") or 0) if cursor.get("channel_id") == channel_id else 0
+        channel = guild.get_channel(channel_id)
+
+        async def save_position(next_before_id: int | None) -> None:
+            await self.services.settings.set(
+                guild.id,
+                key,
+                {"channel_id": channel_id, "before_id": next_before_id},
+                self.bot.user.id,
+            )
+
+        if not isinstance(channel, discord.TextChannel):
+            return 0
+        try:
+            page = [
+                message
+                async for message in channel.history(
+                    limit=25,
+                    before=discord.Object(id=before_id) if before_id else None,
+                )
+            ]
+        except discord.DiscordException:
+            LOGGER.exception("Falha ao examinar cartões de cursos na guild %s", guild.id)
+            return 0
+
+        prefix = "CHOQUE BGR  •  Turma #"
+        def class_id_from_bot_card(message: discord.Message) -> int | None:
+            if message.author.id != self.bot.user.id or not message.embeds:
+                return None
+            footer = str(message.embeds[0].footer.text or "")
+            class_suffix = footer.removeprefix(prefix)
+            if footer.startswith(prefix) and class_suffix.isdecimal():
+                return int(class_suffix)
+            return None
+
+        candidates: list[tuple[discord.Message, int]] = []
+        for message in page:
+            class_id = class_id_from_bot_card(message)
+            if class_id is not None:
+                candidates.append((message, class_id))
+        rows = []
+        if candidates:
+            class_ids = sorted({class_id for _, class_id in candidates})
+            placeholders = ",".join("?" for _ in class_ids)
+            rows = await self.services.database.fetchall(
+                """SELECT c.id,c.status,c.scheduled_at,c.message_id,c.channel_id,
+                          COALESCE(cc.active,0) AS course_active
+                   FROM course_classes c
+                   LEFT JOIN course_catalog cc ON cc.id=c.course_id
+                   WHERE c.guild_id=? AND c.id IN ("""
+                + placeholders
+                + ")",
+                (guild.id, *class_ids),
+            )
+        by_id = {int(row["id"]): row for row in rows}
+        page_message_ids = {int(message.id) for message in page}
+        page_cards = {int(message.id): class_id for message, class_id in candidates}
+        for message, class_id in candidates:
+            row = by_id.get(class_id)
+            available = bool(row) and (
+                bool(row["course_active"])
+                and str(row["status"]) in COURSE_SCHEDULED_STATUSES
+                and start <= int(row["scheduled_at"]) < end
+                and not course_class_day_has_elapsed(
+                    int(row["scheduled_at"]), now_ms, timezone_name
+                )
+            )
+            canonical_id = int(row["message_id"] or 0) if row else 0
+            if available and canonical_id == message.id:
+                continue
+            if available and canonical_id and canonical_id != message.id:
+                if canonical_id in page_message_ids:
+                    if page_cards.get(canonical_id) != class_id:
+                        canonical_id = 0
+                else:
+                    canonical_channel = guild.get_channel(int(row["channel_id"] or 0))
+                    if not isinstance(canonical_channel, discord.TextChannel):
+                        continue
+                    try:
+                        canonical_message = await canonical_channel.fetch_message(canonical_id)
+                        if class_id_from_bot_card(canonical_message) != class_id:
+                            canonical_id = 0
+                    except discord.NotFound:
+                        canonical_id = 0
+                    except discord.DiscordException:
+                        continue
+            if available and not canonical_id:
+                await self.services.database.execute(
+                    """UPDATE course_classes
+                       SET channel_id=?,message_id=?,updated_at=?
+                       WHERE guild_id=? AND id=? AND message_id IS ?""",
+                    (
+                        channel_id, message.id, now_ms,
+                        guild.id, class_id, row["message_id"],
+                    ),
+                )
+                await save_position(message.id)
+                return 0
+            try:
+                await message.delete()
+            except discord.NotFound:
+                pass
+            except discord.DiscordException:
+                LOGGER.exception(
+                    "Falha ao remover cartão órfão da turma %s na guild %s",
+                    class_id, guild.id,
+                )
+                continue
+            if row and canonical_id == message.id:
+                await self.services.database.execute(
+                    """UPDATE course_classes SET message_id=NULL,updated_at=?
+                       WHERE guild_id=? AND id=? AND message_id=?""",
+                    (now_ms, guild.id, class_id, message.id),
+                )
+            await save_position(message.id)
+            LOGGER.info("Cartão órfão removido da turma %s na guild %s", class_id, guild.id)
+            return 1
+        if page and len(page) == 25:
+            await save_position(page[-1].id)
+        else:
+            await save_position(None)
+        return 0
 
     @staticmethod
     def _week_window(

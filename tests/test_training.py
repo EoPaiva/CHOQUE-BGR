@@ -2610,6 +2610,159 @@ async def test_instructor_panel_is_a_clean_hub_for_individual_messages():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scheduled_text", "should_publish"),
+    [("2023-11-15 20:00", True), ("2023-11-22 20:00", False)],
+)
+async def test_extra_course_modal_publishes_only_current_week_in_schedule(
+    service_bundle, monkeypatch, scheduled_text, should_publish
+):
+    sent = []
+
+    class FakeTextChannel:
+        id = 7_100
+        name = "📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ"
+
+        async def send(self, **kwargs):
+            sent.append(kwargs)
+            return SimpleNamespace(id=7_102)
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+
+            return empty()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    guild = SimpleNamespace(
+        id=GUILD_ID,
+        text_channels=[channel],
+        get_channel=lambda channel_id: channel if channel_id == channel.id else None,
+    )
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        GUILD_ID, 900, internal_code="extra_modal", name="Códigos Q"
+    )
+    instructor = await courses.upsert_instructor(
+        GUILD_ID, 900, discord_id=900, display_name="Instrutor"
+    )
+    await courses.set_instructor_habilitation(GUILD_ID, 900, instructor["id"], course["id"])
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            course_system=courses,
+            database=service_bundle["database"],
+            settings=service_bundle["settings"],
+        ),
+    )
+    cog = SimpleNamespace(bot=bot, services=bot.services)
+
+    async def configured_surface(guild_arg, key, prefixes):
+        return await TrainingCommands._configured_surface(cog, guild_arg, key, prefixes)
+
+    async def publish_class(guild_arg, class_id):
+        return await TrainingCommands.publish_course_class_message(cog, guild_arg, class_id)
+
+    cog._configured_surface = configured_surface
+    cog._delete_course_class_message = lambda guild_arg, row: (
+        TrainingCommands._delete_course_class_message(cog, guild_arg, row)
+    )
+    cog.publish_course_class_message = publish_class
+    cog.publish_configured_course_panels = AsyncMock(return_value=[])
+    cog.schedule_course_surface_refresh = Mock()
+    bot.get_cog = lambda _name: cog
+    monkeypatch.setattr(
+        training_commands, "require_member", AsyncMock(return_value=SimpleNamespace(id=900))
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    modal = training_commands.ExtraCourseModal(course["id"], instructor["id"])
+    modal.scheduled_at._value = scheduled_text
+    modal.capacity._value = "10"
+
+    await modal.on_submit(interaction)
+
+    rows = await courses.classes(GUILD_ID)
+    assert len(rows) == 1
+    assert rows[0]["channel_id"] == channel.id
+    assert rows[0]["message_id"] == (7_102 if should_publish else None)
+    assert len(sent) == int(should_publish)
+    reply = interaction.followup.send.await_args.args[0]
+    assert ("publicada" in reply.lower()) is should_publish
+
+
+@pytest.mark.asyncio
+async def test_weekly_projection_recovers_extra_course_without_channel(service_bundle, monkeypatch):
+    sent = []
+
+    class FakeTextChannel:
+        id = 7_100
+        name = "📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ"
+
+        async def send(self, **kwargs):
+            sent.append(kwargs)
+            return SimpleNamespace(id=7_102)
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+
+            return empty()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    guild = SimpleNamespace(
+        id=GUILD_ID,
+        text_channels=[channel],
+        get_channel=lambda channel_id: channel if channel_id == channel.id else None,
+    )
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        GUILD_ID, 900, internal_code="orphan_extra", name="Códigos Q"
+    )
+    created = await courses.create_extra_class(
+        GUILD_ID,
+        900,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + DAY_MS,
+        capacity=10,
+    )
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            course_system=courses,
+            database=service_bundle["database"],
+            settings=service_bundle["settings"],
+        ),
+    )
+    cog = SimpleNamespace(bot=bot, services=bot.services)
+    cog._configured_surface = lambda guild_arg, key, prefixes: (
+        TrainingCommands._configured_surface(cog, guild_arg, key, prefixes)
+    )
+
+    published = await TrainingCommands.publish_course_class_message(cog, guild, created["id"])
+
+    assert published.id == 7_102
+    assert len(sent) == 1
+    row = (await courses.classes(GUILD_ID, class_id=created["id"]))[0]
+    assert row["channel_id"] == channel.id
+    assert row["message_id"] == 7_102
+
+
+@pytest.mark.asyncio
 async def test_operational_course_message_is_persistent_recreated_and_terminally_closed(
     service_bundle, monkeypatch
 ):

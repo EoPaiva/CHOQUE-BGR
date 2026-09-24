@@ -1585,24 +1585,60 @@ class ExtraCourseModal(ErrorModal, title="Abrir curso extra"):
         self.instructor_id = instructor_id
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_member(interaction)
         at = await parse_course_datetime(interaction, str(self.scheduled_at))
         try:
             capacity = int(str(self.capacity))
         except ValueError as exc:
             raise ValidationError("Informe uma quantidade válida de vagas.") from exc
-        await get_bot(interaction).services.course_system.create_extra_class(
+        bot = get_bot(interaction)
+        cog = bot.get_cog("TrainingCommands")
+        if cog is None:
+            raise ValidationError("Central de Cursos indisponível; a turma não foi criada.")
+        channel = interaction.guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+        if not isinstance(channel, discord.TextChannel):
+            channel = await cog._configured_surface(
+                interaction.guild,
+                "course_schedule_channel_id",
+                ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+            )
+        if channel is None:
+            raise ValidationError("Canal do cronograma não encontrado; a turma não foi criada.")
+        created = await bot.services.course_system.create_extra_class(
             interaction.guild.id,
             actor.id,
             course_id=self.course_id,
             scheduled_at=at,
             capacity=capacity,
             primary_instructor_id=self.instructor_id,
+            channel_id=channel.id,
         )
-        cog = get_bot(interaction).get_cog("TrainingCommands")
-        if cog:
-            await cog.publish_configured_course_panels(interaction.guild)
-        await interaction.response.send_message("Turma extra criada e publicada.", ephemeral=True)
+        class_id = int(created["id"])
+        try:
+            message = await cog.publish_course_class_message(interaction.guild, class_id)
+        except Exception:
+            LOGGER.exception("Falha ao publicar turma extra %s na guild %s", class_id, interaction.guild.id)
+            cog.schedule_course_surface_refresh(interaction.guild, class_id=class_id)
+            await interaction.followup.send(
+                f"Turma extra #{class_id} criada, mas a publicação falhou. "
+                "Não crie outra; o cronograma tentará sincronizá-la novamente.",
+                ephemeral=True,
+            )
+            return
+        if message is None:
+            await interaction.followup.send(
+                f"Turma extra #{class_id} criada. O cronograma mostra somente a semana atual; "
+                "a mensagem aparece na semana da turma enquanto o dia estiver vigente.",
+                ephemeral=True,
+            )
+        else:
+            await interaction.followup.send(
+                f"Turma extra #{class_id} criada e publicada: "
+                f"https://discord.com/channels/{interaction.guild.id}/{channel.id}/{message.id}",
+                ephemeral=True,
+            )
+        cog.schedule_course_surface_refresh(interaction.guild, class_id=class_id)
 
 
 class ExtraCourseSelect(discord.ui.Select):
@@ -4153,6 +4189,15 @@ class TrainingCommands(commands.Cog):
         if channel is None and row["channel_id"]:
             candidate = guild.get_channel(int(row["channel_id"]))
             channel = candidate if isinstance(candidate, discord.TextChannel) else None
+        if channel is None and row["extra"]:
+            candidate = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+            channel = candidate if isinstance(candidate, discord.TextChannel) else None
+            if channel is None:
+                channel = await self._configured_surface(
+                    guild,
+                    "course_schedule_channel_id",
+                    ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+                )
         if channel is None:
             configured = await self.services.database.fetchone(
                 "SELECT panel_channel_id,source_channel_id FROM course_catalog WHERE guild_id=? AND id=?",

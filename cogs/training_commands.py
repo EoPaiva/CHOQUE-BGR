@@ -3657,6 +3657,28 @@ class TrainingCommands(commands.Cog):
         await self.services.course_system.generate_classes(
             guild.id, 0, starts_at=start, ends_at=end
         )
+        try:
+            gap_result = await self.services.course_system.fill_daily_schedule_gaps(
+                guild.id,
+                0,
+                starts_at=start,
+                ends_at=end,
+                timezone_name=timezone_name,
+            )
+            missing = list(gap_result["missing"])
+            gap_key = "course_daily_schedule_gaps_v1"
+            previous = await self.services.settings.get(guild.id, gap_key, [])
+            if previous != missing:
+                if missing:
+                    LOGGER.warning(
+                        "Agenda de cursos sem turma/histórico em %s na guild %s",
+                        ", ".join(missing), guild.id,
+                    )
+                await self.services.settings.set(
+                    guild.id, gap_key, missing, self.bot.user.id if self.bot.user else None
+                )
+        except Exception:
+            LOGGER.exception("Falha ao preencher lacunas da agenda de cursos da guild %s", guild.id)
         retired_invitations = await self.services.course_system.retire_pending_staff_invitations(
             guild.id
         )

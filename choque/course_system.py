@@ -5,6 +5,7 @@ import json
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import aiosqlite
 
@@ -1169,6 +1170,132 @@ class CourseManagementService:
                     )
                 cursor_day += timedelta(days=1)
         return created
+
+    @block_source_cutover_writes("Lacunas da agenda de cursos")
+    async def fill_daily_schedule_gaps(
+        self,
+        guild_id: int,
+        actor_id: int,
+        *,
+        starts_at: int,
+        ends_at: int,
+        timezone_name: str = "America/Sao_Paulo",
+    ) -> dict[str, list[int] | list[str]]:
+        """Reuse the last same-weekday class for future days with no class or rule."""
+        if ends_at <= starts_at:
+            raise ValidationError("Intervalo da agenda inválido.")
+        try:
+            timezone = ZoneInfo(timezone_name)
+        except ZoneInfoNotFoundError as exc:
+            raise ValidationError("Fuso horário da agenda inválido.") from exc
+        start_day = datetime.fromtimestamp(starts_at / 1000, timezone).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        end = datetime.fromtimestamp(ends_at / 1000, timezone)
+        created: list[int] = []
+        missing: list[str] = []
+        async with self.database.transaction() as db:
+            target = start_day + timedelta(days=1)
+            while target < end:
+                day_start = int(target.timestamp() * 1000)
+                day_end = int((target + timedelta(days=1)).timestamp() * 1000)
+                existing = await (
+                    await db.execute(
+                        """SELECT c.status FROM course_classes c
+                           JOIN course_catalog cc ON cc.id=c.course_id AND cc.active=1
+                           WHERE c.guild_id=? AND c.scheduled_at>=? AND c.scheduled_at<?""",
+                        (guild_id, day_start, day_end),
+                    )
+                ).fetchall()
+                if any(row["status"] not in {"CANCELLED", "COMPLETED"} for row in existing):
+                    target += timedelta(days=1)
+                    continue
+                if existing:
+                    missing.append(target.date().isoformat())
+                    target += timedelta(days=1)
+                    continue
+                rule = await (
+                    await db.execute(
+                        """SELECT 1 FROM course_schedule_rules r
+                           JOIN course_catalog cc ON cc.id=r.course_id AND cc.active=1
+                           WHERE r.guild_id=? AND r.active=1 AND r.weekday=?
+                             AND (r.effective_from IS NULL OR r.effective_from<?)
+                             AND (r.effective_to IS NULL OR r.effective_to>?)
+                           LIMIT 1""",
+                        (guild_id, target.weekday(), day_end, day_start),
+                    )
+                ).fetchone()
+                if rule:
+                    missing.append(target.date().isoformat())
+                    target += timedelta(days=1)
+                    continue
+                history = await (
+                    await db.execute(
+                        """SELECT c.course_id,c.scheduled_at,c.duration_minute,c.capacity
+                           FROM course_classes c
+                           JOIN course_catalog cc ON cc.id=c.course_id AND cc.active=1
+                           WHERE c.guild_id=? AND c.scheduled_at<? AND c.status<>'CANCELLED'
+                           ORDER BY c.scheduled_at DESC LIMIT 500""",
+                        (guild_id, day_start),
+                    )
+                ).fetchall()
+                source = next(
+                    (
+                        row for row in history
+                        if datetime.fromtimestamp(
+                            int(row["scheduled_at"]) / 1000, timezone
+                        ).weekday() == target.weekday()
+                    ),
+                    None,
+                )
+                if source is None:
+                    missing.append(target.date().isoformat())
+                    target += timedelta(days=1)
+                    continue
+                source_time = datetime.fromtimestamp(int(source["scheduled_at"]) / 1000, timezone)
+                at = int(
+                    target.replace(
+                        hour=source_time.hour,
+                        minute=source_time.minute,
+                        second=source_time.second,
+                    ).timestamp() * 1000
+                )
+                if await self._is_blocked(db, guild_id, at):
+                    missing.append(target.date().isoformat())
+                    target += timedelta(days=1)
+                    continue
+                now = self.clock()
+                cursor = await db.execute(
+                    """INSERT INTO course_classes(
+                           guild_id,course_id,scheduled_at,duration_minute,capacity,status,
+                           extra,original_scheduled_at,next_action,created_by,created_at,updated_at
+                       ) VALUES(?,?,?,?,?,'WAITING_INSTRUCTOR',1,?, 'Equipe deve assumir manualmente',?,?,?)""",
+                    (
+                        guild_id, source["course_id"], at, source["duration_minute"],
+                        source["capacity"], at, actor_id, now, now,
+                    ),
+                )
+                class_id = int(cursor.lastrowid)
+                await db.execute(
+                    """INSERT INTO course_class_history(
+                           guild_id,class_id,action,actor_id,after_json,origin,created_at
+                       ) VALUES(?,?, 'DAILY_GAP_FILLED',?,?, 'SYSTEM',?)""",
+                    (
+                        guild_id, class_id, actor_id,
+                        json.dumps({"source_scheduled_at": int(source["scheduled_at"])}), now,
+                    ),
+                )
+                await self.audit.record(
+                    guild_id,
+                    "COURSE_DAILY_GAP_FILLED",
+                    actor_id=actor_id,
+                    target_id=class_id,
+                    after={"course_id": int(source["course_id"]), "scheduled_at": at},
+                    connection=db,
+                )
+                created.append(class_id)
+                target += timedelta(days=1)
+        return {"created": created, "missing": missing}
 
     @staticmethod
     def _availability_allows(profile: aiosqlite.Row, scheduled_at: int, duration: int) -> bool:

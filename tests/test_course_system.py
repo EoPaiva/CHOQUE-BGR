@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -92,6 +93,70 @@ async def test_rescheduled_recurring_class_is_not_materialized_twice(service_bun
     assert len(rows) == 1
     assert int(rows[0]["scheduled_at"]) == original_at + 30 * 60_000
     assert int(rows[0]["original_scheduled_at"]) == original_at
+
+
+@pytest.mark.asyncio
+async def test_daily_gap_reuses_last_same_weekday_course_without_duplicate(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    courses = CourseManagementService(service_bundle["database"], service_bundle["audit"], clock=clock)
+    course = await courses.create_course(123, 456, internal_code="sabado", name="P1")
+    previous_saturday = int(datetime(2026, 9, 19, 19, tzinfo=timezone).timestamp() * 1000)
+    await courses.create_extra_class(
+        123, 456, course_id=course["id"], scheduled_at=previous_saturday, capacity=20
+    )
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 29, tzinfo=timezone).timestamp() * 1000)
+
+    first = await courses.fill_daily_schedule_gaps(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+    second = await courses.fill_daily_schedule_gaps(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+
+    saturday = int(datetime(2026, 9, 26, 19, tzinfo=timezone).timestamp() * 1000)
+    rows = await courses.classes(123, starts_at=start, ends_at=end)
+    assert [(row["course_id"], row["scheduled_at"], row["status"]) for row in rows] == [
+        (course["id"], saturday, "WAITING_INSTRUCTOR")
+    ]
+    assert first["created"] == [rows[0]["id"]]
+    assert second["created"] == []
+    assert "2026-09-27" in first["missing"]
+    assert "2026-09-28" in first["missing"]
+
+
+@pytest.mark.asyncio
+async def test_daily_gap_does_not_recreate_cancelled_course(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    courses = CourseManagementService(service_bundle["database"], service_bundle["audit"], clock=clock)
+    course = await courses.create_course(123, 456, internal_code="sabado_cancelado", name="P1")
+    await courses.create_extra_class(
+        123, 456, course_id=course["id"],
+        scheduled_at=int(datetime(2026, 9, 19, 19, tzinfo=timezone).timestamp() * 1000),
+        capacity=20,
+    )
+    cancelled = await courses.create_extra_class(
+        123, 456, course_id=course["id"],
+        scheduled_at=int(datetime(2026, 9, 26, 19, tzinfo=timezone).timestamp() * 1000),
+        capacity=20,
+    )
+    await courses.cancel_class(123, cancelled["id"], 456, "Decisão administrativa")
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 29, tzinfo=timezone).timestamp() * 1000)
+
+    result = await courses.fill_daily_schedule_gaps(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+
+    assert result["created"] == []
+    assert "2026-09-26" in result["missing"]
+    rows = await courses.classes(123, starts_at=start, ends_at=end)
+    assert len(rows) == 1
+    assert rows[0]["status"] == "CANCELLED"
 
 
 async def test_duplicate_class_never_copies_existing_staff(service_bundle):

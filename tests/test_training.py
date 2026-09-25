@@ -192,11 +192,16 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     course_system = SimpleNamespace(
         clock=lambda: now,
         generate_classes=AsyncMock(),
+        fill_daily_schedule_gaps=AsyncMock(return_value={"created": [], "missing": []}),
         retire_pending_staff_invitations=AsyncMock(return_value=[]),
     )
     cog = SimpleNamespace(
         bot=SimpleNamespace(user=SimpleNamespace(id=900)),
-        services=SimpleNamespace(database=database, course_system=course_system),
+        services=SimpleNamespace(
+            database=database,
+            course_system=course_system,
+            settings=SimpleNamespace(get=AsyncMock(return_value=[]), set=AsyncMock()),
+        ),
         sync_role_based_staff=AsyncMock(),
         reconcile_departed_instructors=AsyncMock(),
         _close_staff_invitation_message=AsyncMock(),
@@ -229,6 +234,12 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
         starts_at=int(datetime(2026, 9, 25, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
         ends_at=int(datetime(2026, 9, 29, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
     )
+    course_system.fill_daily_schedule_gaps.assert_awaited_once_with(
+        123, 0,
+        starts_at=int(datetime(2026, 9, 25, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+        ends_at=int(datetime(2026, 9, 29, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+        timezone_name="America/Sao_Paulo",
+    )
 
 
 @pytest.mark.asyncio
@@ -237,6 +248,7 @@ async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
     course_system = SimpleNamespace(
         clock=lambda: 1_800_000_000_000,
         generate_classes=AsyncMock(),
+        fill_daily_schedule_gaps=AsyncMock(return_value={"created": [], "missing": []}),
         retire_pending_staff_invitations=AsyncMock(return_value=[]),
     )
     cog = SimpleNamespace(
@@ -246,6 +258,7 @@ async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
                 fetchone=AsyncMock(return_value={"instructor_status": "SYNCED"})
             ),
             course_system=course_system,
+            settings=SimpleNamespace(get=AsyncMock(return_value=[]), set=AsyncMock()),
         ),
         sync_role_based_staff=AsyncMock(),
         reconcile_departed_instructors=AsyncMock(),

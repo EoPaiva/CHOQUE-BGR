@@ -1628,8 +1628,8 @@ class ExtraCourseModal(ErrorModal, title="Abrir curso extra"):
             return
         if message is None:
             await interaction.followup.send(
-                f"Turma extra #{class_id} criada. O cronograma mostra somente a semana atual; "
-                "a mensagem aparece na semana da turma enquanto o dia estiver vigente.",
+                f"Turma extra #{class_id} criada. O cronograma mostra hoje e os próximos "
+                "três dias; a mensagem aparecerá quando a turma entrar nessa janela.",
                 ephemeral=True,
             )
         else:
@@ -3652,7 +3652,8 @@ class TrainingCommands(commands.Cog):
         await self.reconcile_departed_instructors(guild)
         now = self.services.course_system.clock()
         timezone_name = await configured_course_timezone(self.services, guild.id)
-        start, end = self._week_window(now, timezone_name)
+        start, end = self._schedule_window(now, timezone_name)
+        week_start, week_end = self._week_window(now, timezone_name)
         await self.services.course_system.generate_classes(
             guild.id, 0, starts_at=start, ends_at=end
         )
@@ -3670,7 +3671,9 @@ class TrainingCommands(commands.Cog):
             "SELECT instructor_status FROM course_panel_sync WHERE guild_id=?",
             (guild.id,),
         )
-        await self.dispatch_weekly_instructor_agenda(guild, start=start, end=end)
+        await self.dispatch_weekly_instructor_agenda(
+            guild, start=week_start, end=week_end
+        )
         await self.reconcile_course_class_messages(guild, update_existing=False)
         # Existing projections are refreshed by transactional course actions;
         # do not edit every old Discord message once per minute.
@@ -4178,10 +4181,10 @@ class TrainingCommands(commands.Cog):
             return None
         timezone_name = await configured_course_timezone(self.services, guild.id)
         now = int(self.services.course_system.clock())
-        week_start, week_end = TrainingCommands._week_window(now, timezone_name)
+        window_start, window_end = TrainingCommands._schedule_window(now, timezone_name)
         if (
             str(row["status"]) not in COURSE_SCHEDULED_STATUSES
-            or not week_start <= int(row["scheduled_at"]) < week_end
+            or not window_start <= int(row["scheduled_at"]) < window_end
             or course_class_day_has_elapsed(int(row["scheduled_at"]), now, timezone_name)
         ):
             await self._delete_course_class_message(guild, row)
@@ -4274,10 +4277,10 @@ class TrainingCommands(commands.Cog):
     async def reconcile_course_class_messages(
         self, guild: discord.Guild, *, update_existing: bool = True
     ) -> list[int]:
-        """Keep only the current week, in chronological order, without edit floods."""
+        """Keep today and three future days in order, without edit floods."""
         now = int(self.services.course_system.clock())
         timezone_name = await configured_course_timezone(self.services, guild.id)
-        start, end = self._week_window(now, timezone_name)
+        start, end = self._schedule_window(now, timezone_name)
         try:
             rows = await self.services.course_system.classes(
                 guild.id, starts_at=start, ends_at=end
@@ -4598,6 +4601,16 @@ class TrainingCommands(commands.Cog):
         start = current.replace(hour=0, minute=0, second=0, microsecond=0)
         start = start - timedelta(days=start.weekday())
         end = start + timedelta(days=7)
+        return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+
+    @staticmethod
+    def _schedule_window(
+        now_ms: int, timezone_name: str = "America/Sao_Paulo"
+    ) -> tuple[int, int]:
+        timezone = course_timezone(timezone_name)
+        current = datetime.fromtimestamp(now_ms / 1000, tz=timezone)
+        start = current.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = start + timedelta(days=4)
         return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
     async def _configured_surface(

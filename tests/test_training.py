@@ -188,8 +188,9 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     guild = SimpleNamespace(id=123)
     instructor_channel = SimpleNamespace(id=456)
     database = SimpleNamespace(fetchone=AsyncMock(return_value={"instructor_status": "STALE"}))
+    now = int(datetime(2026, 9, 25, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
     course_system = SimpleNamespace(
-        clock=lambda: 1_800_000_000_000,
+        clock=lambda: now,
         generate_classes=AsyncMock(),
         retire_pending_staff_invitations=AsyncMock(return_value=[]),
     )
@@ -208,6 +209,7 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
         publish_instructor_course_panel=AsyncMock(),
         dispatch_course_notifications=AsyncMock(),
         _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
     )
     monkeypatch.setattr(
         training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
@@ -221,6 +223,12 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     )
     cog.reconcile_course_class_messages.assert_awaited_once_with(guild, update_existing=False)
     course_system.retire_pending_staff_invitations.assert_awaited_once_with(123)
+    course_system.generate_classes.assert_awaited_once_with(
+        123,
+        0,
+        starts_at=int(datetime(2026, 9, 25, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+        ends_at=int(datetime(2026, 9, 29, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+    )
 
 
 @pytest.mark.asyncio
@@ -252,6 +260,7 @@ async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
         publish_instructor_course_panel=AsyncMock(),
         dispatch_course_notifications=AsyncMock(),
         _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
     )
     monkeypatch.setattr(
         training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
@@ -2071,6 +2080,7 @@ async def test_operational_course_message_retries_after_failure():
         publish_course_class_message=publisher,
         _remove_course_messages_outside_week=AsyncMock(return_value=True),
         _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
     )
     guild = SimpleNamespace(id=123)
 
@@ -2083,15 +2093,15 @@ async def test_operational_course_message_retries_after_failure():
 
 
 @pytest.mark.asyncio
-async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
+async def test_course_reconciliation_rebuilds_cards_in_chronological_order():
     now = int(datetime(2026, 9, 21, 0, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
-    start, end = TrainingCommands._week_window(now)
-    sunday = {"id": 807, "scheduled_at": end - DAY_MS, "message_id": None, "status": "SCHEDULED"}
+    start, _ = TrainingCommands._schedule_window(now)
+    thursday = {"id": 807, "scheduled_at": start + 3 * DAY_MS, "message_id": None, "status": "SCHEDULED"}
     monday = {"id": 801, "scheduled_at": start + 60_000, "message_id": None, "status": "SCHEDULED"}
     cancelled = {"id": 804, "scheduled_at": start + 3 * DAY_MS, "message_id": 70_804, "status": "CANCELLED"}
     course_system = SimpleNamespace(
         clock=lambda: now,
-        classes=AsyncMock(return_value=[sunday, cancelled, monday]),
+        classes=AsyncMock(return_value=[thursday, cancelled, monday]),
     )
     settings = SimpleNamespace(
         get=AsyncMock(
@@ -2108,13 +2118,14 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
         if class_id == 801:
             monday["message_id"] = class_id
         if class_id == 807:
-            sunday["message_id"] = class_id
+            thursday["message_id"] = class_id
         return SimpleNamespace(id=class_id)
 
     cog = SimpleNamespace(
         bot=SimpleNamespace(user=SimpleNamespace(id=900)),
         services=SimpleNamespace(course_system=course_system, settings=settings),
         _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
         _remove_course_messages_outside_week=AsyncMock(return_value=True),
         _clean_orphan_course_cards=AsyncMock(return_value=0),
         _delete_course_class_message=AsyncMock(return_value=True),
@@ -2136,6 +2147,58 @@ async def test_weekly_course_reconciliation_rebuilds_cards_monday_to_sunday():
     assert cog._clean_orphan_course_cards.await_count == 2
     saved = settings.set.await_args.args[2]
     assert [item["id"] for item in saved["signature"]] == [801, 807]
+
+
+@pytest.mark.asyncio
+async def test_course_reconciliation_includes_next_week_within_three_future_days():
+    timezone = ZoneInfo("America/Sao_Paulo")
+    now = int(datetime(2026, 9, 27, 12, tzinfo=timezone).timestamp() * 1000)
+    rows = [
+        {"id": class_id, "scheduled_at": int(datetime(2026, 9, day, 19, tzinfo=timezone).timestamp() * 1000),
+         "message_id": None, "status": "SCHEDULED"}
+        for class_id, day in [(801, 27), (802, 28), (803, 29), (804, 30)]
+    ]
+    rows.append({
+        "id": 805,
+        "scheduled_at": int(datetime(2026, 10, 1, 19, tzinfo=timezone).timestamp() * 1000),
+        "message_id": None,
+        "status": "SCHEDULED",
+    })
+
+    async def classes(_guild_id, *, starts_at, ends_at):
+        return [row for row in rows if starts_at <= row["scheduled_at"] < ends_at]
+
+    settings = SimpleNamespace(
+        get=AsyncMock(side_effect=lambda _guild_id, key, default=None: (
+            "America/Sao_Paulo" if key == "timezone" else {}
+        )),
+        set=AsyncMock(),
+    )
+    published = []
+
+    async def publish(_guild, class_id, *, update_existing=True):
+        published.append(class_id)
+        return SimpleNamespace(id=class_id)
+
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(clock=lambda: now, classes=classes),
+            settings=settings,
+        ),
+        _schedule_window=TrainingCommands._schedule_window,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        publish_course_class_message=publish,
+    )
+    guild = SimpleNamespace(id=123)
+
+    result = await TrainingCommands.reconcile_course_class_messages(cog, guild)
+
+    assert result == [801, 802, 803, 804]
+    assert published == [801, 802, 803, 804]
+    assert settings.set.await_args.args[2]["signature"] == [
+        {"id": row["id"], "scheduled_at": row["scheduled_at"]} for row in rows[:4]
+    ]
 
 
 @pytest.mark.asyncio
@@ -2161,6 +2224,7 @@ async def test_weekly_reconciliation_does_not_delete_current_cards_until_old_cle
             settings=settings,
         ),
         _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
         _remove_course_messages_outside_week=cleanup,
         _clean_orphan_course_cards=AsyncMock(return_value=0),
         _delete_course_class_message=delete,
@@ -2202,6 +2266,7 @@ async def test_weekly_layout_change_preserves_existing_course_cards():
             settings=settings,
         ),
         _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
         _remove_course_messages_outside_week=AsyncMock(return_value=True),
         _clean_orphan_course_cards=AsyncMock(return_value=0),
         _delete_course_class_message=delete,
@@ -2332,6 +2397,21 @@ def test_course_week_and_elapsed_day_follow_sao_paulo_midnight():
     assert not training_commands.course_class_day_has_elapsed(
         int(datetime(2026, 9, 23, 0, 0, tzinfo=timezone).timestamp() * 1000),
         now_ms,
+    )
+
+
+def test_course_schedule_window_keeps_today_and_three_future_days_across_weeks():
+    timezone = ZoneInfo("America/Sao_Paulo")
+    friday = int(datetime(2026, 9, 25, 23, 59, tzinfo=timezone).timestamp() * 1000)
+    saturday = int(datetime(2026, 9, 26, 0, 0, tzinfo=timezone).timestamp() * 1000)
+
+    assert TrainingCommands._schedule_window(friday) == (
+        int(datetime(2026, 9, 25, 0, 0, tzinfo=timezone).timestamp() * 1000),
+        int(datetime(2026, 9, 29, 0, 0, tzinfo=timezone).timestamp() * 1000),
+    )
+    assert TrainingCommands._schedule_window(saturday) == (
+        int(datetime(2026, 9, 26, 0, 0, tzinfo=timezone).timestamp() * 1000),
+        int(datetime(2026, 9, 30, 0, 0, tzinfo=timezone).timestamp() * 1000),
     )
 
 
@@ -2612,12 +2692,15 @@ async def test_instructor_panel_is_a_clean_hub_for_individual_messages():
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("scheduled_text", "should_publish"),
-    [("2023-11-15 20:00", True), ("2023-11-22 20:00", False)],
+    [("2026-09-28 20:00", True), ("2026-09-29 20:00", False)],
 )
-async def test_extra_course_modal_publishes_only_current_week_in_schedule(
+async def test_extra_course_modal_publishes_only_rolling_schedule_window(
     service_bundle, monkeypatch, scheduled_text, should_publish
 ):
     sent = []
+    service_bundle["clock"].value = int(
+        datetime(2026, 9, 25, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000
+    )
 
     class FakeTextChannel:
         id = 7_100

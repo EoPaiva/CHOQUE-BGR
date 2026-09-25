@@ -1,6 +1,6 @@
 # Cronograma móvel e intensivão — plano de execução
 
-Status em 25/09/2026: janela móvel concluída em `Desenvolvimento`; preenchimento de lacunas implementado e validado localmente; intensivão pendente. Nenhuma etapa deste plano autoriza deploy.
+Status em 25/09/2026: janela móvel e preenchimento de lacunas concluídos em `Desenvolvimento`; intensivão implementado localmente e em revisão. Nenhuma etapa deste plano autoriza deploy.
 
 ## Contrato confirmado
 
@@ -14,7 +14,7 @@ Status em 25/09/2026: janela móvel concluída em `Desenvolvimento`; preenchimen
 
 1. **Janela móvel:** geração, publicação, expiração e recuperação entre semanas; testes de meia-noite e da semana seguinte. Concluído em `Desenvolvimento`; suíte completa: 1.138 testes.
 2. **Lacunas diárias:** preenchimento transacional e idempotente a partir da última turma do mesmo dia da semana implementado; não ressuscita cancelamentos nem períodos bloqueados e registra lacunas. Suíte completa: 1.140 testes aprovados; Ruff e diff limpos.
-3. **Intensivão:** modelar grupo de sete avaliações individuais com uma turma pública por dia de fim de semana; permitir equipe de instrutores e auxiliares sem limite sem atribuir dois papéis conflitantes à mesma pessoa; testar inscrição, presença, conclusão/cargos, cancelamento e migração.
+3. **Intensivão:** sessão agregadora às 17h de cada sábado/domingo da janela móvel, com snapshot dos cursos ativos, equipe voluntária com vários responsáveis e auxiliares sem limite, inscrição única e resultado individual por curso. `MIGRATION_093` separa inscrições/equipe/resultados do fluxo regular; a qualificação é registrada apenas após aprovação manual do curso, com outbox idempotente. Cartão público único por sessão, publicação limitada a um novo cartão por ciclo e cancelamento administrativo. Implementado em desenvolvimento; revisão de ordem visual das mensagens e aceite real do Discord ainda pendentes.
 4. **Aceitação:** Ruff, testes focados, suíte completa, revisão de migração e simulação do fluxo do Discord com banco de teste. Conferir diff e segredos antes do commit em `Desenvolvimento`.
 5. **Produção:** não publicar nem reiniciar Discloud sem exceção explícita do gate de segurança para o deploy específico, backup válido, plano de reversão e validação observável.
 
@@ -24,3 +24,6 @@ Status em 25/09/2026: janela móvel concluída em `Desenvolvimento`; preenchimen
 - `CourseManagementService.generate_classes` cria turmas somente a partir de regras ativas; uma lacuna sem regra não é preenchida por essa rotina.
 - `course_classes` admite um único `primary_instructor_id`; auxiliares múltiplos já usam `course_class_auxiliaries`. O intensivão não pode fingir que sete cursos avaliados separadamente são uma única qualificação.
 - `course_qualifications` tem unicidade por turma e membro, e `enroll_in_class` bloqueia sobreposição de turmas. Um intensivão com sete avaliações precisa de uma sessão agregadora vinculada a resultados/qualificações por curso; uma aprovação global não é compatível com o contrato confirmado.
+- O novo fluxo guarda a equipe e os inscritos na sessão. Uma turma interna concluída por curso só é criada ao registrar a primeira aprovação daquele curso; essas turmas internas não aparecem no cronograma regular nem servem como fonte para preencher lacunas diárias.
+- A aprovação no intensivão preserva pré-requisitos, patente mínima e habilitação do instrutor por curso. Uma segunda aprovação idêntica é idempotente; resultado conflitante requer revisão administrativa, não sobrescrita silenciosa.
+- O cartão fica visível durante o dia do intensivão e some após a meia-noite ou cancelamento. A ordem relativa entre cartões normais e cartões de intensivão ainda precisa de validação visual e, se necessário, ajuste de publicação sem recriar mensagens em massa.

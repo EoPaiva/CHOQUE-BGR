@@ -15,6 +15,138 @@ from choque.database import Database
 from choque.errors import ConflictError, PermissionDenied
 
 
+@pytest.mark.asyncio
+async def test_weekend_intensives_are_one_session_per_day_without_auto_approval(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 29, tzinfo=timezone).timestamp() * 1000)
+
+    first = await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+    second = await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+
+    expected = [
+        int(datetime(2026, 9, day, 17, tzinfo=timezone).timestamp() * 1000)
+        for day in (26, 27)
+    ]
+    assert [row["scheduled_at"] for row in first] == expected
+    assert [row["scheduled_at"] for row in second] == expected
+    assert [row["id"] for row in first] == [row["id"] for row in second]
+    assert all(row["course_count"] == 7 for row in first)
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM course_qualifications"))["n"] == 0
+
+
+@pytest.mark.asyncio
+async def test_intensive_accepts_many_primary_and_auxiliary_staff_without_double_role(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    course = (await db.fetchone("SELECT id FROM course_catalog WHERE guild_id=? AND active=1 LIMIT 1", (123,)))["id"]
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 27, tzinfo=timezone).timestamp() * 1000)
+    session = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+    for discord_id in range(1000, 1006):
+        profile = await courses.upsert_instructor(
+            123, 456, discord_id=discord_id, display_name=f"Instrutor {discord_id}",
+            availability={"days": [5], "periods": ["AFTERNOON"]}
+            if discord_id == 1000 else None,
+        )
+        await courses.set_instructor_habilitation(123, 456, profile["id"], course)
+        role = "PRIMARY" if discord_id < 1003 else "AUXILIARY"
+        assert (await courses.claim_intensive_staff_role(
+            123, session["id"], discord_id, role=role
+        ))["role"] == role
+    assert len(await db.fetchall(
+        "SELECT * FROM course_intensive_staff WHERE session_id=? AND role='PRIMARY'",
+        (session["id"],),
+    )) == 3
+    assert len(await db.fetchall(
+        "SELECT * FROM course_intensive_staff WHERE session_id=? AND role='AUXILIARY'",
+        (session["id"],),
+    )) == 3
+    with pytest.raises(ConflictError):
+        await courses.claim_intensive_staff_role(123, session["id"], 1000, role="AUXILIARY")
+
+
+@pytest.mark.asyncio
+async def test_intensive_evaluates_each_course_independently_and_syncs_once(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 27, tzinfo=timezone).timestamp() * 1000)
+    session = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+    course_ids = [row["course_id"] for row in await db.fetchall(
+        "SELECT course_id FROM course_intensive_courses WHERE session_id=? ORDER BY course_id",
+        (session["id"],),
+    )]
+    instructor = await courses.upsert_instructor(123, 789, discord_id=789, display_name="Instrutor")
+    await courses.set_instructor_habilitation(123, 789, instructor["id"], course_ids[0])
+    await courses.claim_intensive_staff_role(123, session["id"], 789, role="PRIMARY")
+    assert (await courses.enroll_in_intensive(123, session["id"], 456))["status"] == "ENROLLED"
+    clock.value = int(datetime(2026, 9, 26, 18, tzinfo=timezone).timestamp() * 1000)
+
+    approved = await courses.assess_intensive_course(
+        123, session["id"], course_ids[0], 456, 789, result="APPROVED"
+    )
+    repeated = await courses.assess_intensive_course(
+        123, session["id"], course_ids[0], 456, 789, result="APPROVED"
+    )
+    assert approved["result"] == repeated["result"] == "APPROVED"
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM course_qualifications"))["n"] == 1
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM qualification_changes"))["n"] == 1
+    assert (await db.fetchone(
+        "SELECT COUNT(*) AS n FROM web_action_outbox WHERE action_type='QUALIFICATION_SYNC'"
+    ))["n"] == 1
+    with pytest.raises(PermissionDenied):
+        await courses.assess_intensive_course(
+            123, session["id"], course_ids[1], 456, 789, result="APPROVED"
+        )
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM course_intensive_results"))["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_cancelled_intensive_is_not_recreated(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 27, tzinfo=timezone).timestamp() * 1000)
+    session = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+
+    await courses.cancel_intensive(123, session["id"], 456, reason="Suspensão operacional")
+    after = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+
+    assert after["id"] == session["id"]
+    assert after["status"] == "CANCELLED"
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM course_intensive_sessions"))["n"] == 1
+
+
 async def test_course_system_generates_recurring_class_and_waitlist(service_bundle):
     db = service_bundle["database"]
     courses = CourseManagementService(db, service_bundle["audit"], clock=service_bundle["clock"])

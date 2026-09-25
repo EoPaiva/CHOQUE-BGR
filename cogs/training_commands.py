@@ -705,6 +705,310 @@ class CourseClassEnrollmentView(ErrorView):
         self.add_item(CourseClassManageButton(class_id))
 
 
+async def build_intensive_embed(bot: ChoqueBot, guild_id: int, session_id: int) -> discord.Embed:
+    session = await bot.services.database.fetchone(
+        "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+        (guild_id, session_id),
+    )
+    if not session:
+        raise NotFoundError("Intensivão não encontrado.")
+    courses = await bot.services.database.fetchall(
+        """SELECT c.name FROM course_intensive_courses sc
+           JOIN course_catalog c ON c.id=sc.course_id
+           WHERE sc.session_id=? ORDER BY c.id""",
+        (session_id,),
+    )
+    staff = await bot.services.database.fetchall(
+        """SELECT p.discord_id,s.role FROM course_intensive_staff s
+           JOIN course_instructor_profiles p ON p.id=s.instructor_id
+           WHERE s.session_id=? ORDER BY s.joined_at,p.id""",
+        (session_id,),
+    )
+    enrolled = await bot.services.database.fetchone(
+        "SELECT COUNT(*) AS n FROM course_intensive_enrollments WHERE session_id=? AND status='ENROLLED'",
+        (session_id,),
+    )
+    embed = branded_embed(
+        bot.config.branding,
+        title="🎓 Intensivão de cursos",
+        description=(
+            "Uma sessão para os cursos abaixo. **Cada curso exige avaliação própria; "
+            "a inscrição não concede certificações automaticamente.**"
+        ),
+    )
+    embed.add_field(name="Data e horário", value=discord_timestamp(int(session["scheduled_at"]), "F"))
+    embed.add_field(name="Inscritos", value=str(enrolled["n"]))
+    status_label = {
+        "SCHEDULED": "🟢 Agendado",
+        "AWAITING_RESULTS": "🟡 Aguardando avaliações",
+        "COMPLETED": "✅ Concluído",
+        "CANCELLED": "🔴 Cancelado",
+    }
+    embed.add_field(name="Situação", value=status_label.get(str(session["status"]), "Em revisão"))
+    embed.add_field(name="Cursos", value="\n".join(f"• {row['name']}" for row in courses), inline=False)
+    for role, label in (("PRIMARY", "Instrutores responsáveis"), ("AUXILIARY", "Auxiliares")):
+        members = [f"<@{row['discord_id']}>" for row in staff if row["role"] == role]
+        visible = []
+        for mention in members:
+            if len(", ".join((*visible, mention))) > 900:
+                break
+            visible.append(mention)
+        value = ", ".join(visible) or "Aguardando voluntários"
+        if len(visible) < len(members):
+            value += f" • +{len(members) - len(visible)} outros"
+        embed.add_field(name=f"{label} ({len(members)})", value=value, inline=False)
+    embed.set_footer(text=f"CHOQUE BGR  •  Intensivão #{session_id}")
+    return embed
+
+
+class IntensiveEnrollmentButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, *, disabled: bool = False) -> None:
+        super().__init__(
+            label="Inscrever-me", emoji="✅", style=discord.ButtonStyle.success,
+            custom_id=f"course.intensive.enroll.{session_id}", disabled=disabled,
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        member = await require_member(interaction)
+        bot = get_bot(interaction)
+        result = await bot.services.course_system.enroll_in_intensive(
+            member.guild.id, self.session_id, member.id
+        )
+        await interaction.followup.send(
+            "✅ Inscrição no intensivão confirmada." if not result["already_enrolled"]
+            else "Você já está inscrito neste intensivão.", ephemeral=True,
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.refresh_intensive_message(member.guild, self.session_id)
+
+
+class IntensiveRoleButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, role: str) -> None:
+        super().__init__(
+            label="Instrutor responsável" if role == "PRIMARY" else "Auxiliar",
+            style=discord.ButtonStyle.primary if role == "PRIMARY" else discord.ButtonStyle.secondary,
+        )
+        self.session_id, self.role = session_id, role
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        member = await require_course_staff(interaction)
+        bot = get_bot(interaction)
+        result = await bot.services.course_system.claim_intensive_staff_role(
+            member.guild.id, self.session_id, member.id, role=self.role,
+            timezone_name=await configured_course_timezone(bot.services, member.guild.id),
+        )
+        await interaction.edit_original_response(
+            content="✅ Função assumida." if result["status"] == "ASSIGNED"
+            else "Você já assumiu essa função.", view=None,
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.refresh_intensive_message(member.guild, self.session_id)
+
+
+class IntensiveRoleView(MemberView):
+    def __init__(self, session_id: int) -> None:
+        super().__init__(timeout=300)
+        self.add_item(IntensiveRoleButton(session_id, "PRIMARY"))
+        self.add_item(IntensiveRoleButton(session_id, "AUXILIARY"))
+
+
+class IntensiveClaimButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, *, disabled: bool = False) -> None:
+        super().__init__(
+            label="Assumir função", emoji="🎖️", style=discord.ButtonStyle.primary,
+            custom_id=f"course.intensive.claim.{session_id}", disabled=disabled,
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        await require_course_staff(interaction)
+        await interaction.followup.send(
+            "Escolha a função que deseja assumir neste intensivão:",
+            view=IntensiveRoleView(self.session_id), ephemeral=True,
+        )
+
+
+class IntensiveResultButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, course_id: int, discord_id: int, result: str) -> None:
+        super().__init__(
+            label={"APPROVED": "Aprovar", "FAILED": "Reprovar", "ABSENT": "Ausente"}[result],
+            style=discord.ButtonStyle.success if result == "APPROVED" else discord.ButtonStyle.danger,
+        )
+        self.session_id, self.course_id, self.discord_id, self.result = (
+            session_id, course_id, discord_id, result
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        member = await require_course_staff(interaction)
+        await get_bot(interaction).services.course_system.assess_intensive_course(
+            member.guild.id, self.session_id, self.course_id, self.discord_id,
+            member.id, result=self.result,
+        )
+        await interaction.edit_original_response(
+            content=f"✅ Resultado **{self.result}** registrado para <@{self.discord_id}> neste curso.",
+            view=None,
+        )
+        cog = get_bot(interaction).get_cog("TrainingCommands")
+        if cog:
+            await cog.refresh_intensive_message(member.guild, self.session_id)
+
+
+class IntensiveResultView(MemberView):
+    def __init__(self, session_id: int, course_id: int, discord_id: int) -> None:
+        super().__init__(timeout=300)
+        for result in ("APPROVED", "FAILED", "ABSENT"):
+            self.add_item(IntensiveResultButton(session_id, course_id, discord_id, result))
+
+
+class IntensiveParticipantSelect(discord.ui.Select):
+    def __init__(self, session_id: int, course_id: int, rows: list) -> None:
+        super().__init__(
+            placeholder="Selecione o participante para avaliar",
+            options=[discord.SelectOption(label=str(row["discord_id"]), value=str(row["discord_id"]))
+                     for row in rows[:25]],
+        )
+        self.session_id, self.course_id = session_id, course_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        await require_course_staff(interaction)
+        await interaction.edit_original_response(
+            content=f"Resultado de <@{self.values[0]}> neste curso:",
+            view=IntensiveResultView(self.session_id, self.course_id, int(self.values[0])),
+        )
+
+
+class IntensiveParticipantView(MemberView):
+    def __init__(self, session_id: int, course_id: int, rows: list) -> None:
+        super().__init__(timeout=300)
+        self.add_item(IntensiveParticipantSelect(session_id, course_id, rows))
+
+
+class IntensiveCourseSelect(discord.ui.Select):
+    def __init__(self, session_id: int, rows: list) -> None:
+        super().__init__(
+            placeholder="Escolha o curso para avaliação individual",
+            options=[discord.SelectOption(label=str(row["name"])[:100], value=str(row["id"]))
+                     for row in rows[:25]],
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        await require_course_staff(interaction)
+        bot = get_bot(interaction)
+        course_id = int(self.values[0])
+        rows = await bot.services.database.fetchall(
+            """SELECT e.discord_id FROM course_intensive_enrollments e
+               WHERE e.session_id=? AND e.status='ENROLLED'
+                 AND NOT EXISTS (SELECT 1 FROM course_intensive_results r
+                                 WHERE r.session_id=e.session_id AND r.course_id=?
+                                   AND r.member_id=e.member_id)
+               ORDER BY e.enrolled_at,e.member_id LIMIT 25""",
+            (self.session_id, course_id),
+        )
+        if not rows:
+            await interaction.edit_original_response(
+                content="Nenhum participante pendente neste curso.", view=None,
+            )
+            return
+        await interaction.edit_original_response(
+            content="Escolha o participante:",
+            view=IntensiveParticipantView(self.session_id, course_id, rows),
+        )
+
+
+class IntensiveCourseView(MemberView):
+    def __init__(self, session_id: int, rows: list) -> None:
+        super().__init__(timeout=300)
+        self.add_item(IntensiveCourseSelect(session_id, rows))
+
+
+class IntensiveManageButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int) -> None:
+        super().__init__(
+            label="Avaliar cursos", emoji="📋", style=discord.ButtonStyle.secondary,
+            custom_id=f"course.intensive.manage.{session_id}",
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        member = await require_course_staff(interaction)
+        bot = get_bot(interaction)
+        rows = await bot.services.database.fetchall(
+            """SELECT c.id,c.name FROM course_intensive_courses sc
+               JOIN course_catalog c ON c.id=sc.course_id
+               JOIN course_intensive_staff s ON s.session_id=sc.session_id
+                   AND s.role='PRIMARY'
+               JOIN course_instructor_profiles p ON p.id=s.instructor_id
+                   AND p.guild_id=? AND p.discord_id=? AND p.active=1
+               WHERE sc.session_id=? AND (
+                   p.role_scope IN ('INSTRUCTOR','BOTH') OR EXISTS (
+                       SELECT 1 FROM course_instructor_habilitations h
+                       WHERE h.instructor_id=p.id AND h.course_id=c.id AND h.active=1
+                   )) ORDER BY c.id""",
+            (member.guild.id, member.id, self.session_id),
+        )
+        if not rows:
+            raise PermissionDenied("Você não é instrutor responsável habilitado neste intensivão.")
+        await interaction.followup.send(
+            "Selecione o curso; cada resultado será registrado separadamente:",
+            view=IntensiveCourseView(self.session_id, rows), ephemeral=True,
+        )
+
+
+class IntensiveCancelModal(ErrorModal, title="Cancelar intensivão"):
+    reason = discord.ui.TextInput(
+        label="Motivo do cancelamento", style=discord.TextStyle.paragraph,
+        min_length=3, max_length=500,
+    )
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__()
+        self.session_id = session_id
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        actor = await require_training_admin(interaction)
+        await get_bot(interaction).services.course_system.cancel_intensive(
+            actor.guild.id, self.session_id, actor.id, reason=str(self.reason)
+        )
+        await interaction.followup.send("✅ Intensivão cancelado.", ephemeral=True)
+        cog = get_bot(interaction).get_cog("TrainingCommands")
+        if cog:
+            await cog.reconcile_intensive_messages(actor.guild)
+
+
+class IntensiveCancelButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, *, disabled: bool = False) -> None:
+        super().__init__(
+            label="Cancelar", emoji="❌", style=discord.ButtonStyle.danger,
+            custom_id=f"course.intensive.cancel.{session_id}", disabled=disabled,
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await require_training_admin(interaction)
+        await interaction.response.send_modal(IntensiveCancelModal(self.session_id))
+
+
+class IntensiveSessionView(ErrorView):
+    def __init__(self, session_id: int, *, open_for_enrollment: bool = True) -> None:
+        super().__init__(timeout=None)
+        self.add_item(IntensiveEnrollmentButton(session_id, disabled=not open_for_enrollment))
+        self.add_item(IntensiveClaimButton(session_id, disabled=not open_for_enrollment))
+        self.add_item(IntensiveManageButton(session_id))
+        self.add_item(IntensiveCancelButton(session_id, disabled=not open_for_enrollment))
+
+
 class OpenCourseClassSelect(discord.ui.Select):
     def __init__(self, rows: list) -> None:
         super().__init__(
@@ -3626,6 +3930,21 @@ class TrainingCommands(commands.Cog):
                 ),
                 message_id=int(row["message_id"]),
             )
+        intensive_rows = await self.services.database.fetchall(
+            """SELECT id,message_id,scheduled_at,status FROM course_intensive_sessions
+               WHERE message_id IS NOT NULL AND status<>'CANCELLED'"""
+        )
+        for row in intensive_rows:
+            self.bot.add_view(
+                IntensiveSessionView(
+                    int(row["id"]),
+                    open_for_enrollment=(
+                        row["status"] == "SCHEDULED"
+                        and int(row["scheduled_at"]) > self.services.course_system.clock()
+                    ),
+                ),
+                message_id=int(row["message_id"]),
+            )
 
     async def cog_unload(self) -> None:
         self._refresh_course_schedule_loop.cancel()
@@ -3679,6 +3998,12 @@ class TrainingCommands(commands.Cog):
                 )
         except Exception:
             LOGGER.exception("Falha ao preencher lacunas da agenda de cursos da guild %s", guild.id)
+        try:
+            await self.services.course_system.ensure_weekend_intensives(
+                guild.id, 0, starts_at=start, ends_at=end, timezone_name=timezone_name
+            )
+        except Exception:
+            LOGGER.exception("Falha ao materializar intensivões da guild %s", guild.id)
         retired_invitations = await self.services.course_system.retire_pending_staff_invitations(
             guild.id
         )
@@ -3697,6 +4022,10 @@ class TrainingCommands(commands.Cog):
             guild, start=week_start, end=week_end
         )
         await self.reconcile_course_class_messages(guild, update_existing=False)
+        try:
+            await self.reconcile_intensive_messages(guild)
+        except Exception:
+            LOGGER.exception("Falha ao reconciliar intensivões da guild %s", guild.id)
         # Existing projections are refreshed by transactional course actions;
         # do not edit every old Discord message once per minute.
         if not sync or sync["instructor_status"] != "SYNCED":
@@ -4186,6 +4515,112 @@ class TrainingCommands(commands.Cog):
                 guild, int(course["id"]), channel, update_existing=update_existing
             )
             published.append(int(course["id"]))
+        return published
+
+    async def refresh_intensive_message(self, guild: discord.Guild, session_id: int) -> None:
+        row = await self.services.database.fetchone(
+            "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+            (guild.id, session_id),
+        )
+        if not row or not row["channel_id"] or not row["message_id"]:
+            return
+        channel = guild.get_channel(int(row["channel_id"]))
+        if not isinstance(channel, discord.TextChannel):
+            return
+        try:
+            message = await channel.fetch_message(int(row["message_id"]))
+            now = self.services.course_system.clock()
+            await message.edit(
+                embed=await build_intensive_embed(self.bot, guild.id, session_id),
+                view=IntensiveSessionView(
+                    session_id,
+                    open_for_enrollment=row["status"] == "SCHEDULED"
+                    and int(row["scheduled_at"]) > now,
+                ),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            LOGGER.exception("Falha ao atualizar o cartão do intensivão %s", session_id)
+
+    async def reconcile_intensive_messages(self, guild: discord.Guild) -> list[int]:
+        """Keep one public card per active weekend session, with bounded writes."""
+        now = int(self.services.course_system.clock())
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._schedule_window(now, timezone_name)
+        rows = await self.services.course_system.intensive_sessions(
+            guild.id, starts_at=start, ends_at=end
+        )
+        all_messages = await self.services.database.fetchall(
+            """SELECT id,scheduled_at,status,channel_id,message_id
+               FROM course_intensive_sessions WHERE guild_id=? AND message_id IS NOT NULL
+               ORDER BY scheduled_at,id""",
+            (guild.id,),
+        )
+        for row in all_messages:
+            if (
+                row["status"] in {"SCHEDULED", "COMPLETED"}
+                and start <= int(row["scheduled_at"]) < end
+                and not course_class_day_has_elapsed(int(row["scheduled_at"]), now, timezone_name)
+            ):
+                continue
+            channel = guild.get_channel(int(row["channel_id"])) if row["channel_id"] else None
+            if not isinstance(channel, discord.TextChannel):
+                continue
+            try:
+                message = await channel.fetch_message(int(row["message_id"]))
+                await message.delete()
+            except discord.NotFound:
+                pass
+            except (discord.Forbidden, discord.HTTPException):
+                LOGGER.exception("Falha ao retirar cartão antigo do intensivão %s", row["id"])
+                break
+            await self.services.database.execute(
+                "UPDATE course_intensive_sessions SET message_id=NULL,updated_at=? WHERE id=?",
+                (now, row["id"]),
+            )
+            break  # no more than one remote deletion per minute
+        channel = await self._configured_surface(
+            guild, "course_schedule_channel_id",
+            ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+        )
+        if channel is None:
+            channel = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+        if not isinstance(channel, discord.TextChannel):
+            return []
+        published: list[int] = []
+        for row in rows:
+            if row["status"] not in {"SCHEDULED", "COMPLETED"} or course_class_day_has_elapsed(
+                int(row["scheduled_at"]), now, timezone_name
+            ):
+                continue
+            if row["message_id"]:
+                published.append(int(row["id"]))
+                continue
+            embed = await build_intensive_embed(self.bot, guild.id, int(row["id"]))
+            message = None
+            expected_footer = f"CHOQUE BGR  •  Intensivão #{int(row['id'])}"
+            async for candidate in channel.history(limit=50):
+                if self.bot.user and candidate.author.id == self.bot.user.id:
+                    if candidate.embeds and candidate.embeds[0].footer.text == expected_footer:
+                        message = candidate
+                        break
+            if message is None:
+                message = await channel.send(
+                    embed=embed,
+                    view=IntensiveSessionView(
+                        int(row["id"]),
+                        open_for_enrollment=row["status"] == "SCHEDULED"
+                        and int(row["scheduled_at"]) > now,
+                    ),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            await self.services.database.execute(
+                """UPDATE course_intensive_sessions
+                   SET channel_id=?,message_id=?,updated_at=? WHERE guild_id=? AND id=?""",
+                (channel.id, message.id, now, guild.id, row["id"]),
+            )
+            published.append(int(row["id"]))
+            break  # one new card per minute to avoid Discord rate limits
         return published
 
     async def publish_course_class_message(

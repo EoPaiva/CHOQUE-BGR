@@ -5748,6 +5748,63 @@ ON CONFLICT(guild_id, setting_key) DO UPDATE SET
     updated_by=excluded.updated_by;
 """
 
+MIGRATION_093 = """
+CREATE TABLE course_intensive_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    scheduled_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'SCHEDULED'
+        CHECK(status IN ('SCHEDULED','AWAITING_RESULTS','COMPLETED','CANCELLED')),
+    cancellation_reason TEXT,
+    channel_id INTEGER,
+    message_id INTEGER,
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, scheduled_at)
+);
+CREATE TABLE course_intensive_courses (
+    session_id INTEGER NOT NULL REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    PRIMARY KEY(session_id, course_id)
+);
+CREATE TABLE course_intensive_staff (
+    session_id INTEGER NOT NULL REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT,
+    instructor_id INTEGER NOT NULL REFERENCES course_instructor_profiles(id) ON DELETE RESTRICT,
+    role TEXT NOT NULL CHECK(role IN ('PRIMARY','AUXILIARY')),
+    joined_at INTEGER NOT NULL,
+    PRIMARY KEY(session_id, instructor_id)
+);
+CREATE TABLE course_intensive_enrollments (
+    session_id INTEGER NOT NULL REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ENROLLED' CHECK(status IN ('ENROLLED','CANCELLED')),
+    enrolled_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(session_id, member_id)
+);
+CREATE TABLE course_intensive_results (
+    session_id INTEGER NOT NULL REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    result TEXT NOT NULL CHECK(result IN ('APPROVED','FAILED','ABSENT')),
+    assessor_id INTEGER NOT NULL,
+    assessed_at INTEGER NOT NULL,
+    class_id INTEGER REFERENCES course_classes(id) ON DELETE RESTRICT,
+    PRIMARY KEY(session_id, course_id, member_id)
+);
+ALTER TABLE course_classes ADD COLUMN intensive_session_id INTEGER
+    REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT;
+CREATE INDEX ix_course_classes_intensive_session
+    ON course_classes(intensive_session_id);
+CREATE UNIQUE INDEX ux_course_classes_intensive_course
+    ON course_classes(intensive_session_id, course_id)
+    WHERE intensive_session_id IS NOT NULL;
+CREATE INDEX ix_course_intensive_sessions_window
+    ON course_intensive_sessions(guild_id, scheduled_at, status);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5841,6 +5898,7 @@ MIGRATIONS = (
     (90, MIGRATION_090),
     (91, MIGRATION_091),
     (92, MIGRATION_092),
+    (93, MIGRATION_093),
 )
 
 

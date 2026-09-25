@@ -1203,7 +1203,8 @@ class CourseManagementService:
                     await db.execute(
                         """SELECT c.status FROM course_classes c
                            JOIN course_catalog cc ON cc.id=c.course_id AND cc.active=1
-                           WHERE c.guild_id=? AND c.scheduled_at>=? AND c.scheduled_at<?""",
+                           WHERE c.guild_id=? AND c.intensive_session_id IS NULL
+                             AND c.scheduled_at>=? AND c.scheduled_at<?""",
                         (guild_id, day_start, day_end),
                     )
                 ).fetchall()
@@ -1234,7 +1235,8 @@ class CourseManagementService:
                         """SELECT c.course_id,c.scheduled_at,c.duration_minute,c.capacity
                            FROM course_classes c
                            JOIN course_catalog cc ON cc.id=c.course_id AND cc.active=1
-                           WHERE c.guild_id=? AND c.scheduled_at<? AND c.status<>'CANCELLED'
+                           WHERE c.guild_id=? AND c.intensive_session_id IS NULL
+                             AND c.scheduled_at<? AND c.status<>'CANCELLED'
                            ORDER BY c.scheduled_at DESC LIMIT 500""",
                         (guild_id, day_start),
                     )
@@ -1297,15 +1299,451 @@ class CourseManagementService:
                 target += timedelta(days=1)
         return {"created": created, "missing": missing}
 
+    @block_source_cutover_writes("Intensivão de cursos")
+    async def ensure_weekend_intensives(
+        self,
+        guild_id: int,
+        actor_id: int,
+        *,
+        starts_at: int,
+        ends_at: int,
+        timezone_name: str = "America/Sao_Paulo",
+    ) -> list[dict[str, Any]]:
+        """Materialize one 17:00 session per weekend day in the rolling window.
+
+        Its course snapshot only defines which individual evaluations are due;
+        it does not create qualifications, staff assignments, or enrolments.
+        """
+        if ends_at <= starts_at:
+            raise ValidationError("Intervalo da agenda inválido.")
+        try:
+            timezone = ZoneInfo(timezone_name)
+        except ZoneInfoNotFoundError as exc:
+            raise ValidationError("Fuso da agenda inválido.") from exc
+        first_day = datetime.fromtimestamp(starts_at / 1000, timezone).date()
+        last_day = datetime.fromtimestamp((ends_at - 1) / 1000, timezone).date()
+        now = self.clock()
+        async with self.database.transaction() as db:
+            await db.execute(
+                """UPDATE course_intensive_sessions SET status='AWAITING_RESULTS',updated_at=?
+                   WHERE guild_id=? AND status='SCHEDULED' AND scheduled_at<?""",
+                (now, guild_id, starts_at),
+            )
+            courses = await (
+                await db.execute(
+                    "SELECT id FROM course_catalog WHERE guild_id=? AND active=1 ORDER BY id",
+                    (guild_id,),
+                )
+            ).fetchall()
+            day = first_day
+            while day <= last_day:
+                if day.weekday() in {5, 6} and courses:
+                    at = int(
+                        datetime(day.year, day.month, day.day, 17, tzinfo=timezone).timestamp()
+                        * 1000
+                    )
+                    if starts_at <= at < ends_at and not await self._is_blocked(db, guild_id, at):
+                        await db.execute(
+                            """INSERT OR IGNORE INTO course_intensive_sessions(
+                                   guild_id,scheduled_at,created_by,created_at,updated_at
+                               ) VALUES(?,?,?,?,?)""",
+                            (guild_id, at, actor_id, now, now),
+                        )
+                        session = await (
+                            await db.execute(
+                                "SELECT id,status FROM course_intensive_sessions WHERE guild_id=? AND scheduled_at=?",
+                                (guild_id, at),
+                            )
+                        ).fetchone()
+                        if session["status"] == "SCHEDULED":
+                            for course in courses:
+                                await db.execute(
+                                    "INSERT OR IGNORE INTO course_intensive_courses(session_id,course_id) VALUES(?,?)",
+                                    (session["id"], course["id"]),
+                                )
+                day += timedelta(days=1)
+            rows = await (
+                await db.execute(
+                    """SELECT s.*, COUNT(sc.course_id) AS course_count
+                       FROM course_intensive_sessions s
+                       JOIN course_intensive_courses sc ON sc.session_id=s.id
+                       WHERE s.guild_id=? AND s.scheduled_at>=? AND s.scheduled_at<?
+                       GROUP BY s.id ORDER BY s.scheduled_at,s.id""",
+                    (guild_id, starts_at, ends_at),
+                )
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    async def intensive_sessions(
+        self, guild_id: int, *, starts_at: int, ends_at: int
+    ) -> list[dict[str, Any]]:
+        rows = await self.database.fetchall(
+            """SELECT s.*, COUNT(sc.course_id) AS course_count,
+                      (SELECT COUNT(*) FROM course_intensive_enrollments e
+                       WHERE e.session_id=s.id AND e.status='ENROLLED') AS enrolled_count
+               FROM course_intensive_sessions s
+               JOIN course_intensive_courses sc ON sc.session_id=s.id
+               WHERE s.guild_id=? AND s.scheduled_at>=? AND s.scheduled_at<?
+               GROUP BY s.id ORDER BY s.scheduled_at,s.id""",
+            (guild_id, starts_at, ends_at),
+        )
+        return [dict(row) for row in rows]
+
+    @block_source_cutover_writes("Cancelamento do intensivão")
+    async def cancel_intensive(
+        self, guild_id: int, session_id: int, actor_id: int, *, reason: str
+    ) -> dict[str, Any]:
+        if not reason.strip():
+            raise ValidationError("Informe o motivo do cancelamento.")
+        now = self.clock()
+        async with self.database.transaction() as db:
+            session = await (
+                await db.execute(
+                    "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+                    (guild_id, session_id),
+                )
+            ).fetchone()
+            if not session:
+                raise NotFoundError("Intensivão não encontrado.")
+            if session["status"] != "SCHEDULED" or int(session["scheduled_at"]) <= now:
+                raise ConflictError("Somente intensivões futuros podem ser cancelados.")
+            await db.execute(
+                """UPDATE course_intensive_sessions
+                   SET status='CANCELLED',cancellation_reason=?,updated_at=?
+                   WHERE guild_id=? AND id=?""",
+                (reason.strip(), now, guild_id, session_id),
+            )
+            await db.execute(
+                """UPDATE course_intensive_enrollments SET status='CANCELLED',updated_at=?
+                   WHERE session_id=? AND status='ENROLLED'""",
+                (now, session_id),
+            )
+            await self.audit.record(
+                guild_id, "COURSE_INTENSIVE_CANCELLED", actor_id=actor_id,
+                target_id=session_id, after={"reason": reason.strip()}, connection=db,
+            )
+        return {"session_id": session_id, "status": "CANCELLED"}
+
+    @block_source_cutover_writes("Equipe do intensivão")
+    async def claim_intensive_staff_role(
+        self, guild_id: int, session_id: int, discord_id: int, *, role: str,
+        timezone_name: str = "America/Sao_Paulo",
+    ) -> dict[str, Any]:
+        normalized_role = role.upper()
+        if normalized_role not in {"PRIMARY", "AUXILIARY"}:
+            raise ValidationError("Função de curso inválida.")
+        now = self.clock()
+        async with self.database.transaction() as db:
+            session = await (
+                await db.execute(
+                    "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+                    (guild_id, session_id),
+                )
+            ).fetchone()
+            if not session:
+                raise NotFoundError("Intensivão não encontrado.")
+            if session["status"] != "SCHEDULED" or int(session["scheduled_at"]) <= now:
+                raise ConflictError("Este intensivão não aceita mais equipe.")
+            profile = await self._instructor_profile_for_discord(db, guild_id, discord_id)
+            capability = "can_primary" if normalized_role == "PRIMARY" else "can_auxiliary"
+            if not profile or not profile["can_assume"] or not profile[capability]:
+                raise PermissionDenied("Seu perfil não está habilitado para esta função.")
+            if not self._availability_allows(
+                profile, int(session["scheduled_at"]), 60, timezone_name=timezone_name
+            ):
+                raise ConflictError("O intensivão está fora da sua disponibilidade.")
+            course_rows = await (
+                await db.execute(
+                    "SELECT course_id FROM course_intensive_courses WHERE session_id=?",
+                    (session_id,),
+                )
+            ).fetchall()
+            if not any(
+                [
+                    await self._profile_course_allowed(
+                        db, profile, int(course["course_id"]), normalized_role
+                    )
+                    for course in course_rows
+                ]
+            ):
+                raise PermissionDenied("Seu perfil não está habilitado para os cursos deste intensivão.")
+            existing = await (
+                await db.execute(
+                    "SELECT role FROM course_intensive_staff WHERE session_id=? AND instructor_id=?",
+                    (session_id, profile["id"]),
+                )
+            ).fetchone()
+            if existing:
+                if existing["role"] == normalized_role:
+                    return {"session_id": session_id, "role": normalized_role, "status": "ALREADY_ASSIGNED"}
+                raise ConflictError("Você já assumiu outra função neste intensivão.")
+            await db.execute(
+                "INSERT INTO course_intensive_staff(session_id,instructor_id,role,joined_at) VALUES(?,?,?,?)",
+                (session_id, profile["id"], normalized_role, now),
+            )
+            await self.audit.record(
+                guild_id, "COURSE_INTENSIVE_STAFF_JOINED", actor_id=discord_id,
+                target_id=discord_id,
+                after={"session_id": session_id, "role": normalized_role}, connection=db,
+            )
+        return {"session_id": session_id, "role": normalized_role, "status": "ASSIGNED"}
+
+    @block_source_cutover_writes("Inscrição no intensivão")
+    async def enroll_in_intensive(
+        self, guild_id: int, session_id: int, discord_id: int
+    ) -> dict[str, Any]:
+        now = self.clock()
+        async with self.database.transaction() as db:
+            session = await (
+                await db.execute(
+                    "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+                    (guild_id, session_id),
+                )
+            ).fetchone()
+            if not session:
+                raise NotFoundError("Intensivão não encontrado.")
+            if session["status"] != "SCHEDULED" or int(session["scheduled_at"]) <= now:
+                raise ConflictError("Inscrições encerradas para este intensivão.")
+            member = await (
+                await db.execute(
+                    "SELECT id FROM members WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+                    (guild_id, discord_id),
+                )
+            ).fetchone()
+            if not member:
+                raise ValidationError("Somente membros ativos podem se inscrever.")
+            existing = await (
+                await db.execute(
+                    "SELECT status FROM course_intensive_enrollments WHERE session_id=? AND member_id=?",
+                    (session_id, member["id"]),
+                )
+            ).fetchone()
+            if existing and existing["status"] == "ENROLLED":
+                return {"session_id": session_id, "status": "ENROLLED", "already_enrolled": True}
+            await db.execute(
+                """INSERT INTO course_intensive_enrollments(
+                       session_id,member_id,discord_id,status,enrolled_at,updated_at
+                   ) VALUES(?,?,?,'ENROLLED',?,?)
+                   ON CONFLICT(session_id,member_id) DO UPDATE SET
+                       status='ENROLLED',enrolled_at=excluded.enrolled_at,
+                       updated_at=excluded.updated_at""",
+                (session_id, member["id"], discord_id, now, now),
+            )
+            await self.audit.record(
+                guild_id, "COURSE_INTENSIVE_ENROLLED", actor_id=discord_id,
+                target_id=discord_id, after={"session_id": session_id}, connection=db,
+            )
+        return {"session_id": session_id, "status": "ENROLLED", "already_enrolled": False}
+
+    @block_source_cutover_writes("Avaliação do intensivão")
+    async def assess_intensive_course(
+        self,
+        guild_id: int,
+        session_id: int,
+        course_id: int,
+        discord_id: int,
+        assessor_id: int,
+        *,
+        result: str,
+    ) -> dict[str, Any]:
+        normalized_result = result.upper()
+        if normalized_result not in {"APPROVED", "FAILED", "ABSENT"}:
+            raise ValidationError("Resultado do curso inválido.")
+        now = self.clock()
+        async with self.database.transaction() as db:
+            session = await (
+                await db.execute(
+                    "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+                    (guild_id, session_id),
+                )
+            ).fetchone()
+            if not session:
+                raise NotFoundError("Intensivão não encontrado.")
+            if session["status"] == "CANCELLED" or now < int(session["scheduled_at"]):
+                raise ConflictError("A avaliação só pode ocorrer após o início do intensivão.")
+            course = await (
+                await db.execute(
+                    """SELECT c.* FROM course_intensive_courses sc
+                       JOIN course_catalog c ON c.id=sc.course_id AND c.guild_id=?
+                       WHERE sc.session_id=? AND sc.course_id=?""",
+                    (guild_id, session_id, course_id),
+                )
+            ).fetchone()
+            if not course:
+                raise NotFoundError("Curso não pertence a este intensivão.")
+            assessor = await self._instructor_profile_for_discord(db, guild_id, assessor_id)
+            if not assessor or not await self._profile_course_allowed(
+                db, assessor, course_id, "PRIMARY"
+            ):
+                raise PermissionDenied("Você não está habilitado para avaliar este curso.")
+            assignment = await (
+                await db.execute(
+                    """SELECT 1 FROM course_intensive_staff
+                       WHERE session_id=? AND instructor_id=? AND role='PRIMARY'""",
+                    (session_id, assessor["id"]),
+                )
+            ).fetchone()
+            if not assignment:
+                raise PermissionDenied("Somente instrutores responsáveis por este intensivão podem avaliar.")
+            enrollment = await (
+                await db.execute(
+                    """SELECT e.member_id,m.rank_id FROM course_intensive_enrollments e
+                       JOIN members m ON m.id=e.member_id AND m.guild_id=? AND m.status='ACTIVE'
+                       WHERE e.session_id=? AND e.discord_id=? AND e.status='ENROLLED'""",
+                    (guild_id, session_id, discord_id),
+                )
+            ).fetchone()
+            if not enrollment:
+                raise ValidationError("Membro não possui inscrição ativa neste intensivão.")
+            existing = await (
+                await db.execute(
+                    """SELECT result FROM course_intensive_results
+                       WHERE session_id=? AND course_id=? AND member_id=?""",
+                    (session_id, course_id, enrollment["member_id"]),
+                )
+            ).fetchone()
+            if existing:
+                if existing["result"] == normalized_result:
+                    return {"session_id": session_id, "course_id": course_id,
+                            "discord_id": discord_id, "result": normalized_result,
+                            "already_assessed": True}
+                raise ConflictError("Este curso já foi avaliado; uma correção exige revisão administrativa.")
+            class_id = None
+            if normalized_result == "APPROVED":
+                if not course["active"]:
+                    raise ConflictError("Este curso foi desativado; a aprovação está suspensa.")
+                already_qualified = await (
+                    await db.execute(
+                        """SELECT 1 FROM course_qualifications
+                           WHERE guild_id=? AND member_id=? AND course_id=?
+                             AND result='APPROVED' LIMIT 1""",
+                        (guild_id, enrollment["member_id"], course_id),
+                    )
+                ).fetchone()
+                if already_qualified:
+                    raise ConflictError("Membro já possui certificação deste curso.")
+                if course["prerequisite_course_id"]:
+                    prerequisite = await (
+                        await db.execute(
+                            """SELECT 1 FROM course_qualifications
+                               WHERE guild_id=? AND member_id=? AND course_id=?
+                                 AND result='APPROVED' LIMIT 1""",
+                            (guild_id, enrollment["member_id"], course["prerequisite_course_id"]),
+                        )
+                    ).fetchone()
+                    if not prerequisite:
+                        raise ValidationError("Pré-requisito do curso ainda não foi concluído.")
+                if course["minimum_rank_level"] is not None:
+                    rank = await (
+                        await db.execute(
+                            "SELECT level FROM ranks WHERE guild_id=? AND id=?",
+                            (guild_id, enrollment["rank_id"]),
+                        )
+                    ).fetchone()
+                    if not rank or int(rank["level"]) < int(course["minimum_rank_level"]):
+                        raise ValidationError("Patente mínima para este curso não atendida.")
+                cls = await (
+                    await db.execute(
+                        """SELECT id FROM course_classes
+                           WHERE intensive_session_id=? AND course_id=?""",
+                        (session_id, course_id),
+                    )
+                ).fetchone()
+                if cls:
+                    class_id = int(cls["id"])
+                else:
+                    cursor = await db.execute(
+                        """INSERT INTO course_classes(
+                               guild_id,course_id,scheduled_at,duration_minute,capacity,
+                               status,extra,intensive_session_id,created_by,created_at,updated_at
+                           ) VALUES(?,?,?,?,?,'COMPLETED',1,?,?,?,?)""",
+                        (guild_id, course_id, session["scheduled_at"],
+                         int(course["duration_minute"] or 60), 1,
+                         session_id, assessor_id, now, now),
+                    )
+                    class_id = int(cursor.lastrowid)
+                await db.execute(
+                    """INSERT INTO course_qualifications(
+                           guild_id,class_id,member_id,discord_id,course_id,course_name,
+                           result,instructor_id,completed_at,notes
+                       ) VALUES(?,?,?,?,?,?,'APPROVED',?,?,?)""",
+                    (guild_id, class_id, enrollment["member_id"], discord_id,
+                     course_id, course["name"], assessor["id"], now,
+                     f"Intensivão #{session_id}; avaliação individual"),
+                )
+                correlation_id = f"intensive:{guild_id}:{session_id}:{enrollment['member_id']}:{course_id}"
+                change = await db.execute(
+                    """INSERT OR IGNORE INTO qualification_changes(
+                           guild_id,member_id,discord_id,course_id,action,source,
+                           actor_id,reason,correlation_id,recorded_at
+                       ) VALUES(?,?,?,?,'GRANT','TRAINING',?,?,?,?)""",
+                    (guild_id, enrollment["member_id"], discord_id, course_id,
+                     assessor_id, f"Aprovação individual no intensivão #{session_id}.",
+                     correlation_id, now),
+                )
+                if change.rowcount == 1:
+                    await db.execute(
+                        """INSERT OR IGNORE INTO web_action_outbox(
+                               guild_id,action_type,target_discord_id,payload_json,
+                               requested_by,correlation_id,status,available_at,created_at
+                           ) VALUES(?,'QUALIFICATION_SYNC',?,?,?,?,'PENDING',?,?)""",
+                        (guild_id, discord_id,
+                         json.dumps({"course_id": course_id, "granted": True,
+                                     "source": "COURSE_SYSTEM"}, sort_keys=True),
+                         assessor_id, f"{correlation_id}:discord", now, now),
+                    )
+            await db.execute(
+                """INSERT INTO course_intensive_results(
+                       session_id,course_id,member_id,result,assessor_id,assessed_at,class_id
+                   ) VALUES(?,?,?,?,?,?,?)""",
+                (session_id, course_id, enrollment["member_id"], normalized_result,
+                 assessor_id, now, class_id),
+            )
+            await self.audit.record(
+                guild_id, "COURSE_INTENSIVE_ASSESSED", actor_id=assessor_id,
+                target_id=discord_id,
+                after={"session_id": session_id, "course_id": course_id,
+                       "result": normalized_result}, connection=db,
+            )
+            pending = await (
+                await db.execute(
+                    """SELECT 1 FROM course_intensive_enrollments e
+                       CROSS JOIN course_intensive_courses c
+                       WHERE e.session_id=? AND e.status='ENROLLED' AND c.session_id=e.session_id
+                         AND NOT EXISTS (SELECT 1 FROM course_intensive_results r
+                                         WHERE r.session_id=e.session_id
+                                           AND r.course_id=c.course_id
+                                           AND r.member_id=e.member_id)
+                       LIMIT 1""",
+                    (session_id,),
+                )
+            ).fetchone()
+            if pending is None:
+                await db.execute(
+                    """UPDATE course_intensive_sessions SET status='COMPLETED',updated_at=?
+                       WHERE id=? AND status<>'CANCELLED'""",
+                    (now, session_id),
+                )
+        return {"session_id": session_id, "course_id": course_id,
+                "discord_id": discord_id, "result": normalized_result,
+                "already_assessed": False}
+
     @staticmethod
-    def _availability_allows(profile: aiosqlite.Row, scheduled_at: int, duration: int) -> bool:
+    def _availability_allows(
+        profile: aiosqlite.Row, scheduled_at: int, duration: int,
+        *, timezone_name: str | None = None,
+    ) -> bool:
         try:
             availability = json.loads(str(profile["availability_json"] or "{}"))
         except json.JSONDecodeError:
             return False
         if not availability:
             return True
-        point = datetime.fromtimestamp(scheduled_at / 1000, tz=UTC)
+        try:
+            timezone = ZoneInfo(timezone_name) if timezone_name else UTC
+        except ZoneInfoNotFoundError:
+            timezone = ZoneInfo("America/Sao_Paulo")
+        point = datetime.fromtimestamp(scheduled_at / 1000, tz=timezone)
         days = availability.get("days", "ALL")
         if days != "ALL" and point.weekday() not in {int(day) for day in days}:
             return False
@@ -1525,7 +1963,7 @@ class CourseManagementService:
         exclude_terminal: bool = False,
         limit: int | None = None,
     ):
-        clauses, params = ["c.guild_id=?", "cc.active=1"], [guild_id]
+        clauses, params = ["c.guild_id=?", "cc.active=1", "c.intensive_session_id IS NULL"], [guild_id]
         if starts_at is not None:
             clauses.append("c.scheduled_at>=?")
             params.append(starts_at)

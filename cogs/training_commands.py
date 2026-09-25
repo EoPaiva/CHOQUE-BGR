@@ -984,7 +984,7 @@ class IntensiveCancelModal(ErrorModal, title="Cancelar intensivão"):
         await interaction.followup.send("✅ Intensivão cancelado.", ephemeral=True)
         cog = get_bot(interaction).get_cog("TrainingCommands")
         if cog:
-            await cog.reconcile_intensive_messages(actor.guild)
+            await cog.reconcile_intensive_messages(actor.guild, publish=False)
 
 
 class IntensiveCancelButton(discord.ui.Button[discord.ui.View]):
@@ -4021,11 +4021,12 @@ class TrainingCommands(commands.Cog):
         await self.dispatch_weekly_instructor_agenda(
             guild, start=week_start, end=week_end
         )
-        await self.reconcile_course_class_messages(guild, update_existing=False)
-        try:
-            await self.reconcile_intensive_messages(guild)
-        except Exception:
-            LOGGER.exception("Falha ao reconciliar intensivões da guild %s", guild.id)
+        schedule_actions = await self.reconcile_course_schedule_messages(guild)
+        if not schedule_actions:
+            try:
+                await self.reconcile_intensive_messages(guild, publish=False)
+            except Exception:
+                LOGGER.exception("Falha ao reconciliar intensivões da guild %s", guild.id)
         # Existing projections are refreshed by transactional course actions;
         # do not edit every old Discord message once per minute.
         if not sync or sync["instructor_status"] != "SYNCED":
@@ -4542,7 +4543,59 @@ class TrainingCommands(commands.Cog):
         except (discord.NotFound, discord.Forbidden, discord.HTTPException):
             LOGGER.exception("Falha ao atualizar o cartão do intensivão %s", session_id)
 
-    async def reconcile_intensive_messages(self, guild: discord.Guild) -> list[int]:
+    async def publish_intensive_message(
+        self, guild: discord.Guild, session_id: int
+    ) -> discord.Message | None:
+        row = await self.services.database.fetchone(
+            "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+            (guild.id, session_id),
+        )
+        if row is None or row["message_id"] or row["status"] not in {"SCHEDULED", "COMPLETED"}:
+            return None
+        now = int(self.services.course_system.clock())
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._schedule_window(now, timezone_name)
+        if not start <= int(row["scheduled_at"]) < end or course_class_day_has_elapsed(
+            int(row["scheduled_at"]), now, timezone_name
+        ):
+            return None
+        channel = await self._configured_surface(
+            guild, "course_schedule_channel_id",
+            ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+        )
+        if channel is None:
+            channel = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+        if not isinstance(channel, discord.TextChannel):
+            return None
+        embed = await build_intensive_embed(self.bot, guild.id, session_id)
+        message = None
+        expected_footer = f"CHOQUE BGR  •  Intensivão #{session_id}"
+        async for candidate in channel.history(limit=50):
+            if self.bot.user and candidate.author.id == self.bot.user.id:
+                if candidate.embeds and candidate.embeds[0].footer.text == expected_footer:
+                    message = candidate
+                    break
+        if message is None:
+            message = await channel.send(
+                embed=embed,
+                view=IntensiveSessionView(
+                    session_id,
+                    open_for_enrollment=row["status"] == "SCHEDULED"
+                    and int(row["scheduled_at"]) > now,
+                ),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        await self.services.database.execute(
+            """UPDATE course_intensive_sessions
+               SET channel_id=?,message_id=?,updated_at=? WHERE guild_id=? AND id=?
+                 AND message_id IS NULL""",
+            (channel.id, message.id, now, guild.id, session_id),
+        )
+        return message
+
+    async def reconcile_intensive_messages(
+        self, guild: discord.Guild, *, publish: bool = True
+    ) -> list[int]:
         """Keep one public card per active weekend session, with bounded writes."""
         now = int(self.services.course_system.clock())
         timezone_name = await configured_course_timezone(self.services, guild.id)
@@ -4578,14 +4631,8 @@ class TrainingCommands(commands.Cog):
                 "UPDATE course_intensive_sessions SET message_id=NULL,updated_at=? WHERE id=?",
                 (now, row["id"]),
             )
-            break  # no more than one remote deletion per minute
-        channel = await self._configured_surface(
-            guild, "course_schedule_channel_id",
-            ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
-        )
-        if channel is None:
-            channel = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
-        if not isinstance(channel, discord.TextChannel):
+            return []  # never delete and publish in the same cycle
+        if not publish:
             return []
         published: list[int] = []
         for row in rows:
@@ -4596,31 +4643,12 @@ class TrainingCommands(commands.Cog):
             if row["message_id"]:
                 published.append(int(row["id"]))
                 continue
-            embed = await build_intensive_embed(self.bot, guild.id, int(row["id"]))
-            message = None
-            expected_footer = f"CHOQUE BGR  •  Intensivão #{int(row['id'])}"
-            async for candidate in channel.history(limit=50):
-                if self.bot.user and candidate.author.id == self.bot.user.id:
-                    if candidate.embeds and candidate.embeds[0].footer.text == expected_footer:
-                        message = candidate
-                        break
-            if message is None:
-                message = await channel.send(
-                    embed=embed,
-                    view=IntensiveSessionView(
-                        int(row["id"]),
-                        open_for_enrollment=row["status"] == "SCHEDULED"
-                        and int(row["scheduled_at"]) > now,
-                    ),
-                    allowed_mentions=discord.AllowedMentions.none(),
-                )
-            await self.services.database.execute(
-                """UPDATE course_intensive_sessions
-                   SET channel_id=?,message_id=?,updated_at=? WHERE guild_id=? AND id=?""",
-                (channel.id, message.id, now, guild.id, row["id"]),
+            message = await TrainingCommands.publish_intensive_message(
+                self, guild, int(row["id"])
             )
-            published.append(int(row["id"]))
-            break  # one new card per minute to avoid Discord rate limits
+            if message is not None:
+                published.append(int(row["id"]))
+                break  # one new card per minute to avoid Discord rate limits
         return published
 
     async def publish_course_class_message(
@@ -4730,6 +4758,164 @@ class TrainingCommands(commands.Cog):
                 ),
             )
         return message
+
+    async def _schedule_target_channel_id(
+        self, guild: discord.Guild, kind: str, row: object
+    ) -> int | None:
+        channel_id = TrainingCommands._row_value(row, "channel_id")
+        if channel_id:
+            candidate = guild.get_channel(int(channel_id))
+            if isinstance(candidate, discord.TextChannel):
+                return candidate.id
+            if TrainingCommands._row_value(row, "message_id"):
+                return None
+        if kind == "regular" and not TrainingCommands._row_value(row, "extra"):
+            course = await self.services.database.fetchone(
+                """SELECT panel_channel_id,source_channel_id FROM course_catalog
+                   WHERE guild_id=? AND id=?""",
+                (guild.id, int(row["course_id"])),
+            )
+            configured = (course["panel_channel_id"] or course["source_channel_id"]) if course else None
+            candidate = guild.get_channel(int(configured)) if configured else None
+            return candidate.id if isinstance(candidate, discord.TextChannel) else None
+        if kind == "regular":
+            fallback = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+            if isinstance(fallback, discord.TextChannel):
+                return fallback.id
+        channel = await self._configured_surface(
+            guild, "course_schedule_channel_id",
+            ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+        )
+        if channel is None:
+            channel = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+        return channel.id if isinstance(channel, discord.TextChannel) else None
+
+    async def _delete_intensive_message(self, guild: discord.Guild, row: object) -> bool:
+        channel_id = TrainingCommands._row_value(row, "channel_id")
+        message_id = TrainingCommands._row_value(row, "message_id")
+        if not channel_id or not message_id:
+            return True
+        channel = guild.get_channel(int(channel_id))
+        if not isinstance(channel, discord.TextChannel):
+            return False
+        try:
+            message = await channel.fetch_message(int(message_id))
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except (discord.Forbidden, discord.HTTPException):
+            LOGGER.exception("Falha ao remover cartão do intensivão %s", row["id"])
+            return False
+        await self.services.database.execute(
+            """UPDATE course_intensive_sessions SET message_id=NULL,updated_at=?
+               WHERE guild_id=? AND id=? AND message_id=?""",
+            (self.services.course_system.clock(), guild.id, row["id"], message_id),
+        )
+        return True
+
+    async def reconcile_course_schedule_messages(self, guild: discord.Guild) -> list[tuple[str, int]]:
+        """Publish one missing card per cycle in one chronological queue."""
+        now = int(self.services.course_system.clock())
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._schedule_window(now, timezone_name)
+        cleanup_ok = await self._remove_course_messages_outside_week(
+            guild, start=start, end=end, now_ms=now, timezone_name=timezone_name,
+            stop_after_mutation=True,
+        )
+        if not cleanup_ok:
+            return [("regular_cleanup", 0)]
+        try:
+            orphan_removed = await self._clean_orphan_course_cards(
+                guild, start=start, end=end, now_ms=now, timezone_name=timezone_name
+            )
+            if orphan_removed:
+                return [("orphan_removed", 0)]
+        except Exception:
+            LOGGER.exception("Falha na varredura limitada de cartões da guild %s", guild.id)
+        regular = await self.services.course_system.classes(
+            guild.id, starts_at=start, ends_at=end
+        )
+        intensive = await self.services.course_system.intensive_sessions(
+            guild.id, starts_at=start, ends_at=end
+        )
+        targets = sorted(
+            [
+                ("regular", row) for row in regular
+                if str(row["status"]) in COURSE_SCHEDULED_STATUSES
+                and not course_class_day_has_elapsed(
+                    int(row["scheduled_at"]), now, timezone_name
+                )
+            ] + [
+                ("intensive", row) for row in intensive
+                if str(row["status"]) in {"SCHEDULED", "COMPLETED"}
+                and not course_class_day_has_elapsed(
+                    int(row["scheduled_at"]), now, timezone_name
+                )
+            ],
+            key=lambda target: (int(target[1]["scheduled_at"]), target[0], int(target[1]["id"])),
+        )
+        publishable = []
+        for kind, row in targets:
+            channel_id = await TrainingCommands._schedule_target_channel_id(
+                self, guild, kind, row
+            )
+            if channel_id is not None:
+                publishable.append((kind, row, channel_id))
+        has_missing = False
+        for index, (_kind, row, channel_id) in enumerate(publishable):
+            if row["message_id"]:
+                continue
+            has_missing = True
+            for later_kind, later_row, later_channel_id in publishable[index + 1:]:
+                if not later_row["message_id"] or later_channel_id != channel_id:
+                    continue
+                if later_kind == "regular":
+                    removed = await TrainingCommands._delete_course_class_message(
+                        self, guild, later_row
+                    )
+                else:
+                    removed = await TrainingCommands._delete_intensive_message(
+                        self, guild, later_row
+                    )
+                if not removed:
+                    LOGGER.warning(
+                        "Reordenação adiada: cartão posterior %s #%s não removido",
+                        later_kind, later_row["id"],
+                    )
+                return [("removed" if removed else "blocked", int(later_row["id"]))]
+            break
+        if not has_missing:
+            last_message_by_channel: dict[int, int] = {}
+            for kind, row, channel_id in publishable:
+                message_id = int(row["message_id"])
+                previous = last_message_by_channel.get(channel_id)
+                if previous is not None and message_id <= previous:
+                    if kind == "regular":
+                        removed = await TrainingCommands._delete_course_class_message(self, guild, row)
+                    else:
+                        removed = await TrainingCommands._delete_intensive_message(self, guild, row)
+                    return [("removed" if removed else "blocked", int(row["id"]))]
+                last_message_by_channel[channel_id] = message_id
+        for kind, row, _channel_id in publishable:
+            if row["message_id"]:
+                continue
+            try:
+                if kind == "regular":
+                    message = await self.publish_course_class_message(
+                        guild, int(row["id"]), update_existing=False
+                    )
+                else:
+                    message = await TrainingCommands.publish_intensive_message(
+                        self, guild, int(row["id"])
+                    )
+            except Exception:
+                LOGGER.exception(
+                    "Falha ao publicar cartão %s #%s na guild %s",
+                    kind, row["id"], guild.id,
+                )
+                return [("publish_failed", int(row["id"]))]
+            return [(kind if message is not None else "publish_skipped", int(row["id"]))]
+        return []
 
     async def reconcile_course_class_messages(
         self, guild: discord.Guild, *, update_existing: bool = True
@@ -4878,6 +5064,7 @@ class TrainingCommands(commands.Cog):
         end: int,
         now_ms: int | None = None,
         timezone_name: str = "America/Sao_Paulo",
+        stop_after_mutation: bool = False,
     ) -> bool:
         succeeded = True
         processed = 0
@@ -4908,6 +5095,8 @@ class TrainingCommands(commands.Cog):
                     return False
                 succeeded = await self._delete_course_class_message(guild, row) and succeeded
                 processed += 1
+                if stop_after_mutation:
+                    return False
         return succeeded
 
     async def _clean_orphan_course_cards(
@@ -5566,7 +5755,7 @@ class TrainingCommands(commands.Cog):
         # changed class needs an operational projection; full reconciliations
         # remain available for non-interactive administrative maintenance.
         if class_ids is None:
-            await self.reconcile_course_class_messages(guild)
+            await self.reconcile_course_schedule_messages(guild)
         else:
             class_error: Exception | None = None
             for class_id in class_ids:

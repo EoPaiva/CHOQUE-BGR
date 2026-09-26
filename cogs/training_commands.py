@@ -4674,10 +4674,7 @@ class TrainingCommands(commands.Cog):
         ):
             await self._delete_course_class_message(guild, row)
             return None
-        if channel is None and row["channel_id"]:
-            candidate = guild.get_channel(int(row["channel_id"]))
-            channel = candidate if isinstance(candidate, discord.TextChannel) else None
-        if channel is None and row["extra"]:
+        if row["extra"]:
             candidate = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
             channel = candidate if isinstance(candidate, discord.TextChannel) else None
             if channel is None:
@@ -4686,6 +4683,14 @@ class TrainingCommands(commands.Cog):
                     "course_schedule_channel_id",
                     ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
                 )
+            if channel is None:
+                return None
+            if row["message_id"] and int(row["channel_id"] or 0) != channel.id:
+                await self._delete_course_class_message(guild, row)
+                return None
+        elif channel is None and row["channel_id"]:
+            candidate = guild.get_channel(int(row["channel_id"]))
+            channel = candidate if isinstance(candidate, discord.TextChannel) else None
         if channel is None:
             configured = await self.services.database.fetchone(
                 "SELECT panel_channel_id,source_channel_id FROM course_catalog WHERE guild_id=? AND id=?",
@@ -4762,6 +4767,15 @@ class TrainingCommands(commands.Cog):
     async def _schedule_target_channel_id(
         self, guild: discord.Guild, kind: str, row: object
     ) -> int | None:
+        if kind == "regular" and TrainingCommands._row_value(row, "extra"):
+            candidate = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+            if isinstance(candidate, discord.TextChannel):
+                return candidate.id
+            channel = await self._configured_surface(
+                guild, "course_schedule_channel_id",
+                ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+            )
+            return channel.id if isinstance(channel, discord.TextChannel) else None
         channel_id = TrainingCommands._row_value(row, "channel_id")
         if channel_id:
             candidate = guild.get_channel(int(channel_id))
@@ -4861,6 +4875,17 @@ class TrainingCommands(commands.Cog):
             )
             if channel_id is not None:
                 publishable.append((kind, row, channel_id))
+        for kind, row, channel_id in publishable:
+            if (
+                kind == "regular"
+                and row["extra"]
+                and row["message_id"]
+                and int(row["channel_id"] or 0) != channel_id
+            ):
+                removed = await TrainingCommands._delete_course_class_message(
+                    self, guild, row
+                )
+                return [("removed" if removed else "blocked", int(row["id"]))]
         has_missing = False
         for index, (_kind, row, channel_id) in enumerate(publishable):
             if row["message_id"]:

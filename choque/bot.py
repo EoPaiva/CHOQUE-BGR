@@ -17,6 +17,7 @@ from .config import AppConfig
 from .course_system import CourseManagementService
 from .database import Database
 from .discipline import DisciplineService
+from .discord_rate_budget import DiscordRequestBudget, make_discord_http_trace
 from .duty_patrols import DutyPatrolService
 from .effective_management import EffectiveManagementService
 from .errors import ChoqueError
@@ -78,7 +79,12 @@ class ChoqueBot(commands.Bot):
         intents = discord.Intents.default()
         intents.members = True
         intents.voice_states = True
-        super().__init__(command_prefix=commands.when_mentioned, intents=intents)
+        self.discord_request_budget = DiscordRequestBudget()
+        super().__init__(
+            command_prefix=commands.when_mentioned,
+            intents=intents,
+            http_trace=make_discord_http_trace(self.discord_request_budget),
+        )
         self.config = config
         self.check_mode = check_mode
         self.started_at = utc_now_ms()

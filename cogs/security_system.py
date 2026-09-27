@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 from discord.ext import commands, tasks
 
-from choque.backups import create_consistent_backup
+from choque.backups import create_consistent_backup, recent_backup_exists
 from choque.time_utils import utc_now_ms
 
 LOGGER = logging.getLogger(__name__)
@@ -48,16 +48,20 @@ class SecuritySystem(commands.Cog):
         # startup reconciliation and creates avoidable Discord 429 bursts.
         await asyncio.sleep(30)
 
-    @tasks.loop(hours=24)
+    @tasks.loop(hours=1)
     async def daily_backup(self) -> None:
         guild_id = int(self.bot.guild_id or 0)
         try:
+            destination = Path("data/security_backups")
+            previous = await self.bot.services.settings.get(guild_id, "security_last_backup")
+            if await asyncio.to_thread(recent_backup_exists, destination, previous, utc_now_ms()):
+                return
             if guild_id:
                 await self.bot.services.security.apply_retention(guild_id)
             evidence = await asyncio.to_thread(
                 create_consistent_backup,
                 Path(self.bot.config.database_path),
-                Path("data/security_backups"),
+                destination,
             )
             await self.bot.services.settings.set(
                 guild_id,
@@ -95,6 +99,8 @@ class SecuritySystem(commands.Cog):
     @daily_backup.before_loop
     async def before_daily_backup(self) -> None:
         await self.bot.wait_until_ready()
+        # Do not contend with READY reconciliation or Discord interaction ACKs.
+        await asyncio.sleep(60)
 
 
 async def setup(bot: commands.Bot) -> None:

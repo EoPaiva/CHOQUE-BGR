@@ -12,6 +12,12 @@ O utilitário usa a API de backup do SQLite e grava de forma atômica. O manifes
 tamanho, timestamp UTC, migration, `integrity_check` e contagem de violações de foreign key. Banco e
 manifesto permanecem fora do Git.
 
+O job automático do bot verifica a cada hora se o último backup registrado ainda existe, tem
+manifesto íntegro e conserva o SHA-256 esperado. Ele cria uma nova cópia somente quando a anterior
+está ausente/inválida ou completou 24 horas; a primeira verificação ocorre após a inicialização do
+bot. Reiniciar o processo não deve criar outra cópia válida no mesmo dia. O job não exclui arquivos
+antigos: a retenção física exige política aprovada e ensaio de restauração antes de qualquer limpeza.
+
 ## Restore drill isolado
 
 ```powershell
@@ -31,6 +37,6 @@ de schema. Nunca aponta o bot diretamente para o arquivo de backup durante o ens
 6. trocar `DATABASE_PATH`, iniciar uma instância e reconciliar Discord/outbox;
 7. manter os dois artefatos até aprovação e registrar auditoria externa da operação.
 
-Retenção local automatizada não substitui cópia criptografada fora do host. A política de produção,
+Retenção local não substitui cópia criptografada fora do host. A política de produção,
 RPO/RTO e teste periódico precisam ser configurados no provedor antes do gate PASS.
 

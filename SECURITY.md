@@ -43,7 +43,8 @@ toda requisição; perfis privilegiados com patente divergente são bloqueados.
 - limite de corpo, paginação, timeout, rate limit por superfície e erros com correlation ID;
 - security events append-only, dashboard, lockdown e revogação global/individual de sessões;
 - auditoria periódica de permissões Discord, sem correção destrutiva automática;
-- backup consistente com manifesto SHA-256, integrity/FK check, retenção e restore drill;
+- backup consistente com manifesto SHA-256, integrity/FK check e restore drill; a retenção física
+  dos arquivos ainda depende de política aprovada (a retenção automática atual cobre eventos);
 - secret scan, CodeQL, Dependabot, dependency audit, SBOM e gate CI;
 - logs UTC com redaction de credenciais, cookies, URLs autenticadas e padrões de token.
 

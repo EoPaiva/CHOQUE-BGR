@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, cast
@@ -33,6 +34,22 @@ COURSE_SCHEDULED_STATUSES = frozenset(
     {"SCHEDULED", "CHANGED", "POSTPONED", "WAITING_INSTRUCTOR"}
 )
 LOGGER = logging.getLogger(__name__)
+
+
+def _course_diagnostic_checkpoint(stage: str, guild_id: int) -> None:
+    """Optional, non-sensitive markers for isolating provider-side termination."""
+    if os.getenv("CHOQUE_COURSE_DIAGNOSTICS") != "1":
+        return
+    try:
+        import resource  # Linux runtime; unavailable on Windows test hosts.
+
+        peak_rss_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    except (ImportError, OSError):
+        peak_rss_kib = -1
+    LOGGER.warning(
+        "course_diagnostic stage=%s guild_id=%s peak_rss_kib=%s",
+        stage, guild_id, peak_rss_kib,
+    )
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
@@ -3877,6 +3894,7 @@ class TrainingCommands(commands.Cog):
         )
 
     async def cog_load(self) -> None:
+        _course_diagnostic_checkpoint("cog_load.start", 0)
         if not self.bot.check_mode and not self._refresh_course_schedule_loop.is_running():
             self._refresh_course_schedule_loop.start()
         for row in await self.services.training.persistent_events():
@@ -3945,6 +3963,7 @@ class TrainingCommands(commands.Cog):
                 ),
                 message_id=int(row["message_id"]),
             )
+        _course_diagnostic_checkpoint("cog_load.end", 0)
 
     async def cog_unload(self) -> None:
         self._refresh_course_schedule_loop.cancel()
@@ -3967,8 +3986,10 @@ class TrainingCommands(commands.Cog):
     async def _refresh_course_schedule_for_guild(self, guild: discord.Guild) -> None:
         if await source_cutover_is_read_only(self.services.database, guild.id):
             return
+        _course_diagnostic_checkpoint("refresh.start", guild.id)
         await self.sync_role_based_staff(guild)
         await self.reconcile_departed_instructors(guild)
+        _course_diagnostic_checkpoint("refresh.staff", guild.id)
         now = self.services.course_system.clock()
         timezone_name = await configured_course_timezone(self.services, guild.id)
         start, end = self._schedule_window(now, timezone_name)
@@ -3976,6 +3997,7 @@ class TrainingCommands(commands.Cog):
         await self.services.course_system.generate_classes(
             guild.id, 0, starts_at=start, ends_at=end
         )
+        _course_diagnostic_checkpoint("refresh.generated", guild.id)
         try:
             gap_result = await self.services.course_system.fill_daily_schedule_gaps(
                 guild.id,
@@ -3998,12 +4020,14 @@ class TrainingCommands(commands.Cog):
                 )
         except Exception:
             LOGGER.exception("Falha ao preencher lacunas da agenda de cursos da guild %s", guild.id)
+        _course_diagnostic_checkpoint("refresh.gaps", guild.id)
         try:
             await self.services.course_system.ensure_weekend_intensives(
                 guild.id, 0, starts_at=start, ends_at=end, timezone_name=timezone_name
             )
         except Exception:
             LOGGER.exception("Falha ao materializar intensivões da guild %s", guild.id)
+        _course_diagnostic_checkpoint("refresh.intensives", guild.id)
         retired_invitations = await self.services.course_system.retire_pending_staff_invitations(
             guild.id
         )
@@ -4021,12 +4045,15 @@ class TrainingCommands(commands.Cog):
         await self.dispatch_weekly_instructor_agenda(
             guild, start=week_start, end=week_end
         )
+        _course_diagnostic_checkpoint("refresh.agenda", guild.id)
         schedule_actions = await self.reconcile_course_schedule_messages(guild)
+        _course_diagnostic_checkpoint("refresh.schedule", guild.id)
         if not schedule_actions:
             try:
                 await self.reconcile_intensive_messages(guild, publish=False)
             except Exception:
                 LOGGER.exception("Falha ao reconciliar intensivões da guild %s", guild.id)
+        _course_diagnostic_checkpoint("refresh.intensive_cards", guild.id)
         # Existing projections are refreshed by transactional course actions;
         # do not edit every old Discord message once per minute.
         if not sync or sync["instructor_status"] != "SYNCED":
@@ -5960,6 +5987,7 @@ class TrainingCommands(commands.Cog):
                 # O arquivamento preserva todos os registros e mensagens da
                 # origem. Evite apenas restaurar/republicar os painéis legados.
                 continue
+            _course_diagnostic_checkpoint("on_ready.start", guild.id)
             try:
                 await self.sync_role_based_staff(guild)
                 await self.reconcile_departed_instructors(guild)
@@ -5980,6 +6008,7 @@ class TrainingCommands(commands.Cog):
                 await self.dispatch_course_selection_notice(guild)
             except discord.DiscordException:
                 pass
+            _course_diagnostic_checkpoint("on_ready.staff", guild.id)
             if await self.services.database.fetchone(
                 "SELECT 1 FROM course_catalog WHERE guild_id=? AND active=1 LIMIT 1",
                 (guild.id,),
@@ -6044,6 +6073,7 @@ class TrainingCommands(commands.Cog):
                     await self.refresh_event_message(guild, int(event["id"]))
                 elif isinstance(channel, discord.TextChannel):
                     await self.publish_event(guild, int(event["id"]))
+            _course_diagnostic_checkpoint("on_ready.end", guild.id)
 
 
 async def setup(bot: commands.Bot) -> None:

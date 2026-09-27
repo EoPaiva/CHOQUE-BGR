@@ -27,3 +27,19 @@ Status em 25/09/2026: janela móvel, preenchimento de lacunas e intensivão impl
 - O novo fluxo guarda a equipe e os inscritos na sessão. Uma turma interna concluída por curso só é criada ao registrar a primeira aprovação daquele curso; essas turmas internas não aparecem no cronograma regular nem servem como fonte para preencher lacunas diárias.
 - A aprovação no intensivão preserva pré-requisitos, patente mínima e habilitação do instrutor por curso. Uma segunda aprovação idêntica é idempotente; resultado conflitante requer revisão administrativa, não sobrescrita silenciosa.
 - O cartão fica visível durante o dia do intensivão e some após a meia-noite ou cancelamento. A ordem relativa entre cartões normais e cartões de intensivão é reconciliada por horário dentro de cada canal, com no máximo uma exclusão/publicação por ciclo; a ordem visual real ainda precisa de aceite após um deploy autorizado.
+
+## Diagnóstico de estabilidade do release (26/09/2026)
+
+- O pacote completo baseado em `ef20b28` com três arquivos novos (`choque/course_system.py`, `choque/database.py`, `cogs/training_commands.py`) iniciou a API e o bot, mas o contêiner foi encerrado com `exitCode=137` cerca de um minuto depois. Não houve traceback Python no trecho observado. A última amostra de RAM era aproximadamente 310 MB de 2 GB, e a API reportou `ramKilled=false`; uma amostra não exclui pico transitório nem identifica quem enviou o sinal.
+- O rollback do pacote completo estável foi confirmado online. Ele também emitiu avisos 429 do Discord sem cair, portanto 429 isoladamente não explica o encerramento.
+- O CLI expõe status e informações do processo atual, mas não um histórico de eventos do host; o rollback substituiu o último `exitCode` consultável. É necessário solicitar à Discloud a causa registrada no host para `choque-bgr-api`, aproximadamente 26/09/2026 23:33 UTC: OOM/cgroup, sinal do supervisor, política da plataforma ou outra causa. Não enviar banco, token nem logs brutos ao suporte.
+- No contêiner estável atual, `memory.events` mostrou `oom=0` e `oom_kill=0`; esses contadores pertencem ao contêiner **após** o rollback e não absolvem o contêiner encerrado. O terminal não teve permissão de ler `dmesg` do host.
+- Teste sintético novo executa 12 ciclos consecutivos da parte transacional do worker em duas guilds de teste, sem Discord real, e verifica que turmas, sessões, vínculos e histórico não crescem após o primeiro ciclo. Isso delimita essa rota sintética; não reproduz a carga, a base ou a interrupção do host de produção.
+- Marcadores opcionais `CHOQUE_COURSE_DIAGNOSTICS=1` identificam as etapas de inicialização e do ciclo automático, com pico de RSS do processo e sem nomes, mensagens ou dados de membros. Ficam desligados por padrão. Servem apenas para um futuro diagnóstico autorizado; não corrigem nem provam a causa do `137`.
+
+### Próximos gates
+
+1. Obter evento/motivo de encerramento do host. Sem isso, manter `137` como causa externa ao processo Python **não identificada**, não como OOM confirmado.
+2. Usar os marcadores por etapa e testar isoladamente geração de lacunas, criação de intensivão, reconciliação de cartões e inicialização de views em réplica sem token Discord real; verificar duração, memória e cardinalidade.
+3. Formular uma hipótese única a partir dos dados e criar uma reprodução que falha antes da correção. Após três tentativas de rollout malsucedidas, não repetir deploy completo por tentativa.
+4. Publicar apenas com nova exceção explícita do gate de segurança, backup/restauração verificados e rollback pronto; medir saúde sustentada e fluxo no Discord antes de declarar concluído.

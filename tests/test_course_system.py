@@ -45,6 +45,55 @@ async def test_weekend_intensives_are_one_session_per_day_without_auto_approval(
 
 
 @pytest.mark.asyncio
+async def test_rolling_course_refresh_is_bounded_across_repeated_cycles(service_bundle):
+    """Replay the DB portion of the minute worker without Discord or live data."""
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    guild_ids = (123, 124)
+    for guild_id in guild_ids:
+        await courses.ensure_defaults(guild_id, 456)
+        course = await db.fetchone(
+            "SELECT id FROM course_catalog WHERE guild_id=? AND active=1 ORDER BY id LIMIT 1",
+            (guild_id,),
+        )
+        await courses.create_schedule_rule(
+            guild_id, 456, course_id=int(course["id"]), weekday=5,
+            start_minute=900, duration_minute=60, capacity=20,
+        )
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 29, tzinfo=timezone).timestamp() * 1000)
+
+    counts = []
+    for _ in range(12):
+        for guild_id in guild_ids:
+            await courses.generate_classes(guild_id, 0, starts_at=start, ends_at=end)
+            await courses.fill_daily_schedule_gaps(
+                guild_id, 0, starts_at=start, ends_at=end,
+                timezone_name="America/Sao_Paulo",
+            )
+            await courses.ensure_weekend_intensives(
+                guild_id, 0, starts_at=start, ends_at=end,
+                timezone_name="America/Sao_Paulo",
+            )
+            await courses.classes(guild_id, starts_at=start, ends_at=end)
+            await courses.intensive_sessions(guild_id, starts_at=start, ends_at=end)
+        cycle_counts = []
+        for table in (
+            "course_classes", "course_intensive_sessions", "course_intensive_courses",
+            "course_class_history",
+        ):
+            cycle_counts.append((await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}"))["n"])
+        counts.append(tuple(cycle_counts))
+
+    assert counts[0] == counts[-1]
+    assert counts[0][0] > 0
+    assert counts[0][1] == 4  # Saturday and Sunday for each synthetic guild.
+
+
+@pytest.mark.asyncio
 async def test_intensive_accepts_many_primary_and_auxiliary_staff_without_double_role(service_bundle):
     timezone = ZoneInfo("America/Sao_Paulo")
     clock = service_bundle["clock"]

@@ -30,6 +30,16 @@ from .conftest import DISCORD_ID, GUILD_ID
 DAY_MS = 86_400_000
 
 
+def test_course_diagnostic_checkpoint_is_opt_in(monkeypatch, caplog):
+    monkeypatch.delenv("CHOQUE_COURSE_DIAGNOSTICS", raising=False)
+    training_commands._course_diagnostic_checkpoint("refresh.start", 123)
+    assert "course_diagnostic" not in caplog.text
+
+    monkeypatch.setenv("CHOQUE_COURSE_DIAGNOSTICS", "1")
+    training_commands._course_diagnostic_checkpoint("refresh.start", 123)
+    assert "course_diagnostic stage=refresh.start guild_id=123 peak_rss_kib=" in caplog.text
+
+
 @pytest.mark.asyncio
 async def test_intensive_public_card_is_idempotent_and_cancelled_card_is_removed(
     service_bundle, monkeypatch

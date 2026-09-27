@@ -37,6 +37,14 @@ Status em 25/09/2026: janela móvel, preenchimento de lacunas e intensivão impl
 - Teste sintético novo executa 12 ciclos consecutivos da parte transacional do worker em duas guilds de teste, sem Discord real, e verifica que turmas, sessões, vínculos e histórico não crescem após o primeiro ciclo. Isso delimita essa rota sintética; não reproduz a carga, a base ou a interrupção do host de produção.
 - Marcadores opcionais `CHOQUE_COURSE_DIAGNOSTICS=1` identificam as etapas de inicialização e do ciclo automático, com pico de RSS do processo e sem nomes, mensagens ou dados de membros. Ficam desligados por padrão. Servem apenas para um futuro diagnóstico autorizado; não corrigem nem provam a causa do `137`.
 
+### Tentativa diagnóstica autorizada em 27/09/2026 UTC
+
+- Antes do envio, um backup consistente do banco em produção e um restore drill terminaram com sucesso. O pacote foi montado do artefato estável com somente os três módulos de cursos alterados; os marcadores foram ligados apenas nesse artefato. Nenhum banco, backup ou `.env` entrou no pacote.
+- O commit na Discloud respondeu 200 e a aplicação iniciou. O primeiro ciclo automático completou geração, lacunas, intensivões e reconciliação nos dois servidores. Os marcadores registraram pico de RSS do processo de 115.908 KiB (cerca de 113 MiB) durante o ciclo; a amostra da plataforma mostrou cerca de 312 MB de 2 GB. Esses pontos não excluem um pico posterior.
+- Após a inicialização, a aplicação voltou a ficar Offline com `exitCode=137` e `ramKilled=false`, sem traceback Python capturado. O último marcador foi de término do primeiro ciclo; o encerramento não foi associado a uma etapa específica do worker. Avisos 429 do Discord continuaram presentes, mas já ocorrem no pacote estável sem provocar o mesmo desfecho.
+- Foi feito rollback imediato do pacote estável. Os SHA-256 remotos dos três arquivos coincidiram com o artefato estável; `/health` respondeu HTTP 200 e a aplicação permaneceu Online por pelo menos três minutos após a restauração.
+- Não repetir o mesmo pacote. A próxima intervenção depende do evento de encerramento no host da Discloud ou de uma hipótese isolável em réplica, com um único componente modificado por vez. Esta tentativa não validou o cronograma novo em produção.
+
 ### Próximos gates
 
 1. Obter evento/motivo de encerramento do host. Sem isso, manter `137` como causa externa ao processo Python **não identificada**, não como OOM confirmado.

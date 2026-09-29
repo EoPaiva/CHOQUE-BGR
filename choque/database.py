@@ -5705,6 +5705,87 @@ CREATE INDEX IF NOT EXISTS ix_activity_milestone_awards_delivery
 ON activity_milestone_awards(guild_id, status, updated_at, id);
 """
 
+MIGRATION_094 = """
+CREATE TABLE guild_member_visits (
+    guild_id INTEGER NOT NULL,
+    discord_id INTEGER NOT NULL,
+    visit_count INTEGER NOT NULL DEFAULT 0,
+    first_joined_at INTEGER,
+    last_joined_at INTEGER,
+    last_left_at INTEGER,
+    last_username TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(guild_id, discord_id)
+);
+CREATE TABLE shield_incidents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('ACCOUNT','RAID')),
+    severity TEXT NOT NULL CHECK(severity IN ('HIGH','CRITICAL')),
+    status TEXT NOT NULL CHECK(status IN ('OPEN','RESOLVED')),
+    score INTEGER NOT NULL,
+    signals_json TEXT NOT NULL,
+    fingerprint_json TEXT NOT NULL,
+    message_count INTEGER NOT NULL DEFAULT 0,
+    removed_count INTEGER NOT NULL DEFAULT 0,
+    channel_count INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    resolved_by INTEGER,
+    resolution TEXT,
+    containment_status TEXT NOT NULL DEFAULT 'PENDING'
+        CHECK(containment_status IN ('PENDING','APPLIED','PARTIAL','FAILED','RELEASED')),
+    card_channel_id INTEGER,
+    card_message_id INTEGER,
+    thread_id INTEGER
+);
+CREATE UNIQUE INDEX ux_shield_incidents_open_account
+    ON shield_incidents(guild_id, user_id, kind) WHERE status='OPEN';
+CREATE INDEX ix_shield_incidents_guild_recent
+    ON shield_incidents(guild_id, created_at DESC);
+CREATE TABLE shield_evidence (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_id INTEGER NOT NULL REFERENCES shield_incidents(id) ON DELETE RESTRICT,
+    user_id INTEGER,
+    message_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL,
+    observed_at INTEGER NOT NULL,
+    signature TEXT NOT NULL,
+    domains_json TEXT NOT NULL,
+    mention_count INTEGER NOT NULL DEFAULT 0,
+    attachment_count INTEGER NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL,
+    delete_status TEXT NOT NULL DEFAULT 'PENDING'
+        CHECK(delete_status IN ('PENDING','DELETED','FAILED','SKIPPED')),
+    UNIQUE(incident_id, message_id)
+);
+CREATE INDEX ix_shield_evidence_incident ON shield_evidence(incident_id);
+CREATE TABLE shield_quarantines (
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    incident_id INTEGER NOT NULL REFERENCES shield_incidents(id) ON DELETE RESTRICT,
+    created_at INTEGER NOT NULL,
+    released_at INTEGER,
+    released_by INTEGER,
+    observation_until INTEGER,
+    timeout_until INTEGER,
+    role_id INTEGER,
+    PRIMARY KEY(guild_id, user_id)
+);
+CREATE INDEX ix_shield_quarantines_active
+    ON shield_quarantines(guild_id, released_at);
+CREATE TABLE shield_raid_state (
+    guild_id INTEGER PRIMARY KEY,
+    active INTEGER NOT NULL DEFAULT 0 CHECK(active IN (0,1)),
+    activated_at INTEGER,
+    expires_at INTEGER,
+    activated_by INTEGER,
+    reason TEXT
+);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5796,6 +5877,7 @@ MIGRATIONS = (
     (88, MIGRATION_088),
     (89, MIGRATION_089),
     (90, MIGRATION_090),
+    (94, MIGRATION_094),
 )
 
 

@@ -25,7 +25,11 @@ def stage(source, destination, preflight):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         manifest["payload"][name] = digest(data)
-    for name in ("install_invasion_release_delta.py", "verify_invasion_release.py"):
+    for name in (
+        "install_invasion_release_delta.py",
+        "verify_invasion_release.py",
+        "activate_invasion_panel.py",
+    ):
         shutil.copyfile(source / "scripts" / name, release / name)
     (release / "manifest.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
     # CLI app commit needs application metadata, never runtime config/environment.

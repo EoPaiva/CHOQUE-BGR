@@ -9,8 +9,6 @@ from unittest.mock import AsyncMock
 import pytest
 from PIL import Image
 
-from choque.bot import ChoqueBot
-from choque.config import AppConfig, Branding
 from choque.errors import ConflictError, PermissionDenied, ValidationError
 from choque.invasion_operations import InvasionOperations, evidence_url
 from choque.invasion_renderer import InvasionRenderer
@@ -358,21 +356,36 @@ async def test_live_role_removed_and_explicit_deny_reject_resolution():
     assert InvasionPanel().is_persistent() and ResolveView(1, 2).is_persistent()
 
 
-@pytest.mark.asyncio
-async def test_whole_bot_bootstrap_loads_invasions_without_network_or_real_database(
-    tmp_path, monkeypatch
-):
-    monkeypatch.chdir(tmp_path)
-    config = AppConfig(
-        None, tmp_path / "smoke.db", tmp_path / "absent.db", GUILD_ID, "WARNING", Branding()
-    )
+def test_whole_bot_bootstrap_loads_invasions_without_network_or_real_database(tmp_path):
+    # discord.py reloads/unloads extension modules. A separate interpreter prevents
+    # invalidating the cog class references and monkeypatches collected by other tests.
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = """
+import asyncio, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from choque.bot import ChoqueBot
+from choque.config import AppConfig, Branding
+async def check():
+    config = AppConfig(None, Path('smoke.db'), Path('absent.db'), int(sys.argv[2]), 'WARNING', Branding())
     bot = ChoqueBot(config, check_mode=True)
     try:
         await bot.setup_hook()
-        assert "InvasionCommands" in bot.cogs
+        assert 'InvasionCommands' in bot.cogs
         assert bot.services.invasions is not None
-        assert (await bot.services.database.fetchone("SELECT MAX(version) FROM schema_migrations"))[
-            0
-        ] == 98
+        assert (await bot.services.database.fetchone('SELECT MAX(version) FROM schema_migrations'))[0] == 98
     finally:
         await bot.close()
+asyncio.run(check())
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(Path(__file__).resolve().parents[1]), str(GUILD_ID)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr

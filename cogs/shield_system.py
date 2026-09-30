@@ -28,11 +28,79 @@ from cogs.shield_panel import ShieldIncidentView, ShieldPanelView
 
 LOGGER = logging.getLogger(__name__)
 PANEL_TYPE = "CHOQUE_SECURITY"
-COLOR = 0x30353B
+SYSTEM_NAME = "ᴄᴇʀʙᴇʀᴜꜱ"
+COLOR_OPERATIONAL = 0x1F8B4C
+COLOR_ATTENTION = 0xD99A2B
+COLOR_ALERT = 0xB4232C
 MAX_CLEANUP_COPIES = 8
 MAX_HISTORY_CHANNELS = 3
 MAX_HISTORY_PER_CHANNEL = 15
 QUARANTINE_DAYS = 27
+
+
+def build_cerberus_panel_embed(
+    *,
+    account_operational: bool,
+    raid_enabled: bool,
+    raid_active: bool,
+    quarantine_count: int,
+    open_incident_count: int,
+    recent_incident_count: int,
+    recent_removed_count: int,
+) -> discord.Embed:
+    """Build the military security status board without changing control semantics."""
+    if raid_active:
+        color = COLOR_ALERT
+    elif open_incident_count or quarantine_count:
+        color = COLOR_ATTENTION
+    else:
+        color = COLOR_OPERATIONAL
+
+    account_status = (
+        "🟢 **OPERACIONAL**\nAnálise comportamental em prontidão."
+        if account_operational
+        else "⚪ **AGUARDANDO ATIVAÇÃO**\nMessage Content ou configuração pendente."
+    )
+    if raid_active:
+        raid_status = "🔴 **NÍVEL DE ALERTA**\nProtocolo de contenção em execução."
+    elif raid_enabled:
+        raid_status = "🟢 **VIGILÂNCIA ATIVA**\nMonitoramento de entradas em prontidão."
+    else:
+        raid_status = "⚪ **FORA DE SERVIÇO**\nMonitoramento antirraid desativado."
+
+    embed = discord.Embed(
+        title=f"🛡️ {SYSTEM_NAME}",
+        description=(
+            "**CENTRAL DE DEFESA E INTELIGÊNCIA**\n"
+            "`ESTADO-MAIOR • SEGURANÇA DIGITAL`\n\n"
+            "Vigilância contínua, contenção preventiva e resposta coordenada a ameaças."
+        ),
+        color=color,
+    )
+    embed.add_field(name="◈ DEFESA DE CONTAS", value=account_status, inline=True)
+    embed.add_field(name="◈ PROTOCOLO ANTIRRAID", value=raid_status, inline=True)
+    embed.add_field(
+        name="🔒 CUSTÓDIA DE SEGURANÇA",
+        value=f"**{quarantine_count:02d}** sob quarentena",
+        inline=True,
+    )
+    embed.add_field(
+        name="🚨 OCORRÊNCIAS ATIVAS",
+        value=f"**{open_incident_count:02d}** aguardando revisão",
+        inline=True,
+    )
+    embed.add_field(
+        name="📡 BOLETIM OPERACIONAL • 24H",
+        value=(
+            f"Ameaças registradas: **{recent_incident_count}**\n"
+            f"Conteúdos neutralizados: **{recent_removed_count}**"
+        ),
+        inline=False,
+    )
+    embed.set_footer(
+        text=f"{SYSTEM_NAME} • VIGILÂNCIA PERMANENTE • ACESSO RESTRITO"
+    )
+    return embed
 
 
 async def _report_modal_failure(interaction: discord.Interaction) -> None:
@@ -48,11 +116,11 @@ class ShieldSettingsView(discord.ui.View):
         super().__init__(timeout=180)
         self.controller = controller
 
-    @discord.ui.button(label="Alternar Account Shield", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Alternar Defesa de Contas", style=discord.ButtonStyle.primary)
     async def account_toggle(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self.controller.handle_action(interaction, "account_toggle")
 
-    @discord.ui.button(label="Alternar monitor de raid", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Alternar Protocolo Antirraid", style=discord.ButtonStyle.secondary)
     async def raid_monitor_toggle(
         self, interaction: discord.Interaction, _: discord.ui.Button
     ) -> None:
@@ -79,7 +147,7 @@ class ShieldSettingsView(discord.ui.View):
         await interaction.response.send_modal(ShieldPolicyModal(self.controller, config))
 
 
-class ShieldTuneModal(discord.ui.Modal, title="CHOQUE Security • Limiares"):
+class ShieldTuneModal(discord.ui.Modal, title=f"{SYSTEM_NAME} • Parâmetros de Defesa"):
     def __init__(self, controller: ShieldSystem, config: dict[str, object]) -> None:
         super().__init__(timeout=180)
         self.controller = controller
@@ -114,7 +182,7 @@ class ShieldTuneModal(discord.ui.Modal, title="CHOQUE Security • Limiares"):
             await _report_modal_failure(interaction)
 
 
-class ShieldPolicyModal(discord.ui.Modal, title="CHOQUE Security • Política"):
+class ShieldPolicyModal(discord.ui.Modal, title=f"{SYSTEM_NAME} • Protocolo Operacional"):
     def __init__(self, controller: ShieldSystem, config: dict[str, object]) -> None:
         super().__init__(timeout=180)
         self.controller = controller
@@ -343,8 +411,8 @@ class ShieldSystem(commands.Cog):
             channel = await guild.create_text_channel(
                 "central-de-seguranca",
                 overwrites=overwrites,
-                topic="CHOQUE Security • incidentes e quarentenas; acesso administrativo",
-                reason="Central privada do CHOQUE Security",
+                topic=f"{SYSTEM_NAME} • inteligência, incidentes e custódia; acesso restrito",
+                reason=f"Central privada do {SYSTEM_NAME}",
             )
         except discord.DiscordException:
             LOGGER.exception("Falha ao provisionar Central de Segurança na guild %s", guild.id)
@@ -371,32 +439,15 @@ class ShieldSystem(commands.Cog):
         )
         message_ready = bool(self.bot.intents.message_content)
         account_on = bool(config["shield_account_enabled"]) and message_ready
-        embed = discord.Embed(
-            title="CHOQUE SECURITY", description="CENTRAL DE SEGURANÇA", color=COLOR
+        return build_cerberus_panel_embed(
+            account_operational=account_on,
+            raid_enabled=bool(config["shield_raid_enabled"]),
+            raid_active=bool(raid and raid["active"]),
+            quarantine_count=len(active),
+            open_incident_count=len(incidents),
+            recent_incident_count=int(recent["incident_count"]),
+            recent_removed_count=int(recent["removed"]),
         )
-        embed.add_field(
-            name="ACCOUNT SHIELD",
-            value="🟢 Ativo" if account_on else "⚪ Aguardando Message Content/configuração",
-            inline=True,
-        )
-        embed.add_field(
-            name="RAID SHIELD",
-            value="🟠 Modo ativo"
-            if raid and raid["active"]
-            else "🟢 Monitoramento"
-            if config["shield_raid_enabled"]
-            else "⚪ Desativado",
-            inline=True,
-        )
-        embed.add_field(name="Quarentenas", value=str(len(active)), inline=True)
-        embed.add_field(name="Incidentes abertos", value=str(len(incidents)), inline=True)
-        embed.add_field(
-            name="Últimas 24 horas",
-            value=f"{recent['incident_count']} incidente(s) • {recent['removed']} mensagem(ns) removida(s)",
-            inline=False,
-        )
-        embed.set_footer(text="CHOQUE • Proteção e revisão administrativa")
-        return embed
 
     async def _refresh_panel(self, guild: discord.Guild, *, force: bool = False) -> None:
         async with self._panel_lock:
@@ -705,7 +756,7 @@ class ShieldSystem(commands.Cog):
             except Exception:
                 LOGGER.exception("Falha ao registrar evidência do incidente %s", incident_id)
         try:
-            await message.delete(reason=f"CHOQUE Security • {reason}")
+            await message.delete(reason=f"{SYSTEM_NAME} • {reason}")
         except discord.NotFound:
             status = "SKIPPED"
         except discord.DiscordException:
@@ -759,7 +810,7 @@ class ShieldSystem(commands.Cog):
             return False
         until = datetime.now(UTC) + timedelta(days=QUARANTINE_DAYS)
         try:
-            await member.timeout(until, reason=f"CHOQUE Security • incidente {incident_id}")
+            await member.timeout(until, reason=f"{SYSTEM_NAME} • incidente {incident_id}")
         except discord.DiscordException:
             LOGGER.exception("Falha ao aplicar timeout de segurança no incidente %s", incident_id)
             return False
@@ -771,14 +822,14 @@ class ShieldSystem(commands.Cog):
 
     async def _notify_user(self, user: discord.abc.User) -> None:
         embed = discord.Embed(
-            title="CHOQUE • ALERTA DE SEGURANÇA",
+            title=f"🛡️ {SYSTEM_NAME} • ALERTA DE SEGURANÇA",
             description=(
                 "Detectamos atividade incomum em sua conta. Sua participação no servidor foi "
                 "colocada em proteção até revisão administrativa. Se não foi você, altere a senha "
                 "do Discord, encerre sessões desconhecidas, ative autenticação em dois fatores "
                 "e contate a administração após recuperar o acesso."
             ),
-            color=COLOR,
+            color=COLOR_ATTENTION,
         )
         try:
             await user.send(embed=embed)
@@ -789,13 +840,13 @@ class ShieldSystem(commands.Cog):
         signals = ", ".join(json.loads(row["signals_json"])) or "Sinais comportamentais"
         is_raid = row["kind"] == "RAID"
         embed = discord.Embed(
-            title=f"{'RAID' if is_raid else 'ACCOUNT'} SHIELD • INCIDENTE {row['id']:04d}",
+            title=f"{SYSTEM_NAME} • INCIDENTE {row['id']:04d}",
             description=(
                 "Possível ataque coordenado — revisão humana necessária."
                 if is_raid
                 else "Possível conta comprometida — revisão humana necessária."
             ),
-            color=COLOR,
+            color=COLOR_ALERT if is_raid else COLOR_ATTENTION,
         )
         embed.add_field(
             name="Usuário(s)",
@@ -806,7 +857,7 @@ class ShieldSystem(commands.Cog):
         embed.add_field(name="Contenção", value=str(row["containment_status"]))
         embed.add_field(name="Mensagens removidas", value=str(row["removed_count"]))
         embed.add_field(name="Sinais", value=signals[:1000], inline=False)
-        embed.set_footer(text="CHOQUE Security • links não são publicados no card")
+        embed.set_footer(text=f"{SYSTEM_NAME} • EVIDÊNCIA RESTRITA • LINKS SUPRIMIDOS")
         return embed
 
     async def _post_incident(
@@ -918,9 +969,9 @@ class ShieldSystem(commands.Cog):
         if channel:
             await channel.send(
                 embed=discord.Embed(
-                    title="RAID SHIELD • MODO ATIVO",
+                    title=f"{SYSTEM_NAME} • PROTOCOLO ANTIRRAID ATIVO",
                     description=f"Motivo: {reason}. Expiração automática em {minutes} minutos.",
-                    color=COLOR,
+                    color=COLOR_ALERT,
                 )
             )
         await self._refresh_panel(guild, force=True)
@@ -954,7 +1005,7 @@ class ShieldSystem(commands.Cog):
         quarantine = await self._quarantine(interaction.guild.id, interaction.user.id)
         if quarantine and quarantine["released_at"] is None:
             await interaction.response.send_message(
-                "Sua conta está em proteção e não pode operar a Central de Segurança.",
+                f"Sua conta está em proteção e não pode operar a Central {SYSTEM_NAME}.",
                 ephemeral=True,
             )
             return
@@ -985,10 +1036,10 @@ class ShieldSystem(commands.Cog):
                     )
                     await self.store.set_containment_status(int(incident["id"]), "RELEASED")
                     await self._finish_incident(guild, int(incident["id"]))
-                result = "Raid Mode desativado."
+                result = "Protocolo Antirraid desativado."
             else:
                 await self._activate_raid(guild, reason="manual", actor_id=interaction.user.id)
-                result = "Raid Mode ativado."
+                result = "Protocolo Antirraid ativado."
             await self._refresh_panel(guild, force=True)
         elif action == "quarantines":
             rows = await self.store.list_active_quarantines(guild.id)
@@ -1013,11 +1064,11 @@ class ShieldSystem(commands.Cog):
         elif action == "settings":
             config = await self._config(guild.id)
             result = (
-                f"Account Shield: {'ativo' if config['shield_account_enabled'] else 'desativado'}; "
+                f"Defesa de Contas: {'ativa' if config['shield_account_enabled'] else 'desativada'}; "
                 f"Message Content: {'ativo' if self.bot.intents.message_content else 'indisponível'}\n"
                 f"Janela: {config['shield_account_window_seconds']}s; "
                 f"limiar de risco: {config['shield_account_risk_threshold']}; "
-                f"Raid Mode: {config['shield_raid_mode_minutes']}min."
+                f"Protocolo Antirraid: {config['shield_raid_mode_minutes']}min."
             )
             view = ShieldSettingsView(self)
         elif action == "account_toggle":
@@ -1037,7 +1088,7 @@ class ShieldSystem(commands.Cog):
                     after={"enabled": enabled},
                 )
                 await self._refresh_panel(guild, force=True)
-                result = "Account Shield ativado." if enabled else "Account Shield desativado."
+                result = "Defesa de Contas ativada." if enabled else "Defesa de Contas desativada."
         elif action == "raid_monitor_toggle":
             config = await self._config(guild.id)
             enabled = not bool(config["shield_raid_enabled"])
@@ -1052,7 +1103,11 @@ class ShieldSystem(commands.Cog):
                 after={"enabled": enabled},
             )
             await self._refresh_panel(guild, force=True)
-            result = "Monitor de raid ativado." if enabled else "Monitor de raid desativado."
+            result = (
+                "Vigilância antirraid ativada."
+                if enabled
+                else "Vigilância antirraid desativada."
+            )
         elif incident_id is not None:
             incident = await self.store.get_incident(incident_id)
             if incident is None or int(incident["guild_id"]) != guild.id:
@@ -1218,7 +1273,7 @@ class ShieldSystem(commands.Cog):
         member = guild.get_member(user_id)
         if member is not None:
             try:
-                await member.timeout(None, reason=f"CHOQUE Security • liberação #{incident['id']}")
+                await member.timeout(None, reason=f"{SYSTEM_NAME} • liberação #{incident['id']}")
             except discord.DiscordException:
                 LOGGER.exception("Não foi possível remover timeout do incidente %s", incident["id"])
                 return "Liberação não concluída: falha ao remover a restrição no Discord."
@@ -1269,7 +1324,7 @@ class ShieldSystem(commands.Cog):
             return "Hierarquia impede o banimento."
         try:
             await member.ban(
-                reason=f"CHOQUE Security • decisão manual #{incident['id']}",
+                reason=f"{SYSTEM_NAME} • decisão manual #{incident['id']}",
                 delete_message_seconds=0,
             )
         except discord.DiscordException:

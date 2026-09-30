@@ -31,7 +31,7 @@ class ShieldPanelView(discord.ui.View):
         self.controller = controller
 
     @discord.ui.button(
-        label="Alternar Raid Shield",
+        label="⚠️ Protocolo Antirraid",
         style=discord.ButtonStyle.danger,
         custom_id="shield:v1:panel:raid_toggle",
     )
@@ -39,7 +39,7 @@ class ShieldPanelView(discord.ui.View):
         await self.controller.handle_action(interaction, "raid_toggle")
 
     @discord.ui.button(
-        label="Quarentenas",
+        label="🔒 Quarentenas",
         style=discord.ButtonStyle.primary,
         custom_id="shield:v1:panel:quarantines",
     )
@@ -47,7 +47,7 @@ class ShieldPanelView(discord.ui.View):
         await self.controller.handle_action(interaction, "quarantines")
 
     @discord.ui.button(
-        label="Histórico",
+        label="📑 Histórico",
         style=discord.ButtonStyle.secondary,
         custom_id="shield:v1:panel:history",
     )
@@ -55,7 +55,7 @@ class ShieldPanelView(discord.ui.View):
         await self.controller.handle_action(interaction, "history")
 
     @discord.ui.button(
-        label="Configurações",
+        label="⚙️ Configurações",
         style=discord.ButtonStyle.secondary,
         custom_id="shield:v1:panel:settings",
     )

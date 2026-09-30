@@ -15,6 +15,51 @@ from choque.bot import ChoqueBot  # noqa: E402
 from choque.config import AppConfig  # noqa: E402
 
 
+async def canonical_overwrites(bot, guild, member, settings):
+    role_ids = {
+        int(r[0])
+        for r in await bot.services.database.fetchall(
+            "SELECT discord_role_id FROM ranks WHERE guild_id=? AND active=1 AND discord_role_id IS NOT NULL",
+            (guild.id,),
+        )
+    }
+    member_role = await settings.get(guild.id, "member_role_id")
+    if member_role:
+        role_ids.add(int(member_role))
+    role_ids.update(await settings.get(guild.id, "invasion_setup_role_ids", []))
+    role_ids.update(await settings.get(guild.id, "invasion_responsible_role_ids", []))
+    overwrites = {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+        member: discord.PermissionOverwrite(
+            view_channel=True,
+            send_messages=True,
+            read_message_history=True,
+            attach_files=True,
+            embed_links=True,
+        ),
+    }
+    for role in guild.roles:
+        if role.id in role_ids and not role.is_default():
+            grants = await bot.services.permissions.permissions_for(guild.id, [role.id])
+            can_upload = "invasion.settings" in grants
+            overwrites[role] = discord.PermissionOverwrite(
+                view_channel=True,
+                send_messages=can_upload,
+                attach_files=can_upload,
+                read_message_history=True,
+            )
+    if len(overwrites) == 2:
+        raise RuntimeError("No approved operational roles found")
+    return overwrites
+
+
+def acl_fingerprint(overwrites):
+    return {
+        target.id: tuple(p.value for p in overwrite.pair())
+        for target, overwrite in overwrites.items()
+    }
+
+
 async def activate():
     logging.disable(logging.CRITICAL)
     config = AppConfig.load()
@@ -28,6 +73,7 @@ async def activate():
         member = await guild.fetch_member(bot.user.id)
         channels = await guild.fetch_channels()
         settings = bot.services.settings
+        overwrites = await canonical_overwrites(bot, guild, member, settings)
         configured = await settings.get(guild.id, "invasion_panel_channel_id")
         if configured:
             channel = next((c for c in channels if c.id == configured), None)
@@ -38,54 +84,23 @@ async def activate():
             if len(matches) > 1:
                 raise RuntimeError("Ambiguous existing invasion channel")
             channel = matches[0] if matches else None
-            if channel is not None:
-                if (
-                    not isinstance(channel, discord.TextChannel)
-                    or channel.overwrites_for(guild.default_role).view_channel is not False
-                ):
-                    raise RuntimeError("Existing channel is not explicitly restricted")
-            else:
+            if channel is not None and not isinstance(channel, discord.TextChannel):
+                raise RuntimeError("Existing invasion channel is not text")
+            if channel is None:
                 if not member.guild_permissions.manage_channels:
                     raise RuntimeError("Bot cannot create the restricted invasion channel")
-                role_ids = {
-                    int(r[0])
-                    for r in await bot.services.database.fetchall(
-                        "SELECT discord_role_id FROM ranks WHERE guild_id=? AND active=1 AND discord_role_id IS NOT NULL",
-                        (guild.id,),
-                    )
-                }
-                member_role = await settings.get(guild.id, "member_role_id")
-                if member_role:
-                    role_ids.add(int(member_role))
-                role_ids.update(await settings.get(guild.id, "invasion_setup_role_ids", []))
-                role_ids.update(await settings.get(guild.id, "invasion_responsible_role_ids", []))
-                overwrites = {
-                    guild.default_role: discord.PermissionOverwrite(view_channel=False),
-                    member: discord.PermissionOverwrite(
-                        view_channel=True,
-                        send_messages=True,
-                        read_message_history=True,
-                        attach_files=True,
-                        embed_links=True,
-                    ),
-                }
-                for role in guild.roles:
-                    if role.id in role_ids and not role.is_default():
-                        grants = await bot.services.permissions.permissions_for(guild.id, [role.id])
-                        can_upload = "invasion.settings" in grants
-                        overwrites[role] = discord.PermissionOverwrite(
-                            view_channel=True,
-                            send_messages=can_upload,
-                            attach_files=can_upload,
-                            read_message_history=True,
-                        )
-                if len(overwrites) == 2:
-                    raise RuntimeError("No approved operational roles found")
                 channel = await guild.create_text_channel(
                     "🎯・central-invasões",
                     overwrites=overwrites,
                     reason="Publicação autorizada do módulo Invasões; respostas administrativas privadas",
                 )
+        # Re-fetch and reject stale/unapproved grants on every run, including configured channels.
+        channel = await guild.fetch_channel(channel.id)
+        if not isinstance(channel, discord.TextChannel) or acl_fingerprint(
+            channel.overwrites
+        ) != acl_fingerprint(overwrites):
+            raise RuntimeError("Invasion channel ACL differs from approved operational roles")
+        if not configured:
             await settings.set(guild.id, "invasion_panel_channel_id", channel.id, bot.user.id)
         await bot.services.modules.set_enabled(guild.id, "INVASIONS", True, bot.user.id)
         await bot.services.invasions.ensure_default_templates(guild.id)

@@ -52,6 +52,7 @@ async def test_restricted_panel_is_idempotent_and_does_not_start_gateway(monkeyp
         fetch_member=AsyncMock(return_value=bot_member),
         fetch_channels=AsyncMock(side_effect=[[], [channel]]),
         create_text_channel=AsyncMock(return_value=channel),
+        fetch_channel=AsyncMock(return_value=channel),
     )
     services = SimpleNamespace(
         settings=SimpleNamespace(get=get, set=set_value),
@@ -82,6 +83,12 @@ async def test_restricted_panel_is_idempotent_and_does_not_start_gateway(monkeyp
     )
     monkeypatch.setattr(activation.discord, "TextChannel", Channel)
     monkeypatch.setattr(activation.logging, "disable", lambda _: None)
+
+    async def create_channel(*args, **kwargs):
+        channel.overwrites = kwargs["overwrites"]
+        return channel
+
+    guild.create_text_channel.side_effect = create_channel
     await activation.activate()
     await activation.activate()
     assert guild.create_text_channel.await_count == 1
@@ -92,6 +99,23 @@ async def test_restricted_panel_is_idempotent_and_does_not_start_gateway(monkeyp
     assert overwrites[bot_member].send_messages is True
     assert values["invasion_panel_channel_id"] == channel.id
     assert bot.close.await_count == 2
+    guild.fetch_channels.side_effect = None
+    guild.fetch_channels.return_value = [channel]
+    for kind in ("public", "rogue_role", "stale_upload"):
+        safe = dict(channel.overwrites)
+        if kind == "public":
+            channel.overwrites[default] = activation.discord.PermissionOverwrite(view_channel=True)
+        elif kind == "rogue_role":
+            channel.overwrites[Role(77)] = activation.discord.PermissionOverwrite(view_channel=True)
+        else:
+            channel.overwrites[ordinary] = activation.discord.PermissionOverwrite(
+                view_channel=True, send_messages=True
+            )
+        before = controller.publish_or_refresh.await_count
+        with pytest.raises(RuntimeError, match="ACL differs"):
+            await activation.activate()
+        assert controller.publish_or_refresh.await_count == before
+        channel.overwrites = safe
 
 
 @pytest.mark.asyncio

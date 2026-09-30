@@ -4,9 +4,26 @@
 
 Núcleo 95/96 e integração operacional 97/98 preparados em Desenvolvimento; usuário autorizou
 GitHub/produção e branch temporária somente para Invasões + CERBERUS, sem os 40 commits anteriores.
-54 testes focados/relacionados e 5 de instaladores passaram. Publicação ainda não confirmada neste
-checkpoint: seguir `docs/INVASION_MODULE_EXECPLAN.md` e `docs/INVASIONS_OPERATIONS.md` para ensaio
-consistente, PR e delta que preserve as fontes reais. Não usar pacote completo de Desenvolvimento.
+PR #45 aberto: `codex/invasion-release-20260930`, head `72e4ed7`, main continua `60d3511`.
+Revisões independentes aprovaram domínio/instalador e ativador com ACL exata/revalidação.
+Ensaio em cópia consistente verificou migrations95–98, integrity=ok/fk=0 e bootstrap sem Gateway.
+CI final: 1.170 testes backend, Ruff, pip audit, compile/bootstrap e CodeQL passaram. O gate
+falhou no npm audit do site (brace-expansion high, undici high, Next critical), fora deste corte;
+nenhum arquivo Web foi modificado. Não ignorar, desabilitar ou rebaixar a auditoria.
+
+Próxima ação: obter autorização para corrigir **apenas as dependências Web vulneráveis** em corte
+isolado; não incluir o backlog de 40 commits. Depois verificar Web audit/type/lint/test/build e
+retomar PR #45/delta. Execução CI bloqueadora: GitHub Actions `36791787407`.
+
+Produção permanece na versão anterior: banco94, Online, API HTTP200, heartbeat recente. Só os
+helpers foram enviados para `_invasion_release`; cada commit Discloud reiniciou o app anterior
+normalmente. **Não houve apply, migration no banco ativo, merge main ou criação de canal.**
+Último startup observado `2026-09-30T23:26:06.812964155Z`; verificação final 23:46Z.
+Backup consistente: `data/security_backups/choque_bgr-20260930T230536Z.db`, SHA256
+`613550ca66732a67b91824c01aad2c05b5c75346015ead2fe18eba0b89a07b27`.
+O proof/manifest/planned preservado em `_invasion_release` confere os 15 arquivos aprovados;
+apply revalida todas as preimagens e mantém backup/compensação. Não usar pacote completo.
+Dados do operador ainda necessários: fotos/posições aprovadas e capacidade de Coringas/CDD.
 
 ## Produção — entrada/saída e CHOQUE Security — 30/09/2026
 

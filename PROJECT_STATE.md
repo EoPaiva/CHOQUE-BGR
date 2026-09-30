@@ -1,5 +1,11 @@
 # PROJECT_STATE.md
 
+> Invasões/CERBERUS em 30/09/2026: código comitado/enviado, PR #45 isolado (head `72e4ed7`),
+> 1.170 testes backend e CodeQL aprovados; ensaio banco98 íntegro. Promoção bloqueada pelo
+> npm audit do site (2 high, 1 critical), sem alterações Web neste corte. Runtime continua banco94,
+> Online/HTTP200; delta ainda não aplicado. Próxima ação requer autorização para dependências Web;
+> ver `SESSION_HANDOFF.md`. Não contornar gate nem promover os 40 commits antigos.
+
 > Checkpoint operacional de 30/09/2026: entrada/saída e CHOQUE Security em produção, PR #44 / main `60d3511`, banco94 íntegro, API/bot operacionais. Detalhes atuais em `docs/CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md`. Runtime contém drift anterior não versionado; não substituir por pacote completo. Os cortes históricos de Desenvolvimento não foram promovidos junto.
 
 > Memória estrutural permanente do CHOQUE BGR.

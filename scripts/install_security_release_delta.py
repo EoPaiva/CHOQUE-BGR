@@ -17,9 +17,9 @@ EXPECTED = {
     "choque/database.py": "dec20cc3a0c824b57cb179cf6cabbd48c02168a3655202a3ed48890f96e7211a",
 }
 SOURCE = {
-    "choque/bot.py": "9d7448a1bb216fb2dbc147c336056bb798b0ffb1e1fae24482bda78e1db2961b",
-    "choque/settings.py": "27ad369b3e96c408e949c770dd46c88efb73ca6e3c6c81fa6d10ae3ec2f27f13",
-    "choque/database.py": "35b6183fdea45fb5143760d112ea77930b8953715dbf252c486836bb12a9e04a",
+    "choque/bot.py": "8ef634e905ada93548d67056a4812b195bd502deac4da873ff0b68892af1c3ac",
+    "choque/settings.py": "29f118b9c79fc52aef8706d6dc775c559aecb85cdea767c773169d51e1517742",
+    "choque/database.py": "275d89df58e3b1e00df6c5bce7989d16666da503c7da49dd9b1d255163e57271",
 }
 PAYLOAD = {
     "choque/member_access.py": "d9821acf67c8ef1628a52f3d4ce05711926bfe17aab2c7a5167fe34b37224178",

@@ -1981,6 +1981,7 @@ class PanelsConfigurationView(AdminView):
             "RANKING": "Publicar painel de ranking",
             "RECRUITMENT": "Publicar painel de recrutamento",
             "TICKET": "Publicar painel de atendimento",
+            "INVASIONS": "Publicar Central de Invasões",
         }
         view = ChannelBrowserView(
             action="PANEL",
@@ -2055,6 +2056,10 @@ class PanelsConfigurationView(AdminView):
     async def ticket(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self.choose_channel(interaction, "TICKET")
 
+    @discord.ui.button(label="Invasões", emoji="🎯", style=discord.ButtonStyle.primary)
+    async def invasions(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.choose_channel(interaction, "INVASIONS")
+
 
 async def publish_panel_to_channel(
     interaction: discord.Interaction, panel_type: str, channel: discord.TextChannel
@@ -2123,6 +2128,12 @@ async def publish_panel_to_channel(
             raise ValidationError("O módulo de atividade não está carregado.")
         message = await cog.publish_or_refresh(actor.guild, channel)
         setting_key = "activity_panel_channel_id"
+    elif panel_type == "INVASIONS":
+        cog = bot.get_cog("InvasionCommands")
+        if not cog:
+            raise ValidationError("Módulo de invasões não carregado.")
+        message = await cog.publish_or_refresh(actor.guild, channel)
+        setting_key = "invasion_panel_channel_id"
     elif panel_type in {"RECRUITMENT", "TICKET"}:
         cog = bot.get_cog("TicketCommands")
         if not cog:

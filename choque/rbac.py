@@ -13,6 +13,7 @@ from .time_utils import utc_now_ms
 GLOBAL_ADMIN_BYPASS_DISCORD_IDS = frozenset({395061579101503491})
 
 _MEMBER_PERMISSIONS = {
+    "invasion.participate",
     "shift.start",
     "shift.stop.self",
     "shift.view.self",
@@ -69,6 +70,9 @@ _INSTRUCTOR_PERMISSIONS = {
     "recruit.evaluate",
 }
 _COMMAND_PERMISSIONS = {
+    "invasion.manage",
+    "invasion.setup",
+    "invasion.review",
     "shift.adjust",
     "shift.review",
     "member.edit",
@@ -144,6 +148,8 @@ _COMMAND_PERMISSIONS = {
     "financial.panel.manage",
 }
 _HIGH_COMMAND_PERMISSIONS = {
+    "invasion.settings",
+    "invasion.override",
     "settings.manage",
     "security.manage",
     "identity.configure",

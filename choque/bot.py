@@ -22,6 +22,8 @@ from .duty_patrols import DutyPatrolService
 from .effective_management import EffectiveManagementService
 from .errors import ChoqueError
 from .financial_aid import FinancialAidService
+from .invasion_operations import InvasionOperations
+from .invasion_scheduler import InvasionNotificationService
 from .members import MemberService
 from .module_flags import ModuleFlagService
 from .operations import OperationsService
@@ -73,6 +75,7 @@ COGS = (
     "cogs.security_system",
     "cogs.member_access_system",
     "cogs.shield_system",
+    "cogs.invasion_commands",
 )
 
 
@@ -145,6 +148,8 @@ class ChoqueBot(commands.Bot):
         financial_aid = FinancialAidService(database, settings, audit)
         special_units = SpecialUnitService(database, settings, audit)
         security = SecurityService(database, settings, audit, permissions)
+        invasions = InvasionOperations(database, audit)
+        invasion_notifications = InvasionNotificationService(database, audit, invasions)
         recruitment.analysis_service = recruitment_analysis
         self.services = Services(
             database=database,
@@ -175,6 +180,8 @@ class ChoqueBot(commands.Bot):
             status=status,
             special_units=special_units,
             security=security,
+            invasions=invasions,
+            invasion_notifications=invasion_notifications,
         )
         if self.guild_id:
             await permissions.ensure_defaults(self.guild_id)

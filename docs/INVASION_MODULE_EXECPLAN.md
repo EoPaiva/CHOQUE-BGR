@@ -273,5 +273,24 @@ auditadas e compare-and-set; views antigas recebem conflito natural e não repet
 - [x] Validação atual: 16 testes do módulo, 43 testes focados de migration/banco, Ruff,
   `compileall` e `git diff --check`. Suíte ampla: 1.239 aprovados e uma divergência isolada de
   fingerprint do release CERBERUS; hashes legítimos atualizados e os 2 testes específicos passaram.
-- [ ] Integrar o serviço ao runtime somente quando o
-  contrato inicial estiver fechado.
+- [x] Runtime integrado: serviços, permissões, módulo INVASIONS, cog, publicação pelo painel de
+  configuração e confirmações de setagem reidratadas após restart.
+- [x] Migrations 097/098 aditivas: preferências, presença, mídia/resultados, checklist, snapshot
+  imutável, solicitações distintas de setagem da organização e notificações duráveis.
+- [x] Check-in, substituição de reserva/sucessão humana atômica, saída do servidor, validação de
+  resultados, revisão, encerramento, relatório e estatísticas individuais implementados.
+- [x] Renderer local/caching e importação de fotos reais; projeção filtrada antes de renderizar.
+- [x] 54 testes focados/relacionados passaram (núcleo, runtime, config, banco); 5 testes dos
+  instaladores passaram (preservação de drift, adulteração, compensação e idempotência).
+- [ ] Ensaio sobre cópia consistente de produção, release isolado, PR e deploy.
+
+## Autorização atual e fronteira do release — 30/09/2026
+
+O proprietário pediu concluir pendências e enviar GitHub/produção; autorizou expressamente uma
+branch temporária **somente invasões e CERBERUS**, excluindo os 40 commits históricos fora da main.
+As restrições de publicação antigas acima são checkpoints históricos, não bloqueiam este release.
+Não há autorização para promover o backlog anterior ou sobrescrever drift de produção.
+
+Auxiliares atingiram limite externo antes de concluir a implementação operacional. O integrador
+implementou/validou o corte; a revisão independente deste novo corte ficou indisponível. Não atribuir
+aprovação fictícia aos auxiliares. Referência de uso/limites reais: `INVASIONS_OPERATIONS.md`.

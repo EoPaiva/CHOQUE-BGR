@@ -17,6 +17,42 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+INTEGRATIONS = frozenset(
+    {
+        "choque/bot.py",
+        "choque/database.py",
+        "choque/settings.py",
+        "choque/services.py",
+        "choque/rbac.py",
+        "cogs/config_ui.py",
+    }
+)
+NEW_FILES = frozenset(
+    {
+        "choque/invasions.py",
+        "choque/invasion_operations.py",
+        "choque/invasion_operations_schema.py",
+        "choque/invasion_scheduler.py",
+        "choque/invasion_notifications_schema.py",
+        "choque/invasion_renderer.py",
+        "cogs/invasion_commands.py",
+    }
+)
+CERBERUS = frozenset({"cogs/shield_panel.py", "cogs/shield_system.py"})
+
+
+def validate_manifest(root, manifest):
+    if (
+        set(manifest.get("preimages", {})) != INTEGRATIONS
+        or set(manifest.get("payload", {})) != INTEGRATIONS | NEW_FILES | CERBERUS
+        or set(manifest.get("updates", {})) != CERBERUS
+    ):
+        raise RuntimeError("Manifest scope is not the approved Invasions/CERBERUS release")
+    for base in (root, root / "_invasion_release/source"):
+        for path in manifest["payload"]:
+            if not (base / path).resolve().is_relative_to(base.resolve()):
+                raise RuntimeError("Release path escapes approved root")
+
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -188,6 +224,7 @@ def atomic(path, data):
 
 
 def prepare(root, manifest):
+    validate_manifest(root, manifest)
     source = root / "_invasion_release" / "source"
     blobs = {p: (source / p).read_bytes() for p in manifest["payload"]}
     for path, expected in manifest["payload"].items():
@@ -221,6 +258,7 @@ def main():
     root = args.root.resolve()
     release = root / "_invasion_release"
     manifest = json.loads((release / "manifest.json").read_text("utf-8"))
+    validate_manifest(root, manifest)
     for path, expected in manifest["payload"].items():
         if digest((release / "source" / path).read_bytes()) != expected:
             raise RuntimeError("Payload changed: " + path)
@@ -269,12 +307,17 @@ def main():
         or proof.get("integrity") != "ok"
         or proof.get("fk") != 0
         or not proof.get("bootstrap")
+        or not manifest.get("backup_sha256")
+        or proof.get("backup_sha256") != manifest.get("backup_sha256")
     ):
         raise RuntimeError("Migration/boot rehearsal proof is missing")
     backup = (
         root / "data" / ("invasion-code-backup-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ"))
     )
     backup.mkdir(parents=True, exist_ok=False)
+    for path in replacements:
+        if not (backup / path).resolve().is_relative_to(backup.resolve()):
+            raise RuntimeError("Backup path escapes approved root")
     previous = {p: (root / p).read_bytes() if (root / p).exists() else None for p in replacements}
     for path, data in previous.items():
         if data is not None:

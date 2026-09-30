@@ -69,8 +69,12 @@ class InvasionNotificationService:
             )
             if inserted.rowcount:
                 await self.invasions._event(
-                    conn, guild_id, app["invasion_id"], discord_id,
-                    "invasion_setup_pending", after={"application_id": application_id},
+                    conn,
+                    guild_id,
+                    app["invasion_id"],
+                    discord_id,
+                    "invasion_setup_pending",
+                    after={"application_id": application_id},
                 )
             return app
 
@@ -206,9 +210,16 @@ class InvasionNotificationService:
                 )
                 if not guild.chunked:
                     await asyncio.wait_for(guild.chunk(cache=True), timeout=45)
-                recipients = {
-                    m.id for m in guild.members if not m.bot and any(r.id in roles for r in m.roles)
-                }
+                permission = (
+                    "invasion.setup"
+                    if job["dedupe_key"].startswith("setup:")
+                    else "invasion.manage"
+                )
+                recipients = set()
+                for member in guild.members:
+                    if not member.bot and any(r.id in roles for r in member.roles):
+                        if await self._recipient_allowed(bot, guild_id, member, permission):
+                            recipients.add(member.id)
                 async with self.database.transaction() as conn:
                     for recipient in recipients:
                         await self.enqueue(
@@ -247,6 +258,14 @@ class InvasionNotificationService:
                     if not any(r.id in roles for r in member.roles):
                         await self._finish(job, token, "CANCELLED", "role_removed")
                         continue
+                    permission = (
+                        "invasion.setup"
+                        if job["dedupe_key"].startswith("setup:")
+                        else "invasion.manage"
+                    )
+                    if not await self._recipient_allowed(bot, guild_id, member, permission):
+                        await self._finish(job, token, "CANCELLED", "permission_denied")
+                        continue
                 view = (
                     view_factory(guild_id, job["application_id"])
                     if view_factory and job["dedupe_key"].startswith("setup:")
@@ -263,6 +282,14 @@ class InvasionNotificationService:
                 await self._finish(job, token, "MANUAL", "delivery_uncertain")
             else:
                 await self._finish(job, token, "SENT", None)
+
+    async def _recipient_allowed(self, bot, guild_id, member, permission):
+        permissions = bot.services.permissions
+        access = await permissions.resolve_member_access(guild_id, member.id)
+        live = await permissions.permissions_for(guild_id, [r.id for r in member.roles])
+        denied = set(access.denied_permissions) if access else set()
+        denied.update(getattr(live, "denied", ()))
+        return permission not in denied and "*" not in denied
 
     async def _finish(self, job, token, status, error):
         async with self.database.transaction() as conn:

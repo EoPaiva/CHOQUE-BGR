@@ -240,8 +240,30 @@ async def test_notification_role_dedup_delivery_failure_and_uncertain_restart(tm
         guild = SimpleNamespace(
             chunked=True, members=[responsible], fetch_member=AsyncMock(return_value=responsible)
         )
-        bot = SimpleNamespace(get_guild=lambda _: guild)
+        access = SimpleNamespace(denied_permissions=())
+        permissions = SimpleNamespace(
+            resolve_member_access=AsyncMock(return_value=access),
+            permissions_for=AsyncMock(return_value=set()),
+        )
+        bot = SimpleNamespace(
+            get_guild=lambda _: guild, services=SimpleNamespace(permissions=permissions)
+        )
         await notices.dispatch(bot, GUILD_ID)
+        # A DENY introduced after fanout must be revalidated before the DM.
+        access.denied_permissions = ("invasion.setup",)
+        await notices.dispatch(bot, GUILD_ID)
+        assert responsible.send.await_count == 0
+        assert (
+            await db.fetchone(
+                "SELECT last_error FROM invasion_notification_jobs WHERE recipient_id=?",
+                (ACTOR_ID,),
+            )
+        )[0] == "permission_denied"
+        access.denied_permissions = ()
+        await db.execute(
+            "UPDATE invasion_notification_jobs SET status='PENDING' WHERE recipient_id=?",
+            (ACTOR_ID,),
+        )
         await asyncio.gather(notices.dispatch(bot, GUILD_ID), notices.dispatch(bot, GUILD_ID))
         assert responsible.send.await_count == 1
         clock[0] += 180000

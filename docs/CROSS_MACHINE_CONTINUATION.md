@@ -1,5 +1,9 @@
 # Como continuar o projeto em outro computador
 
+## Checkpoint remoto atual — 30/09/2026
+
+Entrada/saída e CHOQUE Security estão em produção via PR #44, main `60d3511`. A continuidade e ferramentas do release estão na branch Desenvolvimento; confirmar seu SHA remoto sem sobrescrever mudanças locais. Leia `CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md` antes de qualquer operação: os 38 commits anteriores não foram promovidos e runtime possui alterações anteriores não versionadas. API/bot foram validados, banco94 íntegro, conta MateusNotazz restaurada e monitor antigo cancelado. Próxima ação separada: reconciliar drift operacional, não deploy completo automático.
+
 Este runbook transporta o estado do projeto pelo Git e pelos documentos versionados. Ele não exige
 o histórico desta conversa e não usa o repositório público como fonte da fila atual.
 

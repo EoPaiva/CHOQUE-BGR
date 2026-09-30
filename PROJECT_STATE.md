@@ -1,5 +1,7 @@
 # PROJECT_STATE.md
 
+> Checkpoint operacional de 30/09/2026: entrada/saída e CHOQUE Security em produção, PR #44 / main `60d3511`, banco94 íntegro, API/bot operacionais. Detalhes atuais em `docs/CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md`. Runtime contém drift anterior não versionado; não substituir por pacote completo. Os cortes históricos de Desenvolvimento não foram promovidos junto.
+
 > Memória estrutural permanente do CHOQUE BGR.
 > Para estado operacional, branch, testes e próxima ação, use `SESSION_HANDOFF.md`.
 > Em qualquer divergência, o código e o estado real do repositório prevalecem.

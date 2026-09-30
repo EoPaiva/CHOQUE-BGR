@@ -1,5 +1,9 @@
 # PROJECT HANDOFF
 
+## Checkpoint operacional — 30/09/2026
+
+Entrada/saída e CHOQUE Security publicados por PR #44 (`main` em `60d3511`) e delta de runtime preservando alterações preexistentes. API/bot operacionais; flags Account/Raid habilitados, Central privada e backup94 íntegro. Leia primeiro `docs/CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md` para evidência, recuperação e próxima ação. Os 38 commits anteriores de Desenvolvimento não foram promovidos. Conta GitHub devolvida a MateusNotazz.
+
 ## Perfil funcional factual — corte local concluído — 2026-09-14
 
 - A identidade funcional agora inclui avatar Discord somente quando a sessão autenticada corresponde

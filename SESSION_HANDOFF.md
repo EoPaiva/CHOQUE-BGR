@@ -1,5 +1,11 @@
 # SESSION_HANDOFF.md
 
+## Produção — entrada/saída e CHOQUE Security — 30/09/2026
+
+PR #44 integrado à main em `60d3511`; novos módulos publicados/ativados isoladamente, sem os 38 commits anteriores de Desenvolvimento. API HTTP200, Discloud Online, heartbeat do bot avançando e banco94 integrity=ok/fk=0. Account/Raid Shield habilitados, Gateway/Message Content e Central privada conferidos. Conta GitHub MateusNotazz restaurada; monitor antigo cancelado.
+
+Evidência, backups, divergência preexistente de runtime, recuperação e próxima ação exata: `docs/CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md`. Não fazer deploy completo da main: as fontes reais já tinham alterações não versionadas. Próximo corte separado é reconciliar esse drift; os checkpoints do site abaixo continuam históricos/locais.
+
 ## Checkpoint local — Perfil funcional concluído — 2026-09-14
 
 - `/profile` reúne identidade, patente, funções, acesso, sincronização, atividade, patrulhas, cursos,

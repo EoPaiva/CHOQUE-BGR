@@ -70,6 +70,8 @@ COGS = (
     "cogs.blacklist_system",
     "cogs.utility_commands",
     "cogs.security_system",
+    "cogs.member_access_system",
+    "cogs.shield_system",
 )
 
 
@@ -78,6 +80,12 @@ class ChoqueBot(commands.Bot):
         intents = discord.Intents.default()
         intents.members = True
         intents.voice_states = True
+        # Message Content is privileged: the Discord Developer Portal must be
+        # enabled before opting in. Default-off preserves the existing bot if
+        # the portal permission has not been granted yet.
+        intents.message_content = os.getenv("CHOQUE_SHIELD_MESSAGE_CONTENT", "false").lower() in {
+            "1", "true", "yes", "on"
+        }
         super().__init__(command_prefix=commands.when_mentioned, intents=intents)
         self.config = config
         self.check_mode = check_mode

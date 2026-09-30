@@ -291,6 +291,10 @@ branch temporária **somente invasões e CERBERUS**, excluindo os 40 commits his
 As restrições de publicação antigas acima são checkpoints históricos, não bloqueiam este release.
 Não há autorização para promover o backlog anterior ou sobrescrever drift de produção.
 
-Auxiliares atingiram limite externo antes de concluir a implementação operacional. O integrador
-implementou/validou o corte; a revisão independente deste novo corte ficou indisponível. Não atribuir
-aprovação fictícia aos auxiliares. Referência de uso/limites reais: `INVASIONS_OPERATIONS.md`.
+Auxiliares iniciais atingiram limite externo antes de concluir a implementação operacional. O
+integrador implementou/validou o corte; uma revisão independente posterior identificou riscos no
+escopo do manifesto, vínculo do backup e DENY de notificações. Correções e regressões específicas
+foram adicionadas: allowlist exata/containment, SHA do backup obrigatório e DENY revalidado antes
+da entrega. Validação fresca: 22 aprovados; 1 symlink ignorado por restrição do Windows (Linux CI
+executa esse caso). Reverificação independente e gates remotos ainda em andamento.
+Referência de uso/limites reais: `INVASIONS_OPERATIONS.md`.

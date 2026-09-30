@@ -25,11 +25,13 @@ PAYLOAD = [
     "choque/invasion_notifications_schema.py",
     "choque/invasion_renderer.py",
     "cogs/invasion_commands.py",
+    "cogs/shield_panel.py",
+    "cogs/shield_system.py",
 ]
 
 
 def fixture(root):
-    manifest = {"preimages": {}, "payload": {}}
+    manifest = {"preimages": {}, "payload": {}, "updates": {}, "backup_sha256": "a" * 64}
     for path in INTEGRATIONS:
         previous = subprocess.check_output(["git", "show", f"75e57a3:{path}"], cwd=REPO)
         target = root / path
@@ -42,7 +44,34 @@ def fixture(root):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         manifest["payload"][path] = delta.digest(data)
+        if path in delta.CERBERUS:
+            original = root / path
+            original.parent.mkdir(parents=True, exist_ok=True)
+            original.write_bytes(data)
+            manifest["updates"][path] = delta.digest(data)
     return manifest
+
+
+@pytest.mark.parametrize("path", ["../outside.py", "C:/outside.py", "choque/recruitment.py"])
+def test_manifest_rejects_out_of_scope_paths_before_reading(tmp_path, path):
+    manifest = fixture(tmp_path)
+    manifest["payload"][path] = "a" * 64
+    with pytest.raises(RuntimeError, match="Manifest scope"):
+        delta.prepare(tmp_path, manifest)
+
+
+def test_manifest_rejects_symlink_escape(tmp_path):
+    manifest = fixture(tmp_path)
+    target = tmp_path / "_invasion_release/source/choque/invasions.py"
+    target.unlink()
+    outside = tmp_path.parent / (tmp_path.name + "-outside.py")
+    outside.write_text("# outside")
+    try:
+        target.symlink_to(outside)
+    except OSError:
+        pytest.skip("Symlink creation unavailable on this Windows account")
+    with pytest.raises(RuntimeError, match="escapes"):
+        delta.prepare(tmp_path, manifest)
 
 
 def test_delta_preserves_unrelated_runtime_and_inserts_only_reviewed_wiring(tmp_path):
@@ -91,9 +120,21 @@ def test_apply_requires_rehearsal_and_compensates_failed_write(tmp_path, monkeyp
         delta.main()
     (release / "verified.json").write_text(
         json.dumps(
-            {"hashes": hashes, "migration": 98, "integrity": "ok", "fk": 0, "bootstrap": True}
+            {
+                "hashes": hashes,
+                "migration": 98,
+                "integrity": "ok",
+                "fk": 0,
+                "bootstrap": True,
+                "backup_sha256": "b" * 64,
+            }
         )
     )
+    with pytest.raises(RuntimeError, match="proof is missing"):
+        delta.main()
+    proof = json.loads((release / "verified.json").read_text())
+    proof["backup_sha256"] = manifest["backup_sha256"]
+    (release / "verified.json").write_text(json.dumps(proof))
     previous = {path: (tmp_path / path).read_bytes() for path in INTEGRATIONS}
     real = delta.atomic
     failed = [False]

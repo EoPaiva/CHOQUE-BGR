@@ -12,6 +12,8 @@ from .discipline import DisciplineService
 from .duty_patrols import DutyPatrolService
 from .effective_management import EffectiveManagementService
 from .financial_aid import FinancialAidService
+from .invasion_operations import InvasionOperations
+from .invasion_scheduler import InvasionNotificationService
 from .members import MemberService
 from .module_flags import ModuleFlagService
 from .operations import OperationsService
@@ -62,3 +64,5 @@ class Services:
     status: StatusService
     special_units: SpecialUnitService
     security: SecurityService
+    invasions: InvasionOperations | None = None
+    invasion_notifications: InvasionNotificationService | None = None

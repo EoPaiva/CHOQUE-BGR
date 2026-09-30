@@ -1,5 +1,19 @@
 # SESSION_HANDOFF.md
 
+## Invasões — release isolado autorizado — 30/09/2026
+
+Núcleo 95/96 e integração operacional 97/98 preparados em Desenvolvimento; usuário autorizou
+GitHub/produção e branch temporária somente para Invasões + CERBERUS, sem os 40 commits anteriores.
+54 testes focados/relacionados e 5 de instaladores passaram. Publicação ainda não confirmada neste
+checkpoint: seguir `docs/INVASION_MODULE_EXECPLAN.md` e `docs/INVASIONS_OPERATIONS.md` para ensaio
+consistente, PR e delta que preserve as fontes reais. Não usar pacote completo de Desenvolvimento.
+
+## Produção — entrada/saída e CHOQUE Security — 30/09/2026
+
+PR #44 integrado à main em `60d3511`; novos módulos publicados/ativados isoladamente, sem os 38 commits anteriores de Desenvolvimento. API HTTP200, Discloud Online, heartbeat do bot avançando e banco94 integrity=ok/fk=0. Account/Raid Shield habilitados, Gateway/Message Content e Central privada conferidos. Conta GitHub MateusNotazz restaurada; monitor antigo cancelado.
+
+Evidência, backups, divergência preexistente de runtime, recuperação e próxima ação exata: `docs/CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md`. Não fazer deploy completo da main: as fontes reais já tinham alterações não versionadas. Próximo corte separado é reconciliar esse drift; os checkpoints do site abaixo continuam históricos/locais.
+
 ## Checkpoint local — Perfil funcional concluído — 2026-09-14
 
 - `/profile` reúne identidade, patente, funções, acesso, sincronização, atividade, patrulhas, cursos,

@@ -14,6 +14,9 @@ from pathlib import Path
 
 import aiosqlite
 
+from .invasion_notifications_schema import MIGRATION_098
+from .invasion_operations_schema import MIGRATION_097
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -6175,6 +6178,8 @@ MIGRATIONS = (
     (94, MIGRATION_094),
     (95, MIGRATION_095),
     (96, MIGRATION_096),
+    (97, MIGRATION_097),
+    (98, MIGRATION_098),
 )
 
 

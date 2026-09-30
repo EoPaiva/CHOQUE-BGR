@@ -5886,6 +5886,159 @@ CREATE TABLE shield_raid_state (
 );
 """
 
+MIGRATION_095 = """
+CREATE UNIQUE INDEX ux_members_guild_member_discord
+    ON members(guild_id, id, discord_id);
+
+CREATE TABLE invasion_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DRAFT'
+        CHECK(status IN ('DRAFT','ACTIVE','ARCHIVED')),
+    default_reserve_slots INTEGER NOT NULL DEFAULT 2
+        CHECK(default_reserve_slots >= 0),
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, code),
+    UNIQUE(guild_id, id)
+);
+CREATE INDEX ix_invasion_templates_guild_status
+    ON invasion_templates(guild_id, status, name);
+
+CREATE TABLE invasion_template_squads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id INTEGER NOT NULL REFERENCES invasion_templates(id) ON DELETE RESTRICT,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    capacity INTEGER CHECK(capacity > 0),
+    frequency INTEGER NOT NULL CHECK(frequency > 0),
+    reserve_slots INTEGER NOT NULL DEFAULT 2 CHECK(reserve_slots >= 0),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(template_id, code),
+    UNIQUE(template_id, frequency),
+    UNIQUE(template_id, id)
+);
+CREATE INDEX ix_invasion_template_squads_template
+    ON invasion_template_squads(template_id, sort_order, id);
+
+CREATE TABLE invasions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    template_id INTEGER NOT NULL REFERENCES invasion_templates(id) ON DELETE RESTRICT,
+    template_version INTEGER NOT NULL CHECK(template_version > 0),
+    title TEXT NOT NULL,
+    scheduled_at INTEGER NOT NULL,
+    timezone TEXT NOT NULL,
+    setup_deadline_at INTEGER,
+    registration_deadline_at INTEGER,
+    checkin_open_at INTEGER NOT NULL,
+    checkin_close_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DRAFT'
+        CHECK(status IN (
+            'DRAFT','REGISTRATION_OPEN','REGISTRATION_CLOSED',
+            'ACTIVE','COMPLETED','CANCELLED'
+        )),
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+    created_by INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    cancelled_at INTEGER,
+    cancellation_reason TEXT,
+    CHECK(checkin_open_at < checkin_close_at),
+    CHECK(checkin_close_at < scheduled_at),
+    CHECK(setup_deadline_at IS NULL OR setup_deadline_at < scheduled_at),
+    CHECK(registration_deadline_at IS NULL OR registration_deadline_at < scheduled_at),
+    UNIQUE(guild_id, id),
+    UNIQUE(id, template_id),
+    FOREIGN KEY(guild_id, template_id)
+        REFERENCES invasion_templates(guild_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasions_guild_schedule
+    ON invasions(guild_id, status, scheduled_at, id);
+
+CREATE TABLE invasion_squads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    invasion_id INTEGER NOT NULL REFERENCES invasions(id) ON DELETE RESTRICT,
+    template_id INTEGER NOT NULL REFERENCES invasion_templates(id) ON DELETE RESTRICT,
+    source_template_squad_id INTEGER
+        REFERENCES invasion_template_squads(id) ON DELETE RESTRICT,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    capacity INTEGER NOT NULL CHECK(capacity > 0),
+    frequency INTEGER NOT NULL CHECK(frequency > 0),
+    reserve_slots INTEGER NOT NULL DEFAULT 2 CHECK(reserve_slots >= 0),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    UNIQUE(invasion_id, code),
+    UNIQUE(invasion_id, frequency),
+    FOREIGN KEY(invasion_id, template_id)
+        REFERENCES invasions(id, template_id) ON DELETE RESTRICT,
+    FOREIGN KEY(template_id, source_template_squad_id)
+        REFERENCES invasion_template_squads(template_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasion_squads_invasion
+    ON invasion_squads(invasion_id, sort_order, id);
+
+CREATE TABLE invasion_applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    invasion_id INTEGER NOT NULL REFERENCES invasions(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'AWAITING_SETUP'
+        CHECK(status IN (
+            'AWAITING_SETUP','READY','CANDIDATE','CONFIRMED',
+            'REJECTED','WITHDRAWN'
+        )),
+    setup_confirmed_at INTEGER,
+    setup_confirmed_by INTEGER,
+    submitted_at INTEGER,
+    decided_at INTEGER,
+    decided_by INTEGER,
+    decision_reason TEXT,
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(invasion_id, member_id),
+    UNIQUE(invasion_id, discord_id),
+    UNIQUE(guild_id, invasion_id, id),
+    FOREIGN KEY(guild_id, invasion_id)
+        REFERENCES invasions(guild_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY(guild_id, member_id, discord_id)
+        REFERENCES members(guild_id, id, discord_id)
+        ON UPDATE CASCADE ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasion_applications_queue
+    ON invasion_applications(guild_id, invasion_id, status, created_at, id);
+
+CREATE TABLE invasion_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    invasion_id INTEGER REFERENCES invasions(id) ON DELETE RESTRICT,
+    application_id INTEGER REFERENCES invasion_applications(id) ON DELETE RESTRICT,
+    event_type TEXT NOT NULL,
+    actor_id INTEGER,
+    before_json TEXT,
+    after_json TEXT,
+    reason TEXT,
+    correlation_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    CHECK(application_id IS NULL OR invasion_id IS NOT NULL),
+    FOREIGN KEY(guild_id, invasion_id)
+        REFERENCES invasions(guild_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY(guild_id, invasion_id, application_id)
+        REFERENCES invasion_applications(guild_id, invasion_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasion_events_invasion
+    ON invasion_events(guild_id, invasion_id, created_at, id);
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5981,6 +6134,7 @@ MIGRATIONS = (
     (92, MIGRATION_092),
     (93, MIGRATION_093),
     (94, MIGRATION_094),
+    (95, MIGRATION_095),
 )
 
 

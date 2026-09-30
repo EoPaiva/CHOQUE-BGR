@@ -42,6 +42,7 @@ async def verify(root, backup, expected_hash, guild_id):
         fk = len(await bot.services.database.fetchall("PRAGMA foreign_key_check"))
         if version != 98 or integrity != "ok" or fk or "InvasionCommands" not in bot.cogs:
             raise RuntimeError("Rehearsal failed operational invariants")
+        cog_count = len(bot.cogs)
     finally:
         await bot.close()
     # Independent second-process open after the full bot bootstrap.
@@ -68,7 +69,7 @@ async def verify(root, backup, expected_hash, guild_id):
         "fk": fk,
         "bootstrap": True,
         "backup_sha256": expected_hash,
-        "cogs": len(bot.cogs),
+        "cogs": cog_count,
     }
     (release / "verified.json").write_text(json.dumps(proof, sort_keys=True), encoding="utf-8")
     print("INVASION_REHEARSAL_OK " + json.dumps({k: v for k, v in proof.items() if k != "hashes"}))

@@ -262,5 +262,16 @@ auditadas e compare-and-set; views antigas recebem conflito natural e não repet
   dois achados sem bloqueador residual.
 - [x] Testes focados: 10 aprovados; regressão relacionada banco/membros/auditoria/identidade:
   66 aprovados; Ruff, `compileall` e `git diff --check` aprovados no ambiente `.venv`.
+- [x] I4 iniciado em migration 096: posições de liderança, assentos de helicóptero/blindado,
+  assignments exclusivos, limite titular/reserva, decisão humana e substituição atômica com
+  histórico imutável.
+- [x] Concorrência de capacidade provada com um único vencedor; FKs compostas vinculam
+  candidatura↔membro, posição↔esquadrão e tipo↔posição, inclusive contra inserts diretos.
+- [x] Segunda revisão independente encontrou corrida de bootstrap 95→96 entre Bot/API. O migrador
+  central agora adquire `BEGIN IMMEDIATE`, relê o marker sob lock cross-process e executa scripts
+  por statements completos na mesma transação; seis upgrades concorrentes encerraram o achado.
+- [x] Validação atual: 16 testes do módulo, 43 testes focados de migration/banco, Ruff,
+  `compileall` e `git diff --check`. Suíte ampla: 1.239 aprovados e uma divergência isolada de
+  fingerprint do release CERBERUS; hashes legítimos atualizados e os 2 testes específicos passaram.
 - [ ] Integrar o serviço ao runtime somente quando o
   contrato inicial estiver fechado.

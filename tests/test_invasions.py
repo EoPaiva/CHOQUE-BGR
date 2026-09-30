@@ -41,15 +41,46 @@ async def _bundle(tmp_path):
     return database, service
 
 
+async def _add_member(database: Database, discord_id: int) -> None:
+    await database.execute(
+        """
+        INSERT INTO members(
+            guild_id, discord_id, mta_nick, status, joined_at, created_at, updated_at
+        ) VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)
+        """,
+        (GUILD_ID, discord_id, f"Member_{discord_id}", NOW, NOW, NOW),
+    )
+
+
+async def _confirmed_application(service: InvasionService, invasion_id: int, discord_id: int):
+    application = await service.register_interest(GUILD_ID, invasion_id, discord_id)
+    application = await service.confirm_setup(
+        GUILD_ID, int(application["id"]), ACTOR_ID, expected_version=1
+    )
+    application = await service.submit_application(
+        GUILD_ID, int(application["id"]), discord_id, expected_version=2
+    )
+    return await service.decide_application(
+        GUILD_ID,
+        int(application["id"]),
+        ACTOR_ID,
+        approved=True,
+        expected_version=3,
+        reason="Confirmado para a escala.",
+    )
+
+
 @pytest.mark.asyncio
-async def test_migration_095_is_applied_and_database_is_consistent(tmp_path):
+async def test_invasion_migrations_are_applied_and_database_is_consistent(tmp_path):
     database, _ = await _bundle(tmp_path)
     try:
         version = await database.fetchone("SELECT version FROM schema_migrations WHERE version=95")
+        latest = await database.fetchone("SELECT MAX(version) AS version FROM schema_migrations")
         integrity = await database.fetchone("PRAGMA integrity_check")
         foreign_keys = await database.fetchall("PRAGMA foreign_key_check")
 
         assert version["version"] == 95
+        assert latest["version"] == 96
         assert integrity[0] == "ok"
         assert foreign_keys == []
     finally:
@@ -57,7 +88,7 @@ async def test_migration_095_is_applied_and_database_is_consistent(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_migration_095_upgrades_existing_v94_database_without_losing_members(
+async def test_invasion_migrations_upgrade_existing_v94_database_without_losing_members(
     tmp_path, monkeypatch
 ):
     path = tmp_path / "invasions-v94.db"
@@ -83,7 +114,7 @@ async def test_migration_095_upgrades_existing_v94_database_without_losing_membe
     upgraded = Database(path)
     await upgraded.open()
     try:
-        assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 95
+        assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 96
         assert (
             await upgraded.fetchone(
                 "SELECT mta_nick FROM members WHERE guild_id=? AND discord_id=?",
@@ -97,6 +128,40 @@ async def test_migration_095_upgrades_existing_v94_database_without_losing_membe
         assert (await upgraded.fetchone("PRAGMA quick_check"))[0] == "ok"
     finally:
         await upgraded.close()
+
+
+@pytest.mark.asyncio
+async def test_migration_096_is_safe_when_bot_and_api_start_concurrently(tmp_path, monkeypatch):
+    all_migrations = database_module.MIGRATIONS
+    for attempt in range(6):
+        path = tmp_path / f"invasions-concurrent-v95-{attempt}.db"
+        monkeypatch.setattr(
+            database_module,
+            "MIGRATIONS",
+            tuple(migration for migration in all_migrations if migration[0] <= 95),
+        )
+        previous = Database(path)
+        await previous.open()
+        await previous.close()
+        # A second serial open creates the normal pre-migration backup marker,
+        # keeping this test focused on the migration lock rather than file copy.
+        previous = Database(path)
+        await previous.open()
+        await previous.close()
+
+        monkeypatch.setattr(database_module, "MIGRATIONS", all_migrations)
+        bot_database = Database(path)
+        api_database = Database(path)
+        try:
+            await asyncio.gather(bot_database.open(), api_database.open())
+            rows = await bot_database.fetchall(
+                "SELECT COUNT(*) AS total FROM schema_migrations WHERE version=96"
+            )
+            assert rows[0]["total"] == 1
+            assert not await bot_database.fetchall("PRAGMA foreign_key_check")
+        finally:
+            await bot_database.close()
+            await api_database.close()
 
 
 @pytest.mark.asyncio
@@ -396,6 +461,321 @@ async def test_schema_rejects_cross_guild_and_cross_operation_relations(tmp_path
                     application["member_id"],
                     MEMBER_ID,
                     NOW,
+                    NOW,
+                ),
+            )
+        assert not await database.fetchall("PRAGMA foreign_key_check")
+    finally:
+        await database.close()
+
+
+@pytest.mark.asyncio
+async def test_positions_and_squad_capacity_are_enforced(tmp_path):
+    database, service = await _bundle(tmp_path)
+    second_member = MEMBER_ID + 10
+    third_member = MEMBER_ID + 11
+    fourth_member = MEMBER_ID + 12
+    try:
+        await _add_member(database, second_member)
+        await _add_member(database, third_member)
+        await _add_member(database, fourth_member)
+        await service.ensure_default_templates(GUILD_ID, ACTOR_ID)
+        await service.configure_squad_capacity(
+            GUILD_ID, "JACARE", "P1", 1, ACTOR_ID, expected_version=1
+        )
+        invasion = await service.create_invasion(
+            GUILD_ID, "JACARE", SCHEDULED_AT, "America/Sao_Paulo", ACTOR_ID
+        )
+        positions = await service.list_positions(GUILD_ID, int(invasion["id"]))
+        assert len(positions) == 19
+        assert sum(row["kind"] == "LEADERSHIP" for row in positions) == 12
+        assert sum(row["kind"] == "VEHICLE" for row in positions) == 7
+        invasion = await service.open_registration(
+            GUILD_ID, int(invasion["id"]), ACTOR_ID, expected_version=1
+        )
+        first = await _confirmed_application(service, int(invasion["id"]), MEMBER_ID)
+        second = await _confirmed_application(service, int(invasion["id"]), second_member)
+        third = await _confirmed_application(service, int(invasion["id"]), third_member)
+        fourth = await _confirmed_application(service, int(invasion["id"]), fourth_member)
+
+        assignment = await service.assign_candidate(
+            GUILD_ID,
+            int(invasion["id"]),
+            int(first["id"]),
+            ACTOR_ID,
+            assignment_type="MEMBER",
+            squad_code="P1",
+        )
+        assert assignment["status"] == "ACTIVE"
+        with pytest.raises(ConflictError, match="vagas titulares"):
+            await service.assign_candidate(
+                GUILD_ID,
+                int(invasion["id"]),
+                int(second["id"]),
+                ACTOR_ID,
+                assignment_type="MEMBER",
+                squad_code="P1",
+            )
+        reserve = await service.assign_candidate(
+            GUILD_ID,
+            int(invasion["id"]),
+            int(second["id"]),
+            ACTOR_ID,
+            assignment_type="RESERVE",
+            squad_code="P1",
+        )
+        assert reserve["assignment_type"] == "RESERVE"
+        await service.assign_candidate(
+            GUILD_ID,
+            int(invasion["id"]),
+            int(third["id"]),
+            ACTOR_ID,
+            assignment_type="RESERVE",
+            squad_code="P1",
+        )
+        with pytest.raises(ConflictError, match="vagas de reserva"):
+            await service.assign_candidate(
+                GUILD_ID,
+                int(invasion["id"]),
+                int(fourth["id"]),
+                ACTOR_ID,
+                assignment_type="RESERVE",
+                squad_code="P1",
+            )
+    finally:
+        await database.close()
+
+
+@pytest.mark.asyncio
+async def test_leadership_and_vehicle_positions_are_exclusive(tmp_path):
+    database, service = await _bundle(tmp_path)
+    second_member = MEMBER_ID + 20
+    try:
+        await _add_member(database, second_member)
+        await service.ensure_default_templates(GUILD_ID, ACTOR_ID)
+        invasion = await service.create_invasion(
+            GUILD_ID, "JACARE", SCHEDULED_AT, "America/Sao_Paulo", ACTOR_ID
+        )
+        invasion = await service.open_registration(
+            GUILD_ID, int(invasion["id"]), ACTOR_ID, expected_version=1
+        )
+        first = await _confirmed_application(service, int(invasion["id"]), MEMBER_ID)
+        second = await _confirmed_application(service, int(invasion["id"]), second_member)
+
+        leader = await service.assign_candidate(
+            GUILD_ID,
+            int(invasion["id"]),
+            int(first["id"]),
+            ACTOR_ID,
+            assignment_type="LEADERSHIP",
+            squad_code="P2",
+            position_code="LEADER",
+        )
+        assert leader["position_id"] is not None
+        with pytest.raises(ConflictError, match="posição escolhida"):
+            await service.assign_candidate(
+                GUILD_ID,
+                int(invasion["id"]),
+                int(second["id"]),
+                ACTOR_ID,
+                assignment_type="LEADERSHIP",
+                squad_code="P2",
+                position_code="LEADER",
+            )
+        pilot = await service.assign_candidate(
+            GUILD_ID,
+            int(invasion["id"]),
+            int(second["id"]),
+            ACTOR_ID,
+            assignment_type="VEHICLE",
+            position_code="HELI_PILOT",
+        )
+        assert pilot["squad_id"] is None
+        assert pilot["position_id"] is not None
+    finally:
+        await database.close()
+
+
+@pytest.mark.asyncio
+async def test_assignment_replacement_is_atomic_and_preserves_position(tmp_path):
+    database, service = await _bundle(tmp_path)
+    second_member = MEMBER_ID + 30
+    try:
+        await _add_member(database, second_member)
+        await service.ensure_default_templates(GUILD_ID, ACTOR_ID)
+        invasion = await service.create_invasion(
+            GUILD_ID, "JACARE", SCHEDULED_AT, "America/Sao_Paulo", ACTOR_ID
+        )
+        invasion = await service.open_registration(
+            GUILD_ID, int(invasion["id"]), ACTOR_ID, expected_version=1
+        )
+        first = await _confirmed_application(service, int(invasion["id"]), MEMBER_ID)
+        replacement = await _confirmed_application(service, int(invasion["id"]), second_member)
+        current = await service.assign_candidate(
+            GUILD_ID,
+            int(invasion["id"]),
+            int(first["id"]),
+            ACTOR_ID,
+            assignment_type="LEADERSHIP",
+            squad_code="P1",
+            position_code="VICE_LEADER",
+        )
+
+        changed = await service.replace_assignment(
+            GUILD_ID,
+            int(current["id"]),
+            int(replacement["id"]),
+            ACTOR_ID,
+            expected_version=1,
+            reason="Substituição operacional confirmada.",
+        )
+        previous = await service.get_assignment(GUILD_ID, int(current["id"]))
+        assert previous["status"] == "REPLACED"
+        assert previous["version"] == 2
+        assert changed["status"] == "ACTIVE"
+        assert changed["position_id"] == current["position_id"]
+        assert changed["member_id"] == replacement["member_id"]
+        with pytest.raises(ConflictError, match="não está ativa"):
+            await service.replace_assignment(
+                GUILD_ID,
+                int(current["id"]),
+                int(replacement["id"]),
+                ACTOR_ID,
+                expected_version=1,
+                reason="Repetição inválida.",
+            )
+        events = await database.fetchall(
+            """
+            SELECT event_type FROM invasion_assignment_events
+            WHERE invasion_id=? ORDER BY id
+            """,
+            (invasion["id"],),
+        )
+        assert [row["event_type"] for row in events] == [
+            "ASSIGNED",
+            "REPLACED",
+            "ASSIGNED",
+        ]
+    finally:
+        await database.close()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_last_squad_slot_has_one_winner(tmp_path):
+    database, service = await _bundle(tmp_path)
+    second_member = MEMBER_ID + 40
+    try:
+        await _add_member(database, second_member)
+        await service.ensure_default_templates(GUILD_ID, ACTOR_ID)
+        await service.configure_squad_capacity(
+            GUILD_ID, "JACARE", "P1", 1, ACTOR_ID, expected_version=1
+        )
+        invasion = await service.create_invasion(
+            GUILD_ID, "JACARE", SCHEDULED_AT, "America/Sao_Paulo", ACTOR_ID
+        )
+        invasion = await service.open_registration(
+            GUILD_ID, int(invasion["id"]), ACTOR_ID, expected_version=1
+        )
+        first = await _confirmed_application(service, int(invasion["id"]), MEMBER_ID)
+        second = await _confirmed_application(service, int(invasion["id"]), second_member)
+
+        results = await asyncio.gather(
+            service.assign_candidate(
+                GUILD_ID,
+                int(invasion["id"]),
+                int(first["id"]),
+                ACTOR_ID,
+                assignment_type="MEMBER",
+                squad_code="P1",
+            ),
+            service.assign_candidate(
+                GUILD_ID,
+                int(invasion["id"]),
+                int(second["id"]),
+                ACTOR_ID,
+                assignment_type="MEMBER",
+                squad_code="P1",
+            ),
+            return_exceptions=True,
+        )
+        assert sum(not isinstance(result, Exception) for result in results) == 1
+        assert sum(isinstance(result, ConflictError) for result in results) == 1
+        active = await database.fetchone(
+            """
+            SELECT COUNT(*) AS total FROM invasion_assignments
+            WHERE invasion_id=? AND assignment_type='MEMBER' AND status='ACTIVE'
+            """,
+            (invasion["id"],),
+        )
+        assert active["total"] == 1
+    finally:
+        await database.close()
+
+
+@pytest.mark.asyncio
+async def test_assignment_schema_binds_application_member_squad_and_position(tmp_path):
+    database, service = await _bundle(tmp_path)
+    second_member = MEMBER_ID + 50
+    try:
+        await _add_member(database, second_member)
+        await service.ensure_default_templates(GUILD_ID, ACTOR_ID)
+        invasion = await service.create_invasion(
+            GUILD_ID, "JACARE", SCHEDULED_AT, "America/Sao_Paulo", ACTOR_ID
+        )
+        invasion = await service.open_registration(
+            GUILD_ID, int(invasion["id"]), ACTOR_ID, expected_version=1
+        )
+        first = await _confirmed_application(service, int(invasion["id"]), MEMBER_ID)
+        second = await _confirmed_application(service, int(invasion["id"]), second_member)
+        member = await database.fetchone(
+            "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
+            (GUILD_ID, second_member),
+        )
+        squads = await service.invasion_squads(GUILD_ID, int(invasion["id"]))
+        p1 = next(row for row in squads if row["code"] == "P1")
+        p2 = next(row for row in squads if row["code"] == "P2")
+        positions = await service.list_positions(GUILD_ID, int(invasion["id"]))
+        p1_leader = next(
+            row for row in positions if row["squad_id"] == p1["id"] and row["code"] == "LEADER"
+        )
+
+        with pytest.raises(sqlite3.IntegrityError):
+            await database.execute(
+                """
+                INSERT INTO invasion_assignments(
+                    guild_id, invasion_id, application_id, member_id, discord_id,
+                    squad_id, assignment_type, assigned_by, assigned_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'MEMBER', ?, ?)
+                """,
+                (
+                    GUILD_ID,
+                    invasion["id"],
+                    first["id"],
+                    member["id"],
+                    second_member,
+                    p1["id"],
+                    ACTOR_ID,
+                    NOW,
+                ),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            await database.execute(
+                """
+                INSERT INTO invasion_assignments(
+                    guild_id, invasion_id, application_id, member_id, discord_id,
+                    squad_id, position_id, position_kind, assignment_type,
+                    assigned_by, assigned_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'LEADERSHIP', 'LEADERSHIP', ?, ?)
+                """,
+                (
+                    GUILD_ID,
+                    invasion["id"],
+                    second["id"],
+                    member["id"],
+                    second_member,
+                    p2["id"],
+                    p1_leader["id"],
+                    ACTOR_ID,
                     NOW,
                 ),
             )

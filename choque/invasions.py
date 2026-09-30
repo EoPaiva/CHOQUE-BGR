@@ -16,6 +16,21 @@ from .time_utils import utc_now_ms
 
 CHECKIN_OPEN_OFFSET_MS = 30 * 60 * 1000
 CHECKIN_CLOSE_OFFSET_MS = 10 * 60 * 1000
+LEADERSHIP_POSITIONS = (
+    ("LEADER", "Líder", 0),
+    ("VICE_LEADER", "Vice-líder", 1),
+    ("SECOND_VICE", "2º Vice", 2),
+)
+VEHICLE_POSITIONS = (
+    ("HELI_PILOT", "Helicóptero — Piloto", 0),
+    ("HELI_GUNNER_1", "Helicóptero — Atirador 1", 1),
+    ("HELI_GUNNER_2", "Helicóptero — Atirador 2", 2),
+    ("ARMORED_DRIVER", "Blindado — Motorista", 10),
+    ("ARMORED_FRONT", "Blindado — Passageiro dianteiro", 11),
+    ("ARMORED_REAR_LEFT", "Blindado — Traseiro esquerdo", 12),
+    ("ARMORED_REAR_RIGHT", "Blindado — Traseiro direito", 13),
+)
+ASSIGNMENT_TYPES = frozenset({"MEMBER", "RESERVE", "LEADERSHIP", "VEHICLE"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -327,7 +342,7 @@ class InvasionService:
             )
             invasion_id = int(cursor.lastrowid)
             for squad in squads:
-                await connection.execute(
+                snapshot = await connection.execute(
                     """
                     INSERT INTO invasion_squads(
                         invasion_id, template_id, source_template_squad_id,
@@ -347,6 +362,27 @@ class InvasionService:
                         squad["sort_order"],
                         now,
                     ),
+                )
+                squad_id = int(snapshot.lastrowid)
+                for code, name, sort_order in LEADERSHIP_POSITIONS:
+                    await connection.execute(
+                        """
+                        INSERT INTO invasion_positions(
+                            guild_id, invasion_id, squad_id, scope, code, name,
+                            kind, sort_order, created_at
+                        ) VALUES (?, ?, ?, 'SQUAD', ?, ?, 'LEADERSHIP', ?, ?)
+                        """,
+                        (guild_id, invasion_id, squad_id, code, name, sort_order, now),
+                    )
+            for code, name, sort_order in VEHICLE_POSITIONS:
+                await connection.execute(
+                    """
+                    INSERT INTO invasion_positions(
+                        guild_id, invasion_id, squad_id, scope, code, name,
+                        kind, sort_order, created_at
+                    ) VALUES (?, ?, NULL, 'GLOBAL', ?, ?, 'VEHICLE', ?, ?)
+                    """,
+                    (guild_id, invasion_id, code, name, sort_order, now),
                 )
             after = {
                 "id": invasion_id,
@@ -616,6 +652,405 @@ class InvasionService:
             raise NotFoundError("Solicitação de invasão não encontrada.")
         return row
 
+    async def decide_application(
+        self,
+        guild_id: int,
+        application_id: int,
+        actor_id: int,
+        *,
+        approved: bool,
+        expected_version: int,
+        reason: str = "",
+    ):
+        now = self.clock()
+        new_status = "CONFIRMED" if approved else "REJECTED"
+        correlation_id = f"invasion-decide:{guild_id}:{application_id}:{uuid.uuid4()}"
+        async with self.database.transaction() as connection:
+            application = await self._get_application_for_update(
+                connection, guild_id, application_id
+            )
+            if str(application["status"]) != "CANDIDATE":
+                raise ConflictError("A solicitação não está aguardando decisão.")
+            if int(application["version"]) != expected_version:
+                raise ConflictError("A solicitação foi alterada por outra pessoa.")
+            if approved:
+                await self._assert_active_member(connection, application)
+            invasion = await self._get_invasion_for_update(
+                connection, guild_id, int(application["invasion_id"])
+            )
+            if str(invasion["status"]) not in {
+                "REGISTRATION_OPEN",
+                "REGISTRATION_CLOSED",
+            }:
+                raise ConflictError("A invasão não aceita decisões de candidatura.")
+            updated = await connection.execute(
+                """
+                UPDATE invasion_applications
+                SET status=?, decided_at=?, decided_by=?, decision_reason=?,
+                    version=version+1, updated_at=?
+                WHERE guild_id=? AND id=? AND status='CANDIDATE' AND version=?
+                """,
+                (
+                    new_status,
+                    now,
+                    actor_id,
+                    reason.strip() or None,
+                    now,
+                    guild_id,
+                    application_id,
+                    expected_version,
+                ),
+            )
+            if updated.rowcount != 1:
+                raise ConflictError("A solicitação foi alterada por outra pessoa.")
+            before = {"status": "CANDIDATE", "version": expected_version}
+            after = {"status": new_status, "version": expected_version + 1}
+            await self._record_event(
+                connection,
+                guild_id,
+                "APPLICATION_DECIDED",
+                invasion_id=int(application["invasion_id"]),
+                application_id=application_id,
+                actor_id=actor_id,
+                before=before,
+                after=after,
+                reason=reason.strip() or None,
+                correlation_id=correlation_id,
+            )
+            await self.audit.record(
+                guild_id,
+                "invasion_application_decided",
+                actor_id=actor_id,
+                target_id=int(application["discord_id"]),
+                before=before,
+                after=after,
+                reason=reason.strip() or None,
+                connection=connection,
+                correlation_id=correlation_id,
+            )
+        return await self.get_application(guild_id, application_id)
+
+    async def list_positions(self, guild_id: int, invasion_id: int):
+        return await self.database.fetchall(
+            """
+            SELECT p.* FROM invasion_positions p
+            JOIN invasions i ON i.id=p.invasion_id AND i.guild_id=?
+            WHERE p.invasion_id=?
+            ORDER BY p.scope, p.squad_id, p.sort_order, p.id
+            """,
+            (guild_id, invasion_id),
+        )
+
+    async def assign_candidate(
+        self,
+        guild_id: int,
+        invasion_id: int,
+        application_id: int,
+        actor_id: int,
+        *,
+        assignment_type: str,
+        squad_code: str | None = None,
+        position_code: str | None = None,
+    ):
+        assignment_type = assignment_type.strip().upper()
+        if assignment_type not in ASSIGNMENT_TYPES:
+            raise ValidationError("Tipo de escala inválido.")
+        if assignment_type == "VEHICLE" and squad_code is not None:
+            raise ValidationError("Assentos de veículo não pertencem a um esquadrão.")
+        if assignment_type != "VEHICLE" and squad_code is None:
+            raise ValidationError("O esquadrão é obrigatório para esta escala.")
+        if assignment_type in {"LEADERSHIP", "VEHICLE"} and position_code is None:
+            raise ValidationError("A posição é obrigatória para esta escala.")
+        if assignment_type in {"MEMBER", "RESERVE"} and position_code is not None:
+            raise ValidationError("Membro e reserva não usam posição exclusiva.")
+        squad_code = self.normalize_code(squad_code) if squad_code is not None else None
+        position_code = self.normalize_code(position_code) if position_code is not None else None
+        now = self.clock()
+        correlation_id = f"invasion-assign:{guild_id}:{invasion_id}:{uuid.uuid4()}"
+        async with self.database.transaction() as connection:
+            invasion = await self._get_invasion_for_update(connection, guild_id, invasion_id)
+            if str(invasion["status"]) not in {
+                "REGISTRATION_OPEN",
+                "REGISTRATION_CLOSED",
+                "ACTIVE",
+            }:
+                raise ConflictError("A invasão não aceita alterações na escala.")
+            application = await self._get_application_for_update(
+                connection, guild_id, application_id
+            )
+            if int(application["invasion_id"]) != invasion_id:
+                raise NotFoundError("Candidatura não pertence a esta invasão.")
+            if str(application["status"]) != "CONFIRMED":
+                raise ConflictError("Somente candidatura confirmada pode ser escalada.")
+            await self._assert_active_member(connection, application)
+            occupied = await (
+                await connection.execute(
+                    """
+                    SELECT 1 FROM invasion_assignments
+                    WHERE invasion_id=? AND member_id=? AND status='ACTIVE'
+                    """,
+                    (invasion_id, application["member_id"]),
+                )
+            ).fetchone()
+            if occupied is not None:
+                raise ConflictError("O membro já possui uma posição ativa nesta invasão.")
+
+            squad = None
+            if squad_code is not None:
+                squad = await (
+                    await connection.execute(
+                        """
+                        SELECT * FROM invasion_squads WHERE invasion_id=? AND code=?
+                        """,
+                        (invasion_id, squad_code),
+                    )
+                ).fetchone()
+                if squad is None:
+                    raise NotFoundError("Esquadrão da invasão não encontrado.")
+
+            position = None
+            if position_code is not None:
+                if squad is None:
+                    position = await (
+                        await connection.execute(
+                            """
+                            SELECT * FROM invasion_positions
+                            WHERE guild_id=? AND invasion_id=? AND scope='GLOBAL' AND code=?
+                            """,
+                            (guild_id, invasion_id, position_code),
+                        )
+                    ).fetchone()
+                else:
+                    position = await (
+                        await connection.execute(
+                            """
+                            SELECT * FROM invasion_positions
+                            WHERE guild_id=? AND invasion_id=? AND scope='SQUAD'
+                              AND squad_id=? AND code=?
+                            """,
+                            (guild_id, invasion_id, squad["id"], position_code),
+                        )
+                    ).fetchone()
+                if position is None or str(position["kind"]) != (
+                    "VEHICLE" if assignment_type == "VEHICLE" else "LEADERSHIP"
+                ):
+                    raise NotFoundError("Posição da invasão não encontrada.")
+                position_occupied = await (
+                    await connection.execute(
+                        """
+                        SELECT 1 FROM invasion_assignments
+                        WHERE invasion_id=? AND position_id=? AND status='ACTIVE'
+                        """,
+                        (invasion_id, position["id"]),
+                    )
+                ).fetchone()
+                if position_occupied is not None:
+                    raise ConflictError("A posição escolhida já está ocupada.")
+
+            if assignment_type == "RESERVE":
+                count = await self._active_assignment_count(
+                    connection, invasion_id, int(squad["id"]), ("RESERVE",)
+                )
+                if count >= int(squad["reserve_slots"]):
+                    raise ConflictError("Todas as vagas de reserva do esquadrão estão ocupadas.")
+            elif assignment_type in {"MEMBER", "LEADERSHIP"}:
+                count = await self._active_assignment_count(
+                    connection,
+                    invasion_id,
+                    int(squad["id"]),
+                    ("MEMBER", "LEADERSHIP"),
+                )
+                if count >= int(squad["capacity"]):
+                    raise ConflictError("Todas as vagas titulares do esquadrão estão ocupadas.")
+
+            cursor = await connection.execute(
+                """
+                INSERT INTO invasion_assignments(
+                    guild_id, invasion_id, application_id, member_id, discord_id,
+                    squad_id, position_id, position_kind, assignment_type,
+                    assigned_by, assigned_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    guild_id,
+                    invasion_id,
+                    application_id,
+                    application["member_id"],
+                    application["discord_id"],
+                    squad["id"] if squad is not None else None,
+                    position["id"] if position is not None else None,
+                    position["kind"] if position is not None else None,
+                    assignment_type,
+                    actor_id,
+                    now,
+                ),
+            )
+            assignment_id = int(cursor.lastrowid)
+            after = {
+                "assignment_id": assignment_id,
+                "application_id": application_id,
+                "type": assignment_type,
+                "squad": squad_code,
+                "position": position_code,
+            }
+            await self._record_assignment_event(
+                connection,
+                guild_id,
+                invasion_id,
+                assignment_id,
+                "ASSIGNED",
+                actor_id,
+                after=after,
+                correlation_id=correlation_id,
+            )
+            await self.audit.record(
+                guild_id,
+                "invasion_candidate_assigned",
+                actor_id=actor_id,
+                target_id=int(application["discord_id"]),
+                after=after,
+                connection=connection,
+                correlation_id=correlation_id,
+            )
+        return await self.get_assignment(guild_id, assignment_id)
+
+    async def replace_assignment(
+        self,
+        guild_id: int,
+        assignment_id: int,
+        replacement_application_id: int,
+        actor_id: int,
+        *,
+        expected_version: int,
+        reason: str,
+    ):
+        reason = reason.strip()
+        if not reason:
+            raise ValidationError("O motivo da substituição é obrigatório.")
+        now = self.clock()
+        correlation_id = f"invasion-replace:{guild_id}:{assignment_id}:{uuid.uuid4()}"
+        async with self.database.transaction() as connection:
+            current = await self._get_assignment_for_update(connection, guild_id, assignment_id)
+            if str(current["status"]) != "ACTIVE":
+                raise ConflictError("A posição não está ativa.")
+            if int(current["version"]) != expected_version:
+                raise ConflictError("A escala foi alterada por outra pessoa.")
+            invasion = await self._get_invasion_for_update(
+                connection, guild_id, int(current["invasion_id"])
+            )
+            if str(invasion["status"]) not in {
+                "REGISTRATION_OPEN",
+                "REGISTRATION_CLOSED",
+                "ACTIVE",
+            }:
+                raise ConflictError("A invasão não aceita alterações na escala.")
+            replacement = await self._get_application_for_update(
+                connection, guild_id, replacement_application_id
+            )
+            if int(replacement["invasion_id"]) != int(current["invasion_id"]):
+                raise NotFoundError("Candidatura substituta não pertence a esta invasão.")
+            if str(replacement["status"]) != "CONFIRMED":
+                raise ConflictError("Somente candidatura confirmada pode substituir.")
+            await self._assert_active_member(connection, replacement)
+            occupied = await (
+                await connection.execute(
+                    """
+                    SELECT 1 FROM invasion_assignments
+                    WHERE invasion_id=? AND member_id=? AND status='ACTIVE'
+                    """,
+                    (current["invasion_id"], replacement["member_id"]),
+                )
+            ).fetchone()
+            if occupied is not None:
+                raise ConflictError("O substituto já possui uma posição ativa nesta invasão.")
+            ended = await connection.execute(
+                """
+                UPDATE invasion_assignments
+                SET status='REPLACED', version=version+1, ended_at=?, ended_by=?, end_reason=?
+                WHERE guild_id=? AND id=? AND status='ACTIVE' AND version=?
+                """,
+                (now, actor_id, reason, guild_id, assignment_id, expected_version),
+            )
+            if ended.rowcount != 1:
+                raise ConflictError("A escala foi alterada por outra pessoa.")
+            inserted = await connection.execute(
+                """
+                INSERT INTO invasion_assignments(
+                    guild_id, invasion_id, application_id, member_id, discord_id,
+                    squad_id, position_id, position_kind, assignment_type,
+                    assigned_by, assigned_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    guild_id,
+                    current["invasion_id"],
+                    replacement_application_id,
+                    replacement["member_id"],
+                    replacement["discord_id"],
+                    current["squad_id"],
+                    current["position_id"],
+                    current["position_kind"],
+                    current["assignment_type"],
+                    actor_id,
+                    now,
+                ),
+            )
+            replacement_assignment_id = int(inserted.lastrowid)
+            before = {
+                "assignment_id": assignment_id,
+                "application_id": current["application_id"],
+                "member_id": current["member_id"],
+            }
+            after = {
+                "assignment_id": replacement_assignment_id,
+                "application_id": replacement_application_id,
+                "member_id": replacement["member_id"],
+            }
+            await self._record_assignment_event(
+                connection,
+                guild_id,
+                int(current["invasion_id"]),
+                assignment_id,
+                "REPLACED",
+                actor_id,
+                before=before,
+                after=after,
+                reason=reason,
+                correlation_id=correlation_id,
+            )
+            await self._record_assignment_event(
+                connection,
+                guild_id,
+                int(current["invasion_id"]),
+                replacement_assignment_id,
+                "ASSIGNED",
+                actor_id,
+                after=after,
+                reason=reason,
+                correlation_id=correlation_id,
+            )
+            await self.audit.record(
+                guild_id,
+                "invasion_assignment_replaced",
+                actor_id=actor_id,
+                target_id=int(replacement["discord_id"]),
+                before=before,
+                after=after,
+                reason=reason,
+                connection=connection,
+                correlation_id=correlation_id,
+            )
+        return await self.get_assignment(guild_id, replacement_assignment_id)
+
+    async def get_assignment(self, guild_id: int, assignment_id: int):
+        row = await self.database.fetchone(
+            "SELECT * FROM invasion_assignments WHERE guild_id=? AND id=?",
+            (guild_id, assignment_id),
+        )
+        if row is None:
+            raise NotFoundError("Posição de escala não encontrada.")
+        return row
+
     @staticmethod
     async def _get_invasion_for_update(
         connection: aiosqlite.Connection, guild_id: int, invasion_id: int
@@ -666,6 +1101,40 @@ class InvasionService:
         return row
 
     @staticmethod
+    async def _get_assignment_for_update(
+        connection: aiosqlite.Connection, guild_id: int, assignment_id: int
+    ):
+        row = await (
+            await connection.execute(
+                "SELECT * FROM invasion_assignments WHERE guild_id=? AND id=?",
+                (guild_id, assignment_id),
+            )
+        ).fetchone()
+        if row is None:
+            raise NotFoundError("Posição de escala não encontrada.")
+        return row
+
+    @staticmethod
+    async def _active_assignment_count(
+        connection: aiosqlite.Connection,
+        invasion_id: int,
+        squad_id: int,
+        assignment_types: tuple[str, ...],
+    ) -> int:
+        placeholders = ",".join("?" for _ in assignment_types)
+        row = await (
+            await connection.execute(
+                f"""
+                SELECT COUNT(*) AS total FROM invasion_assignments
+                WHERE invasion_id=? AND squad_id=? AND status='ACTIVE'
+                  AND assignment_type IN ({placeholders})
+                """,
+                (invasion_id, squad_id, *assignment_types),
+            )
+        ).fetchone()
+        return int(row["total"])
+
+    @staticmethod
     async def _assert_active_member(
         connection: aiosqlite.Connection, application: sqlite3.Row
     ) -> None:
@@ -710,6 +1179,42 @@ class InvasionService:
                 guild_id,
                 invasion_id,
                 application_id,
+                event_type,
+                actor_id,
+                json.dumps(before, ensure_ascii=False) if before is not None else None,
+                json.dumps(after, ensure_ascii=False) if after is not None else None,
+                reason,
+                correlation_id,
+                self.clock(),
+            ),
+        )
+        return int(cursor.lastrowid)
+
+    async def _record_assignment_event(
+        self,
+        connection: aiosqlite.Connection,
+        guild_id: int,
+        invasion_id: int,
+        assignment_id: int,
+        event_type: str,
+        actor_id: int,
+        *,
+        before: object | None = None,
+        after: object | None = None,
+        reason: str | None = None,
+        correlation_id: str,
+    ) -> int:
+        cursor = await connection.execute(
+            """
+            INSERT INTO invasion_assignment_events(
+                guild_id, invasion_id, assignment_id, event_type, actor_id,
+                before_json, after_json, reason, correlation_id, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                guild_id,
+                invasion_id,
+                assignment_id,
                 event_type,
                 actor_id,
                 json.dumps(before, ensure_ascii=False) if before is not None else None,

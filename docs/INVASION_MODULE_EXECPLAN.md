@@ -286,8 +286,14 @@ auditadas e compare-and-set; views antigas recebem conflito natural e não repet
 - [x] Ensaio sobre cópia consistente, banco98 integrity=ok/fk=0 e bootstrap sem Gateway.
 - [x] Release isolado enviado ao GitHub; PR #45; nenhuma promoção do backlog antigo.
 - [x] CI backend: 1.170 testes, Ruff, pip audit, compilação/bootstrap e CodeQL aprovados.
-- [ ] Gate Web: npm audit bloqueou com 2 high/1 critical em dependências preexistentes.
-- [ ] Merge/deploy/ativação: aguardam autorização para reparar somente dependências Web.
+- [x] Gate Web reparado com autorização expressa: Next/eslint-config-next16.3.8 e patches
+  transitivos; npm audit zero, 192 testes/typecheck/lint/build aprovados.
+- [x] PR #45 integrado à main `262d4bc`; CI completo `36794311878` e CodeQL verdes.
+- [x] Delta aplicado/restart, banco98 íntegro, API HTTP200 e bot Online com heartbeat recente.
+- [x] Central restrita ativada: canal1555011347287384166/mensagem1555011349065498786,
+  cinco botões persistentes e ACL canônica verificados sem operações fictícias.
+- [x] Site corrigido preservando base de produção2d71185f, somente dependências; Vercel
+  dpl_3xQvmfoSBSmKmJUUi8Vz7UW6SvDB promovido, domínio oficial e recrutamento HTTP200.
 
 ## Autorização atual e fronteira do release — 30/09/2026
 
@@ -304,5 +310,15 @@ da entrega. Validação fresca: 22 aprovados; 1 symlink ignorado por restrição
 executou esse caso). Reverificações independentes aprovaram o instalador e ativação: esta calcula
 ACL canônica em toda execução, busca o canal novamente e rejeita grants extras sem sobrescrever
 ACL desconhecida. O bootstrap de teste passou a ocorrer em subprocesso para não invalidar mocks
-de cogs coletados pela suíte. Backend/CodeQL verdes; npm audit Web é o único gate bloqueador atual.
+de cogs coletados pela suíte. Bloqueio Web encerrado pelo reparo autorizado; release publicado.
 Referência de uso/limites reais: `INVASIONS_OPERATIONS.md`.
+
+## Encerramento operacional — 30/09/2026 (01/10 UTC)
+
+Evidências, backups, recuperação, versão do site e próximos parâmetros estão no checkpoint atual
+de `SESSION_HANDOFF.md`. Primeiro auxiliar de ativação teve timeout524; retry limitado e
+instrumentado da mesma fonte concluiu. Revisão registrou um achado não bloqueador de cleanup
+no bootstrap parcial do ChoqueBot, para corte separado. Não afirmar que o gatilho transitório
+original foi identificado. Nenhum restart adicional ou operação real de invasão foi necessário.
+Operador ainda deve configurar fotos/posições reais e capacidade de Coringas/CDD; sem defaults
+especulativos. A suíte/boot/REST não substituem validação humana de uma operação real.

@@ -1,6 +1,43 @@
 # SESSION_HANDOFF.md
 
-## Invasões — release isolado autorizado — 30/09/2026
+## Invasões + CERBERUS — produção publicada — 30/09/2026 (01/10 UTC)
+
+PR #45 integrado por squash à main `262d4bc8b199bb9468072fb5546f8e2c934ff249`.
+Somente Invasões/CERBERUS e reparo mínimo de dependências Web; 40 commits históricos excluídos.
+Next/eslint-config-next16.3.8 e patches brace-expansion/undici; auditoria npm zero.
+Security gate `36794311878` completo e CodeQL `36794311872` aprovados: 1.170 backend,
+192 Web; typecheck/lint/build/bootstrap e auditorias verdes. Revisão independente PASS.
+
+Discloud: delta aprovado de 15 arquivos aplicado por manifesto/preimagens/proof; nenhum pacote
+completo sobre o runtime divergente. Reinício observado `2026-10-01T00:14:29.429493773Z`;
+Online, API HTTP200, banco98 quick_check=ok/fk=0 e heartbeat recente nas duas guilds.
+Central restrita: canal `1555011347287384166`, mensagem `1555011349065498786`, cinco botões
+persistentes conferidos por fetch; ACL exata antes da ativação. Sem operações/membros fictícios.
+
+Site: Vercel `dpl_3xQvmfoSBSmKmJUUi8Vz7UW6SvDB` promovido no projeto web da conta EoPaiva;
+`choquebgr.online` e `/recrutamento` HTTP200. Fontes preservadas na base que já estava publicada
+`2d71185f44aa8f547d4fd98d6ad0837835817217`, alterando somente package.json/lock do reparo
+`2464c73` (Desenvolvimento `a81f8e5`); não publicar telas extra da main/backlog por acidente.
+Rollback Web: deployment anterior `dpl_4Y3dFhptk2YxEXT8faNWLamiS5KF` (reintroduz dependências
+vulneráveis; somente para recuperação emergencial autorizada).
+
+Recuperação: backup SQLite fresco `data/security_backups/choque_bgr-before-invasions-20261001T000656Z.db`,
+schema94 íntegro; backup do código `data/invasion-code-backup-20261001T001348967663Z`.
+Proof original usa `choque_bgr-20260930T230536Z.db`, SHA256
+`613550ca66732a67b91824c01aad2c05b5c75346015ead2fe18eba0b89a07b27`.
+Rollback de código tolera tabelas novas; não restaurar DB antigo cegamente após novas gravações.
+
+Primeira ativação sofreu timeout524 do console; somente PID do auxiliar foi identificado/encerrado.
+Retry limitado da mesma fonte concluiu login/bootstrap/REST/ACL/publicação, sem Gateway adicional.
+Achado não bloqueador para próximo corte: bootstrap parcial do ChoqueBot pode deixar thread
+aiosqlite aberta se setup_hook falhar antes de `_initialized=True`; tornar cleanup exception-safe.
+O gatilho original da primeira falha não foi determinado; bot/API permaneceram operacionais.
+
+Próximo: operador fornecer fotos/posições aprovadas e capacidade de Coringas/CDD; CDD continua
+DRAFT até configuração, sem regra inventada para prazo ambíguo. A publicação não equivale a E2E
+de todas as operações humanas. Drift preexistente ainda precisa de reconciliação separada.
+
+### Checkpoint anterior (histórico, superado)
 
 Núcleo 95/96 e integração operacional 97/98 preparados em Desenvolvimento; usuário autorizou
 GitHub/produção e branch temporária somente para Invasões + CERBERUS, sem os 40 commits anteriores.

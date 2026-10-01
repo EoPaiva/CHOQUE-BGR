@@ -1,10 +1,11 @@
 # PROJECT_STATE.md
 
-> Invasões/CERBERUS em 30/09/2026: código comitado/enviado, PR #45 isolado (head `72e4ed7`),
-> 1.170 testes backend e CodeQL aprovados; ensaio banco98 íntegro. Promoção bloqueada pelo
-> npm audit do site (2 high, 1 critical), sem alterações Web neste corte. Runtime continua banco94,
-> Online/HTTP200; delta ainda não aplicado. Próxima ação requer autorização para dependências Web;
-> ver `SESSION_HANDOFF.md`. Não contornar gate nem promover os 40 commits antigos.
+> Invasões/CERBERUS publicados em 30/09/2026 (01/10 UTC): PR #45 / main `262d4bc`,
+> delta de 15 arquivos preservando drift, banco98 integrity=ok/fk=0, bot Online/API HTTP200.
+> Central restrita publicada com 5 botões persistentes; CI: 1.170 testes backend, 192 Web,
+> CodeQL e auditorias aprovados. Site preservado na base já publicada `2d71185f` com somente
+> dependências corrigidas (Next16.3.8, npm audit zero). Backlog histórico excluído.
+> Evidência/recuperação e parâmetros operacionais pendentes: `SESSION_HANDOFF.md`.
 
 > Checkpoint operacional de 30/09/2026: entrada/saída e CHOQUE Security em produção, PR #44 / main `60d3511`, banco94 íntegro, API/bot operacionais. Detalhes atuais em `docs/CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md`. Runtime contém drift anterior não versionado; não substituir por pacote completo. Os cortes históricos de Desenvolvimento não foram promovidos junto.
 

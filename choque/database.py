@@ -14,6 +14,9 @@ from pathlib import Path
 
 import aiosqlite
 
+from .invasion_notifications_schema import MIGRATION_098
+from .invasion_operations_schema import MIGRATION_097
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -5786,6 +5789,301 @@ CREATE TABLE shield_raid_state (
 );
 """
 
+MIGRATION_095 = """
+CREATE UNIQUE INDEX ux_members_guild_member_discord
+    ON members(guild_id, id, discord_id);
+
+CREATE TABLE invasion_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DRAFT'
+        CHECK(status IN ('DRAFT','ACTIVE','ARCHIVED')),
+    default_reserve_slots INTEGER NOT NULL DEFAULT 2
+        CHECK(default_reserve_slots >= 0),
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, code),
+    UNIQUE(guild_id, id)
+);
+CREATE INDEX ix_invasion_templates_guild_status
+    ON invasion_templates(guild_id, status, name);
+
+CREATE TABLE invasion_template_squads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_id INTEGER NOT NULL REFERENCES invasion_templates(id) ON DELETE RESTRICT,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    capacity INTEGER CHECK(capacity > 0),
+    frequency INTEGER NOT NULL CHECK(frequency > 0),
+    reserve_slots INTEGER NOT NULL DEFAULT 2 CHECK(reserve_slots >= 0),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(template_id, code),
+    UNIQUE(template_id, frequency),
+    UNIQUE(template_id, id)
+);
+CREATE INDEX ix_invasion_template_squads_template
+    ON invasion_template_squads(template_id, sort_order, id);
+
+CREATE TABLE invasions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    template_id INTEGER NOT NULL REFERENCES invasion_templates(id) ON DELETE RESTRICT,
+    template_version INTEGER NOT NULL CHECK(template_version > 0),
+    title TEXT NOT NULL,
+    scheduled_at INTEGER NOT NULL,
+    timezone TEXT NOT NULL,
+    setup_deadline_at INTEGER,
+    registration_deadline_at INTEGER,
+    checkin_open_at INTEGER NOT NULL,
+    checkin_close_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DRAFT'
+        CHECK(status IN (
+            'DRAFT','REGISTRATION_OPEN','REGISTRATION_CLOSED',
+            'ACTIVE','COMPLETED','CANCELLED'
+        )),
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+    created_by INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    cancelled_at INTEGER,
+    cancellation_reason TEXT,
+    CHECK(checkin_open_at < checkin_close_at),
+    CHECK(checkin_close_at < scheduled_at),
+    CHECK(setup_deadline_at IS NULL OR setup_deadline_at < scheduled_at),
+    CHECK(registration_deadline_at IS NULL OR registration_deadline_at < scheduled_at),
+    UNIQUE(guild_id, id),
+    UNIQUE(id, template_id),
+    FOREIGN KEY(guild_id, template_id)
+        REFERENCES invasion_templates(guild_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasions_guild_schedule
+    ON invasions(guild_id, status, scheduled_at, id);
+
+CREATE TABLE invasion_squads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    invasion_id INTEGER NOT NULL REFERENCES invasions(id) ON DELETE RESTRICT,
+    template_id INTEGER NOT NULL REFERENCES invasion_templates(id) ON DELETE RESTRICT,
+    source_template_squad_id INTEGER
+        REFERENCES invasion_template_squads(id) ON DELETE RESTRICT,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    capacity INTEGER NOT NULL CHECK(capacity > 0),
+    frequency INTEGER NOT NULL CHECK(frequency > 0),
+    reserve_slots INTEGER NOT NULL DEFAULT 2 CHECK(reserve_slots >= 0),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    UNIQUE(invasion_id, code),
+    UNIQUE(invasion_id, frequency),
+    FOREIGN KEY(invasion_id, template_id)
+        REFERENCES invasions(id, template_id) ON DELETE RESTRICT,
+    FOREIGN KEY(template_id, source_template_squad_id)
+        REFERENCES invasion_template_squads(template_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasion_squads_invasion
+    ON invasion_squads(invasion_id, sort_order, id);
+
+CREATE TABLE invasion_applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    invasion_id INTEGER NOT NULL REFERENCES invasions(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'AWAITING_SETUP'
+        CHECK(status IN (
+            'AWAITING_SETUP','READY','CANDIDATE','CONFIRMED',
+            'REJECTED','WITHDRAWN'
+        )),
+    setup_confirmed_at INTEGER,
+    setup_confirmed_by INTEGER,
+    submitted_at INTEGER,
+    decided_at INTEGER,
+    decided_by INTEGER,
+    decision_reason TEXT,
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(invasion_id, member_id),
+    UNIQUE(invasion_id, discord_id),
+    UNIQUE(guild_id, invasion_id, id),
+    FOREIGN KEY(guild_id, invasion_id)
+        REFERENCES invasions(guild_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY(guild_id, member_id, discord_id)
+        REFERENCES members(guild_id, id, discord_id)
+        ON UPDATE CASCADE ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasion_applications_queue
+    ON invasion_applications(guild_id, invasion_id, status, created_at, id);
+
+CREATE TABLE invasion_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    invasion_id INTEGER REFERENCES invasions(id) ON DELETE RESTRICT,
+    application_id INTEGER REFERENCES invasion_applications(id) ON DELETE RESTRICT,
+    event_type TEXT NOT NULL,
+    actor_id INTEGER,
+    before_json TEXT,
+    after_json TEXT,
+    reason TEXT,
+    correlation_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    CHECK(application_id IS NULL OR invasion_id IS NOT NULL),
+    FOREIGN KEY(guild_id, invasion_id)
+        REFERENCES invasions(guild_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY(guild_id, invasion_id, application_id)
+        REFERENCES invasion_applications(guild_id, invasion_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasion_events_invasion
+    ON invasion_events(guild_id, invasion_id, created_at, id);
+"""
+
+MIGRATION_096 = """
+CREATE UNIQUE INDEX ux_invasion_squads_invasion_id
+    ON invasion_squads(invasion_id, id);
+CREATE UNIQUE INDEX ux_invasion_applications_identity
+    ON invasion_applications(guild_id, invasion_id, id, member_id, discord_id);
+
+CREATE TABLE invasion_positions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    invasion_id INTEGER NOT NULL REFERENCES invasions(id) ON DELETE RESTRICT,
+    squad_id INTEGER REFERENCES invasion_squads(id) ON DELETE RESTRICT,
+    scope TEXT NOT NULL CHECK(scope IN ('SQUAD','GLOBAL')),
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('LEADERSHIP','VEHICLE')),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    CHECK(
+        (scope='SQUAD' AND squad_id IS NOT NULL AND kind='LEADERSHIP')
+        OR (scope='GLOBAL' AND squad_id IS NULL AND kind='VEHICLE')
+    ),
+    UNIQUE(invasion_id, scope, code, squad_id),
+    UNIQUE(guild_id, invasion_id, id),
+    UNIQUE(guild_id, invasion_id, id, kind),
+    UNIQUE(invasion_id, squad_id, id),
+    FOREIGN KEY(guild_id, invasion_id)
+        REFERENCES invasions(guild_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY(invasion_id, squad_id)
+        REFERENCES invasion_squads(invasion_id, id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX ux_invasion_positions_global_code
+    ON invasion_positions(invasion_id, code) WHERE scope='GLOBAL';
+CREATE INDEX ix_invasion_positions_invasion
+    ON invasion_positions(invasion_id, scope, squad_id, sort_order, id);
+
+CREATE TABLE invasion_assignments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    invasion_id INTEGER NOT NULL REFERENCES invasions(id) ON DELETE RESTRICT,
+    application_id INTEGER NOT NULL
+        REFERENCES invasion_applications(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    squad_id INTEGER REFERENCES invasion_squads(id) ON DELETE RESTRICT,
+    position_id INTEGER REFERENCES invasion_positions(id) ON DELETE RESTRICT,
+    position_kind TEXT CHECK(position_kind IN ('LEADERSHIP','VEHICLE')),
+    assignment_type TEXT NOT NULL
+        CHECK(assignment_type IN ('MEMBER','RESERVE','LEADERSHIP','VEHICLE')),
+    status TEXT NOT NULL DEFAULT 'ACTIVE'
+        CHECK(status IN ('ACTIVE','REPLACED','REMOVED')),
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version > 0),
+    assigned_by INTEGER NOT NULL,
+    assigned_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    ended_by INTEGER,
+    end_reason TEXT,
+    CHECK(
+        (assignment_type IN ('MEMBER','RESERVE')
+            AND squad_id IS NOT NULL AND position_id IS NULL AND position_kind IS NULL)
+        OR (assignment_type='LEADERSHIP'
+            AND squad_id IS NOT NULL AND position_id IS NOT NULL
+            AND position_kind='LEADERSHIP')
+        OR (assignment_type='VEHICLE'
+            AND squad_id IS NULL AND position_id IS NOT NULL
+            AND position_kind='VEHICLE')
+    ),
+    UNIQUE(guild_id, invasion_id, id),
+    FOREIGN KEY(guild_id, invasion_id)
+        REFERENCES invasions(guild_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY(guild_id, invasion_id, application_id, member_id, discord_id)
+        REFERENCES invasion_applications(
+            guild_id, invasion_id, id, member_id, discord_id
+        ) ON UPDATE CASCADE ON DELETE RESTRICT,
+    FOREIGN KEY(guild_id, member_id, discord_id)
+        REFERENCES members(guild_id, id, discord_id)
+        ON UPDATE CASCADE ON DELETE RESTRICT,
+    FOREIGN KEY(invasion_id, squad_id)
+        REFERENCES invasion_squads(invasion_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY(guild_id, invasion_id, position_id, position_kind)
+        REFERENCES invasion_positions(guild_id, invasion_id, id, kind) ON DELETE RESTRICT,
+    FOREIGN KEY(invasion_id, squad_id, position_id)
+        REFERENCES invasion_positions(invasion_id, squad_id, id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX ux_invasion_assignments_active_member
+    ON invasion_assignments(invasion_id, member_id) WHERE status='ACTIVE';
+CREATE UNIQUE INDEX ux_invasion_assignments_active_position
+    ON invasion_assignments(invasion_id, position_id)
+    WHERE status='ACTIVE' AND position_id IS NOT NULL;
+CREATE INDEX ix_invasion_assignments_squad
+    ON invasion_assignments(invasion_id, squad_id, assignment_type, status, id);
+
+CREATE TABLE invasion_assignment_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    invasion_id INTEGER NOT NULL,
+    assignment_id INTEGER,
+    event_type TEXT NOT NULL
+        CHECK(event_type IN ('ASSIGNED','REPLACED','REMOVED')),
+    actor_id INTEGER NOT NULL,
+    before_json TEXT,
+    after_json TEXT,
+    reason TEXT,
+    correlation_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(guild_id, invasion_id)
+        REFERENCES invasions(guild_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY(guild_id, invasion_id, assignment_id)
+        REFERENCES invasion_assignments(guild_id, invasion_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX ix_invasion_assignment_events_invasion
+    ON invasion_assignment_events(guild_id, invasion_id, created_at, id);
+
+INSERT INTO invasion_positions(
+    guild_id, invasion_id, squad_id, scope, code, name, kind, sort_order, created_at
+)
+SELECT i.guild_id, s.invasion_id, s.id, 'SQUAD', p.code, p.name,
+       'LEADERSHIP', p.sort_order, i.created_at
+FROM invasion_squads s
+JOIN invasions i ON i.id=s.invasion_id
+CROSS JOIN (
+    SELECT 'LEADER' AS code, 'Líder' AS name, 0 AS sort_order
+    UNION ALL SELECT 'VICE_LEADER', 'Vice-líder', 1
+    UNION ALL SELECT 'SECOND_VICE', '2º Vice', 2
+) p;
+
+INSERT INTO invasion_positions(
+    guild_id, invasion_id, squad_id, scope, code, name, kind, sort_order, created_at
+)
+SELECT i.guild_id, i.id, NULL, 'GLOBAL', p.code, p.name,
+       'VEHICLE', p.sort_order, i.created_at
+FROM invasions i
+CROSS JOIN (
+    SELECT 'HELI_PILOT' AS code, 'Helicóptero — Piloto' AS name, 0 AS sort_order
+    UNION ALL SELECT 'HELI_GUNNER_1', 'Helicóptero — Atirador 1', 1
+    UNION ALL SELECT 'HELI_GUNNER_2', 'Helicóptero — Atirador 2', 2
+    UNION ALL SELECT 'ARMORED_DRIVER', 'Blindado — Motorista', 10
+    UNION ALL SELECT 'ARMORED_FRONT', 'Blindado — Passageiro dianteiro', 11
+    UNION ALL SELECT 'ARMORED_REAR_LEFT', 'Blindado — Traseiro esquerdo', 12
+    UNION ALL SELECT 'ARMORED_REAR_RIGHT', 'Blindado — Traseiro direito', 13
+) p;
+"""
+
 MIGRATIONS = (
     (1, MIGRATION_001),
     (2, MIGRATION_002),
@@ -5878,6 +6176,10 @@ MIGRATIONS = (
     (89, MIGRATION_089),
     (90, MIGRATION_090),
     (94, MIGRATION_094),
+    (95, MIGRATION_095),
+    (96, MIGRATION_096),
+    (97, MIGRATION_097),
+    (98, MIGRATION_098),
 )
 
 
@@ -5961,11 +6263,37 @@ class Database:
                 continue
             async with self._connection_lock:
                 try:
+                    # Bot and API open independent SQLite connections during the
+                    # combined startup.  The version snapshot above is only a
+                    # planning hint: acquire the cross-process write lock first,
+                    # then re-read the marker so a waiter never reapplies work
+                    # committed by the process that won the race.
+                    await self.connection.execute("BEGIN IMMEDIATE")
+                    table = await (
+                        await self.connection.execute(
+                            """
+                            SELECT 1 FROM sqlite_master
+                            WHERE type='table' AND name='schema_migrations'
+                            """
+                        )
+                    ).fetchone()
+                    if table is not None:
+                        already_applied = await (
+                            await self.connection.execute(
+                                "SELECT 1 FROM schema_migrations WHERE version=?",
+                                (migration_version,),
+                            )
+                        ).fetchone()
+                        if already_applied is not None:
+                            await self.connection.commit()
+                            applied_versions.add(migration_version)
+                            continue
                     if migration_version == 84:
                         script = await self._adv_projection_migration_script(script)
                     if migration_version == 86:
                         script = await self._special_unit_catalog_migration_script(script)
-                    await self.connection.executescript("BEGIN IMMEDIATE;\n" + script)
+                    for statement in self._sql_statements(script):
+                        await self.connection.execute(statement)
                     if migration_version in (76, 77):
                         # A production snapshot was observed with migration 60
                         # recorded but its ALTER TABLE statements absent.  The
@@ -6030,6 +6358,28 @@ class Database:
         # from turning a valid application start into a generic HTTP 500.
         await self._repair_known_schema_gaps()
 
+    @staticmethod
+    def _sql_statements(script: str) -> list[str]:
+        """Split a migration script without breaking trigger bodies."""
+
+        statements: list[str] = []
+        buffer = ""
+        for character in script:
+            buffer += character
+            if character == ";" and sqlite3.complete_statement(buffer):
+                statement = buffer.strip()
+                if statement:
+                    statements.append(statement)
+                buffer = ""
+        tail = "\n".join(
+            line
+            for line in buffer.splitlines()
+            if line.strip() and not line.lstrip().startswith("--")
+        ).strip()
+        if tail:
+            raise RuntimeError("Migration contém instrução SQL incompleta")
+        return statements
+
     async def _repair_known_schema_gaps(self) -> None:
         """Repair additive schema gaps left by partial/legacy snapshots."""
 
@@ -6091,11 +6441,16 @@ WHERE panel_type='special_unit_central:GOA';
             columns = {str(row["name"]): row for row in await cursor.fetchall()}
         if not columns:
             return script
-        legacy = {"guild_id", "punishment_id", "channel_id", "message_id", "created_at", "updated_at"}
-        current = (legacy - {"created_at"}) | {"attempted_at", "rendered_status", "rendered_hash"}
-        primary_key = {
-            name: int(row["pk"]) for name, row in columns.items() if row["pk"]
+        legacy = {
+            "guild_id",
+            "punishment_id",
+            "channel_id",
+            "message_id",
+            "created_at",
+            "updated_at",
         }
+        current = (legacy - {"created_at"}) | {"attempted_at", "rendered_status", "rendered_hash"}
+        primary_key = {name: int(row["pk"]) for name, row in columns.items() if row["pk"]}
         if primary_key != {"guild_id": 1, "punishment_id": 2}:
             raise RuntimeError("Formato desconhecido da projeção de ADVs; migração interrompida")
         if set(columns) == current and not columns["message_id"]["notnull"]:

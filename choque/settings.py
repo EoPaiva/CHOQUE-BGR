@@ -27,6 +27,7 @@ MODULE_DEFINITIONS: tuple[tuple[str, str, str], ...] = (
     ("TICKETS", "Atendimento", "🎫"),
     ("PATROLS", "Patrulhas", "🚔"),
     ("FINANCIAL", "Auxílio Financeiro", "💰"),
+    ("INVASIONS", "Invasões", "🎯"),
 )
 MODULE_DEFAULTS = {key: True for key, _, _ in MODULE_DEFINITIONS}
 
@@ -56,6 +57,9 @@ class SettingsService:
         "patrol_commander_reassign_when_higher_rank_joins": True,
         "weekly_goal_minutes": 360,
         "audit_channel_id": None,
+        "invasion_panel_channel_id": None,
+        "invasion_setup_role_ids": [1544463608535056485, 1146622063004635306],
+        "invasion_responsible_role_ids": [],
         "registration_approval_channel_id": None,
         "registration_history_channel_id": None,
         "registration_panel_channel_id": None,

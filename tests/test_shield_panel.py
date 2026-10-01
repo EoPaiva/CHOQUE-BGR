@@ -5,6 +5,12 @@ from types import SimpleNamespace
 import pytest
 
 from cogs.shield_panel import ShieldConfirmationView, ShieldIncidentView, ShieldPanelView
+from cogs.shield_system import (
+    COLOR_ALERT,
+    COLOR_OPERATIONAL,
+    SYSTEM_NAME,
+    build_cerberus_panel_embed,
+)
 
 
 class FakeResponse:
@@ -45,6 +51,61 @@ async def test_panel_is_persistent_and_delegates_every_action():
         await button(view, f"shield:v1:panel:{action}").callback(clicked)
         assert controller.calls[-1] == (clicked, action, None)
     assert len(controller.calls) == 4
+
+
+def test_cerberus_panel_presents_operational_military_status():
+    embed = build_cerberus_panel_embed(
+        account_operational=True,
+        raid_enabled=True,
+        raid_active=False,
+        quarantine_count=2,
+        open_incident_count=3,
+        recent_incident_count=4,
+        recent_removed_count=7,
+    )
+
+    assert embed.title == f"🛡️ {SYSTEM_NAME}"
+    assert "CENTRAL DE DEFESA E INTELIGÊNCIA" in embed.description
+    assert "SEGURANÇA DIGITAL" in embed.description
+    assert [field.name for field in embed.fields] == [
+        "◈ DEFESA DE CONTAS",
+        "◈ PROTOCOLO ANTIRRAID",
+        "🔒 CUSTÓDIA DE SEGURANÇA",
+        "🚨 OCORRÊNCIAS ATIVAS",
+        "📡 BOLETIM OPERACIONAL • 24H",
+    ]
+    assert "OPERACIONAL" in embed.fields[0].value
+    assert "VIGILÂNCIA ATIVA" in embed.fields[1].value
+    assert "**02** sob quarentena" == embed.fields[2].value
+    assert "**03** aguardando revisão" == embed.fields[3].value
+    assert "Ameaças registradas: **4**" in embed.fields[4].value
+    assert "Conteúdos neutralizados: **7**" in embed.fields[4].value
+    assert embed.footer.text == f"{SYSTEM_NAME} • VIGILÂNCIA PERMANENTE • ACESSO RESTRITO"
+    assert embed.color.value != COLOR_OPERATIONAL
+
+
+def test_cerberus_panel_escalates_visual_alert_and_preserves_control_ids():
+    embed = build_cerberus_panel_embed(
+        account_operational=False,
+        raid_enabled=True,
+        raid_active=True,
+        quarantine_count=0,
+        open_incident_count=0,
+        recent_incident_count=0,
+        recent_removed_count=0,
+    )
+    assert embed.color.value == COLOR_ALERT
+    assert "AGUARDANDO ATIVAÇÃO" in embed.fields[0].value
+    assert "NÍVEL DE ALERTA" in embed.fields[1].value
+
+    view = ShieldPanelView(FakeController())
+    controls = {item.custom_id: item.label for item in view.children}
+    assert controls == {
+        "shield:v1:panel:raid_toggle": "⚠️ Protocolo Antirraid",
+        "shield:v1:panel:quarantines": "🔒 Quarentenas",
+        "shield:v1:panel:history": "📑 Histórico",
+        "shield:v1:panel:settings": "⚙️ Configurações",
+    }
 
 
 @pytest.mark.asyncio

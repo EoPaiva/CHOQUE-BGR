@@ -1,5 +1,9 @@
 # PROJECT_STATE.md
 
+> Publicação completa 05/10 preparada no PR46; main/produção ainda não alteradas.
+> Gate de dependências bloqueia um alerta dev sem patch, aguardando autorização específica.
+> Estado operacional e evidências atuais: SESSION_HANDOFF.md e docs/FULL_RELEASE_20261005.md.
+
 > 05/10/2026: proprietário autorizou publicar **toda Desenvolvimento**, incluindo backlog
 > e UX de Invasões, através de PR/main e produção. Exceção operacional expressa ao
 > SECURITY.md concedida; não significa que suas pendências foram resolvidas.

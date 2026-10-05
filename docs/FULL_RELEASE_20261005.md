@@ -26,14 +26,56 @@ Não criar branch auxiliar, apagar histórico/dados ou alterar o outro checkout.
   origin/main...HEAD = 4/52. Sem alterações no outro checkout.
 - [x] Produção consultada: Online, startedAt 2026-10-04T22:37:32.632350789Z;
   quick_check=ok e foreign_key_check sem erros.
-- [ ] Backend integrado, lint, secret/dependency scan, bootstrap e migrations.
-- [ ] Web typecheck, lint, testes, build e dependency audit.
-- [ ] Revisão independente das alterações sensíveis.
-- [ ] Commit em Desenvolvimento, integração de main se necessária, push e PR protegido.
+- [x] Backend anterior às correções finais: 1328 passed/1 skipped; lint e secret scan
+  aprovados, pip-audit sem vulnerabilidades; compileall e CHECK_OK na árvore integrada.
+  Correções adicionais verificadas separadamente: API/pessoal89, lifecycle7 e incremental22.
+- [x] Web com npm ci e Next16.3.8: typecheck/lint/build aprovados; Vitest192; navegador14.
+  Baselines obsoletos de recrutamento (aviso Discord) e home móvel foram inspecionados e
+  atualizados; segunda execução de navegador passou sem atualização automática.
+- [ ] Auditoria completa npm: bloqueada por GHSA-vfj7-8cjw-p6xm, braces3.0.3, sem patch
+  publicado. Árvore afetada exclusivamente dev: eslint-config-next -> plugin-next ->
+  fast-glob -> micromatch -> braces. `npm audit --omit=dev` reporta zero vulnerabilidades.
+  Exceção específica solicitada, ainda não autorizada; não enfraquecer/ignorar o gate.
+- [x] Revisão independente das alterações sensíveis: promoção Web, bridge/cargos espelho,
+  reativação/blacklist, lifecycle e comparação do código remoto aprovados após reparos.
+- [x] Commit em Desenvolvimento, integração de main, push e PR protegido46.
 - [ ] CI/security gates aprovados e main promovida.
 - [ ] Backup fresco, comparação de drift, ensaio e autorização operacional satisfeitos.
 - [ ] Publicação backend/Web, configuração de canais e painéis com ACL real verificada.
 - [ ] API, Gateway/heartbeat, banco, site/recrutamento e Git final conferidos.
+
+## Checkpoint antes da decisão sobre dependência de desenvolvimento
+
+PR: https://github.com/EoPaiva/CHOQUE-BGR/pull/46 (anexado à tarefa), mergeável após
+integração de origin/main em Desenvolvimento. Invasões commit2797a53; mergef9e4af1;
+correções de promoção Web e lifecycle4fb3d3d. Não foi mesclado nem feito deploy neste corte.
+
+Backup remoto consistente: `data/security_backups/choque_bgr-20261005T035138Z.db`,
+SHA256 `1953d93303a588555ee01e26322e26b5692e253455bb1cec4b5528627d2eb19d`,
+164880384bytes, migration98, integrityok/fk0. O backup contém marcadores91–98, inclusive93,
+as cinco tabelas de intensivão e a coluna esperada; nenhuma reconciliação manual necessária.
+Arquivo de código remoto não registra93, mas o banco já havia recebido essa migration;
+não confundir inventário de código com marcadores realmente aplicados.
+
+Revisão independente do drift normalizado: diferenças em database/course_system/training
+representam variantes anteriores do backlog aprovado, sem função nova exclusiva de produção.
+Após a primeira correção de cargos, revisão encontrou paridade com servidor de cursos;
+correção adicional foi implementada e revisada: valida exclusivamente o par de guilds
+autorizado e cargos espelho, sem transportar autoridade administrativa do servidor de cursos
+para o servidor principal. 23 testes focados aprovados nesta revisão (14 API anteriores,
+  7 casos bridge/API e2 de espelhamento vinculado/não vinculado no domínio).
+  Suítes relacionadas completas após o reparo: pessoal/API89passed em89.41s.
+
+Produção existente preservada: APIhealth200; domínio principal, recrutamento e status200;
+duas linhas de heartbeat com24.6s de idade, clean_shutdownfalse, banco íntegro. Isso comprova
+o estado existente, não a implantação desta versão. Download de backup Discloud retornou524;
+backup SQLite consistente interno foi criado e verificado; não encerrar processos do bot.
+
+Fonte do alerta: https://github.com/advisories/GHSA-vfj7-8cjw-p6xm, atualizado02/10/2026.
+Hardness atual: publicação BLOCKED por decisão nova de risco e CI final ainda pendente;
+não declarar o sistema livre de todos os erros. Nenhum token, .env ou banco foi versionado.
+CI da base integrada37261299741 confirmou falha exatamente no npm audit dev; CodeQL passou.
+Não foi feita mudança no gate para mascarar o resultado.
 
 ## Recuperação
 

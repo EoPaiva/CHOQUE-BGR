@@ -1,5 +1,13 @@
 # SESSION_HANDOFF.md
 
+> Checkpoint de publicação completa 05/10: alterações comitadas/enviadas em Desenvolvimento,
+> PR46 aberto e mergeável. **Não houve merge/deploy**: npm audit bloqueia GHSA-vfj7-8cjw-p6xm
+> (braces, somente ferramentas dev, sem patch); exceção específica solicitada e ainda pendente.
+> Correções de promoção Web/cargos espelho e cleanup parcial do bot validadas e revisadas.
+> Backend1328/1skip antes dos fixes finais; API63/lifecycle7/incremental22; Web192/navegador14;
+> build/typecheck/lint/check/secret-scan/pip-audit aprovados. Plano/evidência: docs/FULL_RELEASE_20261005.md.
+> Runtime existente preservado: Online/API200/heartbeats recentes, banco98 íntegro, backup fresco.
+
 > Atualização de autoridade em 05/10/2026: publicar toda Desenvolvimento e mudanças
 > locais, com verificação de erros; exceção expressa ao gate operacional autorizada.
 > Plano vigente: `docs/FULL_RELEASE_20261005.md`. As restrições históricas abaixo de

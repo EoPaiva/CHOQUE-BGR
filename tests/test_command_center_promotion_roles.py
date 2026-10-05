@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 
 import httpx
@@ -272,3 +273,79 @@ def test_web_demotion_does_not_require_discord_roles(promotion_client, monkeypat
     )
     assert response.status_code == 200
     assert response.json()["result"]["to_rank_name"] == "Recruta"
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected_status"),
+    [
+        ("main_mirror", 200),
+        ("rec_only", 200),
+        ("rec_bypass", 409),
+        ("rec_missing", 409),
+        ("rec_unavailable", 503),
+        ("unlinked", 409),
+        ("disabled", 409),
+    ],
+)
+def test_web_promotion_follows_only_validated_completion_bridge(
+    promotion_client, monkeypatch, scenario, expected_status
+):
+    client, path, seeded = promotion_client
+    rec_guild = 222
+    mirror_role = COURSE_ROLE_ID + 99
+    with sqlite3.connect(path) as connection:
+        for guild, key, value in (
+            (GUILD_ID, "course_qualification_bridge_enabled", scenario != "disabled"),
+            (GUILD_ID, "course_qualification_bridge_target_guild_id", rec_guild),
+            (rec_guild, "identity_source_guild_id", 333 if scenario == "unlinked" else GUILD_ID),
+        ):
+            connection.execute(
+                "INSERT INTO guild_settings(guild_id, setting_key, value_json, updated_at) "
+                "VALUES (?, ?, ?, 1)",
+                (guild, key, json.dumps(value)),
+            )
+        for guild, role in ((GUILD_ID, mirror_role), (rec_guild, COURSE_ROLE_ID)):
+            connection.execute(
+                """
+                INSERT INTO course_catalog(
+                    guild_id, internal_code, name, description, course_role_id, course_role_name,
+                    passing_score, cooldown_days, enrollment_status, source_channel_id,
+                    source_message_id, source_content_sha256, active, created_at, updated_at
+                ) VALUES (?, 'PROMOTION_SOLDIER', 'Curso espelhado', 'Teste', ?, 'CURSO',
+                          70, 0, 'CLOSED', 1, 1, 'mirror-test', 1, 1, 1)
+                """,
+                (guild, role),
+            )
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        parts = request.url.path.split("/")
+        guild, member = int(parts[-3]), int(parts[-1])
+        roles = []
+        if guild == rec_guild:
+            assert member == MEMBER_DISCORD_ID  # Never import authority from REC.
+            if scenario in {"main_mirror", "rec_missing"}:
+                return httpx.Response(404)
+            if scenario == "rec_unavailable":
+                return httpx.Response(500)
+            roles = [
+                str(HIGH_COMMAND_BYPASS_ROLE_ID if scenario == "rec_bypass" else COURSE_ROLE_ID)
+            ]
+        elif member == MEMBER_DISCORD_ID and scenario in {"main_mirror", "unlinked", "disabled"}:
+            roles = [str(mirror_role)]
+        return httpx.Response(200, json={"user": {"id": str(member)}, "roles": roles})
+
+    _mock_discord(monkeypatch, handler)
+    response = _promote(client, seeded)
+    assert response.status_code == expected_status, response.text
+    assert f"/api/v10/guilds/{GUILD_ID}/members/{ADMIN_DISCORD_ID}" in calls
+    assert f"/api/v10/guilds/{GUILD_ID}/members/{MEMBER_DISCORD_ID}" in calls
+    assert (f"/api/v10/guilds/{rec_guild}/members/{MEMBER_DISCORD_ID}" in calls) is (
+        scenario not in {"unlinked", "disabled"}
+    )
+    if expected_status == 200:
+        assert response.json()["result"]["promotion_requirements"]["course_completed"] is True
+        assert response.json()["result"]["high_command_bypass"] is False
+    else:
+        _assert_no_promotion(path)

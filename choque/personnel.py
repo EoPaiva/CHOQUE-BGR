@@ -143,6 +143,9 @@ class PersonnelService:
                 "course_name": None,
             }
         )
+        course_completed = required_course_role_id is not None and bool(
+            set(course["equivalent_role_ids"]).intersection(member_role_ids or ())
+        )
         missing: list[str] = []
         if valid_hours_ms < int(rule["target_total_ms"]):
             missing.append("HORAS")
@@ -150,7 +153,7 @@ class PersonnelService:
             missing.append("PERMANENCIA")
         if required_course_role_id is None:
             missing.append("CONFIGURACAO_CURSO")
-        elif int(required_course_role_id) not in set(member_role_ids or ()):
+        elif not course_completed:
             missing.append("CURSO")
         course_name = course["course_name"]
         if required_course_role_id is not None and not course_name:
@@ -167,10 +170,7 @@ class PersonnelService:
                 int(required_course_role_id) if required_course_role_id is not None else None
             ),
             "required_course_name": course_name,
-            "course_completed": (
-                required_course_role_id is not None
-                and int(required_course_role_id) in set(member_role_ids or ())
-            ),
+            "course_completed": course_completed,
             "course_verification_source": "DISCORD_ROLE",
             "missing": missing,
         }

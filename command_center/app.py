@@ -1718,7 +1718,7 @@ async def change_rank(
             async with asyncio.timeout(10):
                 actor_role_ids, member_role_ids = await asyncio.gather(
                     services.current_discord_role_ids(actor.guild_id, actor.discord_id),
-                    services.current_discord_role_ids(actor.guild_id, discord_id),
+                    services.current_promotion_member_role_ids(actor.guild_id, discord_id),
                 )
         except TimeoutError:
             raise HTTPException(

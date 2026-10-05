@@ -32,10 +32,13 @@ Não criar branch auxiliar, apagar histórico/dados ou alterar o outro checkout.
 - [x] Web com npm ci e Next16.3.8: typecheck/lint/build aprovados; Vitest192; navegador14.
   Baselines obsoletos de recrutamento (aviso Discord) e home móvel foram inspecionados e
   atualizados; segunda execução de navegador passou sem atualização automática.
-- [ ] Auditoria completa npm: bloqueada por GHSA-vfj7-8cjw-p6xm, braces3.0.3, sem patch
+- [x] Auditoria completa npm: exceção limitada para GHSA-vfj7-8cjw-p6xm, braces3.0.3, sem patch
   publicado. Árvore afetada exclusivamente dev: eslint-config-next -> plugin-next ->
   fast-glob -> micromatch -> braces. `npm audit --omit=dev` reporta zero vulnerabilidades.
-  Exceção específica solicitada, ainda não autorizada; não enfraquecer/ignorar o gate.
+  Após a explicação deste bloqueador, proprietário respondeu "pode publica para produção".
+  Exceção específica autorizada em05/10, somente braces3.0.3 e cadeia dev exata; expira
+  12/10/2026 às00:00 America/Sao_Paulo. Gate continua rejeitando qualquer outro alerta,
+  exposição em produção, metadados inesperados ou renovação automática.
 - [x] Revisão independente das alterações sensíveis: promoção Web, bridge/cargos espelho,
   reativação/blacklist, lifecycle e comparação do código remoto aprovados após reparos.
 - [x] Commit em Desenvolvimento, integração de main, push e PR protegido46.
@@ -72,10 +75,11 @@ o estado existente, não a implantação desta versão. Download de backup Discl
 backup SQLite consistente interno foi criado e verificado; não encerrar processos do bot.
 
 Fonte do alerta: https://github.com/advisories/GHSA-vfj7-8cjw-p6xm, atualizado02/10/2026.
-Hardness atual: publicação BLOCKED por decisão nova de risco e CI final ainda pendente;
+Hardness atual: exceção expressa aceita e revisada; publicação aguarda CI final e ensaio;
 não declarar o sistema livre de todos os erros. Nenhum token, .env ou banco foi versionado.
 CI da base integrada37261299741 confirmou falha exatamente no npm audit dev; CodeQL passou.
-Não foi feita mudança no gate para mascarar o resultado.
+Gate específico com 9 testes e revisão independente: produção=0; somente os cinco
+registros transitivos do alerta autorizado são aceitos até a expiração documentada.
 
 ## Recuperação
 

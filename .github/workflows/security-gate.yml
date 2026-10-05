@@ -36,8 +36,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
         working-directory: web
-      - run: npm audit --audit-level=high
-        working-directory: web
+      - run: node --test scripts/npm_audit_gate.test.mjs
+      - run: node scripts/npm_audit_gate.mjs
       - run: npm run typecheck
         working-directory: web
       - run: npm run lint

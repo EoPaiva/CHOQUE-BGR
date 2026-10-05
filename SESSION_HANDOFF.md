@@ -1,5 +1,23 @@
 # SESSION_HANDOFF.md
 
+> Atualização de autoridade em 05/10/2026: publicar toda Desenvolvimento e mudanças
+> locais, com verificação de erros; exceção expressa ao gate operacional autorizada.
+> Plano vigente: `docs/FULL_RELEASE_20261005.md`. As restrições históricas abaixo de
+> não publicar backlog foram substituídas somente para este corte.
+
+## Invasões simplificadas — pronto localmente em Desenvolvimento — 01/10/2026
+
+Última autorização: **deixar pronto em Desenvolvimento**. Não criar branch/PR, fazer push,
+promover main, deploy ou alterar canais do Discord real neste corte. Agenda cancelada e excluída.
+Plano vivo: `docs/INVASIONS_UX_CHANNELS_CONTINUATION.md`.
+CDD: Coringas50 confirmado pelo proprietário; fotos originais21 catalogadas em assets/invasions.
+Menus por nomes, wizard multi-favela, painéis separados e provisionador de canais/ACL preparados.
+Validação final: 104 testes passaram, 1 skip de symlink Windows e 9 avisos de depreciação;
+Ruff/format/compileall passaram. Evidência/revisão/limitações registradas no plano.
+Alterações ainda sem commit/push; nenhum banco/canal real ou serviço foi alterado neste corte.
+Checkout: CHOQUE-BGR-Desenvolvimento, branch Desenvolvimento. Produção abaixo é a release anterior,
+não evidência da publicação da nova simplificação.
+
 ## Invasões + CERBERUS — produção publicada — 30/09/2026 (01/10 UTC)
 
 PR #45 integrado por squash à main `262d4bc8b199bb9468072fb5546f8e2c934ff249`.

@@ -1,5 +1,15 @@
 # PROJECT_STATE.md
 
+> 05/10/2026: proprietário autorizou publicar **toda Desenvolvimento**, incluindo backlog
+> e UX de Invasões, através de PR/main e produção. Exceção operacional expressa ao
+> SECURITY.md concedida; não significa que suas pendências foram resolvidas.
+> Publicação/validação em andamento: `docs/FULL_RELEASE_20261005.md`.
+
+> Corte local pronto de 01/10/2026: simplificação Invasões, fotos CDD/Jacaré e canais separados.
+> Proprietário decidiu **deixar pronto em Desenvolvimento**, sem nova publicação/mutação remota.
+> Agenda excluída; CoringasCDD50 confirmado. Plano: docs/INVASIONS_UX_CHANNELS_CONTINUATION.md.
+> Validação fresca: 104 passed/1 skipped; Ruff/format/compileall aprovados. Ainda sem commit/push.
+
 > Invasões/CERBERUS publicados em 30/09/2026 (01/10 UTC): PR #45 / main `262d4bc`,
 > delta de 15 arquivos preservando drift, banco98 integrity=ok/fk=0, bot Online/API HTTP200.
 > Central restrita publicada com 5 botões persistentes; CI: 1.170 testes backend, 192 Web,

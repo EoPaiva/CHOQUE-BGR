@@ -5,11 +5,16 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import unicodedata
 import uuid
 from urllib.parse import urlsplit
 
 from .errors import ConflictError, NotFoundError, ValidationError
 from .invasions import InvasionService
+
+
+def template_name_key(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
 
 
 def evidence_url(value: str) -> str:
@@ -55,7 +60,7 @@ class InvasionOperations(InvasionService):
     async def list_assignments(self, guild_id: int, invasion_id: int):
         await self.get_invasion(guild_id, invasion_id)
         return await self.database.fetchall(
-            """SELECT a.*,m.mta_nick,s.code AS squad_code,s.frequency,p.code AS position_code,
+            """SELECT a.*,m.mta_nick,s.code AS squad_code,s.name AS squad_name,s.frequency,p.code AS position_code,
                       p.name AS position_name,t.status AS attendance
                FROM invasion_assignments a JOIN members m ON m.id=a.member_id
                LEFT JOIN invasion_squads s ON s.id=a.squad_id
@@ -496,11 +501,25 @@ class InvasionOperations(InvasionService):
         self, guild_id, actor_id, *, code, name, squads, expected_version=None
     ):
         code = self.normalize_code(code)
-        if not name.strip() or len(name) > 120 or not 1 <= len(squads) <= 20:
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or len(name) > 120
+            or not 1 <= len(squads) <= 20
+        ):
             raise ValidationError("Template exige nome e 1 a 20 esquadrões.")
         clean = []
+        names = {}
         for item in squads:
             squad = self.normalize_code(item["code"])
+            display_name = item.get("name", squad)
+            if (
+                not isinstance(display_name, str)
+                or not display_name.strip()
+                or len(display_name) > 120
+            ):
+                raise ValidationError("Informe um nome de esquadrão de até 120 caracteres.")
+            names[squad] = display_name.strip()
             capacity = int(item["capacity"])
             frequency = int(item["frequency"])
             reserves = int(item.get("reserves", 2))
@@ -517,6 +536,14 @@ class InvasionOperations(InvasionService):
             ).fetchone()
             if existing and (expected_version is None or expected_version != existing["version"]):
                 raise ConflictError("Template existente exige sua versão atual.")
+            if existing is None or template_name_key(name) != template_name_key(existing["name"]):
+                rows = await (
+                    await conn.execute(
+                        "SELECT id,name FROM invasion_templates WHERE guild_id=?", (guild_id,)
+                    )
+                ).fetchall()
+                if any(template_name_key(row["name"]) == template_name_key(name) for row in rows):
+                    raise ConflictError("Já existe uma favela com esse nome. Escolha outro nome.")
             if existing:
                 template = existing["id"]
                 # Existing snapshots reference source squads; preserve all historical rows.
@@ -545,7 +572,7 @@ class InvasionOperations(InvasionService):
                     (
                         template,
                         squad,
-                        squad,
+                        names[squad],
                         capacity,
                         frequency,
                         reserves,
@@ -783,7 +810,14 @@ class InvasionOperations(InvasionService):
                     "position_key": f"{x['squad_code'] or 'GLOBAL'}:{x['position_code'] or x['id']}",
                     "name": x["mta_nick"],
                     "squad": x["squad_code"],
-                    "role": x["position_name"] or x["assignment_type"],
+                    "squad_name": x["squad_name"],
+                    "role": x["position_name"]
+                    or {
+                        "MEMBER": "Titular",
+                        "RESERVE": "Reserva",
+                        "LEADERSHIP": "Liderança",
+                        "VEHICLE": "Veículo",
+                    }.get(x["assignment_type"], x["assignment_type"]),
                     "frequency": x["frequency"],
                     "status": x["attendance"],
                 }

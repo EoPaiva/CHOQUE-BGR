@@ -165,7 +165,7 @@ async def test_migration_096_is_safe_when_bot_and_api_start_concurrently(tmp_pat
 
 
 @pytest.mark.asyncio
-async def test_default_templates_are_idempotent_and_preserve_unresolved_cdd_capacity(tmp_path):
+async def test_default_templates_are_idempotent_with_owner_confirmed_cdd_capacity(tmp_path):
     database, service = await _bundle(tmp_path)
     try:
         first = await service.ensure_default_templates(GUILD_ID, ACTOR_ID)
@@ -173,7 +173,7 @@ async def test_default_templates_are_idempotent_and_preserve_unresolved_cdd_capa
 
         assert len(first) == len(second) == 2
         assert {row["code"]: row["status"] for row in second} == {
-            "CDD": "DRAFT",
+            "CDD": "ACTIVE",
             "JACARE": "ACTIVE",
         }
         jacare = await service.template_squads(GUILD_ID, "jacare")
@@ -190,7 +190,7 @@ async def test_default_templates_are_idempotent_and_preserve_unresolved_cdd_capa
             ("P1", 10, 60),
             ("P2", 12, 61),
             ("P3", 14, 62),
-            ("CORINGAS", None, 63),
+            ("CORINGAS", 50, 63),
         ]
     finally:
         await database.close()
@@ -201,6 +201,11 @@ async def test_cdd_cannot_create_operation_until_coringas_capacity_is_configured
     database, service = await _bundle(tmp_path)
     try:
         await service.ensure_default_templates(GUILD_ID, ACTOR_ID)
+        # Legacy installations had an unresolved capacity. Keep their safety gate covered.
+        await database.execute("UPDATE invasion_templates SET status='DRAFT' WHERE code='CDD'")
+        await database.execute(
+            "UPDATE invasion_template_squads SET capacity=NULL WHERE code='CORINGAS'"
+        )
         with pytest.raises(ValidationError, match="configuração pendente"):
             await service.create_invasion(
                 GUILD_ID, "CDD", SCHEDULED_AT, "America/Sao_Paulo", ACTOR_ID

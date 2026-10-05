@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import uuid
@@ -7,7 +8,7 @@ from pathlib import Path
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from .activity import ActivityService
 from .audit import AuditService
@@ -88,7 +89,10 @@ class ChoqueBot(commands.Bot):
         # enabled before opting in. Default-off preserves the existing bot if
         # the portal permission has not been granted yet.
         intents.message_content = os.getenv("CHOQUE_SHIELD_MESSAGE_CONTENT", "false").lower() in {
-            "1", "true", "yes", "on"
+            "1",
+            "true",
+            "yes",
+            "on",
         }
         self.discord_request_budget = DiscordRequestBudget()
         super().__init__(
@@ -101,6 +105,8 @@ class ChoqueBot(commands.Bot):
         self.started_at = utc_now_ms()
         self.guild_id = config.default_guild_id
         self.services: Services
+        self._database: Database | None = None
+        self._shutdown_task: asyncio.Task[None] | None = None
         self._initialized = False
         self._synced = False
         self.web_action_worker: WebActionWorker | None = None
@@ -111,6 +117,8 @@ class ChoqueBot(commands.Bot):
         if self._initialized:
             return
         database = Database(self.config.database_path, self.config.legacy_database_path)
+        # Keep ownership before open: setup can fail before services or cogs exist.
+        self._database = database
         await database.open()
         settings = SettingsService(database)
         imported_guild = await settings.import_legacy(Path("config.json"))
@@ -306,15 +314,59 @@ class ChoqueBot(commands.Bot):
             )
 
     async def close(self) -> None:
-        if getattr(self, "_initialized", False):
+        if self._shutdown_task is None:
+            self._shutdown_task = asyncio.create_task(self._close_resources())
+        await asyncio.shield(self._shutdown_task)
+
+    async def _close_resources(self) -> None:
+        # discord.py unloads the cogs, but most cog_unload hooks only cancel
+        # tasks. Capture their references before those hooks clear them.
+        cog_tasks: set[asyncio.Task] = set()
+        for cog in tuple(self.cogs.values()):
+            for value in vars(cog).values():
+                values = (
+                    value.values()
+                    if isinstance(value, dict)
+                    else (value if isinstance(value, list | tuple | set) else (value,))
+                )
+                for owned in values:
+                    if isinstance(owned, tasks.Loop):
+                        owned = owned.get_task()
+                    if isinstance(owned, asyncio.Task) and owned is not asyncio.current_task():
+                        cog_tasks.add(owned)
+
+        services = getattr(self, "services", None)
+        try:
             try:
-                if self.web_action_worker:
-                    await self.web_action_worker.close()
-                if self.recruitment_analysis_worker:
-                    await self.recruitment_analysis_worker.close()
-                await self.services.shifts.close()
-                if not self.check_mode:
-                    await self.services.database.execute("UPDATE bot_runtime SET clean_shutdown=1")
+                worker_results = await asyncio.gather(
+                    *(
+                        worker.close()
+                        for worker in (self.web_action_worker, self.recruitment_analysis_worker)
+                        if worker is not None
+                    ),
+                    return_exceptions=True,
+                )
             finally:
-                await self.services.database.close()
-        await super().close()
+                try:
+                    # Bot.close owns extension/cog unloading and Discord cleanup.
+                    await super().close()
+                finally:
+                    for task in cog_tasks:
+                        # A second cancel can interrupt the cog's async finalizer.
+                        if not task.done() and not task.cancelling():
+                            task.cancel()
+                    if cog_tasks:
+                        await asyncio.gather(*cog_tasks, return_exceptions=True)
+                    if services is not None:
+                        await services.shifts.close()
+            for result in worker_results:
+                if isinstance(result, BaseException):
+                    raise result
+            if self._initialized and not self.check_mode and self._database is not None:
+                await self._database.execute("UPDATE bot_runtime SET clean_shutdown=1")
+        finally:
+            try:
+                if self._database is not None:
+                    await self._database.close()
+            finally:
+                self._initialized = False

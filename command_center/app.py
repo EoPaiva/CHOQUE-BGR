@@ -1711,6 +1711,19 @@ async def change_rank(
         action = PersonnelActionType(body.action.upper())
     except ValueError as exc:
         raise HTTPException(422, "Ação deve ser PROMOTION ou DEMOTION.") from exc
+    services = request.app.state.services
+    actor_role_ids = member_role_ids = None
+    if action is PersonnelActionType.PROMOTION:
+        try:
+            async with asyncio.timeout(10):
+                actor_role_ids, member_role_ids = await asyncio.gather(
+                    services.current_discord_role_ids(actor.guild_id, actor.discord_id),
+                    services.current_discord_role_ids(actor.guild_id, discord_id),
+                )
+        except TimeoutError:
+            raise HTTPException(
+                503, "Não foi possível verificar os cargos atuais no Discord. Tente novamente."
+            ) from None
     result = await request.app.state.services.personnel.change_rank_to(
         actor.guild_id,
         discord_id,
@@ -1722,6 +1735,8 @@ async def change_rank(
         evidence_locator=body.evidence_locator,
         observations=body.observations,
         article_code=body.article_code,
+        actor_role_ids=actor_role_ids,
+        member_role_ids=member_role_ids,
     )
     correlation_id = result.pop("sync_correlation_id")
     return plain(

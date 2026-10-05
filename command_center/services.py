@@ -4,6 +4,9 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
+from fastapi import HTTPException
+
 from choque.activity import ActivityService
 from choque.audit import AuditService
 from choque.career import CareerService
@@ -53,6 +56,43 @@ class CommandCenterServices:
     registration_gate: RegistrationGateService
     tags: TagService
     security: SecurityService
+
+    async def current_discord_role_ids(self, guild_id: int, discord_id: int) -> frozenset[int]:
+        """Read a fresh member snapshot from Discord, never from browser claims."""
+        unavailable = "Não foi possível verificar os cargos atuais no Discord. Tente novamente."
+        token = os.getenv("DISCORD_TOKEN") or os.getenv("TOKEN")
+        if not token:
+            raise HTTPException(503, unavailable)
+        try:
+            async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
+                response = await client.get(
+                    f"https://discord.com/api/v10/guilds/{guild_id}/members/{discord_id}",
+                    headers={"Authorization": f"Bot {token}"},
+                )
+                if response.status_code == 404:
+                    raise HTTPException(403, "Membro não encontrado no servidor do Discord.")
+                if response.status_code != 200:
+                    raise HTTPException(503, unavailable)
+                snapshot = response.json()
+            if (
+                not isinstance(snapshot, dict)
+                or not isinstance(snapshot.get("user"), dict)
+                or snapshot["user"].get("id") != str(discord_id)
+                or not isinstance(snapshot.get("roles"), list)
+            ):
+                raise ValueError("Invalid Discord member snapshot")
+            roles = snapshot["roles"]
+            if any(
+                not isinstance(role, str)
+                or not role.isascii()
+                or not role.isdecimal()
+                or not 0 < int(role) < 2**64
+                for role in roles
+            ):
+                raise ValueError("Invalid Discord roles")
+            return frozenset(int(role) for role in roles)
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(503, unavailable) from None
 
     @classmethod
     async def open(cls, database_path: Path) -> CommandCenterServices:

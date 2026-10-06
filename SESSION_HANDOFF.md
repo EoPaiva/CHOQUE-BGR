@@ -1,5 +1,18 @@
 # SESSION_HANDOFF.md
 
+## Hotfix atual — Enviar foto real / respostas sem botões — 06/10/2026
+
+Proprietário autorizou corrigir/publicar o TypeError do SDK ao receber `view=None`.
+Delta de uma fonte: `send_text` omite esse argumento quando não há view; mantém
+respostas privadas/sem menções e views existentes. 54 testes relacionados passaram,
+com oito regressões usando Webhook verdadeiro e só o transporte HTTP interceptado.
+Ruff/revisão independente/ensaio remoto SDK2.7.1/cogs26/schema98 passaram.
+Hotfix publicado; hash5c45c9c72a00e2324d48ed4fd8818a1262b0c3debf4c470991bba6ef4c4eb4a9.
+36 fontes/config/fotos protegidos, ACLs/painéis/templates/tickets preservados.
+Online/health200/heartbeat fresco após restart15:38:05 local (18:38:05UTC).
+Evidência e backups: `docs/INVASIONS_TEXT_HOTFIX_20261006.md`.
+Reabrir painel para interação humana; não promover backlog/main/PR46.
+
 ## Checkpoint atual — Invasões simplificadas publicadas — 06/10/2026
 
 Publicação limitada explicitamente autorizada: simplificação de Invasões do commit

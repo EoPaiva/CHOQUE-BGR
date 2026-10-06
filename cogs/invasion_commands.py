@@ -116,7 +116,9 @@ class ErrorModal(discord.ui.Modal):
 
 
 async def send_text(interaction, text, *, view=None):
-    kwargs = {"ephemeral": True, "allowed_mentions": discord.AllowedMentions.none(), "view": view}
+    kwargs = {"ephemeral": True, "allowed_mentions": discord.AllowedMentions.none()}
+    if view is not None:
+        kwargs["view"] = view
     if len(text) <= 1900:
         await interaction.followup.send(text, **kwargs)
     else:

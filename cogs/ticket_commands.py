@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
 import json
 import logging
@@ -9,7 +10,7 @@ import uuid
 from typing import TYPE_CHECKING, Any, cast
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from choque.channel_names import format_channel_name
 from choque.embeds import branded_embed
@@ -1705,19 +1706,25 @@ class CloseTicketModal(ErrorModal, title="Encerrar atendimento"):
             actor.id,
             str(self.reason),
         )
-        await interaction.followup.send(
-            f"🔒 Atendimento **#{ticket['id']}** encerrado. O canal será arquivado.",
-            ephemeral=True,
-        )
         cog = bot.get_cog("TicketCommands")
+        completed = False
         if isinstance(cog, TicketCommands):
-            await cog.archive_ticket_room(
+            completed = await cog.archive_ticket_room(
                 actor.guild,
                 closed,
                 actor.id,
                 transcript_reason=f"Encerramento: {str(self.reason).strip()}",
             )
             await cog.refresh_admin_panel(actor.guild)
+        await interaction.followup.send(
+            f"🔒 Atendimento **#{ticket['id']}** encerrado. "
+            + (
+                "Transcrição salva no arquivo privado e canal finalizado."
+                if completed
+                else "A finalização da sala ficou pendente e será tentada novamente."
+            ),
+            ephemeral=True,
+        )
 
 
 class ReopenTicketModal(ErrorModal, title="Reabrir atendimento"):
@@ -1731,15 +1738,18 @@ class ReopenTicketModal(ErrorModal, title="Reabrir atendimento"):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         actor, bot, room, _ = await require_ticket_operator(interaction, "ticket.reopen")
         await interaction.response.defer(ephemeral=True, thinking=True)
-        ticket = await bot.services.tickets.reopen(
-            actor.guild.id, int(room["ticket_id"]), actor.id, str(self.reason)
-        )
         cog = bot.get_cog("TicketCommands")
         if not isinstance(cog, TicketCommands):
             raise ValidationError("Módulo de tickets indisponível.")
-        channel = await cog.restore_ticket_room(actor.guild, ticket, actor.id)
+        key = (actor.guild.id, int(room["ticket_id"]))
+        async with cog._finalize_locks.setdefault(key, asyncio.Lock()):
+            ticket = await bot.services.tickets.reopen(
+                actor.guild.id, int(room["ticket_id"]), actor.id, str(self.reason)
+            )
+            channel = await cog.restore_ticket_room(actor.guild, ticket, actor.id)
         await interaction.followup.send(
-            f"🔓 Atendimento **#{ticket['id']}** reaberto na mesma sala: {channel.mention}.",
+            f"🔓 Atendimento **#{ticket['id']}** reaberto: {channel.mention}. "
+            "As transcrições anteriores continuam preservadas no arquivo privado.",
             ephemeral=True,
         )
 
@@ -1984,6 +1994,10 @@ class TicketCommands(commands.Cog):
         self.services = self.bot.services
         self._panel_lock = asyncio.Lock()
         self._room_locks: dict[tuple[int, int], asyncio.Lock] = {}
+        self._finalize_locks: dict[tuple[int, int], asyncio.Lock] = {}
+        if not self.bot.check_mode:
+            self.retry_ticket_finalizations.start()
+
         self.bot.add_view(RecruitmentPanelView())
         self.bot.add_view(TicketPanelView())
         self.bot.add_view(RecruitmentAdminPanelView())
@@ -1991,6 +2005,9 @@ class TicketCommands(commands.Cog):
         self.bot.add_view(TransferLandingView())
         self.bot.add_view(PartnershipLandingView())
         self.bot.add_dynamic_items(RecruitmentDecisionButton)
+
+    def cog_unload(self) -> None:
+        self.retry_ticket_finalizations.cancel()
 
     async def _layout_category(
         self,
@@ -2236,9 +2253,10 @@ class TicketCommands(commands.Cog):
 
     async def _transcript_payload(self, channel: discord.TextChannel) -> list[dict[str, object]]:
         messages: list[dict[str, object]] = []
-        async for message in channel.history(limit=1000, oldest_first=True):
+        async for message in channel.history(limit=None, oldest_first=True):
             messages.append(
                 {
+                    "id": message.id,
                     "created_at": int(message.created_at.timestamp()),
                     "author_id": message.author.id,
                     "content": message.content,
@@ -2253,11 +2271,15 @@ class TicketCommands(commands.Cog):
         ticket,
         actor_id: int,
         reason: str,
+        *,
+        publish: bool = True,
     ):
         room = await self.services.tickets.room_for_ticket(guild.id, int(ticket["id"]))
         if not room:
             raise ValidationError("Sala do atendimento não encontrada.")
         channel = guild.get_channel(int(room["channel_id"]))
+        if channel is None:
+            channel = await guild.fetch_channel(int(room["channel_id"]))
         if not isinstance(channel, discord.TextChannel):
             raise ValidationError("A sala do atendimento não está disponível.")
         payload = await self._transcript_payload(channel)
@@ -2270,13 +2292,15 @@ class TicketCommands(commands.Cog):
             len(payload),
             reason,
         )
-        transcript_channel_id = await self.services.settings.get(
-            guild.id, "ticket_transcript_channel_id"
-        )
+        metadata = dict(metadata)
+        metadata["source_last_message_id"] = int(payload[-1]["id"]) if payload else None
         transcript_channel = (
-            guild.get_channel(int(transcript_channel_id)) if transcript_channel_id else None
+            await self._transcript_destination(guild)
+            if publish
+            and await self.services.settings.get(guild.id, "ticket_transcript_channel_id")
+            else None
         )
-        if isinstance(transcript_channel, discord.TextChannel):
+        if transcript_channel is not None:
             await transcript_channel.send(
                 content=(
                     f"Transcrição auditada do ticket **#{ticket['id']}** • "
@@ -2289,6 +2313,80 @@ class TicketCommands(commands.Cog):
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         return content, metadata
+
+    async def _validate_transcript_destination(
+        self, guild: discord.Guild, channel: discord.TextChannel
+    ) -> None:
+        if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
+            raise ValidationError("O arquivo de transcrições precisa ser um canal deste servidor.")
+        if channel.permissions_for(guild.default_role).view_channel:
+            raise PermissionDenied("O canal de transcrições não pode ser público.")
+        bindings = await self.services.database.fetchall(
+            "SELECT role_id FROM rbac_bindings WHERE guild_id=? "
+            "AND profile IN ('COMANDO','ADMINISTRADOR')",
+            (guild.id,),
+        )
+        administrators = {int(row["role_id"]) for row in bindings}
+        bot_member = guild.me or await guild.fetch_member(self.bot.user.id)
+        bot_roles = {
+            role.id for role in bot_member.roles
+            if role.is_bot_managed() and role.tags and role.tags.bot_id == self.bot.user.id
+        }
+        for role in guild.roles:
+            if role.permissions.administrator or role.id in administrators | bot_roles:
+                continue
+            if channel.permissions_for(role).view_channel:
+                raise PermissionDenied("O arquivo de transcrições está acessível a um cargo comum.")
+        for target, overwrite in channel.overwrites.items():
+            if not isinstance(target, discord.Role) and overwrite.view_channel is True:
+                if target.id != self.bot.user.id:
+                    raise PermissionDenied("O arquivo possui acesso individual não autorizado.")
+        permissions = channel.permissions_for(bot_member)
+        if not all(
+            getattr(permissions, name)
+            for name in ("view_channel", "read_message_history", "send_messages", "attach_files")
+        ):
+            raise PermissionDenied("O bot não consegue salvar e conferir a transcrição no arquivo.")
+
+    async def _transcript_destination(self, guild: discord.Guild) -> discord.TextChannel:
+        configured = await self.services.settings.get(guild.id, "ticket_transcript_channel_id")
+        if not configured:
+            raise ValidationError("O canal privado de transcrições ainda não foi configurado.")
+        channel = await guild.fetch_channel(int(configured))
+        await self._validate_transcript_destination(guild, channel)
+        return channel
+
+    async def _verify_transcript_message(
+        self, channel: discord.TextChannel, message_id: int, sha256: str, ticket_id: int
+    ) -> None:
+        message = await channel.fetch_message(message_id)
+        if message.author.id != self.bot.user.id or len(message.attachments) != 1:
+            raise ValidationError("Não foi possível confirmar a transcrição salva.")
+        attachment = message.attachments[0]
+        if attachment.filename != f"ticket-{ticket_id:04d}.txt":
+            raise ValidationError("O arquivo salvo pertence a outro atendimento.")
+        if hashlib.sha256(await attachment.read()).hexdigest() != sha256:
+            raise ValidationError("O arquivo salvo não corresponde à transcrição gerada.")
+
+    async def _ticket_last_message_id(self, channel: discord.TextChannel) -> int | None:
+        async for message in channel.history(limit=1):
+            return message.id
+        return None
+
+    async def _freeze_ticket_room(self, guild: discord.Guild, channel: discord.TextChannel) -> None:
+        overwrites = channel.overwrites
+        for overwrite in overwrites.values():
+            overwrite.send_messages = False
+            overwrite.send_messages_in_threads = False
+        default = overwrites.get(guild.default_role, discord.PermissionOverwrite())
+        default.send_messages = False
+        default.send_messages_in_threads = False
+        overwrites[guild.default_role] = default
+        bot_member = guild.me or await guild.fetch_member(self.bot.user.id)
+        bot_overwrite = overwrites.get(bot_member, discord.PermissionOverwrite())
+        bot_overwrite.send_messages = True
+        overwrites[bot_member] = bot_overwrite
+        await channel.edit(overwrites=overwrites, reason="Atendimento encerrado: preservar transcrição final")
 
     async def restore_ticket_room(
         self,
@@ -2332,10 +2430,145 @@ class TicketCommands(commands.Cog):
         actor_id: int,
         *,
         transcript_reason: str | None = None,
-    ) -> None:
+    ) -> bool:
+        if await self.services.settings.get(guild.id, "ticket_archive_mode") != "TRANSCRIPT_ONLY":
+            return await self._archive_ticket_room_legacy(
+                guild, ticket, actor_id, transcript_reason=transcript_reason
+            )
+        ticket_id = int(ticket["id"])
+        async with self._finalize_locks.setdefault((guild.id, ticket_id), asyncio.Lock()):
+            try:
+                ticket = await self.services.tickets.get(guild.id, ticket_id)
+                room = await self.services.tickets.room_for_ticket(guild.id, ticket_id)
+                if not room:
+                    raise ValidationError("A sala deste atendimento não está registrada.")
+                if ticket["status"] in {"PENDING", "IN_REVIEW"}:
+                    raise ValidationError("O atendimento está aberto; a sala foi preservada.")
+                if room["status"] == "ARCHIVED":
+                    return True
+                await self.services.tickets.mark_room_closed(
+                    guild.id, ticket_id, actor_id, str(ticket["review_reason"] or "Encerrado.")
+                )
+                room = await self.services.tickets.room_for_ticket(guild.id, ticket_id)
+                version = int(room["version"])
+                destination = await self._transcript_destination(guild)
+                if destination.id == int(room["channel_id"]):
+                    raise ValidationError("O canal de transcrições não pode ser a sala do ticket.")
+                receipt = await self.services.tickets.final_transcript_delivery(
+                    guild.id, ticket_id, version
+                )
+                try:
+                    channel = await guild.fetch_channel(int(room["channel_id"]))
+                except discord.NotFound:
+                    channel = None
+                if channel is not None:
+                    if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
+                        raise ValidationError("A sala não corresponde a um canal deste servidor.")
+                    await self._freeze_ticket_room(guild, channel)
+                    if receipt and receipt.get("source_last_message_id") != await self._ticket_last_message_id(channel):
+                        receipt = None  # An administrator continued the closed conversation.
+                if receipt is None:
+                    if not isinstance(channel, discord.TextChannel):
+                        raise ValidationError("Sala ausente e sem comprovante de transcrição salva.")
+                    content, metadata = await self.generate_transcript(
+                        guild,
+                        ticket,
+                        actor_id,
+                        transcript_reason or "Transcrição final do atendimento encerrado",
+                        publish=False,
+                    )
+                    message = await destination.send(
+                        content=f"🔒 Atendimento **#{ticket_id}** encerrado • "
+                        f"SHA-256 `{metadata['content_sha256']}`",
+                        file=discord.File(
+                            io.BytesIO(content.encode("utf-8")),
+                            filename=f"ticket-{ticket_id:04d}.txt",
+                        ),
+                        allowed_mentions=discord.AllowedMentions.none(),
+                    )
+                    await self._verify_transcript_message(
+                        destination, message.id, metadata["content_sha256"], ticket_id
+                    )
+                    await self.services.tickets.record_final_transcript_delivery(
+                        guild.id, ticket_id, int(metadata["id"]), version,
+                        destination.id, message.id, actor_id,
+                        source_last_message_id=metadata["source_last_message_id"],
+                    )
+                    receipt = await self.services.tickets.final_transcript_delivery(
+                        guild.id, ticket_id, version
+                    )
+                    if receipt is None:
+                        raise ValidationError("Comprovante de entrega não foi persistido.")
+                else:
+                    if int(receipt["channel_id"]) != destination.id:
+                        raise ValidationError("O destino da transcrição foi alterado; confira o arquivo.")
+                    await self._verify_transcript_message(
+                        destination, int(receipt["message_id"]), str(receipt["sha256"]), ticket_id
+                    )
+                # Re-read destination ACL and lifecycle immediately before destructive action.
+                destination = await self._transcript_destination(guild)
+                if destination.id != int(receipt["channel_id"]):
+                    raise ValidationError("O arquivo privado mudou durante o fechamento.")
+                current = await self.services.tickets.room_for_ticket(guild.id, ticket_id)
+                current_ticket = await self.services.tickets.get(guild.id, ticket_id)
+                if current["status"] != "CLOSED" or int(current["version"]) != version:
+                    raise ValidationError("A sala foi reaberta ou alterada; não será excluída.")
+                if current_ticket["status"] in {"PENDING", "IN_REVIEW"}:
+                    raise ValidationError("O atendimento foi reaberto; não será excluído.")
+                if channel is not None:
+                    if not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id:
+                        raise ValidationError("A sala não corresponde a um canal deste servidor.")
+                    if receipt.get("source_last_message_id") != await self._ticket_last_message_id(channel):
+                        raise ValidationError("Novas mensagens chegaram; a transcrição será atualizada antes de excluir.")
+                    try:
+                        await channel.delete(reason=f"Ticket #{ticket_id}: transcrição confirmada no arquivo privado")
+                    except discord.NotFound:
+                        pass
+                await self.services.tickets.mark_room_archived(guild.id, ticket_id, actor_id)
+                return True
+            except Exception:
+                LOGGER.exception("Finalização pendente do ticket %s; exclusão não confirmada", ticket_id)
+                return False
+
+    @tasks.loop(minutes=3)
+    async def retry_ticket_finalizations(self) -> None:
+        for guild in self.bot.guilds:
+            try:
+                if await self.services.settings.get(guild.id, "ticket_archive_mode") != "TRANSCRIPT_ONLY":
+                    continue
+                rows = await self.services.database.fetchall(
+                    "SELECT ticket_id, channel_id, version, closed_by FROM ticket_rooms "
+                    "WHERE guild_id=? AND status='CLOSED' ORDER BY closed_at DESC LIMIT 100",
+                    (guild.id,),
+                )
+                for room in rows:
+                    receipt = await self.services.tickets.final_transcript_delivery(
+                        guild.id, int(room["ticket_id"]), int(room["version"])
+                    )
+                    if guild.get_channel(int(room["channel_id"])) is None and receipt is None:
+                        continue  # Historical missing rooms cannot be reconstructed from hashes.
+                    ticket = await self.services.tickets.get(guild.id, int(room["ticket_id"]))
+                    await self.archive_ticket_room(
+                        guild, ticket, int(room["closed_by"] or self.bot.user.id)
+                    )
+            except Exception:
+                LOGGER.exception("Falha na recuperação de finalizações da guild %s", guild.id)
+
+    @retry_ticket_finalizations.before_loop
+    async def before_retry_ticket_finalizations(self) -> None:
+        await self.bot.wait_until_ready()
+
+    async def _archive_ticket_room_legacy(
+        self,
+        guild: discord.Guild,
+        ticket,
+        actor_id: int,
+        *,
+        transcript_reason: str | None = None,
+    ) -> bool:
         room = await self.services.tickets.room_for_ticket(guild.id, int(ticket["id"]))
         if not room or room["status"] == "ARCHIVED":
-            return
+            return bool(room)
         channel = guild.get_channel(int(room["channel_id"]))
         await self.services.tickets.mark_room_closed(
             guild.id,
@@ -2387,8 +2620,9 @@ class TicketCommands(commands.Cog):
                 )
             except discord.DiscordException:
                 LOGGER.exception("Falha ao arquivar canal do ticket %s", ticket["id"])
-                return
+                return False
         await self.services.tickets.mark_room_archived(guild.id, int(ticket["id"]), actor_id)
+        return True
 
     async def open_admin(self, interaction: discord.Interaction) -> None:
         actor = await require_reviewer(interaction, "ticket.review", "TICKETS")

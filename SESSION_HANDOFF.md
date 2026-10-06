@@ -1,5 +1,21 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint atual — Invasões simplificadas publicadas — 06/10/2026
+
+Publicação limitada explicitamente autorizada: simplificação de Invasões do commit
+2797a53, oito fontes (incluindo utilitário de ACL) e 21 fotos. Não incluir backlog
+de PR46, site ou dependências. Hotfix de tickets/transcrições preservado por hashes.
+Ensaio isolado +96 testes focados +Ruff +revisão independente; produção Online,
+health200, heartbeat avançando, schema98/integridadeok/FK0, dois painéis reais,
+ACLs conferidas, CDD/JACARE ACTIVE e CoringasCDD50.
+
+Categoria1557086487248502855; administração1555011347287384166;
+participação1557086491329429564. Detalhes de canais, precondição do cargo de patente
+apagado, backups e recuperação em `docs/INVASIONS_UX_RELEASE_20261006.md`.
+Último restart17:46:23UTC. Main/PR46 não promovidos. Preservar o arquivo não
+versionado `scripts/full_release.py`; não usar esse artefato incompleto para deploy.
+Os checkpoints abaixo são históricos e não representam o estado deste corte.
+
 > Checkpoint de publicação completa 05/10: alterações comitadas/enviadas em Desenvolvimento,
 > PR46 aberto e mergeável. **Não houve merge/deploy**: npm audit bloqueia GHSA-vfj7-8cjw-p6xm
 > (braces, somente ferramentas dev, sem patch); exceção específica solicitada e ainda pendente.

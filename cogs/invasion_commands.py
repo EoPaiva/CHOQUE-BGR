@@ -134,8 +134,58 @@ async def send_text(interaction, text, *, view=None):
 class InvasionPanel(ErrorView):
     """Administration panel; legacy custom IDs remain registered and authorized."""
 
-    def __init__(self):
+    def __init__(self, *, legacy=False):
         super().__init__(timeout=None)
+        if not legacy:
+            visible = {"invasion:schedule:v3", "invasion:manage:v1", "invasion:more:v3"}
+            for item in list(self.children):
+                if item.custom_id not in visible:
+                    self.remove_item(item)
+
+    @discord.ui.button(
+        label="Agendar operação",
+        emoji="📅",
+        custom_id="invasion:schedule:v3",
+        style=discord.ButtonStyle.success,
+    )
+    async def schedule(self, interaction, button):
+        async def prepare():
+            await live_member(interaction, interaction.guild_id, "invasion.manage")
+            rows = await cog(interaction).services.invasions.list_templates(interaction.guild_id)
+            return [r for r in rows if r["status"] == "ACTIVE"]
+
+        try:
+            templates = await asyncio.wait_for(prepare(), timeout=1.8)
+        except TimeoutError:
+            await interaction.response.defer(ephemeral=True)
+            await send_text(
+                interaction, "A validação demorou. Clique em Agendar operação novamente."
+            )
+            return
+        if not templates:
+            raise ValidationError(
+                "Nenhuma favela disponível. Peça ao administrador para cadastrar as fotos e equipes."
+            )
+        # Discord modals accept up to 25 choices. Custom templates remain reachable.
+        if len(templates) > 25:
+            from .invasion_ui import choose_template
+
+            await interaction.response.defer(ephemeral=True)
+            await choose_template(interaction, interaction.guild_id, creating=True)
+            return
+        await interaction.response.send_modal(ScheduleModal(interaction.guild_id, templates))
+
+    @discord.ui.button(label="Mais opções", custom_id="invasion:more:v3")
+    async def more(self, interaction, button):
+        from .invasion_ui import ResponsibleArea
+
+        await interaction.response.defer(ephemeral=True)
+        await live_member(interaction, interaction.guild_id, "invasion.manage")
+        await send_text(
+            interaction,
+            "Ajustes opcionais. Agendar e Participar já montam a escala.",
+            view=ResponsibleArea(),
+        )
 
     @discord.ui.button(label="Visão de participante", emoji="🎯", custom_id="invasion:member:v1")
     async def member(self, interaction, button):
@@ -144,7 +194,7 @@ class InvasionPanel(ErrorView):
         await live_member(interaction, interaction.guild_id, "invasion.participate")
         await cog(interaction).choose(interaction, interaction.guild_id, admin=False)
 
-    @discord.ui.button(label="Gerenciar operação", emoji="🎖️", custom_id="invasion:manage:v1")
+    @discord.ui.button(label="Ver operações", emoji="🎖️", custom_id="invasion:manage:v1")
     async def manage(self, interaction, button):
         await interaction.response.defer(ephemeral=True)
         await live_member(interaction, interaction.guild_id, "invasion.manage")
@@ -176,11 +226,16 @@ class InvasionPanel(ErrorView):
 
 
 class InvasionMemberPanel(ErrorView):
-    def __init__(self):
+    def __init__(self, *, legacy=False):
         super().__init__(timeout=None)
+        if not legacy:
+            hidden = {"invasion:leader:v2", "invasion:responsible:v2"}
+            for item in list(self.children):
+                if item.custom_id in hidden:
+                    self.remove_item(item)
 
     @discord.ui.button(
-        label="Participar / minha escala",
+        label="Participar",
         emoji="🎯",
         custom_id="invasion:participate:v2",
         style=discord.ButtonStyle.success,
@@ -188,7 +243,21 @@ class InvasionMemberPanel(ErrorView):
     async def member(self, interaction, button):
         await interaction.response.defer(ephemeral=True)
         await live_member(interaction, interaction.guild_id, "invasion.participate")
+        await cog(interaction).choose(interaction, interaction.guild_id, admin=False, join=True)
+
+    @discord.ui.button(label="Minha posição", emoji="📍", custom_id="invasion:position:v3")
+    async def position(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        await live_member(interaction, interaction.guild_id, "invasion.participate")
         await cog(interaction).choose(interaction, interaction.guild_id, admin=False)
+
+    @discord.ui.button(label="Outras ações", custom_id="invasion:membermore:v3")
+    async def more(self, interaction, button):
+        from .invasion_ui import MemberArea
+
+        await interaction.response.defer(ephemeral=True)
+        await live_member(interaction, interaction.guild_id, "invasion.participate")
+        await send_text(interaction, "Acesso de líderes e responsáveis.", view=MemberArea())
 
     @discord.ui.button(label="Meu esquadrão (líder)", emoji="🎖️", custom_id="invasion:leader:v2")
     async def leader(self, interaction, button):
@@ -216,11 +285,109 @@ class InvasionMemberPanel(ErrorView):
             )
 
 
-class CreateModal(ErrorModal, title="Criar operação"):
+async def join_and_publish(interaction, guild_id, invasion_id):
+    from .invasion_publication import BRIEFING_CHANNEL_ID, CHOQUE_GUILD_ID, text
+    from .invasion_ui import OperationView, status_label
+
+    actor = await live_member(interaction, guild_id, "invasion.participate")
+    controller = cog(interaction)
+    result = await controller.services.invasions.join_operation(guild_id, invasion_id, actor.id)
+    if result["placement"] == "FULL":
+        await send_text(
+            interaction,
+            "Operação lotada. Nenhuma inscrição foi criada nem posição alterada. Tente novamente quando houver vaga.",
+        )
+        return
+    squads = await controller.services.invasions.invasion_squads(guild_id, invasion_id)
+    squad = next((s for s in squads if s["code"] == result["squad_code"]), None)
+    feedback = (
+        "Você já participa desta operação."
+        if result["placement"] == "ALREADY_ASSIGNED"
+        else "Participação confirmada! Você já está na escala."
+    )
+    feedback += f"\nEquipe: {text(squad['name']) if squad else 'Apoio'}"
+    feedback += f"\nFunção: {status_label(result['assignment']['assignment_type'])}"
+    if squad:
+        feedback += f"\nFrequência: {text(squad['frequency'])}"
+    briefing_id = (
+        BRIEFING_CHANNEL_ID
+        if guild_id == CHOQUE_GUILD_ID
+        else await controller.services.settings.get(guild_id, "invasion_briefing_channel_id")
+    )
+    if briefing_id:
+        feedback += f"\nFotos e posições: <#{briefing_id}>."
+    await send_text(interaction, feedback, view=OperationView(guild_id, invasion_id))
+    await controller.refresh_publications(interaction.guild)
+
+
+class ScheduleModal(ErrorModal, title="Agendar operação"):
+    def __init__(self, guild_id, templates):
+        super().__init__()
+        self.guild_id = guild_id
+        self.favela = discord.ui.Select(
+            placeholder="Escolha a favela",
+            options=[
+                discord.SelectOption(label=str(r["name"])[:100], value=r["code"]) for r in templates
+            ],
+        )
+        self.day = discord.ui.TextInput(placeholder="Ex.: 10/10/2026", max_length=10)
+        self.hour = discord.ui.TextInput(placeholder="Ex.: 20:30", max_length=5)
+        self.name = discord.ui.TextInput(required=False, max_length=120)
+        for label, component in (
+            ("Favela", self.favela),
+            ("Dia", self.day),
+            ("Horário", self.hour),
+            ("Nome da operação (opcional)", self.name),
+        ):
+            self.add_item(discord.ui.Label(text=label, component=component))
+
+    async def on_submit(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        actor = await live_member(interaction, self.guild_id, "invasion.manage")
+        if len(self.favela.values) != 1:
+            raise ValidationError("Escolha a favela da operação.")
+        await schedule_and_publish(
+            interaction,
+            self.guild_id,
+            self.favela.values[0],
+            f"{self.day} {self.hour}",
+            str(self.name),
+            actor.id,
+        )
+
+
+async def schedule_and_publish(interaction, guild_id, template_code, date, title, actor_id):
+    from choque.invasion_assets import prepare_default_assets
+
+    from .invasion_ui import OperationView
+
+    controller = cog(interaction)
+    timezone = await controller.services.settings.get(guild_id, "timezone", "America/Sao_Paulo")
+    try:
+        scheduled = int(
+            datetime.strptime(date.strip(), "%d/%m/%Y %H:%M")
+            .replace(tzinfo=ZoneInfo(timezone))
+            .timestamp()
+            * 1000
+        )
+    except ValueError as exc:
+        raise ValidationError("Confira dia e horário. Exemplo: 10/10/2026 às 20:30.") from exc
+    await prepare_default_assets(controller.services.invasions, controller.renderer, guild_id)
+    inv = await controller.services.invasions.schedule_operation(
+        guild_id, template_code, scheduled, timezone, actor_id, title=title.strip() or None
+    )
+    await send_text(
+        interaction,
+        f"Operação agendada para <t:{scheduled // 1000}:F>. Inscrições abertas: Participar já coloca cada membro em uma vaga livre. Fotos e posições são publicadas automaticamente no canal de posições.",
+        view=OperationView(guild_id, inv["id"], True),
+    )
+    await controller.refresh_publications(interaction.guild)
+
+
+class CreateModal(ErrorModal, title="Agendar operação"):
     date = discord.ui.TextInput(label="Quando? Ex.: 02/10/2026 20:30", max_length=16)
-    title_input = discord.ui.TextInput(label="Nome da operação", max_length=160)
-    deadline = discord.ui.TextInput(
-        label="Prazo de setagem (data e hora, opcional)", required=False, max_length=16
+    title_input = discord.ui.TextInput(
+        label="Nome da operação (opcional)", required=False, max_length=120
     )
 
     def __init__(self, guild_id, template_code):
@@ -228,41 +395,15 @@ class CreateModal(ErrorModal, title="Criar operação"):
         self.guild_id, self.template_code = guild_id, template_code
 
     async def on_submit(self, interaction):
-        from .invasion_ui import OperationView
-
         await interaction.response.defer(ephemeral=True)
         actor = await live_member(interaction, self.guild_id, "invasion.manage")
-        controller = cog(interaction)
-        timezone = await controller.services.settings.get(
-            self.guild_id, "timezone", "America/Sao_Paulo"
-        )
-        try:
-
-            def timestamp(value):
-                return int(
-                    datetime.strptime(value, "%d/%m/%Y %H:%M")
-                    .replace(tzinfo=ZoneInfo(timezone))
-                    .timestamp()
-                    * 1000
-                )
-
-            scheduled = timestamp(str(self.date))
-            deadline = timestamp(str(self.deadline)) if str(self.deadline).strip() else None
-        except ValueError as exc:
-            raise ValidationError("Confira a data. Exemplo: 02/10/2026 20:30.") from exc
-        inv = await controller.services.invasions.create_invasion(
+        await schedule_and_publish(
+            interaction,
             self.guild_id,
             self.template_code,
-            scheduled_at=scheduled,
-            timezone=timezone,
-            actor_id=actor.id,
-            title=str(self.title_input),
-            setup_deadline_at=deadline,
-        )
-        await send_text(
-            interaction,
-            "Operação criada. Revise a escala e abra as candidaturas.",
-            view=OperationView(self.guild_id, inv["id"], True),
+            str(self.date),
+            str(self.title_input),
+            actor.id,
         )
 
 
@@ -357,12 +498,16 @@ class ResultModal(ErrorModal, title="Mídia / resultado da operação"):
 
 class InvasionCommands(commands.Cog):
     def __init__(self, bot):
-        from .invasion_publication import InvasionPublication, ReviewButton
+        from .invasion_publication import InvasionPublication, JoinButton, ReviewButton
 
         self.bot, self.services = bot, bot.services
         self.renderer = InvasionRenderer()
         self.publications = InvasionPublication(self)
         self.bot.add_dynamic_items(ReviewButton)
+        self.bot.add_dynamic_items(JoinButton)
+        # Keep old messages usable, without exposing their setup workflow on new panels.
+        self.bot.add_view(InvasionPanel(legacy=True))
+        self.bot.add_view(InvasionMemberPanel(legacy=True))
         self.bot.add_view(InvasionPanel())
         self.bot.add_view(InvasionMemberPanel())
         self._panel_lock = asyncio.Lock()
@@ -396,7 +541,7 @@ class InvasionCommands(commands.Cog):
                 ) from None
             return matched[0]["squad_id"]
 
-    async def choose(self, interaction, guild_id, admin):
+    async def choose(self, interaction, guild_id, admin, *, join=False):
         from .invasion_ui import PagedChoice, status_label
 
         rows = await self.services.invasions.list_invasions(guild_id)
@@ -404,7 +549,12 @@ class InvasionCommands(commands.Cog):
             rows = [
                 r
                 for r in rows
-                if r["status"] in {"REGISTRATION_OPEN", "REGISTRATION_CLOSED", "ACTIVE"}
+                if r["status"]
+                in (
+                    {"REGISTRATION_OPEN"}
+                    if join
+                    else {"REGISTRATION_OPEN", "REGISTRATION_CLOSED", "ACTIVE"}
+                )
             ]
         else:
             scope = await self.scope(interaction, guild_id, None)
@@ -420,7 +570,14 @@ class InvasionCommands(commands.Cog):
                 await self.scope(click, guild_id, row["id"])
             else:
                 await live_member(click, guild_id, "invasion.participate")
-            await self.show(click, guild_id, row["id"], admin)
+            if join:
+                await join_and_publish(click, guild_id, row["id"])
+            else:
+                await self.show(click, guild_id, row["id"], admin)
+
+        if len(rows) == 1:
+            await selected(interaction, rows[0])
+            return
 
         view = (
             PagedChoice(
@@ -492,9 +649,9 @@ class InvasionCommands(commands.Cog):
             embed = discord.Embed(
                 title="🎯 PARTICIPAÇÃO EM INVASÕES" if member else "🎖️ ADMINISTRAÇÃO DE INVASÕES",
                 color=0x3B803C,
-                description="Escolha uma operação para se candidatar, confirmar presença e consultar sua posição. Líderes podem gerenciar o próprio esquadrão."
+                description="Clique em Participar. Sua equipe e posição são escolhidas automaticamente entre as vagas livres. Consulte Minha posição para ver fotos e frequência."
                 if member
-                else "Crie operações, configure as favelas e acompanhe a escala, a setagem e os resultados.",
+                else "Agendar operação: escolha favela, dia e horário. As inscrições abrem e todas as fotos/posições são publicadas automaticamente. Ver operações mostra a escala; ajustes opcionais ficam em Mais opções.",
             )
             panel = await self.services.settings.get_panel(guild.id, key)
             if panel and panel["channel_id"] == channel.id:
@@ -553,10 +710,11 @@ class InvasionCommands(commands.Cog):
             LOGGER.warning("Invasion publication tick failed guild=%s", guild.id)
 
     def cog_unload(self):
-        from .invasion_publication import ReviewButton
+        from .invasion_publication import JoinButton, ReviewButton
 
         self.notifications.cancel()
         self.bot.remove_dynamic_items(ReviewButton)
+        self.bot.remove_dynamic_items(JoinButton)
 
     @commands.Cog.listener()
     async def on_member_remove(self, member):

@@ -151,6 +151,41 @@ def review_view(guild_id, app):
     return view
 
 
+class JoinButton(
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=r"invasion:join:(?P<guild>\d+):(?P<operation>\d+)",
+):
+    def __init__(self, guild_id, invasion_id, *, disabled=False):
+        self.guild_id, self.invasion_id = guild_id, invasion_id
+        super().__init__(
+            discord.ui.Button(
+                label="Participar",
+                style=discord.ButtonStyle.success,
+                disabled=disabled,
+                custom_id=f"invasion:join:{guild_id}:{invasion_id}",
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["guild"]), int(match["operation"]))
+
+    async def callback(self, interaction):
+        from .invasion_commands import join_and_publish
+
+        try:
+            await interaction.response.defer(ephemeral=True)
+            await join_and_publish(interaction, self.guild_id, self.invasion_id)
+        except Exception as exc:
+            await respond_error(interaction, exc)
+
+
+def join_view(guild_id, invasion_id, *, disabled=False):
+    view = ErrorView(timeout=None)
+    view.add_item(JoinButton(guild_id, invasion_id, disabled=disabled))
+    return view
+
+
 def chunks(lines, limit=3400):
     pages, current = [], ""
     for line in lines:
@@ -292,6 +327,8 @@ class InvasionPublication:
                 else await self.settings.get(guild.id, "invasion_briefing_channel_id")
             )
             admin, briefing = guild.get_channel(admin_id), guild.get_channel(briefing_id)
+            member_id = await self.settings.get(guild.id, "invasion_member_channel_id")
+            member = guild.get_channel(member_id)
             # Independent lanes: a missing/unsafe admin destination cannot leak a card to briefing.
             if isinstance(admin, discord.TextChannel):
                 try:
@@ -299,13 +336,27 @@ class InvasionPublication:
                     await self.reviews(guild, admin)
                 except Exception:
                     LOGGER.warning("Invasion reviews unavailable guild=%s", guild.id)
-            if isinstance(briefing, discord.TextChannel):
+            if isinstance(briefing, discord.TextChannel) or isinstance(member, discord.TextChannel):
                 for inv in await service.list_invasions(guild.id):
                     published = await self.database.fetchone(
                         "SELECT 1 FROM panels WHERE guild_id=? AND panel_type GLOB ?",
                         (guild.id, f"INV_ROSTER_{inv['id']}_*"),
                     )
-                    if inv["status"] in OPEN_STATES or published:
+                    notice = await self.settings.get_panel(guild.id, f"INV_JOIN_{inv['id']}")
+                    if isinstance(member, discord.TextChannel) and (
+                        inv["status"] in OPEN_STATES or notice
+                    ):
+                        try:
+                            await self.participation(guild, member, inv, briefing_id)
+                        except Exception:
+                            LOGGER.warning(
+                                "Invasion participation unavailable guild=%s operation=%s",
+                                guild.id,
+                                inv["id"],
+                            )
+                    if isinstance(briefing, discord.TextChannel) and (
+                        inv["status"] in OPEN_STATES or published
+                    ):
                         try:
                             await self.roster(guild, briefing, inv)
                         except Exception:
@@ -314,6 +365,33 @@ class InvasionPublication:
                                 guild.id,
                                 inv["id"],
                             )
+
+    async def participation(self, guild, channel, inv, briefing_id):
+        from .invasion_ui import status_label
+
+        service = self.controller.services.invasions
+        async with self.database.transaction():
+            inv = await service.get_invasion(guild.id, inv["id"])
+            squads = await service.invasion_squads(guild.id, inv["id"])
+            assignments = await service.list_assignments(guild.id, inv["id"])
+        capacity = sum(s["capacity"] for s in squads)
+        occupied = sum(a["assignment_type"] in {"MEMBER", "LEADERSHIP"} for a in assignments)
+        opened = inv["status"] == "REGISTRATION_OPEN"
+        description = f"**{text(inv['title'])}**\nData: <t:{inv['scheduled_at'] // 1000}:F>\n{status_label(inv['status'])}\nVagas livres: {max(0, capacity - occupied)} de {capacity}\n\n"
+        description += (
+            "Clique em Participar. Você entra automaticamente em uma equipe com vaga livre, sem formulário ou aprovação manual."
+            if opened
+            else "Inscrições encerradas. Quem já participa pode consultar sua posição no painel."
+        )
+        if briefing_id:
+            description += f"\nFotos e posições: <#{briefing_id}>."
+        return await self.publish(
+            guild,
+            channel,
+            f"INV_JOIN_{inv['id']}",
+            discord.Embed(title="OPERAÇÃO AGENDADA", description=description, color=0x3B803C),
+            view=join_view(guild.id, inv["id"], disabled=not opened),
+        )
 
     async def reviews(self, guild, channel):
         rows = await self.database.fetchall(

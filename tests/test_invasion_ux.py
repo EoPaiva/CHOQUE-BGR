@@ -41,24 +41,24 @@ async def test_persistent_panels_separate_member_and_admin_actions():
     admin, member = adapter.InvasionPanel(), adapter.InvasionMemberPanel()
     assert admin.is_persistent() and member.is_persistent()
     assert {x.custom_id for x in admin.children} == {
-        "invasion:member:v1",
         "invasion:manage:v1",
-        "invasion:create:v1",
-        "invasion:setup:v1",
-        "invasion:templates:v1",
+        "invasion:schedule:v3",
+        "invasion:more:v3",
     }
     assert {x.custom_id for x in member.children} == {
         "invasion:participate:v2",
-        "invasion:leader:v2",
-        "invasion:responsible:v2",
+        "invasion:position:v3",
+        "invasion:membermore:v3",
     }
     participant = ui.OperationView(GUILD_ID, 1)
     manager = ui.OperationView(GUILD_ID, 1, True)
     leader = ui.OperationView(GUILD_ID, 1, True, leader=True)
-    assert len(participant.children) == 5
-    assert len(manager.children) == 1
+    assert len(participant.children) == 4
+    assert len(manager.children) == 5
     assert {x.value for x in leader.children[0].options} == ui.AdminActions.LEADER_ACTIONS
-    assert len(manager.children[0].options) == len(ui.AdminActions.ACTIONS)
+    assert all(not isinstance(x, ui.AdminActions) for x in manager.children)
+    advanced = ui.OperationView(GUILD_ID, 1, True, advanced=True)
+    assert len(advanced.children[0].options) == len(ui.AdminActions.ACTIONS)
 
 
 @pytest.mark.asyncio
@@ -83,7 +83,9 @@ async def test_legacy_admin_callbacks_ack_before_live_authorization_and_reject_m
 
     monkeypatch.setattr(adapter, "live_member", reject)
     button = next(
-        x for x in adapter.InvasionPanel().children if x.custom_id == f"invasion:{name}:v1"
+        x
+        for x in adapter.InvasionPanel(legacy=True).children
+        if x.custom_id == f"invasion:{name}:v1"
     )
     with pytest.raises(PermissionDenied):
         await button.callback(click)
@@ -405,7 +407,7 @@ async def test_add_favela_wizard_saves_only_valid_named_squads_and_is_available_
         assert (
             isinstance(creation, adapter.CreateModal) and creation.template_code == template["code"]
         )
-        assert len(creation.children) == 3
+        assert len(creation.children) == 2
         assert not any("Código" in x.label or "Versão" in x.label for x in creation.children)
     finally:
         await db.close()
@@ -471,7 +473,9 @@ async def test_owner_grant_cannot_bypass_explicit_deny_in_callback_or_upload(sou
     click = interaction(controller)
     click.client.get_guild = lambda _: guild
     button = next(
-        x for x in adapter.InvasionPanel().children if x.custom_id == "invasion:templates:v1"
+        x
+        for x in adapter.InvasionPanel(legacy=True).children
+        if x.custom_id == "invasion:templates:v1"
     )
     with pytest.raises(PermissionDenied):
         await button.callback(click)
@@ -529,7 +533,7 @@ async def test_operational_roles_open_private_responsible_area_from_member_panel
     monkeypatch.setattr(ui, "choose_pending", pending)
     button = next(
         x
-        for x in adapter.InvasionMemberPanel().children
+        for x in adapter.InvasionMemberPanel(legacy=True).children
         if x.custom_id == "invasion:responsible:v2"
     )
     if kind == "ordinary":
@@ -543,7 +547,7 @@ async def test_operational_roles_open_private_responsible_area_from_member_panel
             controller.choose.assert_awaited_once_with(click, GUILD_ID, admin=True)
             assert isinstance(last_view(click), ui.ResponsibleArea)
             assert {x.label for x in last_view(click).children} == {
-                "Criar operação",
+                "Agendar operação",
                 "Pendências de setagem",
                 "Templates / fotos",
             }

@@ -17,7 +17,6 @@ from .invasion_commands import (
     ErrorModal,
     ErrorView,
     ResultModal,
-    SetupChoice,
     cog,
     live_member,
     send_text,
@@ -29,10 +28,10 @@ class ResponsibleArea(ErrorView):
         from .invasion_commands import InvasionPanel
 
         super().__init__(timeout=300)
-        panel = InvasionPanel()
+        panel = InvasionPanel(legacy=True)
         for source in panel.children:
             if source.custom_id in {
-                "invasion:create:v1",
+                "invasion:schedule:v3",
                 "invasion:setup:v1",
                 "invasion:templates:v1",
             }:
@@ -41,16 +40,28 @@ class ResponsibleArea(ErrorView):
                 self.add_item(button)
 
 
+class MemberArea(ErrorView):
+    def __init__(self):
+        from .invasion_commands import InvasionMemberPanel
+
+        super().__init__(timeout=300)
+        for source in InvasionMemberPanel(legacy=True).children:
+            if source.custom_id in {"invasion:leader:v2", "invasion:responsible:v2"}:
+                button = discord.ui.Button(label=source.label, emoji=source.emoji)
+                button.callback = source.callback
+                self.add_item(button)
+
+
 STATUSES = {
     "DRAFT": "Em preparação",
-    "REGISTRATION_OPEN": "Candidaturas abertas",
-    "REGISTRATION_CLOSED": "Candidaturas encerradas",
+    "REGISTRATION_OPEN": "Inscrições abertas",
+    "REGISTRATION_CLOSED": "Inscrições encerradas",
     "ACTIVE": "Em andamento",
     "COMPLETED": "Encerrada",
     "CANCELLED": "Cancelada",
     "AWAITING_SETUP": "Aguardando setagem",
     "CANDIDATE": "Aguardando análise",
-    "CONFIRMED": "Aprovado",
+    "CONFIRMED": "Confirmado",
     "REJECTED": "Recusado",
     "ARCHIVED": "Arquivado",
     "PENDING": "Aguardando validação",
@@ -557,33 +568,112 @@ async def choose_pending(interaction, guild):
 
 
 class OperationView(ErrorView):
-    def __init__(self, guild, inv, admin=False, *, leader=False):
+    def __init__(self, guild, inv, admin=False, *, leader=False, advanced=False):
         super().__init__(timeout=300)
         self.guild, self.inv, self.admin = guild, inv, admin
         if admin:
             self.clear_items()
-            self.add_item(AdminActions(guild, inv, leader=leader))
+            if leader or advanced:
+                self.add_item(AdminActions(guild, inv, leader=leader))
+            else:
+                for action, label in (
+                    ("briefing", "Ver escala e fotos"),
+                    ("registration", "Abrir / fechar inscrições"),
+                    ("start", "Iniciar"),
+                    ("finish", "Encerrar"),
+                    ("more", "Mais opções"),
+                ):
+                    button = discord.ui.Button(label=label)
 
-    @discord.ui.button(label="Candidatar-me", emoji="📝", style=discord.ButtonStyle.success)
+                    async def execute(click, key=action):
+                        await click.response.defer(ephemeral=True)
+                        if await cog(click).scope(click, guild, inv) is not None:
+                            raise PermissionDenied("Esta ação exige responsável geral da operação.")
+                        if key == "more":
+                            await send_text(
+                                click,
+                                "Ajustes opcionais da operação. Participar não depende deles.",
+                                view=OperationView(guild, inv, True, advanced=True),
+                            )
+                        elif key == "registration":
+                            controller = cog(click)
+                            operation = await controller.services.invasions.get_invasion(guild, inv)
+                            if operation["status"] == "REGISTRATION_OPEN":
+                                await controller.services.invasions.change_state(
+                                    guild,
+                                    inv,
+                                    click.user.id,
+                                    status="REGISTRATION_CLOSED",
+                                    expected_version=operation["version"],
+                                )
+                                await send_text(
+                                    click, "Inscrições encerradas. A escala foi preservada."
+                                )
+                            else:
+                                if operation["status"] == "DRAFT":
+                                    await controller.services.invasions.open_registration(
+                                        guild,
+                                        inv,
+                                        click.user.id,
+                                        expected_version=operation["version"],
+                                    )
+                                else:
+                                    await controller.services.invasions.change_state(
+                                        guild,
+                                        inv,
+                                        click.user.id,
+                                        status="REGISTRATION_OPEN",
+                                        expected_version=operation["version"],
+                                    )
+                                await send_text(
+                                    click, "Inscrições abertas. Participar já aloca uma vaga livre."
+                                )
+                            await controller.refresh_publications(click.guild)
+                        elif key == "start":
+                            controller = cog(click)
+                            quick = await controller.services.database.fetchone(
+                                "SELECT 1 FROM invasion_events WHERE guild_id=? AND invasion_id=? AND event_type='INVASION_QUICK_SCHEDULED' LIMIT 1",
+                                (guild, inv),
+                            )
+                            if quick:
+                                operation = await controller.services.invasions.get_invasion(
+                                    guild, inv
+                                )
+                                await controller.services.invasions.start_scheduled_operation(
+                                    guild, inv, click.user.id, expected_version=operation["version"]
+                                )
+                                await send_text(
+                                    click,
+                                    "Operação iniciada. Inscrições encerradas; fotos e escala continuam no canal de posições.",
+                                )
+                                await controller.refresh_publications(click.guild)
+                            else:
+                                await admin_action(click, guild, inv, key)
+                        else:
+                            await admin_action(click, guild, inv, key)
+
+                    button.callback = execute
+                    self.add_item(button)
+        elif not advanced:
+            for item in list(self.children):
+                if item.label in {"Preferências", "Enviar mídia / resultado"}:
+                    self.remove_item(item)
+
+    @discord.ui.button(label="Participar", emoji="📝", style=discord.ButtonStyle.success)
     async def apply(self, interaction, button):
+        from .invasion_commands import join_and_publish
+
         await interaction.response.defer(ephemeral=True)
-        actor = await live_member(interaction, self.guild, "invasion.participate")
-        controller = cog(interaction)
-        app = await controller.services.database.fetchone(
-            "SELECT * FROM invasion_applications WHERE guild_id=? AND invasion_id=? AND discord_id=?",
-            (self.guild, self.inv, actor.id),
-        )
-        if app is None:
-            app = await controller.services.invasions.register_interest(
-                self.guild, self.inv, actor.id
-            )
-        if app["status"] != "AWAITING_SETUP":
-            await send_text(interaction, f"Sua candidatura: {status_label(app['status'])}.")
-            return
+        await join_and_publish(interaction, self.guild, self.inv)
+
+    @discord.ui.button(label="Outras ações")
+    async def more(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        await live_member(interaction, self.guild, "invasion.participate")
         await send_text(
             interaction,
-            "Você já está setado na organização do Discord?",
-            view=SetupChoice(self.guild, app["id"], app["version"]),
+            "Preferências e envio de resultados são opcionais.",
+            view=OperationView(self.guild, self.inv, advanced=True),
         )
 
     @discord.ui.button(label="Confirmar presença", emoji="✅")
@@ -593,7 +683,7 @@ class OperationView(ErrorView):
         await cog(interaction).services.invasions.check_in(self.guild, self.inv, actor.id)
         await send_text(interaction, "Presença confirmada.")
 
-    @discord.ui.button(label="Minha posição / briefing", emoji="📍")
+    @discord.ui.button(label="Minha posição e fotos", emoji="📍")
     async def briefing(self, interaction, button):
         await interaction.response.defer(ephemeral=True)
         actor = await live_member(interaction, self.guild, "invasion.participate")
@@ -670,7 +760,8 @@ class PreferencesModal(ErrorModal, title="Preferências de escala"):
             self.guild, actor.id, squads=self.squads, experience=str(self.experience)
         )
         await send_text(
-            interaction, "Preferências salvas. A escala depende da confirmação do responsável."
+            interaction,
+            "Preferências salvas para sua próxima participação. Sua posição atual não foi alterada.",
         )
 
 
@@ -696,8 +787,8 @@ class ReasonModal(ErrorModal):
 
 class AdminActions(discord.ui.Select):
     ACTIONS = (
-        ("open", "Abrir candidaturas"),
-        ("close", "Fechar candidaturas"),
+        ("open", "Abrir inscrições"),
+        ("close", "Fechar inscrições"),
         ("review", "Revisar escala e ausências"),
         ("approve", "Aprovar candidato"),
         ("reject", "Recusar candidato"),
@@ -771,10 +862,11 @@ async def admin_action(interaction, guild, inv_id, action):
                     expected_version=inv["version"],
                     reason=reason,
                 )
+            await controller.refresh_publications(click.guild)
 
         await send_text(
             interaction,
-            "Confirme a ação. Para iniciar ou encerrar com pendências, explique o motivo; isso exige Alto Comando.",
+            "Confirme a ação. Iniciar ou encerrar com pendências exige justificativa e autorização do Alto Comando.",
             view=FormButton(
                 guild,
                 "invasion.manage",

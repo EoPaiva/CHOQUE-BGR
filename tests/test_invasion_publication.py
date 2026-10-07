@@ -441,8 +441,10 @@ async def test_real_bot_load_registers_persistent_reviews_without_gateway(system
         await bot.add_cog(adapter)
         assert bot.get_cog("InvasionCommands") is adapter
         assert publication.ReviewButton in bot._connection._view_store._dynamic_items.values()
+        assert publication.JoinButton in bot._connection._view_store._dynamic_items.values()
         await bot.remove_cog("InvasionCommands")
         assert publication.ReviewButton not in bot._connection._view_store._dynamic_items.values()
+        assert publication.JoinButton not in bot._connection._view_store._dynamic_items.values()
     finally:
         await bot.close()
 

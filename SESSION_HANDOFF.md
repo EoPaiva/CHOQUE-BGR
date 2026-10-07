@@ -1,5 +1,33 @@
 # SESSION_HANDOFF.md
 
+## Atual — Invasões: Agendar e Participar — 07/10/2026
+
+Novo pedido substitui a aprovação/setagem manual no fluxo principal. Painel admin:
+Agendar operação, Ver operações, Mais opções. Agendar abre um formulário único de
+favela/dia/horário e nome opcional; cria snapshots e inscrições abertas atomicamente,
+importa o catálogo existente e publica todas as equipes/fotos no canal1557086496157077617.
+O canal de membros recebe cartão persistente Participar por operação.
+
+Participar aloca automaticamente MEMBER em equipe com vaga, informa equipe/frequência
+e link das posições. Sem formulário, setagem ou aprovação humana fictícia. Cliques
+repetidos são idempotentes; lotação não cria candidatura/posição. Permissões atuais,
+cadastro canônico ACTIVE, recusas/retiradas e capacidade continuam protegidos.
+
+Iniciar nas novas operações fecha inscrições e inicia em uma transação, exigindo
+participante e todas as identidades válidas, sem checklist/lotação/posições especiais.
+Marcador auditado INVASION_QUICK_SCHEDULED separa o início rápido do legado. Reabrir
+inscrições só de CLOSED; CAS e escala preservados. Avançados/IDs legados continuam
+disponíveis, sem voltar ao fluxo técnico como requisito para participar.
+
+155 testes relacionados passaram; Ruff/diff-check e revisão independente PASS.
+Evidência/plano: docs/INVASIONS_QUICK_FLOW_20261007.md. Quatro fontes do delta:
+choque/invasion_operations.py, cogs/invasion_commands.py, cogs/invasion_ui.py,
+cogs/invasion_publication.py. Sem schema/dependências/ACLs; preservar hotfix view=None,
+tickets e scripts/full_release.py (artefato antigo não versionado).
+
+Este corte está pronto em Desenvolvimento, mas NÃO foi implantado em produção.
+Não promover backlog/main/PR46 nem alterar credenciais/serviços sem autorização própria.
+
 ## Atual — aprovação automática da escala / fotos — 07/10/2026
 
 Implementação pronta em Desenvolvimento, validada; ainda sem deploy deste corte.

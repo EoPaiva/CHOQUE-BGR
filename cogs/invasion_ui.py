@@ -800,14 +800,11 @@ async def admin_action(interaction, guild, inv_id, action):
                 return
 
             async def decide(submit, reason):
+                from .invasion_publication import decide as review_decision
+
                 await authorize(submit)
-                await service.decide_application(
-                    guild,
-                    app["id"],
-                    submit.user.id,
-                    approved=action == "approve",
-                    expected_version=app["version"],
-                    reason=reason,
+                await review_decision(
+                    submit, guild, app["id"], app["version"], action == "approve", reason
                 )
 
             await send_text(

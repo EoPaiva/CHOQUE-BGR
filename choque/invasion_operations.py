@@ -57,6 +57,79 @@ class InvasionOperations(InvasionService):
             (guild_id, invasion_id),
         )
 
+    async def decide_and_assign_application(
+        self,
+        guild_id: int,
+        application_id: int,
+        actor_id: int,
+        *,
+        approved: bool,
+        expected_version: int,
+        reason: str | None = None,
+    ):
+        """Review and place a candidate using one serialized write transaction."""
+        async with self.database.transaction() as conn:
+            application = await self.decide_application(
+                guild_id,
+                application_id,
+                actor_id,
+                approved=approved,
+                expected_version=expected_version,
+                reason=reason or "",
+            )
+            result = {
+                "application": application,
+                "assignment": None,
+                "placement": "REJECTED" if not approved else "FULL",
+                "squad_code": None,
+            }
+            if not approved:
+                return result
+
+            invasion_id = int(application["invasion_id"])
+            squads = await self.invasion_squads(guild_id, invasion_id)
+            rows = await (
+                await conn.execute(
+                    "SELECT squad_id,COUNT(*) AS total FROM invasion_assignments "
+                    "WHERE guild_id=? AND invasion_id=? AND status='ACTIVE' "
+                    "AND assignment_type IN ('MEMBER','LEADERSHIP') GROUP BY squad_id",
+                    (guild_id, invasion_id),
+                )
+            ).fetchall()
+            counts = {row["squad_id"]: row["total"] for row in rows}
+            preferences = await (
+                await conn.execute(
+                    "SELECT preferences_json FROM invasion_preferences "
+                    "WHERE guild_id=? AND member_id=?",
+                    (guild_id, application["member_id"]),
+                )
+            ).fetchone()
+            preferred = json.loads(preferences["preferences_json"]) if preferences else []
+            choices = sorted(
+                squads,
+                key=lambda squad: (
+                    squad["code"] not in preferred,
+                    counts.get(squad["id"], 0),
+                    squad["sort_order"],
+                    squad["code"],
+                ),
+            )
+            for squad in choices:
+                if counts.get(squad["id"], 0) >= int(squad["capacity"]):
+                    continue
+                result["assignment"] = await self.assign_candidate(
+                    guild_id,
+                    invasion_id,
+                    application_id,
+                    actor_id,
+                    assignment_type="MEMBER",
+                    squad_code=squad["code"],
+                )
+                result["placement"] = "ASSIGNED"
+                result["squad_code"] = squad["code"]
+                break
+            return result
+
     async def list_assignments(self, guild_id: int, invasion_id: int):
         await self.get_invasion(guild_id, invasion_id)
         return await self.database.fetchall(

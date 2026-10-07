@@ -283,6 +283,7 @@ class SetupChoice(ErrorView):
             if value
             else "Pendência registrada. Os responsáveis serão avisados e liberarão sua candidatura após regularização.",
         )
+        await cog(interaction).refresh_publications(interaction.guild)
         return result
 
     @discord.ui.button(label="Já estou setado", emoji="✅", style=discord.ButtonStyle.success)
@@ -312,6 +313,7 @@ class ResolveView(ErrorView):
             await send_text(
                 interaction, "Setagem confirmada. Candidatura liberada e membro avisado."
             )
+            await cog(interaction).refresh_publications(interaction.guild)
 
         button.callback = callback
         self.add_item(button)
@@ -355,8 +357,12 @@ class ResultModal(ErrorModal, title="Mídia / resultado da operação"):
 
 class InvasionCommands(commands.Cog):
     def __init__(self, bot):
+        from .invasion_publication import InvasionPublication, ReviewButton
+
         self.bot, self.services = bot, bot.services
         self.renderer = InvasionRenderer()
+        self.publications = InvasionPublication(self)
+        self.bot.add_dynamic_items(ReviewButton)
         self.bot.add_view(InvasionPanel())
         self.bot.add_view(InvasionMemberPanel())
         self._panel_lock = asyncio.Lock()
@@ -536,9 +542,21 @@ class InvasionCommands(commands.Cog):
                 )
             except Exception:
                 LOGGER.warning("Invasion notification tick failed guild=%s", guild.id)
+            await self.refresh_publications(guild)
+
+    async def refresh_publications(self, guild):
+        if guild is None or not await self.services.modules.is_enabled(guild.id, "INVASIONS"):
+            return
+        try:
+            await self.publications.reconcile(guild)
+        except Exception:
+            LOGGER.warning("Invasion publication tick failed guild=%s", guild.id)
 
     def cog_unload(self):
+        from .invasion_publication import ReviewButton
+
         self.notifications.cancel()
+        self.bot.remove_dynamic_items(ReviewButton)
 
     @commands.Cog.listener()
     async def on_member_remove(self, member):

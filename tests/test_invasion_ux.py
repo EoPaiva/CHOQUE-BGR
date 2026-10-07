@@ -228,12 +228,14 @@ async def test_publish_both_panels_updates_distinct_persistent_records(monkeypat
     bot = SimpleNamespace(
         services=SimpleNamespace(
             settings=settings,
+            database=SimpleNamespace(),
             invasions=object(),
             permissions=SimpleNamespace(
                 permissions_for=AsyncMock(return_value={"invasion.settings"})
             ),
         ),
         add_view=lambda _: None,
+        add_dynamic_items=lambda _: None,
     )
     controller = adapter.InvasionCommands(bot)
     default = SimpleNamespace(id=1, is_default=lambda: True)
@@ -606,7 +608,11 @@ async def test_admin_publication_rejects_public_channel_before_assets_or_send(mo
     monkeypatch.setattr("choque.invasion_assets.prepare_default_assets", assets)
     settings = SimpleNamespace(get_panel=AsyncMock(), upsert_panel=AsyncMock())
     controller = adapter.InvasionCommands(
-        SimpleNamespace(services=SimpleNamespace(settings=settings), add_view=lambda _: None)
+        SimpleNamespace(
+            services=SimpleNamespace(settings=settings, database=SimpleNamespace()),
+            add_view=lambda _: None,
+            add_dynamic_items=lambda _: None,
+        )
     )
     guild = SimpleNamespace(id=GUILD_ID, default_role=SimpleNamespace(id=1))
     channel = SimpleNamespace(

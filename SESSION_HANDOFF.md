@@ -1,5 +1,30 @@
 # SESSION_HANDOFF.md
 
+## Atual — aprovação automática da escala / fotos — 07/10/2026
+
+Implementação pronta em Desenvolvimento, validada; ainda sem deploy deste corte.
+Candidaturas CANDIDATE recebem card no canal administrativo privado já configurado,
+com Aprovar e escalar / Recusar persistentes. Aprovação humana e alocação MEMBER
+livre são atômicas, com CAS, identidade canônica, preferências e capacidade. Sem
+vaga: CONFIRMED aguardando vaga, sem promover líder/reserva nem substituir membros.
+O menu anterior de aprovação usa o mesmo fluxo.
+
+Briefing solicitado: 1557086496157077617 no guild1146622062895579186.
+Cada equipe tem lista de titulares/reservas/lideranças e fotos reais do catálogo;
+veículos e fotos gerais ficam em Apoio. Posições sem foto são explicitadas.
+Atualização imediata após submissão/decisão e reconciliação30s, receipts persistidos,
+recuperação de envio incerto pelo histórico completo, retry CAS após5min somente
+com ausência comprovada e permissões REST atuais para ler histórico.
+
+103 testes relacionados distintos passaram (42 domínio/runtime +61 publicação/UX/SDK),
+Ruff/diff-check e revisão independente PASS. Fixtures sintéticas; sem Gateway real.
+Plano/evidência: docs/INVASIONS_APPROVAL_SCALE_20261006.md.
+Quatro fontes do corte: choque/invasion_operations.py, cogs/invasion_commands.py,
+cogs/invasion_ui.py, cogs/invasion_publication.py. Não alterar schema/dependências/ACLs.
+Preservar hotfix de view=None, tickets e scripts/full_release.py (não versionado).
+Produção continua no checkpoint anterior até publicar este delta; não inferir nova
+versão implantada a partir de health200 nem promover backlog/main/PR46.
+
 ## Hotfix atual — Enviar foto real / respostas sem botões — 06/10/2026
 
 Proprietário autorizou corrigir/publicar o TypeError do SDK ao receber `view=None`.

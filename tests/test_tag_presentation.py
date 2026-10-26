@@ -116,15 +116,16 @@ async def test_tag_responsible_card_can_register_an_operational_pendency() -> No
 
 
 @pytest.mark.asyncio
-async def test_new_request_card_exposes_only_claim_and_details() -> None:
+async def test_new_request_card_exposes_claim_details_and_rejection() -> None:
     view = TagRequestCardView(
         {"id": 42, "status": "AGUARDANDO_SET", "request_origin": "SET_REQUEST"}
     )
 
-    assert [item.label for item in view.children] == ["Assumir", "Ver detalhes"]
+    assert [item.label for item in view.children] == ["Assumir", "Ver detalhes", "Recusar"]
     assert [item.custom_id for item in view.children] == [
         "choque:tag:card:claim:42:v1",
         "choque:tag:card:details:42:v1",
+        "choque:tag:card:reject:42:v1",
     ]
     assert view.is_persistent()
 
@@ -143,6 +144,7 @@ async def test_claimed_request_card_exposes_dp_set_and_more_actions() -> None:
         "Chamar para DP",
         "Tag aplicada",
         "Mais ações",
+        "Recusar",
     ]
     assert view.is_persistent()
 
@@ -161,6 +163,7 @@ async def test_existing_tag_card_uses_validation_wording() -> None:
         "Chamar para DP",
         "Validar tag existente",
         "Mais ações",
+        "Recusar",
     ]
 
 
@@ -183,11 +186,12 @@ async def test_waiting_role_card_exposes_claim_notice_finish_and_details_actions
         }
     )
 
-    assert [item.label for item in waiting.children] == ["Assumir Set", "Ver detalhes"]
+    assert [item.label for item in waiting.children] == ["Assumir Set", "Ver detalhes", "Recusar"]
     assert [item.label for item in claimed.children] == [
         "Enviar aviso",
         "Finalizar Set",
         "Mais ações",
+        "Recusar",
     ]
 
 

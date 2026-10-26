@@ -18,6 +18,8 @@ from cogs.config_ui import respond_error
 from cogs.member_sync import sync_member_status_roles, sync_rank_to_discord, sync_registered_member
 
 LOGGER = logging.getLogger(__name__)
+RANKING_LIMIT = 50
+RANKING_PAGE_SIZE = 10
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
@@ -1370,16 +1372,26 @@ def build_ranking_landing_embed(bot: ChoqueBot) -> discord.Embed:
 
 
 async def build_ranking_embed(bot: ChoqueBot, guild: discord.Guild, period: str) -> discord.Embed:
+    embed, _, _ = await build_ranking_page(bot, guild, period)
+    return embed
+
+
+async def build_ranking_page(
+    bot: ChoqueBot, guild: discord.Guild, period: str, *, page: int = 0
+) -> tuple[discord.Embed, int, int]:
     labels = {"today": "Hoje", "week": "Semana", "month": "Mês", "total": "Total"}
     timezone_name = await bot.services.settings.get(guild.id, "timezone")
     if period == "total":
         bounds = (0, utc_now_ms())
     else:
         bounds = period_bounds(period, timezone_name)
-    rows = await bot.services.personnel.ranking(guild.id, *bounds, limit=20)
+    rows = await bot.services.personnel.ranking(guild.id, *bounds, limit=RANKING_LIMIT)
+    pages = max(1, (len(rows) + RANKING_PAGE_SIZE - 1) // RANKING_PAGE_SIZE)
+    safe_page = max(0, min(page, pages - 1))
+    offset = safe_page * RANKING_PAGE_SIZE
     lines = []
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    for position, row in enumerate(rows, start=1):
+    for position, row in enumerate(rows[offset : offset + RANKING_PAGE_SIZE], start=offset + 1):
         lines.append(
             f"{medals.get(position, f'`{position:02d}`')} <@{row['discord_id']}> • "
             f"**{format_duration(int(row['total_ms']))}**\n"
@@ -1395,7 +1407,10 @@ async def build_ranking_embed(bot: ChoqueBot, guild: discord.Guild, period: str)
         value=f"{discord_timestamp(bounds[0], 'd') if bounds[0] else 'Início'} → Agora",
         inline=False,
     )
-    return embed
+    embed.set_footer(
+        text=f"{bot.config.branding.footer} • Página {safe_page + 1}/{pages} • Top {RANKING_LIMIT}"
+    )
+    return embed, pages, safe_page
 
 
 def build_personnel_area_embed(
@@ -2404,6 +2419,46 @@ async def build_history_embed(
     return embed
 
 
+class RankingPageView(ErrorView):
+    def __init__(self, *, period: str, page: int, pages: int, owner_id: int, guild_id: int) -> None:
+        super().__init__(timeout=300)
+        self.period = period
+        self.page = page
+        self.owner_id = owner_id
+        self.guild_id = guild_id
+        self.previous.disabled = page == 0
+        self.next.disabled = page >= pages - 1
+
+    async def show(self, interaction: discord.Interaction, page: int) -> None:
+        if (
+            not interaction.guild
+            or interaction.guild.id != self.guild_id
+            or interaction.user.id != self.owner_id
+        ):
+            raise PermissionDenied("Abra seu próprio ranking neste servidor.")
+        await interaction.response.defer()
+        bot = get_bot(interaction)
+        await bot.services.modules.require_enabled(interaction.guild.id, "RANKING")
+        embed, pages, safe_page = await build_ranking_page(
+            bot, interaction.guild, self.period, page=page
+        )
+        await interaction.edit_original_response(
+            embed=embed,
+            view=RankingPageView(
+                period=self.period, page=safe_page, pages=pages,
+                owner_id=self.owner_id, guild_id=self.guild_id,
+            ),
+        )
+
+    @discord.ui.button(label="Anterior", emoji="◀️", style=discord.ButtonStyle.secondary)
+    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.show(interaction, self.page - 1)
+
+    @discord.ui.button(label="Próxima", emoji="▶️", style=discord.ButtonStyle.secondary)
+    async def next(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.show(interaction, self.page + 1)
+
+
 class RankingPeriodView(ErrorView):
     def __init__(self, *, persistent: bool = False) -> None:
         super().__init__(timeout=None if persistent else 300)
@@ -2414,9 +2469,16 @@ class RankingPeriodView(ErrorView):
     async def show(self, interaction: discord.Interaction, period: str) -> None:
         if not interaction.guild:
             raise ValidationError("Use este painel dentro do servidor.")
-        await get_bot(interaction).services.modules.require_enabled(interaction.guild.id, "RANKING")
-        await interaction.response.send_message(
-            embed=await build_ranking_embed(get_bot(interaction), interaction.guild, period),
+        await interaction.response.defer(ephemeral=True)
+        bot = get_bot(interaction)
+        await bot.services.modules.require_enabled(interaction.guild.id, "RANKING")
+        embed, pages, page = await build_ranking_page(bot, interaction.guild, period)
+        await interaction.followup.send(
+            embed=embed,
+            view=RankingPageView(
+                period=period, page=page, pages=pages,
+                owner_id=interaction.user.id, guild_id=interaction.guild.id,
+            ),
             ephemeral=True,
         )
 

@@ -1,5 +1,22 @@
 # SESSION_HANDOFF.md
 
+## Atual — ranking Top 50 e recusa administrativa de Tags — 26/10/2026
+
+Escopo confirmado pelo proprietário: até 50 membros no Ranking de Horas, em páginas
+de dez; administrador recusa solicitação de tag de organizações. Recusar direto no
+cartão abre o formulário existente com motivo obrigatório e `tag.reject`, sem ampliar
+permissões. Preservados cálculos, CAS, auditoria, notificação e sincronização de cargos.
+
+22 testes focados passaram; Ruff/diff-check verdes. Revisão independente sem achados.
+Suíte completa: 1.478 passaram, 1 ignorado, 1 falhou no ensaio antigo de release
+`test_security_release_delta.py::test_idempotent_delta_still_verifies_payloads`.
+Falha de fingerprint reproduzida isoladamente com teste/instalador/fontes idênticos
+à base `eef2782`; não causada por este corte e não corrigida de carona.
+Plano/evidência e comportamento de cartões antigos:
+`docs/RANKING_TAG_REJECTION_20261026.md`. Sem deploy/restart/Discord real neste corte.
+O checkout foi sincronizado antes deste trabalho com `private/Desenvolvimento` em
+`eef2782`; o corte anterior de Invasões abaixo continua pendente de publicação.
+
 ## Atual — Invasões: Agendar e Participar — 07/10/2026
 
 Novo pedido substitui a aprovação/setagem manual no fluxo principal. Painel admin:

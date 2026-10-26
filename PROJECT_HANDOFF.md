@@ -1,5 +1,14 @@
 # PROJECT HANDOFF
 
+## Checkpoint operacional — 26/10/2026
+
+Ranking Top50 paginado e recusa administrativa de Tags (`aebb8de`) publicados por
+overlay de duas fontes. Online/API200, dois heartbeats novos, schema100 preservado,
+backup consistente e 239 arquivos protegidos iguais. Reinício 19:20:44 local.
+Leia `docs/RANKING_TAG_RELEASE_20261026.md` e o topo de SESSION_HANDOFF antes de
+retomar. Smoke humano pendente; main e backlog/site não promovidos. O histórico
+abaixo não representa o checkpoint mais recente de produção.
+
 ## Checkpoint operacional — 30/09/2026
 
 Entrada/saída e CHOQUE Security publicados por PR #44 (`main` em `60d3511`) e delta de runtime preservando alterações preexistentes. API/bot operacionais; flags Account/Raid habilitados, Central privada e backup94 íntegro. Leia primeiro `docs/CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md` para evidência, recuperação e próxima ação. Os 38 commits anteriores de Desenvolvimento não foram promovidos. Conta GitHub devolvida a MateusNotazz.

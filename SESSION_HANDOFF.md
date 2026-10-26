@@ -13,7 +13,12 @@ Suíte completa: 1.478 passaram, 1 ignorado, 1 falhou no ensaio antigo de releas
 Falha de fingerprint reproduzida isoladamente com teste/instalador/fontes idênticos
 à base `eef2782`; não causada por este corte e não corrigida de carona.
 Plano/evidência e comportamento de cartões antigos:
-`docs/RANKING_TAG_REJECTION_20261026.md`. Sem deploy/restart/Discord real neste corte.
+`docs/RANKING_TAG_REJECTION_20261026.md`. Após autorização "sobe", delta publicado
+em duas fontes, preservando 239 outros arquivos: restart26/10 19:20:44 local,
+Online/API200, dois heartbeats novos, schema100 íntegro e backup consistente.
+Instalador/recuperação com revisão independente e 30 testes focados aprovados.
+Evidência, hashes e rollback: `docs/RANKING_TAG_RELEASE_20261026.md`.
+Smoke humano de paginação e recusa permanece pendente. Main/site/backlog não promovidos.
 O checkout foi sincronizado antes deste trabalho com `private/Desenvolvimento` em
 `eef2782`; o corte anterior de Invasões abaixo continua pendente de publicação.
 

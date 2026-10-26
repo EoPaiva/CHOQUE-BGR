@@ -36,13 +36,12 @@ recriar canais ou apagar mensagens para usar o fluxo administrativo.
   exige fontes congeladas de seu release antigo, mas o teste copia as fontes atuais.
   Não alterar fingerprints nem contornar a verificação de segurança para liberar
   este corte. A suíte completa não está verde; corrigir o ensaio legado separadamente.
-- Desenvolvimento é a branch do corte. Nenhuma publicação, reinício ou alteração no
-  Discord de produção foi executada nesta tarefa.
+- Código em Desenvolvimento (`aebb8de`). Após novo pedido "sobe", publicado por
+  overlay limitado a duas fontes: Online/API200, dois heartbeats novos e schema100
+  preservado. Evidência e recuperação: `RANKING_TAG_RELEASE_20261026.md`.
 
 ## Retomada
 
-O corte está validado pelos testes focados e revisão; registrar o checkpoint no remoto
-privado de desenvolvimento com a falha de baseline explicitada. A publicação em produção
-é uma etapa separada, preservando o drift de
-runtime documentado no handoff de Invasões. Após uma publicação autorizada, validar
-humanamente as cinco páginas do ranking e a recusa de uma solicitação de teste.
+Validar humanamente a navegação até a quinta página quando houver 50 membros e a
+recusa de uma solicitação apropriada com motivo. Continuar pelo handoff de publicação,
+preservando o drift de runtime; não usar deploy completo para promover este delta.

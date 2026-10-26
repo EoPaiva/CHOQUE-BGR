@@ -1,5 +1,10 @@
 # PROJECT_STATE.md
 
+> Checkpoint operacional mais recente (26/10/2026): Ranking Top50 e recusa de Tags
+> publicados em duas fontes, schema100 preservado e runtime Online/API200/heartbeat
+> novo. Código em Desenvolvimento; main e backlog não promovidos. Evidência e
+> recuperação: `docs/RANKING_TAG_RELEASE_20261026.md`. Smoke humano pendente.
+
 > Publicação completa 05/10 preparada no PR46; main/produção ainda não alteradas.
 > Gate de dependências bloqueia um alerta dev sem patch, aguardando autorização específica.
 > Estado operacional e evidências atuais: SESSION_HANDOFF.md e docs/FULL_RELEASE_20261005.md.

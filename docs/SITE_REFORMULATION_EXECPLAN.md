@@ -1,5 +1,10 @@
 # ExecPlan — reformulação integral do portal CHOQUE
 
+> 26/10/2026: apenas Ranking Top50 e recusa administrativa de Tags foram publicados
+> por overlay de duas fontes. Site/fila deste plano e main não foram promovidos.
+> Runtime schema100, Online/API200/heartbeat novo. Evidência operacional atual:
+> `RANKING_TAG_RELEASE_20261026.md`; seguir SESSION_HANDOFF para retomada.
+
 > Checkpoint 30/09/2026: somente entrada/saída e CHOQUE Security foram promovidos à main/produção (PR #44, `60d3511`). A fila do site permanece separada. Leia `CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md` antes de publicar qualquer pacote: há divergência preexistente entre runtime e Git.
 
 **Status:** ativo.

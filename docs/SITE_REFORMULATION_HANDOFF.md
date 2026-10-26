@@ -1,5 +1,10 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
+> 26/10/2026: Ranking Top50 e recusa administrativa de Tags publicados isoladamente;
+> a fila do site deste documento permanece inalterada. Main/backlog não promovidos.
+> Evidência atual, hashes e recuperação: `RANKING_TAG_RELEASE_20261026.md`.
+> Runtime schema100/Online/API200/heartbeat novo; smoke humano dos ajustes pendente.
+
 > 30/09/2026: release isolado de entrada/saída e CHOQUE Security em produção via PR #44 / main `60d3511`. Isso não promove a fila do site nem os 38 commits anteriores de Desenvolvimento. Checkpoint operacional atual, recuperação e drift: `CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md`. As referências de remotos abaixo são históricas; conferir `git remote -v` antes de operar.
 
 **Atualizado:** 14/09/2026, Dashboard, Readiness, Changes, Audit e Perfil validados localmente.

@@ -1,5 +1,15 @@
 # Como continuar o projeto em outro computador
 
+## Checkpoint mais recente — 26/10/2026
+
+Sincronizar a branch Desenvolvimento do repositório privado canônico por ff-only,
+preservando alterações locais, e ler o topo de SESSION_HANDOFF e
+`RANKING_TAG_RELEASE_20261026.md`. Ranking Top50/recusa de Tags publicados como delta
+de duas fontes, sem promover main/site/backlog. Runtime schema100, Online/API200,
+dois heartbeats novos e 239 arquivos protegidos iguais. Smoke humano pendente.
+Os nomes de remoto deste guia são exemplos: neste PC o privado é `private`,
+enquanto `origin` aponta ao repositório público. Conferir URL antes de enviar código.
+
 ## Checkpoint remoto atual — 30/09/2026
 
 Entrada/saída e CHOQUE Security estão em produção via PR #44, main `60d3511`. A continuidade e ferramentas do release estão na branch Desenvolvimento; confirmar seu SHA remoto sem sobrescrever mudanças locais. Leia `CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md` antes de qualquer operação: os 38 commits anteriores não foram promovidos e runtime possui alterações anteriores não versionadas. API/bot foram validados, banco94 íntegro, conta MateusNotazz restaurada e monitor antigo cancelado. Próxima ação separada: reconciliar drift operacional, não deploy completo automático.

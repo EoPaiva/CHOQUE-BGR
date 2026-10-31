@@ -16,6 +16,9 @@ import aiosqlite
 
 from .invasion_notifications_schema import MIGRATION_098
 from .invasion_operations_schema import MIGRATION_097
+from .org_tag_rejections_schema import MIGRATION_101
+from .org_tags_schema import MIGRATION_100
+from .shift_accounting_schema import MIGRATION_099
 
 LOGGER = logging.getLogger(__name__)
 
@@ -6283,6 +6286,9 @@ MIGRATIONS = (
     (96, MIGRATION_096),
     (97, MIGRATION_097),
     (98, MIGRATION_098),
+    (99, MIGRATION_099),
+    (100, MIGRATION_100),
+    (101, MIGRATION_101),
 )
 
 

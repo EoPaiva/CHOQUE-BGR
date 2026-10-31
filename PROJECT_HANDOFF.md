@@ -1,5 +1,18 @@
 # PROJECT HANDOFF
 
+## Checkpoint operacional — 31/10/2026
+
+Correção do escopo mostrado pelo proprietário: **Solicitar TAG DC Orgs**, não a
+Central de Tags MTA. Recusa administrativa ao lado de TAG Aplicada no cartão da
+solicitação, motivo obrigatório, autorização atual, decisão concorrente protegida e
+auditoria. Sem atribuição/remoção de cargos ou DM na recusa. Recuperação visual durável.
+Publicado como delta de cinco fontes, restart31/10 12:39:54 BRT; schema101,
+Online/API200 e dois heartbeats novos. Histórico16 preservado; 237 outros arquivos
+iguais. Ensaio na cópia consistente e revisão independente aprovados; 75 testes
+direcionados passaram. Uma falha preexistente do instalador Security continua aberta.
+Retomar por `docs/ORG_TAG_REJECTION_20261031.md`; smoke humano de pedido/recusa pendente.
+Continuidade no privado/Desenvolvimento; main e fila do site não promovidos.
+
 ## Checkpoint operacional — 26/10/2026
 
 Ranking Top50 paginado e recusa administrativa de Tags (`aebb8de`) publicados por

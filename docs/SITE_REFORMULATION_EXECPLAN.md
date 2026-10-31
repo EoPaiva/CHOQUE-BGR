@@ -1,5 +1,10 @@
 # ExecPlan — reformulação integral do portal CHOQUE
 
+> 31/10/2026: corrigida a recusa para **Solicitar TAG DC Orgs**; o corte26/10 era de
+> Tags MTA. Orgs publicado por delta de cinco fontes, schema101, Online/API200 e
+> dois heartbeats novos. Histórico16 e 237 outros arquivos preservados; smoke humano
+> pendente. `ORG_TAG_REJECTION_20261031.md`. Este corte não promove a fila do site/main.
+
 > 26/10/2026: apenas Ranking Top50 e recusa administrativa de Tags foram publicados
 > por overlay de duas fontes. Site/fila deste plano e main não foram promovidos.
 > Runtime schema100, Online/API200/heartbeat novo. Evidência operacional atual:

@@ -1,5 +1,13 @@
 # PROJECT_STATE.md
 
+> Checkpoint 31/10/2026: recusa corrigida no fluxo **Solicitar TAG DC Orgs**.
+> O ajuste de 26/10 atingira a Central de Tags MTA, não este fluxo. Orgs agora tem
+> recusa com motivo, autorização REST, CAS e auditoria. Delta de cinco fontes em
+> produção, schema101, Online/API200/dois heartbeats novos; 16 registros preservados
+> e 237 outras fontes/assets/configurações iguais. Smoke humano pendente.
+> Fontes reais de Orgs antes ausentes no Git recuperadas; continuidade em
+> Desenvolvimento. Main/site/backlog não promovidos. `docs/ORG_TAG_REJECTION_20261031.md`.
+
 > Checkpoint operacional mais recente (26/10/2026): Ranking Top50 e recusa de Tags
 > publicados em duas fontes, schema100 preservado e runtime Online/API200/heartbeat
 > novo. Código em Desenvolvimento; main e backlog não promovidos. Evidência e

@@ -1,5 +1,39 @@
 # SESSION_HANDOFF.md
 
+## Atual — recusa no fluxo correto de TAG DC Orgs — 31/10/2026
+
+O proprietário corrigiu o alvo pelo painel **Solicitar TAG DC Orgs**. A recusa
+publicada em26/10 pertencia à Central de Tags MTA e não atendia a este pedido.
+O fluxo real de Orgs existia somente no runtime: recuperados cinco módulos de Orgs,
+registration_roles e migration99, com integração mínima em bot/services/database.
+Não substituir o runtime pelo checkout: persistem outros deltas preexistentes.
+
+Implementado: Recusar solicitação ao lado de TAG Aplicada no cartão específico;
+motivo3–500, cargo aprovador REST revalidado, origem/mensagem/autoria canônicas,
+PENDING com versão esperada e um único vencedor entre aprovação/recusa. REJECTED
+libera novo pedido, não muda cargos nem envia DM; motivo fica no registro/auditoria.
+Cartão sem ações após decisão, reparo visual durável e retry com backoff para cartões antigos.
+
+Produção: overlay de cinco fontes aplicado após backup e ensaio da cópia real;
+restart31/10/2026 12:39:54 BRT, schema101, Online/API200, dois heartbeats novos.
+16 registros antigos preservados em todas as colunas originais; integrity/FK ok;
+237 outros arquivos protegidos iguais. Evidência, hashes, recuperação e ponto exato:
+`docs/ORG_TAG_REJECTION_20261031.md`.
+
+Gates: 75 testes relacionados passaram; Ruff lint aprovado; revisão independente
+do fluxo e do instalador aprovada. Suíte ampla anterior:1499 passed/1 skipped/2 failed;
+um erro era fixture legada incompleta de shift_segments, corrigida e revalidada no
+lote75; permanece a falha preexistente de fingerprint do instalador Security.
+Não declarar a suíte inteira verde. Formatação herdada dos três módulos recuperados
+foi preservada; não reformatar fontes de produção de carona.
+
+Próxima ação: membro real solicita pelo painel; administrador abre Recusar, informa
+motivo e confirma a decisão. Conferir cartão encerrado, auditoria e nova solicitação.
+Não criar membros/decisões fictícios nem atribuir cargo para simular aceite humano.
+Nenhum pedido estava pendente no preflight; não houve teste humano real nesta sessão.
+Main/PR46/site/backlog não promovidos. Continuar pelo privado/Desenvolvimento e
+conferir o SHA do checkpoint com git log/ls-remote. `.serena/` local preexistente preservada.
+
 ## Atual — ranking Top 50 e recusa administrativa de Tags — 26/10/2026
 
 Escopo confirmado pelo proprietário: até 50 membros no Ranking de Horas, em páginas

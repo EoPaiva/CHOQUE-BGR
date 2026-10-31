@@ -80,7 +80,7 @@ async def test_invasion_migrations_are_applied_and_database_is_consistent(tmp_pa
         foreign_keys = await database.fetchall("PRAGMA foreign_key_check")
 
         assert version["version"] == 95
-        assert latest["version"] == 98
+        assert latest["version"] == 101
         assert integrity[0] == "ok"
         assert foreign_keys == []
     finally:
@@ -114,7 +114,7 @@ async def test_invasion_migrations_upgrade_existing_v94_database_without_losing_
     upgraded = Database(path)
     await upgraded.open()
     try:
-        assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 98
+        assert (await upgraded.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 101
         assert (
             await upgraded.fetchone(
                 "SELECT mta_nick FROM members WHERE guild_id=? AND discord_id=?",

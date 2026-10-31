@@ -1,5 +1,16 @@
 # Como continuar o projeto em outro computador
 
+## Checkpoint mais recente — 31/10/2026
+
+Sincronizar o privado/Desenvolvimento por ff-only, preservando alterações locais.
+Ler primeiro SESSION_HANDOFF e `ORG_TAG_REJECTION_20261031.md`. Recusa de TAG DC Orgs
+agora publicada no fluxo correto; a de26/10 era de Tags MTA. Runtime schema101,
+Online/API200, dois heartbeats novos e16 registros preservados. Smoke humano pendente.
+Os sete módulos recuperados do runtime e a integração estão neste checkpoint;
+outros deltas reais ainda impedem deploy completo cego. Não levar banco/backup,
+logs, credenciais ou o diretório de staging no Git. Main/site/backlog não promovidos.
+Neste PC, `private` é o repositório canônico; `origin` é público. Sempre conferir URL.
+
 ## Checkpoint mais recente — 26/10/2026
 
 Sincronizar a branch Desenvolvimento do repositório privado canônico por ff-only,

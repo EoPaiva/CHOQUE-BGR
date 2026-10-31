@@ -1,5 +1,10 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
+> 31/10/2026: recusa corrigida no pedido de **TAG DC Orgs**, publicado isoladamente
+> com schema101. A recusa de26/10 era da Central MTA. Online/API200/heartbeats novos;
+> 16 registros e 237 outros arquivos preservados. Smoke humano pendente. Retomar
+> por `ORG_TAG_REJECTION_20261031.md`; nenhuma etapa da fila do site foi promovida.
+
 > 26/10/2026: Ranking Top50 e recusa administrativa de Tags publicados isoladamente;
 > a fila do site deste documento permanece inalterada. Main/backlog não promovidos.
 > Evidência atual, hashes e recuperação: `RANKING_TAG_RELEASE_20261026.md`.

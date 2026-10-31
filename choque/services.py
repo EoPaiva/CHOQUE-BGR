@@ -17,6 +17,7 @@ from .invasion_scheduler import InvasionNotificationService
 from .members import MemberService
 from .module_flags import ModuleFlagService
 from .operations import OperationsService
+from .org_tags import OrgTagService
 from .personnel import PersonnelService
 from .rank_sync import RankSyncService
 from .rbac import PermissionService
@@ -66,3 +67,4 @@ class Services:
     security: SecurityService
     invasions: InvasionOperations | None = None
     invasion_notifications: InvasionNotificationService | None = None
+    org_tags: OrgTagService | None = None

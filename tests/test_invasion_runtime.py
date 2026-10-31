@@ -375,8 +375,10 @@ async def check():
     try:
         await bot.setup_hook()
         assert 'InvasionCommands' in bot.cogs
+        assert 'OrgTagCommands' in bot.cogs
+        assert bot.services.org_tags is not None
         assert bot.services.invasions is not None
-        assert (await bot.services.database.fetchone('SELECT MAX(version) FROM schema_migrations'))[0] == 98
+        assert (await bot.services.database.fetchone('SELECT MAX(version) FROM schema_migrations'))[0] == 101
     finally:
         await bot.close()
 asyncio.run(check())

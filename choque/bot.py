@@ -28,6 +28,7 @@ from .invasion_scheduler import InvasionNotificationService
 from .members import MemberService
 from .module_flags import ModuleFlagService
 from .operations import OperationsService
+from .org_tags import OrgTagService
 from .personnel import PersonnelService
 from .rank_sync import RankSyncService
 from .rbac import PermissionService
@@ -65,6 +66,7 @@ COGS = (
     "cogs.effective_management_commands",
     "cogs.ticket_commands",
     "cogs.tag_commands",
+    "cogs.org_tag_commands",
     "cogs.status_commands",
     "cogs.financial_aid_commands",
     "cogs.special_unit_commands",
@@ -152,6 +154,7 @@ class ChoqueBot(commands.Bot):
         recruitment_analysis = RecruitmentAnalysisService(database, settings, audit)
         registration_gate = RegistrationGateService(database, settings, audit)
         tags = TagService(database, audit)
+        org_tags = OrgTagService(database, settings, audit)
         status = StatusService(database, audit)
         financial_aid = FinancialAidService(database, settings, audit)
         special_units = SpecialUnitService(database, settings, audit)
@@ -185,6 +188,7 @@ class ChoqueBot(commands.Bot):
             recruitment_analysis=recruitment_analysis,
             registration_gate=registration_gate,
             tags=tags,
+            org_tags=org_tags,
             status=status,
             special_units=special_units,
             security=security,

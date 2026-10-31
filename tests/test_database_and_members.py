@@ -703,9 +703,12 @@ async def test_migrations_preserve_tickets_backfill_transfers_and_allow_other_su
         );
         CREATE TABLE shift_segments (
             id INTEGER PRIMARY KEY,
+            guild_id INTEGER NOT NULL,
             shift_id INTEGER NOT NULL,
+            voice_channel_id INTEGER NOT NULL,
             started_at INTEGER NOT NULL,
-            ended_at INTEGER
+            ended_at INTEGER,
+            end_reason TEXT
         );
         CREATE TABLE service_tickets (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

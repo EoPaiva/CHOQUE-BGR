@@ -11,7 +11,11 @@ import discord
 import pytest
 
 from choque.models import PersonnelActionType
-from choque.rank_sync import COMMAND_UNIT_FIXED_ROLE_IDS, format_member_nickname
+from choque.rank_sync import (
+    COMMAND_UNIT_FIXED_ROLE_IDS,
+    DEVELOPER_NICKNAME_ROLE_ID,
+    format_member_nickname,
+)
 from cogs.member_sync import sync_member_status_roles
 from cogs.rank_sync_system import RankSyncSystem
 
@@ -1018,4 +1022,55 @@ async def test_canonical_join_imports_previously_approved_satellite_identity(
         GUILD_ID,
         member.id,
         actor_id=123_456,
+    )
+
+
+@pytest.mark.asyncio
+async def test_developer_role_changes_only_the_nickname_and_reverts_when_removed(service_bundle):
+    service = service_bundle["rank_sync"]
+    database = service_bundle["database"]
+    ranks, rank_ids = await seed_ranks(service_bundle, current_level=2)
+    await database.execute(
+        "UPDATE members SET mta_nick='Paiva' WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    )
+    await database.execute("UPDATE ranks SET prefix='[CMD-G]' WHERE id=?", (rank_ids[2],))
+    companion = FakeRole(77_777, "Companheiro de Farda")
+    developer = FakeRole(DEVELOPER_NICKNAME_ROLE_ID, "Desenvolvedor")
+    guild = FakeGuild([*ranks.values(), developer, companion])
+    member = FakeMember(guild, DISCORD_ID, [ranks[2]], nick="[CMD-G] Paiva [77]")
+    before = await service.sync_from_member(member, source="TEST_BASELINE")
+    await service_bundle["settings"].set(GUILD_ID, "companion_role_id", companion.id, DISCORD_ID)
+    member.roles.extend([developer, companion])
+
+    assert await service.role_change_is_relevant(
+        GUILD_ID, {ranks[2].id}, {ranks[2].id, developer.id}
+    )
+    result = await service.sync_from_member(member, source="DISCORD_ROLE_CHANGE")
+    assert member.nick == result.expected_nickname == "[DEV] Paiva"
+    assert result.rank_id == before.rank_id == rank_ids[2]
+    assert result.access_profile == before.access_profile
+    assert {r.id for r in member.roles} == {ranks[2].id, developer.id, companion.id}
+    row = await database.fetchone(
+        "SELECT character_id FROM members WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    )
+    assert row["character_id"] == "77"
+
+    member.roles = [ranks[2]]
+    result = await service.sync_from_member(member, source="DISCORD_ROLE_CHANGE")
+    assert member.nick == result.expected_nickname == "[CMD-G] Paiva [77]"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,prefix", [("AWAY", "AUSENTE"), ("RESERVE", "RESERVA")])
+async def test_developer_prefix_preserves_existing_temporary_status_rule(
+    service_bundle, status, prefix
+):
+    service = service_bundle["rank_sync"]
+    assert (
+        await service._nickname_prefix_for_roles(
+            GUILD_ID, "[CMD-G]", {DEVELOPER_NICKNAME_ROLE_ID}, status=status
+        )
+        == prefix
     )

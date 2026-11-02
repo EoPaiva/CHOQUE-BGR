@@ -24,6 +24,8 @@ from .time_utils import utc_now_ms
 COMMAND_UNIT_FIXED_ROLE_IDS = {
     unit_code: role_ids["COMMAND"] for unit_code, role_ids in UNIT_FIXED_ROLE_IDS.items()
 }
+DEVELOPER_NICKNAME_ROLE_ID = 1165150967608660008
+TEMPORARY_STATUS_PREFIXES = {"AWAY": "AUSENTE", "RESERVE": "RESERVA"}
 
 # A career promotion writes the canonical rank before the Discord role update
 # is delivered through the outbox.  Startup/periodic reconciliation may see
@@ -174,10 +176,12 @@ class _DiscordApplyOutcome:
 
 
 def format_member_nickname(prefix: str | None, name: str, character_id: str | None) -> str:
-    """Return the single official Discord nickname format: [PAT] NAME [ID]."""
+    """Return [PAT] NAME [ID], omitting the visible ID for the explicit DEV prefix."""
     abbreviation = str(prefix or "").strip().strip("[]").strip()
     member_name = " ".join(str(name).split())
     member_id = str(character_id or "").strip().strip("[]").strip()
+    if abbreviation == "DEV":
+        member_id = ""
     prefix_part = f"[{abbreviation}] " if abbreviation else ""
     suffix_part = f" [{member_id}]" if member_id else ""
     # Discord limits nicknames to 32 characters. Preserve the bracketed
@@ -387,6 +391,10 @@ class RankSyncService:
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id:
             rank_ids.add(int(companion_role_id))
+        for key in ("away_role_id", "reserve_role_id"):
+            value = await self.settings.get(guild_id, key)
+            if value:
+                rank_ids.add(int(value))
         special_rows = await self.database.fetchall(
             """
             SELECT command_role_id FROM special_unit_guild_resources
@@ -396,18 +404,23 @@ class RankSyncService:
         )
         rank_ids.update(int(row["command_role_id"]) for row in special_rows)
         rank_ids.update(COMMAND_UNIT_FIXED_ROLE_IDS.values())
+        rank_ids.add(DEVELOPER_NICKNAME_ROLE_ID)
         return rank_ids
 
     async def _nickname_prefix_for_roles(
-        self, guild_id: int, rank_prefix: str, role_ids: set[int]
+        self, guild_id: int, rank_prefix: str, role_ids: set[int], *, status: str | None = None
     ) -> str:
-        """Return the rank prefix, preserving the Companheiro de Farda exception.
+        """Return the rank prefix with explicit cosmetic role exceptions.
 
         Unit-command roles are operational assignments, not patente. They must
         never replace the member's rank abbreviation in the visible nickname.
-        The Companheiro de Farda role remains the sole explicit nickname-prefix
-        exception and does not change rank, RBAC or career state.
+        Developer takes precedence over Companheiro de Farda. Neither cosmetic
+        exception changes rank, RBAC or career state.
         """
+        if status in TEMPORARY_STATUS_PREFIXES:
+            return TEMPORARY_STATUS_PREFIXES[status]
+        if DEVELOPER_NICKNAME_ROLE_ID in role_ids:
+            return "DEV"
         companion_role_id = await self.settings.get(guild_id, "companion_role_id")
         if companion_role_id and int(companion_role_id) in role_ids:
             return "COMP.F"

@@ -1,5 +1,27 @@
 # SESSION_HANDOFF.md
 
+## Checkpoint de abreviações — 02/11/2026
+
+Correção CMD-G/DEV publicada, limitada a duas fontes e um prefixo no cadastro:
+Comandante-Geral usa `[CMD-G] Nome [ID]`; cargo `1165150967608660008` usa
+`[DEV] Nome`, sem ID visível, preservando ID cadastrado, patente e permissões.
+Ausente/Reserva e o prefixo real `[S-CMD]` foram preservados. Backup e ensaio no
+provedor, revisão independente, 79 testes, API200/schema103/dois heartbeats novos;
+247 arquivos protegidos conferidos. Restart já concluído; não repetir instalação.
+
+Paiva possui DEV, mas é dono do servidor. Discord impede o bot de renomeá-lo:
+**definir manualmente `[DEV] Paiva`**. REST ainda mostrou `[CMD-G] Paiva [95]`.
+Código/checkpoint somente no privado/Desenvolvimento; main e público preservados.
+Recuperação e detalhes: `docs/NICKNAME_PREFIX_RELEASE_20261102.md`.
+
+Ciclo de horas/102 e `.serena` continuam locais e não foram publicados neste corte.
+O ciclo recebeu correção contra confirmação de encerramento obsoleta e testes;
+retomar pelo seu ExecPlan, sem misturar com este deploy. Centrais/tickets do
+checkpoint anterior permanecem publicados; indicação de atendentes e smoke humano
+continuam pendentes. A fila do site não foi promovida.
+
+### Histórico anterior preservado
+
 ## Checkpoint atual — 02/11/2026, 15:24 BRT
 
 Centrais de Pendências e Entregas publicadas na Central Administrativa > Processos;

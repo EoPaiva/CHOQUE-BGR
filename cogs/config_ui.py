@@ -76,7 +76,7 @@ MILITARY_RANK_PREFIXES = {
     "coronel": "[CEL]",
     "sub comandante": "[SCMD]",
     "comandante": "[CMD]",
-    "comandante geral": "[CMDG]",
+    "comandante geral": "[CMD-G]",
 }
 
 # Cargos funcionais que ficam próximos das patentes no Discord, mas não fazem

@@ -46,6 +46,8 @@ c=ActivityCommands.__new__(ActivityCommands); c.bot=SimpleNamespace(config=Simpl
 for h in MILESTONE_HOURS:
     e=c._milestone_embed(SimpleNamespace(display_name='SDK rehearsal',mention='<@1>'),total_ms=h*3600000,hours=h)
     assert e.footer.text.endswith('H'+str(h)) and len(e)<6000
+    assert e.description.count('<@1>')==1 and 'SDK rehearsal' not in e.description
+assert callable(ActivityCommands._publish_milestone_announcement)
 print('MEDALS_SDK_REHEARSAL_OK')
 """
     subprocess.run(
@@ -62,10 +64,22 @@ def build(root, stage, base):
     old = subprocess.check_output(["git", "show", f"{base}:{TARGET}"], cwd=root).decode("utf-8-sig")
     new = (root / TARGET).read_text(encoding="utf-8-sig")
     old_nodes, new_nodes = release.named_nodes(old), release.named_nodes(new)
+    for name, names in release.TARGETS[TARGET].items():
+        for item in names:
+            if (
+                item != name
+                and item in old_nodes
+                and release.fingerprint(old_nodes[item]) != release.fingerprint(new_nodes[item])
+            ):
+                raise RuntimeError("Existing shared constant changed: " + item)
     changes = {
         name: dict(
             before_ast=release.fingerprint(old_nodes[name]),
-            source="\n\n".join(ast.get_source_segment(new, new_nodes[n]) for n in names),
+            source="\n\n".join(
+                ast.get_source_segment(new, new_nodes[n])
+                for n in names
+                if n == name or n not in old_nodes
+            ),
         )
         for name, names in release.TARGETS[TARGET].items()
     }

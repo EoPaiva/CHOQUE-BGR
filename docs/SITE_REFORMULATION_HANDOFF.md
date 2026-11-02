@@ -1,5 +1,10 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
+> Correção02/11: apresentação das medalhas corrigida; Membro CHOQUE mencionado e
+> reação aplicada no cartão200h, com aviso novo deduplicado. Runtime Online/API200,
+> schema101. Plano das medalhas e SESSION_HANDOFF têm a evidência atual. Nenhuma
+> etapa desta fila foi promovida; trabalho local do ciclo de horas separado.
+
 > 02/11/2026: medalhas200..1000h publicadas isoladamente; nove cargos reais e
 > entrega200h confirmada ao único elegível. Nenhum300h+. Online/API200/schema101.
 > Nenhuma etapa do site/main/ciclo de horas foi promovida por este corte.

@@ -1,5 +1,15 @@
 # PROJECT HANDOFF
 
+## Correção de apresentação —02/11/2026
+
+Condecorações mostram o membro uma vez, mencionam Membro CHOQUE no content com
+allowlist exata e recebem reação clapping/👏 antes de DELIVERED. O cartão200h foi
+editado e reagido; aviso único com cargo+link enviado porque edição não notifica.
+REST confirmou o reparo.35 testes passaram; revisão independente PASS. Um módulo
+publicado, schema101/241 arquivos preservados, Online/API200/heartbeats novos.
+Plano e recuperação: `docs/ACTIVITY_MILESTONES_1000H_EXECPLAN.md`. Não repetir o
+reparo nem publicar trabalho local do ciclo de horas por este checkpoint.
+
 ## Checkpoint operacional — 02/11/2026
 
 Nove cargos de medalhas200..1000h criados no servidor principal, sem permissões.

@@ -1,5 +1,11 @@
 # PROJECT_STATE.md
 
+> Correção02/11/2026: nome duplicado na condecoração removido. Anúncios agora
+> mencionam Membro CHOQUE e recebem reação clapping/👏. Cartão200h corrigido e
+> aviso único com cargo+link enviado, conferidos via REST.35 testes e revisão PASS.
+> Online/API200/schema101;241 arquivos preservados. Evidência atual no topo de
+> `docs/ACTIVITY_MILESTONES_1000H_EXECPLAN.md`; ciclo local/main/site separados.
+
 > 02/11/2026: medalhas cumulativas200..1000h publicadas no ActivityCommands.
 > Nove cargos reais criados sem permissões; um elegível200h recebeu o cargo e
 > anúncio, receipt DELIVERED. Nenhum elegível300h+.100h preservado; fila2s e

@@ -1,5 +1,13 @@
 # Como continuar o projeto em outro computador
 
+## Correção mais recente —02/11/2026
+
+Condecorações já corrigidas em produção: nome único, menção Membro CHOQUE e reação.
+Cartão200h editado e aviso único com cargo+link enviado; REST conferido. Não precisa
+novo deploy, restart ou reparo. Sincronizar privado/Desenvolvimento com ff-only e
+ler SESSION_HANDOFF e o topo de ACTIVITY_MILESTONES_1000H_EXECPLAN.md. Preservar as
+alterações locais do ciclo de horas, que não fazem parte deste commit/publicação.
+
 ## Checkpoint mais recente — 02/11/2026
 
 Medalhas200..1000h em produção: nove cargos sem permissões; um elegível200h recebeu

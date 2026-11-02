@@ -1,5 +1,11 @@
 # Marco de 100 horas de atividade
 
+> Correção02/11: reconhecimento identifica o membro somente por sua menção, inclui
+> o cargo configurado member_role_id no content com allowed_mentions restrito e
+> adiciona clapping custom disponível ou👏. DELIVERED somente após reação; retry
+> reutiliza o cartão. Falta de cargo/permissão de mencionar suspende o envio para
+> reconciliação. Cartão200h existente corrigido e aviso único com cargo+link enviado.
+
 > Extensão publicada em02/11/2026: marcos cumulativos200,300,400,500,600,700,800,
 > 900 e1000h. Cada faixa tem cargo próprio `🏅 Medalha • N horas de bate-ponto`,
 > chave HOURS_N e receipt independente.100h mantém nome/cargo/chave existentes.

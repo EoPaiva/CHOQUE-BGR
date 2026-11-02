@@ -1,5 +1,46 @@
 # Medalhas cumulativas de bate-ponto até 1.000 horas
 
+## Correção de apresentação —02/11/2026
+
+Pedido após screenshot200h: retirar nome duplicado, sempre mencionar Membro CHOQUE
+e reagir clapping/👏. Embed passa a identificar o condecorado somente pela menção;
+content inclui o cargo canônico member_role_id com allowed_mentions restrito ao ID.
+Reação confirmada antes de DELIVERED; falha recupera a mesma mensagem pelo histórico.
+Reparo único do cartão200h valida receipt/autor/footer/guild antes de editar. Como
+edição não notifica, um aviso separado com role+link é autorizado pelo pedido e
+deduplicado por histórico completo; não recriar condecoração nem alterar horas/cargos.
+Escrita exclusiva principal; revisão independente. Instalação por mesmo overlay e
+backup, preservando trabalho local de ciclo de horas.
+
+- [x] Reproduzir duplicação e testes vermelhos de menção/reação.
+- [x] Corrigir envio e retry; testar allowed_mentions e falha sem ping disponível.
+- [x] Revisar, ensaiar, publicar módulo isolado e verificar saúde.
+- [x] Dry-run e reparo do cartão real; conferir reação e notificação via REST.
+- [x] Documentos atualizados; checkpoint privado restrito à correção validada.
+
+Resultado:35 testes relacionados passaram e revisão independente PASS (26 testes
+executados pelo revisor). Corrigido também o builder para bases que já possuem as
+constantes MILESTONE_HOURS/DELAY: preservar as existentes se idênticas, sem colidir
+nem ignorar alterações. Regressão cobre bases72d8097 e1640c4d.
+
+Publicado somente activity_commands.py, SHA256
+`46daf7ef7ff1fa3649472578e2cf4c3ed66762fc7d2187da418852cebe7bd0ac`.
+Schema101 e241 outros arquivos iguais. Backup interno prévio
+`data/security_backups/choque_bgr-20261102T065447Z.db`, ZIP/hashes no staging
+`/home/user_discloud/_medals_presentation_20261102_v1`. Bundle16105 bytes,
+SHA256 `933bd7cf22d7e9371f5dff4458bd093d941578d827106af4ca4267b10222a7a4`;
+payload `0ea7b4570fa084dd39a812c8fb7e3fe70b27e23de88cdc905104f439da87a63d`.
+Reinício03:56:18 BRT (`2026-11-02T06:56:18.92184623Z`), Online/API200 e dois
+heartbeats novos4,1/3,7s. Não alterar DB, cargos, patentes ou o ciclo de horas.
+
+Reparo real: mensagem original1566701243425099839 editada preservando receipt e
+hora/total da condecoração; menção única ao membro, cargo canônico1146622062924943461
+no content, reação confirmada por REST. Aviso novo1566707557039472722 com menção
+ao cargo e link ao cartão, também com👏. Reparo validou autoria/footer/guild antes
+de editar e não reenviou embed/condecoração. Executar seu dry-run antes de eventual
+retomada: `scripts/repair_milestone_announcement.py` só aplica com --apply, deduplica
+o aviso por histórico completo. Não rodar --apply rotineiramente; o reparo foi feito.
+
 ## Autoridade e limite
 
 Pedido de02/11/2026: criar cargos200,300,400,500,600,700,800,900,1000h,

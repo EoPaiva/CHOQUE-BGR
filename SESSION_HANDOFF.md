@@ -1,5 +1,26 @@
 # SESSION_HANDOFF.md
 
+## Atual — menção, nome e reação das condecorações —02/11/2026
+
+Pedido por screenshot200h: nome repetido, mencionar sempre o cargo Membro CHOQUE
+e reagir clapping. Embed agora usa apenas a menção ao condecorado; content inclui
+member_role_id canônico, allowed_mentions somente esse cargo. Verifica permissão
+para ping; custom clapping disponível ou👏 antes de DELIVERED, retry no mesmo cartão.
+
+35 testes relacionados passaram, Ruff e ensaio SDK aprovados; revisão independente
+PASS. Builder aceita bases anteriores/posteriores às constantes existentes, com
+guard contra alterações ignoradas. Apenas ActivityCommands publicado, schema101
+e241 outras fontes/assets/config preservados. Restart03:56:18 BRT, Online/API200
+e dois heartbeats novos. Backups e hashes no topo do plano das medalhas.
+
+O cartão200h original1566701243425099839 foi editado, mantendo receipt e total, e
+recebeu reação. Como editar não notifica o cargo, um único aviso com role+link foi
+enviado:1566707557039472722, também com👏. REST confirmou conteúdo/reação após reparo.
+O script repair_milestone_announcement.py é dry-run por padrão e deduplica o aviso
+por histórico completo; não executar --apply novamente sem necessidade concreta.
+Próxima ação: acompanhar concessões naturais; correção técnica e reparo real feitos.
+Não precisa outro deploy/restart. Ciclo de horas local, main/site/backlog preservados.
+
 ## Atual — medalhas de bate-ponto200..1000h — 02/11/2026
 
 Pedido explicitou criar cargos, consultar horas reais e entregar retroativamente.

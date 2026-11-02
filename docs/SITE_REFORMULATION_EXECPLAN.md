@@ -1,5 +1,10 @@
 # ExecPlan — reformulação integral do portal CHOQUE
 
+> Correção02/11: condecorações com nome único, menção Membro CHOQUE e clapping/👏;
+> cartão200h reparado e aviso único com cargo+link enviado.35 testes/revisão PASS;
+> Online/API200/schema101. Evidência no topo de ACTIVITY_MILESTONES_1000H_EXECPLAN.md.
+> Não promove a fila deste site/main nem o ciclo de horas local.
+
 > 02/11/2026: nove medalhas200..1000h criadas; um elegível200h recebeu cargo/anúncio,
 > nenhum300h+. Apenas ActivityCommands publicado,241 outros arquivos e schema101
 > preservados; Online/API200. `ACTIVITY_MILESTONES_1000H_EXECPLAN.md`. Fila do site,

@@ -1057,7 +1057,6 @@ class ActivityCommands(commands.Cog):
     def _milestone_embed(
         self, member: discord.Member, *, total_ms: int, hours: int = 100
     ) -> discord.Embed:
-        display_name = discord.utils.escape_markdown(member.display_name)
         title = (
             "Medalha de Constância Operacional"
             if hours == 100
@@ -1067,7 +1066,7 @@ class ActivityCommands(commands.Cog):
             self.bot.config.branding,
             title="🏅 RECONHECIMENTO DE HONRARIA",
             description=(
-                f"O integrante **{display_name}** ({member.mention}) foi reconhecido com a "
+                f"O integrante {member.mention} foi reconhecido com a "
                 f"**{title}**.\n\n"
                 "A honraria registra dedicação contínua, regularidade e compromisso com o "
                 "serviço da CHOQUE."
@@ -1093,6 +1092,44 @@ class ActivityCommands(commands.Cog):
         )
         embed.set_footer(text=MILESTONE_FOOTER.replace("H100", f"H{hours}"))
         return embed
+
+    async def _publish_milestone_announcement(
+        self,
+        guild: discord.Guild,
+        member: discord.Member,
+        channel: discord.TextChannel,
+        *,
+        total_ms: int,
+        hours: int,
+        existing: discord.Message | None = None,
+    ) -> discord.Message:
+        audience_id = await self.services.settings.get(guild.id, "member_role_id")
+        audience = next(
+            (role for role in await guild.fetch_roles() if role.id == int(audience_id or 0)), None
+        )
+        if audience is None or audience.is_default():
+            raise ValidationError("Cargo Membro CHOQUE não configurado para o reconhecimento.")
+        bot_member = await guild.fetch_member(self.bot.user.id)
+        if not audience.mentionable and not channel.permissions_for(bot_member).mention_everyone:
+            raise ValidationError("O bot não pode mencionar o cargo Membro CHOQUE neste canal.")
+        kwargs = dict(
+            content=f"{audience.mention} 👏 Nova condecoração da CHOQUE!",
+            embed=self._milestone_embed(member, total_ms=total_ms, hours=hours),
+            allowed_mentions=discord.AllowedMentions(
+                everyone=False, users=False, roles=[audience], replied_user=False
+            ),
+        )
+        if existing is None:
+            existing = await channel.send(**kwargs)
+        else:
+            await existing.edit(**kwargs)
+        reaction = next(
+            (emoji for emoji in guild.emojis if emoji.name == "clapping" and emoji.available), "👏"
+        )
+        # Persist DELIVERED only after this succeeds. Recovery finds the same
+        # announcement, and Discord adding our reaction again is idempotent.
+        await existing.add_reaction(reaction)
+        return existing
 
     async def _recognize_milestone_member(
         self,
@@ -1174,18 +1211,19 @@ class ActivityCommands(commands.Cog):
             existing = await self._find_existing_milestone_message(
                 channel, discord_id, hours=hours, created_at=int(award["created_at"])
             )
-            if existing is None:
-                existing = await channel.send(
-                    embed=self._milestone_embed(
-                        member, total_ms=int(award["total_ms"]), hours=hours
-                    ),
-                    allowed_mentions=discord.AllowedMentions(users=True),
-                )
+            existing = await self._publish_milestone_announcement(
+                guild,
+                member,
+                channel,
+                total_ms=int(award["total_ms"]),
+                hours=hours,
+                existing=existing,
+            )
             await self.services.activity.mark_milestone_announced(
                 int(award["id"]), channel.id, existing.id
             )
             return True
-        except (discord.Forbidden, discord.HTTPException) as exc:
+        except (discord.Forbidden, discord.HTTPException, ValidationError) as exc:
             await self.services.activity.mark_milestone_failure(int(award["id"]), str(exc))
             LOGGER.exception("Falha ao reconhecer marco de 100h na guild %s", guild.id)
             return False

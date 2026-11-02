@@ -14,8 +14,12 @@ from pathlib import Path
 
 import aiosqlite
 
+from .admin_center_schema import MIGRATION_103
 from .invasion_notifications_schema import MIGRATION_098
 from .invasion_operations_schema import MIGRATION_097
+from .org_tag_rejections_schema import MIGRATION_101
+from .org_tags_schema import MIGRATION_100
+from .shift_accounting_schema import MIGRATION_099
 
 LOGGER = logging.getLogger(__name__)
 
@@ -5708,6 +5712,106 @@ CREATE INDEX IF NOT EXISTS ix_activity_milestone_awards_delivery
 ON activity_milestone_awards(guild_id, status, updated_at, id);
 """
 
+MIGRATION_091 = """
+ALTER TABLE career_progression_rules
+ADD COLUMN required_course_role_id INTEGER;
+
+ALTER TABLE career_progression_rules
+ADD COLUMN automatic_enabled INTEGER NOT NULL DEFAULT 1
+CHECK(automatic_enabled IN (0,1));
+
+ALTER TABLE career_progression_events
+ADD COLUMN required_course_role_id INTEGER;
+
+ALTER TABLE career_progression_events
+ADD COLUMN required_course_name TEXT;
+
+ALTER TABLE career_progression_events
+ADD COLUMN course_verified_at INTEGER;
+"""
+
+MIGRATION_092 = """
+-- O canal institucional de promoções do servidor principal é um destino
+-- operacional fixado pelo Comando. O upsert também corrige configurações
+-- anteriores para que nenhuma promoção continue sendo publicada no canal
+-- legado depois do corte.
+INSERT INTO guild_settings(
+    guild_id, setting_key, value_json, updated_at, updated_by
+) SELECT
+    1146622062895579186,
+    'career_promotion_channel_id',
+    '1541331442934751402',
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+    NULL
+WHERE EXISTS (
+    SELECT 1 FROM guild_settings WHERE guild_id=1146622062895579186
+)
+   OR EXISTS (
+    SELECT 1 FROM members WHERE guild_id=1146622062895579186
+)
+ON CONFLICT(guild_id, setting_key) DO UPDATE SET
+    value_json=excluded.value_json,
+    updated_at=excluded.updated_at,
+    updated_by=excluded.updated_by;
+"""
+
+MIGRATION_093 = """
+CREATE TABLE course_intensive_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    scheduled_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'SCHEDULED'
+        CHECK(status IN ('SCHEDULED','AWAITING_RESULTS','COMPLETED','CANCELLED')),
+    cancellation_reason TEXT,
+    channel_id INTEGER,
+    message_id INTEGER,
+    created_by INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(guild_id, scheduled_at)
+);
+CREATE TABLE course_intensive_courses (
+    session_id INTEGER NOT NULL REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    PRIMARY KEY(session_id, course_id)
+);
+CREATE TABLE course_intensive_staff (
+    session_id INTEGER NOT NULL REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT,
+    instructor_id INTEGER NOT NULL REFERENCES course_instructor_profiles(id) ON DELETE RESTRICT,
+    role TEXT NOT NULL CHECK(role IN ('PRIMARY','AUXILIARY')),
+    joined_at INTEGER NOT NULL,
+    PRIMARY KEY(session_id, instructor_id)
+);
+CREATE TABLE course_intensive_enrollments (
+    session_id INTEGER NOT NULL REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    discord_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ENROLLED' CHECK(status IN ('ENROLLED','CANCELLED')),
+    enrolled_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(session_id, member_id)
+);
+CREATE TABLE course_intensive_results (
+    session_id INTEGER NOT NULL REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT,
+    course_id INTEGER NOT NULL REFERENCES course_catalog(id) ON DELETE RESTRICT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
+    result TEXT NOT NULL CHECK(result IN ('APPROVED','FAILED','ABSENT')),
+    assessor_id INTEGER NOT NULL,
+    assessed_at INTEGER NOT NULL,
+    class_id INTEGER REFERENCES course_classes(id) ON DELETE RESTRICT,
+    PRIMARY KEY(session_id, course_id, member_id)
+);
+ALTER TABLE course_classes ADD COLUMN intensive_session_id INTEGER
+    REFERENCES course_intensive_sessions(id) ON DELETE RESTRICT;
+CREATE INDEX ix_course_classes_intensive_session
+    ON course_classes(intensive_session_id);
+CREATE UNIQUE INDEX ux_course_classes_intensive_course
+    ON course_classes(intensive_session_id, course_id)
+    WHERE intensive_session_id IS NOT NULL;
+CREATE INDEX ix_course_intensive_sessions_window
+    ON course_intensive_sessions(guild_id, scheduled_at, status);
+"""
+
 MIGRATION_094 = """
 CREATE TABLE guild_member_visits (
     guild_id INTEGER NOT NULL,
@@ -6175,11 +6279,18 @@ MIGRATIONS = (
     (88, MIGRATION_088),
     (89, MIGRATION_089),
     (90, MIGRATION_090),
+    (91, MIGRATION_091),
+    (92, MIGRATION_092),
+    (93, MIGRATION_093),
     (94, MIGRATION_094),
     (95, MIGRATION_095),
     (96, MIGRATION_096),
     (97, MIGRATION_097),
     (98, MIGRATION_098),
+    (99, MIGRATION_099),
+    (100, MIGRATION_100),
+    (101, MIGRATION_101),
+    (103, MIGRATION_103),
 )
 
 

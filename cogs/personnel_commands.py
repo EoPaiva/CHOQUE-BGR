@@ -18,6 +18,8 @@ from cogs.config_ui import respond_error
 from cogs.member_sync import sync_member_status_roles, sync_rank_to_discord, sync_registered_member
 
 LOGGER = logging.getLogger(__name__)
+RANKING_LIMIT = 50
+RANKING_PAGE_SIZE = 10
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
@@ -341,6 +343,11 @@ async def require_registration_permission(
 
 
 class RegistrationAdminView(AdminView):
+    @discord.ui.button(label="Reativar cadastro", emoji="♻️", style=discord.ButtonStyle.success)
+    async def reactivate(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await require_registration_permission(interaction, "registration.directory.manage")
+        await interaction.response.send_modal(RegistrationReactivationModal())
+
     @discord.ui.button(label="Gerenciar cadastros", emoji="🗂️", style=discord.ButtonStyle.danger)
     async def directory(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_registration_permission(interaction, "registration.directory.manage")
@@ -456,6 +463,76 @@ class RegistrationAdminView(AdminView):
             "Configurações críticas da Portaria. A ativação só é aceita após validação sem falhas.",
             view=RegistrationSecuritySettingsView(),
             ephemeral=True,
+        )
+
+
+class RegistrationReactivationModal(ErrorModal, title="Reativar cadastro desligado"):
+    discord_id = discord.ui.TextInput(
+        label="ID Discord",
+        placeholder="Ex.: 777223419577630765",
+        min_length=15,
+        max_length=22,
+    )
+    reason = discord.ui.TextInput(
+        label="Motivo obrigatório",
+        placeholder="Informe por que o cadastro será reativado",
+        style=discord.TextStyle.paragraph,
+        min_length=3,
+        max_length=500,
+    )
+    confirmation = discord.ui.TextInput(
+        label="Digite REATIVAR para confirmar",
+        placeholder="REATIVAR",
+        min_length=8,
+        max_length=8,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        actor = await require_registration_permission(
+            interaction, "registration.directory.manage"
+        )
+        normalized_discord_id = str(self.discord_id).strip()
+        if not normalized_discord_id.isdigit():
+            raise ValidationError("Informe um ID Discord numérico válido.")
+        if str(self.confirmation).strip().upper() != "REATIVAR":
+            raise ValidationError("Digite REATIVAR exatamente para confirmar.")
+
+        bot = get_bot(interaction)
+        record = await bot.services.registration_gate.reactivate_by_discord_id(
+            actor.guild.id,
+            int(normalized_discord_id),
+            actor_id=actor.id,
+            reason=str(self.reason),
+        )
+        target = actor.guild.get_member(int(record["discord_id"]))
+        gate_cog = bot.get_cog("RegistrationGateSystem")
+        synced = bool(
+            target
+            and gate_cog
+            and hasattr(gate_cog, "sync_member_access")
+            and await gate_cog.sync_member_access(target, record, actor_id=actor.id)
+        )
+        detail = await bot.services.registration_gate.directory_record(int(record["id"]))
+        if detail is None:
+            raise NotFoundError("Cadastro reativado, mas o detalhe não pôde ser recarregado.")
+
+        if synced:
+            status_message = "✅ Cadastro reativado e acesso sincronizado no Discord."
+        elif target is None:
+            status_message = (
+                "✅ Cadastro reativado. O membro não está no servidor; "
+                "a sincronização será concluída quando ele entrar."
+            )
+        else:
+            status_message = (
+                "✅ Cadastro reativado. A sincronização de acesso permanece pendente "
+                "e será repetida pelo sistema."
+            )
+        await interaction.edit_original_response(
+            content=status_message,
+            embed=build_registration_directory_record_embed(bot, detail),
+            view=RegistrationDirectoryActionView(int(record["id"]), query="", page=0),
         )
 
 
@@ -1295,16 +1372,26 @@ def build_ranking_landing_embed(bot: ChoqueBot) -> discord.Embed:
 
 
 async def build_ranking_embed(bot: ChoqueBot, guild: discord.Guild, period: str) -> discord.Embed:
+    embed, _, _ = await build_ranking_page(bot, guild, period)
+    return embed
+
+
+async def build_ranking_page(
+    bot: ChoqueBot, guild: discord.Guild, period: str, *, page: int = 0
+) -> tuple[discord.Embed, int, int]:
     labels = {"today": "Hoje", "week": "Semana", "month": "Mês", "total": "Total"}
     timezone_name = await bot.services.settings.get(guild.id, "timezone")
     if period == "total":
         bounds = (0, utc_now_ms())
     else:
         bounds = period_bounds(period, timezone_name)
-    rows = await bot.services.personnel.ranking(guild.id, *bounds, limit=20)
+    rows = await bot.services.personnel.ranking(guild.id, *bounds, limit=RANKING_LIMIT)
+    pages = max(1, (len(rows) + RANKING_PAGE_SIZE - 1) // RANKING_PAGE_SIZE)
+    safe_page = max(0, min(page, pages - 1))
+    offset = safe_page * RANKING_PAGE_SIZE
     lines = []
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    for position, row in enumerate(rows, start=1):
+    for position, row in enumerate(rows[offset : offset + RANKING_PAGE_SIZE], start=offset + 1):
         lines.append(
             f"{medals.get(position, f'`{position:02d}`')} <@{row['discord_id']}> • "
             f"**{format_duration(int(row['total_ms']))}**\n"
@@ -1320,7 +1407,10 @@ async def build_ranking_embed(bot: ChoqueBot, guild: discord.Guild, period: str)
         value=f"{discord_timestamp(bounds[0], 'd') if bounds[0] else 'Início'} → Agora",
         inline=False,
     )
-    return embed
+    embed.set_footer(
+        text=f"{bot.config.branding.footer} • Página {safe_page + 1}/{pages} • Top {RANKING_LIMIT}"
+    )
+    return embed, pages, safe_page
 
 
 def build_personnel_area_embed(
@@ -1400,6 +1490,31 @@ class PersonnelEffectiveView(PersonnelCategoryView):
 
 
 class PersonnelProcessesView(PersonnelCategoryView):
+    def __init__(self) -> None:
+        super().__init__()
+        items = list(self.children)
+        self.clear_items()
+        for item in items:
+            if item.label in {"Pendências", "Entregas"}:
+                item.row = 0
+            elif item.label == "Voltar ao início":
+                item.row = 2
+            else:
+                item.row = 1
+            self.add_item(item)
+
+    @discord.ui.button(label="Pendências", emoji="📥", style=discord.ButtonStyle.primary)
+    async def pending_center(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        from cogs.pending_center import open_pending_center
+
+        await open_pending_center(interaction)
+
+    @discord.ui.button(label="Entregas", emoji="🧾", style=discord.ButtonStyle.primary)
+    async def delivery_center(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        from cogs.delivery_center import open_delivery_center
+
+        await open_delivery_center(interaction)
+
     @discord.ui.button(label="Solicitações", emoji="📥", style=discord.ButtonStyle.primary)
     async def requests(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         cog = get_bot(interaction).get_cog("RequestCommands")
@@ -1796,7 +1911,13 @@ class RankActionView(AdminView):
 
 
 class RankChangeModal(ErrorModal, title="Movimentação de patente"):
-    reason = discord.ui.TextInput(label="Motivo", style=discord.TextStyle.paragraph, max_length=500)
+    reason = discord.ui.TextInput(
+        label="Motivo",
+        style=discord.TextStyle.paragraph,
+        required=False,
+        max_length=500,
+        placeholder="Obrigatório, exceto para autorização do Alto Comando",
+    )
 
     def __init__(self, target_id: int, action: PersonnelActionType) -> None:
         super().__init__()
@@ -1811,7 +1932,13 @@ class RankChangeModal(ErrorModal, title="Movimentação de patente"):
         await interaction.response.defer(ephemeral=True, thinking=True)
         bot = get_bot(interaction)
         result = await bot.services.personnel.change_rank(
-            actor.guild.id, target.id, self.action, actor.id, str(self.reason)
+            actor.guild.id,
+            target.id,
+            self.action,
+            actor.id,
+            str(self.reason),
+            actor_role_ids={int(role.id) for role in actor.roles},
+            member_role_ids={int(role.id) for role in target.roles},
         )
         warning = await sync_rank_to_discord(bot, actor.guild, target, result, actor.id)
         action_label = "promovido" if self.action is PersonnelActionType.PROMOTION else "rebaixado"
@@ -2317,6 +2444,46 @@ async def build_history_embed(
     return embed
 
 
+class RankingPageView(ErrorView):
+    def __init__(self, *, period: str, page: int, pages: int, owner_id: int, guild_id: int) -> None:
+        super().__init__(timeout=300)
+        self.period = period
+        self.page = page
+        self.owner_id = owner_id
+        self.guild_id = guild_id
+        self.previous.disabled = page == 0
+        self.next.disabled = page >= pages - 1
+
+    async def show(self, interaction: discord.Interaction, page: int) -> None:
+        if (
+            not interaction.guild
+            or interaction.guild.id != self.guild_id
+            or interaction.user.id != self.owner_id
+        ):
+            raise PermissionDenied("Abra seu próprio ranking neste servidor.")
+        await interaction.response.defer()
+        bot = get_bot(interaction)
+        await bot.services.modules.require_enabled(interaction.guild.id, "RANKING")
+        embed, pages, safe_page = await build_ranking_page(
+            bot, interaction.guild, self.period, page=page
+        )
+        await interaction.edit_original_response(
+            embed=embed,
+            view=RankingPageView(
+                period=self.period, page=safe_page, pages=pages,
+                owner_id=self.owner_id, guild_id=self.guild_id,
+            ),
+        )
+
+    @discord.ui.button(label="Anterior", emoji="◀️", style=discord.ButtonStyle.secondary)
+    async def previous(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.show(interaction, self.page - 1)
+
+    @discord.ui.button(label="Próxima", emoji="▶️", style=discord.ButtonStyle.secondary)
+    async def next(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.show(interaction, self.page + 1)
+
+
 class RankingPeriodView(ErrorView):
     def __init__(self, *, persistent: bool = False) -> None:
         super().__init__(timeout=None if persistent else 300)
@@ -2327,9 +2494,16 @@ class RankingPeriodView(ErrorView):
     async def show(self, interaction: discord.Interaction, period: str) -> None:
         if not interaction.guild:
             raise ValidationError("Use este painel dentro do servidor.")
-        await get_bot(interaction).services.modules.require_enabled(interaction.guild.id, "RANKING")
-        await interaction.response.send_message(
-            embed=await build_ranking_embed(get_bot(interaction), interaction.guild, period),
+        await interaction.response.defer(ephemeral=True)
+        bot = get_bot(interaction)
+        await bot.services.modules.require_enabled(interaction.guild.id, "RANKING")
+        embed, pages, page = await build_ranking_page(bot, interaction.guild, period)
+        await interaction.followup.send(
+            embed=embed,
+            view=RankingPageView(
+                period=period, page=page, pages=pages,
+                owner_id=interaction.user.id, guild_id=interaction.guild.id,
+            ),
             ephemeral=True,
         )
 

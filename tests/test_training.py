@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
+from zoneinfo import ZoneInfo
 
 import discord
 import pytest
@@ -19,12 +21,483 @@ from cogs.training_commands import (
     CoursePanelView,
     TrainingCommands,
     build_course_catalog_embed,
+    build_course_class_embed,
     build_course_panel_embed,
 )
 
 from .conftest import DISCORD_ID, GUILD_ID
 
 DAY_MS = 86_400_000
+
+
+def test_course_diagnostic_checkpoint_is_opt_in(monkeypatch, caplog):
+    monkeypatch.delenv("CHOQUE_COURSE_DIAGNOSTICS", raising=False)
+    training_commands._course_diagnostic_checkpoint("refresh.start", 123)
+    assert "course_diagnostic" not in caplog.text
+
+    monkeypatch.setenv("CHOQUE_COURSE_DIAGNOSTICS", "1")
+    training_commands._course_diagnostic_checkpoint("refresh.start", 123)
+    assert "course_diagnostic stage=refresh.start guild_id=123 peak_rss_kib=" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_intensive_public_card_is_idempotent_and_cancelled_card_is_removed(
+    service_bundle, monkeypatch
+):
+    class FakeTextChannel:
+        def __init__(self):
+            self.id = 7100
+            self.message = SimpleNamespace(id=7102, delete=AsyncMock(), edit=AsyncMock())
+            self.send = AsyncMock(return_value=self.message)
+            self.fetch_message = AsyncMock(return_value=self.message)
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+            return empty()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    courses = CourseManagementService(service_bundle["database"], service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    start, end = TrainingCommands._schedule_window(clock())
+    session = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            database=service_bundle["database"],
+            course_system=courses,
+            settings=service_bundle["settings"],
+        ),
+    )
+    cog = SimpleNamespace(
+        bot=bot, services=bot.services,
+        _schedule_window=TrainingCommands._schedule_window,
+        _configured_surface=AsyncMock(return_value=channel),
+    )
+    guild = SimpleNamespace(id=123, get_channel=lambda _id: channel)
+
+    first = await TrainingCommands.reconcile_intensive_messages(cog, guild)
+    await courses.cancel_intensive(123, session["id"], 456, reason="Teste de cancelamento")
+    cleanup = await TrainingCommands.reconcile_intensive_messages(cog, guild)
+    assert cleanup == []
+    assert channel.send.await_count == 1
+    channel.message.delete.assert_awaited_once()
+    second = await TrainingCommands.reconcile_intensive_messages(cog, guild)
+    third = await TrainingCommands.reconcile_intensive_messages(cog, guild)
+    assert first == [session["id"]]
+    assert second == third == [session["id"] + 1]
+    assert channel.send.await_count == 2
+    sent = channel.send.await_args_list[0].kwargs
+    assert isinstance(sent["view"], training_commands.IntensiveSessionView)
+    assert [item.custom_id for item in sent["view"].children] == [
+        f"course.intensive.enroll.{session['id']}",
+        f"course.intensive.claim.{session['id']}",
+        f"course.intensive.manage.{session['id']}",
+        f"course.intensive.cancel.{session['id']}",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_weekend_cards_publish_in_course_time_order_across_card_types(
+    service_bundle, monkeypatch
+):
+    """A 17h intensive must precede the same day's 19h ordinary course."""
+    published = []
+
+    class FakeTextChannel:
+        id = 7100
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+            return empty()
+
+        async def send(self, *, embed, view, allowed_mentions):
+            published.append("intensive")
+            return SimpleNamespace(id=7102)
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    courses = CourseManagementService(service_bundle["database"], service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    course = await service_bundle["database"].fetchone(
+        "SELECT id FROM course_catalog WHERE guild_id=123 AND active=1 LIMIT 1"
+    )
+    await courses.create_extra_class(
+        123, 456, course_id=course["id"],
+        scheduled_at=int(datetime(2026, 9, 26, 19, tzinfo=timezone).timestamp() * 1000),
+        capacity=20,
+    )
+    start, end = TrainingCommands._schedule_window(clock())
+    await courses.ensure_weekend_intensives(123, 0, starts_at=start, ends_at=end)
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            database=service_bundle["database"],
+            course_system=courses,
+            settings=service_bundle["settings"],
+        ),
+    )
+
+    async def publish_regular(_guild, _class_id, *, update_existing=False):
+        published.append("regular")
+        return SimpleNamespace(id=7101)
+
+    cog = SimpleNamespace(
+        bot=bot, services=bot.services,
+        _schedule_window=TrainingCommands._schedule_window,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
+        _configured_surface=AsyncMock(return_value=channel),
+        publish_course_class_message=publish_regular,
+    )
+    guild = SimpleNamespace(id=123, get_channel=lambda _id: channel)
+
+    await TrainingCommands.reconcile_course_schedule_messages(cog, guild)
+    await TrainingCommands.reconcile_course_schedule_messages(cog, guild)
+
+    assert published[:2] == ["intensive", "regular"]
+
+
+@pytest.mark.asyncio
+async def test_late_intensive_repairs_one_later_card_per_cycle_before_publishing(
+    service_bundle, monkeypatch
+):
+    events = []
+
+    class FakeTextChannel:
+        id = 7100
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+            return empty()
+
+        async def fetch_message(self, message_id):
+            assert message_id == 7101
+            async def delete():
+                events.append("delete later regular")
+            return SimpleNamespace(delete=delete)
+
+        async def send(self, *, embed, view, allowed_mentions):
+            events.append("publish intensive")
+            return SimpleNamespace(id=7102)
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    course = await db.fetchone("SELECT id FROM course_catalog WHERE guild_id=123 AND active=1 LIMIT 1")
+    regular = await courses.create_extra_class(
+        123, 456, course_id=course["id"],
+        scheduled_at=int(datetime(2026, 9, 26, 19, tzinfo=timezone).timestamp() * 1000),
+        capacity=20,
+    )
+    await db.execute(
+        "UPDATE course_classes SET channel_id=7100,message_id=7101 WHERE id=?",
+        (regular["id"],),
+    )
+    start, end = TrainingCommands._schedule_window(clock())
+    await courses.ensure_weekend_intensives(123, 0, starts_at=start, ends_at=end)
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(database=db, course_system=courses, settings=service_bundle["settings"]),
+    )
+
+    async def publish_regular(_guild, class_id, *, update_existing=False):
+        events.append("republish regular")
+        await db.execute(
+            "UPDATE course_classes SET message_id=7103 WHERE id=?", (class_id,)
+        )
+        return SimpleNamespace(id=7103)
+
+    cog = SimpleNamespace(
+        bot=bot, services=bot.services,
+        _schedule_window=TrainingCommands._schedule_window,
+        _row_value=TrainingCommands._row_value,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
+        _configured_surface=AsyncMock(return_value=channel),
+        publish_course_class_message=publish_regular,
+    )
+    guild = SimpleNamespace(id=123, get_channel=lambda _id: channel)
+
+    await TrainingCommands.reconcile_course_schedule_messages(cog, guild)
+    assert events == ["delete later regular"]
+    await TrainingCommands.reconcile_course_schedule_messages(cog, guild)
+    assert events == ["delete later regular", "publish intensive"]
+    await TrainingCommands.reconcile_course_schedule_messages(cog, guild)
+    assert events == ["delete later regular", "publish intensive", "republish regular"]
+
+
+@pytest.mark.asyncio
+async def test_unconfigured_ordinary_destination_does_not_block_intensive_card(
+    service_bundle, monkeypatch
+):
+    sent = []
+
+    class FakeTextChannel:
+        id = 7100
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+            return empty()
+
+        async def send(self, *, embed, view, allowed_mentions):
+            sent.append(embed.title)
+            return SimpleNamespace(id=7102)
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    course = await db.fetchone("SELECT id FROM course_catalog WHERE guild_id=123 AND active=1 LIMIT 1")
+    regular = await courses.create_extra_class(
+        123, 456, course_id=course["id"],
+        scheduled_at=int(datetime(2026, 9, 26, 16, tzinfo=timezone).timestamp() * 1000),
+        capacity=20,
+    )
+    await db.execute("UPDATE course_classes SET extra=0 WHERE id=?", (regular["id"],))
+    start, end = TrainingCommands._schedule_window(clock())
+    await courses.ensure_weekend_intensives(123, 0, starts_at=start, ends_at=end)
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900), config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(database=db, course_system=courses, settings=service_bundle["settings"]),
+    )
+    cog = SimpleNamespace(
+        bot=bot, services=bot.services,
+        _schedule_window=TrainingCommands._schedule_window,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
+        _configured_surface=AsyncMock(return_value=channel),
+        publish_course_class_message=AsyncMock(),
+    )
+
+    await TrainingCommands.reconcile_course_schedule_messages(
+        cog, SimpleNamespace(id=123, get_channel=lambda channel_id: channel if channel_id == 7100 else None)
+    )
+
+    assert len(sent) == 1
+    cog.publish_course_class_message.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_existing_cards_out_of_order_are_repaired_one_at_a_time(service_bundle, monkeypatch):
+    events = []
+
+    class FakeTextChannel:
+        id = 7100
+
+        async def fetch_message(self, message_id):
+            assert message_id == 7101
+            async def delete():
+                events.append("delete sunday")
+            return SimpleNamespace(delete=delete)
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    course = await courses.create_course(123, 456, internal_code="ordem", name="Ordem")
+    for day, message_id in ((26, 7102), (27, 7101)):
+        cls = await courses.create_extra_class(
+            123, 456, course_id=course["id"],
+            scheduled_at=int(datetime(2026, 9, day, 19, tzinfo=timezone).timestamp() * 1000),
+            capacity=20,
+        )
+        await db.execute(
+            "UPDATE course_classes SET channel_id=7100,message_id=? WHERE id=?",
+            (message_id, cls["id"]),
+        )
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        services=SimpleNamespace(database=db, course_system=courses, settings=service_bundle["settings"]),
+    )
+
+    async def publish_regular(_guild, class_id, *, update_existing=False):
+        events.append("republish sunday")
+        await db.execute("UPDATE course_classes SET message_id=7103 WHERE id=?", (class_id,))
+        return SimpleNamespace(id=7103)
+
+    cog = SimpleNamespace(
+        bot=bot, services=bot.services,
+        _schedule_window=TrainingCommands._schedule_window,
+        _row_value=TrainingCommands._row_value,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
+        publish_course_class_message=publish_regular,
+    )
+    guild = SimpleNamespace(id=123, get_channel=lambda _id: channel)
+
+    await TrainingCommands.reconcile_course_schedule_messages(cog, guild)
+    assert events == ["delete sunday"]
+    await TrainingCommands.reconcile_course_schedule_messages(cog, guild)
+    assert events == ["delete sunday", "republish sunday"]
+
+
+@pytest.mark.asyncio
+async def test_schedule_reconciliation_does_not_publish_after_orphan_cleanup():
+    now = int(datetime(2026, 9, 25, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
+    regular = {
+        "id": 71, "scheduled_at": now + DAY_MS, "status": "SCHEDULED",
+        "message_id": None, "channel_id": 7100, "extra": 1, "course_id": 1,
+    }
+    publisher = AsyncMock(return_value=SimpleNamespace(id=7102))
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(
+                clock=lambda: now,
+                classes=AsyncMock(return_value=[regular]),
+                intensive_sessions=AsyncMock(return_value=[]),
+            ),
+            settings=SimpleNamespace(get=AsyncMock(return_value="America/Sao_Paulo")),
+        ),
+        _schedule_window=TrainingCommands._schedule_window,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=1),
+        publish_course_class_message=publisher,
+    )
+    guild = SimpleNamespace(id=123)
+
+    await TrainingCommands.reconcile_course_schedule_messages(cog, guild)
+
+    publisher.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_schedule_uses_current_destination_when_saved_channel_is_gone(monkeypatch):
+    class FakeTextChannel:
+        id = 7100
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    guild = SimpleNamespace(id=123, get_channel=lambda channel_id: channel if channel_id == 7100 else None)
+    cog = SimpleNamespace(_configured_surface=AsyncMock(return_value=channel))
+
+    target = await TrainingCommands._schedule_target_channel_id(
+        cog, guild, "intensive", {"channel_id": 9999, "message_id": None}
+    )
+
+    assert target == 7100
+
+
+@pytest.mark.asyncio
+async def test_schedule_matches_extra_class_destination_priority(monkeypatch):
+    class FakeTextChannel:
+        def __init__(self, channel_id):
+            self.id = channel_id
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    default_channel = FakeTextChannel(training_commands.COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+    configured_channel = FakeTextChannel(7100)
+    guild = SimpleNamespace(
+        id=123,
+        get_channel=lambda channel_id: (
+            default_channel
+            if channel_id == default_channel.id
+            else configured_channel if channel_id == configured_channel.id else None
+        ),
+    )
+    cog = SimpleNamespace(_configured_surface=AsyncMock(return_value=configured_channel))
+
+    regular = await TrainingCommands._schedule_target_channel_id(
+        cog, guild, "regular", {"channel_id": None, "message_id": None, "extra": 1}
+    )
+    intensive = await TrainingCommands._schedule_target_channel_id(
+        cog, guild, "intensive", {"channel_id": None, "message_id": None}
+    )
+
+    assert regular == default_channel.id
+    assert intensive == configured_channel.id
+
+
+@pytest.mark.asyncio
+async def test_intensive_enrollment_button_acknowledges_before_database_work(monkeypatch):
+    events = []
+    guild = SimpleNamespace(id=123)
+    member = SimpleNamespace(id=456, guild=guild)
+    async def defer(**_kwargs):
+        events.append("deferred")
+    async def enroll(*_args):
+        events.append("enrolled")
+        return {"already_enrolled": False}
+    service = SimpleNamespace(enroll_in_intensive=enroll)
+    cog = SimpleNamespace(refresh_intensive_message=AsyncMock())
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=service),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(training_commands, "require_member", AsyncMock(return_value=member))
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        response=SimpleNamespace(defer=defer),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    button = training_commands.IntensiveSessionView(71).children[0]
+
+    await button.callback(interaction)
+
+    assert events == ["deferred", "enrolled"]
+    interaction.followup.send.assert_awaited_once()
+    cog.refresh_intensive_message.assert_awaited_once_with(guild, 71)
+
+
+@pytest.mark.asyncio
+async def test_previously_blocked_member_receives_selected_course_staff_role():
+    discord_id = 395061579101503491
+    course_role = SimpleNamespace(id=77)
+    guild = SimpleNamespace(id=123, roles=[course_role])
+    member = SimpleNamespace(id=discord_id, roles=[])
+
+    async def add_roles(*roles, reason):
+        member.roles.extend(roles)
+
+    member.add_roles = add_roles
+    member.remove_roles = AsyncMock()
+    database = SimpleNamespace(
+        fetchone=AsyncMock(return_value={"id": 11, "can_primary": 1, "can_auxiliary": 0}),
+        fetchall=AsyncMock(
+            side_effect=[
+                [{"course_id": 9}],
+                [{"course_id": 9, "staff_type": "INSTRUCTOR", "role_id": 77}],
+            ]
+        ),
+    )
+    cog = SimpleNamespace(services=SimpleNamespace(database=database))
+
+    result = await TrainingCommands.sync_course_staff_roles(cog, guild, member)
+
+    assert member.roles == [course_role]
+    assert result == "Cargos específicos sincronizados: 1 adicionados, 0 removidos."
 
 
 @pytest.mark.asyncio
@@ -126,14 +599,14 @@ async def test_course_refresh_keeps_individual_surfaces_without_weekly_schedule(
     async def publish_hub(*_args):
         events.append("hub")
 
-    async def reconcile_classes(*_args):
-        events.append("classes")
+    async def reconcile_schedule(*_args):
+        events.append("schedule")
 
     cog = SimpleNamespace(
         _configured_surface=AsyncMock(return_value=instructor_channel),
         publish_weekly_course_schedule=AsyncMock(),
         publish_instructor_course_panel=AsyncMock(side_effect=publish_hub),
-        reconcile_course_class_messages=AsyncMock(side_effect=reconcile_classes),
+        reconcile_course_schedule_messages=AsyncMock(side_effect=reconcile_schedule),
         publish_instructor_roster_panel=AsyncMock(),
         dispatch_course_notifications=AsyncMock(),
     )
@@ -147,8 +620,8 @@ async def test_course_refresh_keeps_individual_surfaces_without_weekly_schedule(
     )
     cog.publish_weekly_course_schedule.assert_not_awaited()
     cog.publish_instructor_course_panel.assert_awaited_once_with(guild, instructor_channel)
-    cog.reconcile_course_class_messages.assert_awaited_once_with(guild)
-    assert events == ["classes", "hub"]
+    cog.reconcile_course_schedule_messages.assert_awaited_once_with(guild)
+    assert events == ["schedule", "hub"]
 
 
 @pytest.mark.asyncio
@@ -156,26 +629,36 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     guild = SimpleNamespace(id=123)
     instructor_channel = SimpleNamespace(id=456)
     database = SimpleNamespace(fetchone=AsyncMock(return_value={"instructor_status": "STALE"}))
+    now = int(datetime(2026, 9, 25, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
     course_system = SimpleNamespace(
-        clock=lambda: 1_800_000_000_000,
+        clock=lambda: now,
         generate_classes=AsyncMock(),
+        fill_daily_schedule_gaps=AsyncMock(return_value={"created": [], "missing": []}),
+        ensure_weekend_intensives=AsyncMock(return_value=[]),
         retire_pending_staff_invitations=AsyncMock(return_value=[]),
     )
     cog = SimpleNamespace(
         bot=SimpleNamespace(user=SimpleNamespace(id=900)),
-        services=SimpleNamespace(database=database, course_system=course_system),
+        services=SimpleNamespace(
+            database=database,
+            course_system=course_system,
+            settings=SimpleNamespace(get=AsyncMock(return_value=[]), set=AsyncMock()),
+        ),
         sync_role_based_staff=AsyncMock(),
         reconcile_departed_instructors=AsyncMock(),
         _close_staff_invitation_message=AsyncMock(),
         _start_reminders=SimpleNamespace(dispatch=AsyncMock()),
         dispatch_weekly_instructor_agenda=AsyncMock(),
+        reconcile_course_schedule_messages=AsyncMock(return_value=[]),
         reconcile_course_class_messages=AsyncMock(),
+        reconcile_intensive_messages=AsyncMock(),
         reconcile_instructor_roster=AsyncMock(),
         _configured_surface=AsyncMock(return_value=instructor_channel),
         publish_weekly_course_schedule=AsyncMock(),
         publish_instructor_course_panel=AsyncMock(),
         dispatch_course_notifications=AsyncMock(),
         _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
     )
     monkeypatch.setattr(
         training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
@@ -187,8 +670,28 @@ async def test_course_worker_does_not_republish_retired_weekly_schedule(monkeypa
     cog.publish_instructor_course_panel.assert_awaited_once_with(
         guild, instructor_channel, update_existing=False
     )
-    cog.reconcile_course_class_messages.assert_awaited_once_with(guild, update_existing=False)
+    cog.reconcile_course_schedule_messages.assert_awaited_once_with(guild)
+    cog.reconcile_course_class_messages.assert_not_awaited()
+    cog.reconcile_intensive_messages.assert_awaited_once_with(guild, publish=False)
+    course_system.ensure_weekend_intensives.assert_awaited_once_with(
+        123, 0,
+        starts_at=int(datetime(2026, 9, 25, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+        ends_at=int(datetime(2026, 9, 29, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+        timezone_name="America/Sao_Paulo",
+    )
     course_system.retire_pending_staff_invitations.assert_awaited_once_with(123)
+    course_system.generate_classes.assert_awaited_once_with(
+        123,
+        0,
+        starts_at=int(datetime(2026, 9, 25, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+        ends_at=int(datetime(2026, 9, 29, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+    )
+    course_system.fill_daily_schedule_gaps.assert_awaited_once_with(
+        123, 0,
+        starts_at=int(datetime(2026, 9, 25, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+        ends_at=int(datetime(2026, 9, 29, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000),
+        timezone_name="America/Sao_Paulo",
+    )
 
 
 @pytest.mark.asyncio
@@ -197,6 +700,8 @@ async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
     course_system = SimpleNamespace(
         clock=lambda: 1_800_000_000_000,
         generate_classes=AsyncMock(),
+        fill_daily_schedule_gaps=AsyncMock(return_value={"created": [], "missing": []}),
+        ensure_weekend_intensives=AsyncMock(return_value=[]),
         retire_pending_staff_invitations=AsyncMock(return_value=[]),
     )
     cog = SimpleNamespace(
@@ -206,20 +711,24 @@ async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
                 fetchone=AsyncMock(return_value={"instructor_status": "SYNCED"})
             ),
             course_system=course_system,
+            settings=SimpleNamespace(get=AsyncMock(return_value=[]), set=AsyncMock()),
         ),
         sync_role_based_staff=AsyncMock(),
         reconcile_departed_instructors=AsyncMock(),
         _close_staff_invitation_message=AsyncMock(),
         _start_reminders=SimpleNamespace(dispatch=AsyncMock()),
         dispatch_weekly_instructor_agenda=AsyncMock(),
+        reconcile_course_schedule_messages=AsyncMock(return_value=[]),
         dispatch_class_volunteers=AsyncMock(),
         dispatch_unfilled_course_volunteers=AsyncMock(),
         reconcile_course_class_messages=AsyncMock(),
+        reconcile_intensive_messages=AsyncMock(),
         reconcile_instructor_roster=AsyncMock(),
         _configured_surface=AsyncMock(),
         publish_instructor_course_panel=AsyncMock(),
         dispatch_course_notifications=AsyncMock(),
         _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
     )
     monkeypatch.setattr(
         training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False)
@@ -229,6 +738,41 @@ async def test_course_worker_never_dispatches_automatic_staffing(monkeypatch):
 
     cog.dispatch_class_volunteers.assert_not_awaited()
     cog.dispatch_unfilled_course_volunteers.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_worker_limits_schedule_to_one_remote_mutation_per_cycle(monkeypatch):
+    guild = SimpleNamespace(id=123)
+    now = int(datetime(2026, 9, 25, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
+    course_system = SimpleNamespace(
+        clock=lambda: now,
+        generate_classes=AsyncMock(),
+        fill_daily_schedule_gaps=AsyncMock(return_value={"created": [], "missing": []}),
+        ensure_weekend_intensives=AsyncMock(return_value=[]),
+        retire_pending_staff_invitations=AsyncMock(return_value=[]),
+    )
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchone=AsyncMock(return_value={"instructor_status": "SYNCED"})),
+            course_system=course_system,
+            settings=SimpleNamespace(get=AsyncMock(return_value=[]), set=AsyncMock()),
+        ),
+        sync_role_based_staff=AsyncMock(),
+        reconcile_departed_instructors=AsyncMock(),
+        _close_staff_invitation_message=AsyncMock(),
+        _start_reminders=SimpleNamespace(dispatch=AsyncMock()),
+        dispatch_weekly_instructor_agenda=AsyncMock(),
+        reconcile_course_schedule_messages=AsyncMock(return_value=[("removed", 801)]),
+        reconcile_intensive_messages=AsyncMock(),
+        _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
+    )
+    monkeypatch.setattr(training_commands, "source_cutover_is_read_only", AsyncMock(return_value=False))
+
+    await TrainingCommands._refresh_course_schedule_for_guild(cog, guild)
+
+    cog.reconcile_intensive_messages.assert_not_awaited()
 
 
 def _class_management_row(*, status: str = "SCHEDULED") -> dict[str, object]:
@@ -2002,13 +2546,44 @@ async def test_startup_reuses_existing_catalog_and_course_panel(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_operational_course_message_retries_after_failure():
-    row = {"id": 801, "status": "SCHEDULED", "message_id": 701}
+    now = int(datetime(2026, 9, 21, 0, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
+    start, _ = TrainingCommands._week_window(now)
+    row = {
+        "id": 801,
+        "status": "SCHEDULED",
+        "scheduled_at": start + DAY_MS,
+        "message_id": 701,
+    }
     publisher = AsyncMock(side_effect=[RuntimeError("API indisponível"), SimpleNamespace(id=702)])
+    settings = SimpleNamespace(
+        get=AsyncMock(
+            side_effect=lambda _guild_id, key, default=None: (
+                "America/Sao_Paulo"
+                if key == "timezone"
+                else {
+                    "week_start": start,
+                    "local_day": datetime.fromtimestamp(
+                        now / 1000, ZoneInfo("America/Sao_Paulo")
+                    ).date().isoformat(),
+                    "signature": [{"id": 801, "scheduled_at": start + DAY_MS}],
+                }
+            )
+        ),
+        set=AsyncMock(),
+    )
     cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
         services=SimpleNamespace(
-            course_system=SimpleNamespace(classes=AsyncMock(return_value=[row]))
+            course_system=SimpleNamespace(
+                clock=lambda: now,
+                classes=AsyncMock(return_value=[row]),
+            ),
+            settings=settings,
         ),
         publish_course_class_message=publisher,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
     )
     guild = SimpleNamespace(id=123)
 
@@ -2018,6 +2593,570 @@ async def test_operational_course_message_retries_after_failure():
     assert first == []
     assert second == [801]
     assert publisher.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_course_reconciliation_rebuilds_cards_in_chronological_order():
+    now = int(datetime(2026, 9, 21, 0, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
+    start, _ = TrainingCommands._schedule_window(now)
+    thursday = {"id": 807, "scheduled_at": start + 3 * DAY_MS, "message_id": None, "status": "SCHEDULED"}
+    monday = {"id": 801, "scheduled_at": start + 60_000, "message_id": None, "status": "SCHEDULED"}
+    cancelled = {"id": 804, "scheduled_at": start + 3 * DAY_MS, "message_id": 70_804, "status": "CANCELLED"}
+    course_system = SimpleNamespace(
+        clock=lambda: now,
+        classes=AsyncMock(return_value=[thursday, cancelled, monday]),
+    )
+    settings = SimpleNamespace(
+        get=AsyncMock(
+            side_effect=lambda _guild_id, key, default=None: (
+                "America/Sao_Paulo" if key == "timezone" else {}
+            )
+        ),
+        set=AsyncMock(),
+    )
+    published: list[int] = []
+
+    async def publish(_guild, class_id, *, update_existing=True):
+        published.append(class_id)
+        if class_id == 801:
+            monday["message_id"] = class_id
+        if class_id == 807:
+            thursday["message_id"] = class_id
+        return SimpleNamespace(id=class_id)
+
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(course_system=course_system, settings=settings),
+        _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
+        _delete_course_class_message=AsyncMock(return_value=True),
+        publish_course_class_message=publish,
+    )
+    guild = SimpleNamespace(id=123)
+
+    first = await TrainingCommands.reconcile_course_class_messages(
+        cog, guild, update_existing=False
+    )
+    second = await TrainingCommands.reconcile_course_class_messages(
+        cog, guild, update_existing=False
+    )
+
+    assert first == [801]
+    assert second == [801, 807]
+    assert published == [801, 807]
+    assert course_system.classes.await_count == 2
+    assert cog._clean_orphan_course_cards.await_count == 2
+    saved = settings.set.await_args.args[2]
+    assert [item["id"] for item in saved["signature"]] == [801, 807]
+
+
+@pytest.mark.asyncio
+async def test_course_reconciliation_includes_next_week_within_three_future_days():
+    timezone = ZoneInfo("America/Sao_Paulo")
+    now = int(datetime(2026, 9, 27, 12, tzinfo=timezone).timestamp() * 1000)
+    rows = [
+        {"id": class_id, "scheduled_at": int(datetime(2026, 9, day, 19, tzinfo=timezone).timestamp() * 1000),
+         "message_id": None, "status": "SCHEDULED"}
+        for class_id, day in [(801, 27), (802, 28), (803, 29), (804, 30)]
+    ]
+    rows.append({
+        "id": 805,
+        "scheduled_at": int(datetime(2026, 10, 1, 19, tzinfo=timezone).timestamp() * 1000),
+        "message_id": None,
+        "status": "SCHEDULED",
+    })
+
+    async def classes(_guild_id, *, starts_at, ends_at):
+        return [row for row in rows if starts_at <= row["scheduled_at"] < ends_at]
+
+    settings = SimpleNamespace(
+        get=AsyncMock(side_effect=lambda _guild_id, key, default=None: (
+            "America/Sao_Paulo" if key == "timezone" else {}
+        )),
+        set=AsyncMock(),
+    )
+    published = []
+
+    async def publish(_guild, class_id, *, update_existing=True):
+        published.append(class_id)
+        return SimpleNamespace(id=class_id)
+
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(clock=lambda: now, classes=classes),
+            settings=settings,
+        ),
+        _schedule_window=TrainingCommands._schedule_window,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        publish_course_class_message=publish,
+    )
+    guild = SimpleNamespace(id=123)
+
+    result = await TrainingCommands.reconcile_course_class_messages(cog, guild)
+
+    assert result == [801, 802, 803, 804]
+    assert published == [801, 802, 803, 804]
+    assert settings.set.await_args.args[2]["signature"] == [
+        {"id": row["id"], "scheduled_at": row["scheduled_at"]} for row in rows[:4]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_weekly_reconciliation_does_not_delete_current_cards_until_old_cleanup_finishes():
+    now = 1_800_000_000_000
+    start, _ = TrainingCommands._week_window(now)
+    current = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 70_801}
+    settings = SimpleNamespace(
+        get=AsyncMock(
+            side_effect=lambda _guild_id, key, default=None: (
+                "America/Sao_Paulo" if key == "timezone" else {}
+            )
+        ),
+        set=AsyncMock(),
+    )
+    cleanup = AsyncMock(return_value=False)
+    delete = AsyncMock(return_value=True)
+    publish = AsyncMock()
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(clock=lambda: now, classes=AsyncMock(return_value=[current])),
+            settings=settings,
+        ),
+        _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
+        _remove_course_messages_outside_week=cleanup,
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
+        _delete_course_class_message=delete,
+        publish_course_class_message=publish,
+    )
+
+    result = await TrainingCommands.reconcile_course_class_messages(
+        cog, SimpleNamespace(id=123), update_existing=False
+    )
+
+    assert result == []
+    cleanup.assert_awaited_once()
+    cog._clean_orphan_course_cards.assert_not_awaited()
+    delete.assert_not_awaited()
+    publish.assert_not_awaited()
+    settings.set.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_weekly_layout_change_preserves_existing_course_cards():
+    now = int(datetime(2026, 9, 21, 0, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
+    start, _ = TrainingCommands._week_window(now)
+    current = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 70_801, "status": "SCHEDULED"}
+    cancelled = {"id": 804, "scheduled_at": start + 3 * DAY_MS, "message_id": 70_804, "status": "CANCELLED"}
+    settings = SimpleNamespace(
+        get=AsyncMock(
+            side_effect=lambda _guild_id, key, default=None: (
+                "America/Sao_Paulo" if key == "timezone" else {}
+            )
+        ),
+        set=AsyncMock(),
+    )
+    delete = AsyncMock(return_value=True)
+    publish = AsyncMock()
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(clock=lambda: now, classes=AsyncMock(return_value=[current, cancelled])),
+            settings=settings,
+        ),
+        _week_window=TrainingCommands._week_window,
+        _schedule_window=TrainingCommands._schedule_window,
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
+        _delete_course_class_message=delete,
+        publish_course_class_message=publish,
+    )
+
+    result = await TrainingCommands.reconcile_course_class_messages(
+        cog, SimpleNamespace(id=123), update_existing=False
+    )
+
+    assert result == [801]
+    cog._clean_orphan_course_cards.assert_awaited_once()
+    delete.assert_not_awaited()
+    publish.assert_not_awaited()
+    assert settings.set.await_args.args[2]["signature"] == [
+        {"id": 801, "scheduled_at": current["scheduled_at"]}
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["CANCELLED", "COMPLETED", "IN_PROGRESS"])
+async def test_weekly_cleanup_removes_non_available_course_cards(status):
+    start = 1_800_000_000_000
+    row = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": status, "course_active": 1}
+    remove = AsyncMock(return_value=True)
+    fetchall = AsyncMock(return_value=[row])
+    cog = SimpleNamespace(
+        services=SimpleNamespace(database=SimpleNamespace(fetchall=fetchall)),
+        _delete_course_class_message=remove,
+    )
+
+    completed = await TrainingCommands._remove_course_messages_outside_week(
+        cog, SimpleNamespace(id=123), start=start, end=start + 7 * DAY_MS,
+        now_ms=start, timezone_name="America/Sao_Paulo",
+    )
+
+    assert completed is True
+    remove.assert_awaited_once()
+    assert "LEFT JOIN course_catalog" in fetchall.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_weekly_cleanup_removes_inactive_course_card():
+    start = 1_800_000_000_000
+    row = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": "SCHEDULED", "course_active": 0}
+    remove = AsyncMock(return_value=True)
+    cog = SimpleNamespace(
+        services=SimpleNamespace(database=SimpleNamespace(fetchall=AsyncMock(return_value=[row]))),
+        _delete_course_class_message=remove,
+    )
+
+    completed = await TrainingCommands._remove_course_messages_outside_week(
+        cog, SimpleNamespace(id=123), start=start, end=start + 7 * DAY_MS,
+        now_ms=start, timezone_name="America/Sao_Paulo",
+    )
+
+    assert completed is True
+    remove.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_bounded_schedule_cleanup_defers_publication_after_one_deletion():
+    start = 1_800_000_000_000
+    row = {
+        "id": 801, "scheduled_at": start + DAY_MS,
+        "message_id": 8_001, "status": "CANCELLED", "course_active": 1,
+    }
+    deleted = []
+    async def delete(_guild, _row):
+        deleted.append(_row["id"])
+        return True
+    cog = SimpleNamespace(
+        services=SimpleNamespace(database=SimpleNamespace(fetchall=AsyncMock(return_value=[row]))),
+        _delete_course_class_message=delete,
+    )
+
+    can_publish = await TrainingCommands._remove_course_messages_outside_week(
+        cog, SimpleNamespace(id=123), start=start, end=start + 7 * DAY_MS,
+        now_ms=start, stop_after_mutation=True,
+    )
+
+    assert deleted == [801]
+    assert can_publish is False
+
+
+@pytest.mark.asyncio
+async def test_weekly_cleanup_removes_previous_day_course_card():
+    now = int(datetime(2026, 9, 23, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
+    start, end = TrainingCommands._week_window(now)
+    row = {"id": 801, "scheduled_at": start + DAY_MS, "message_id": 8_001, "status": "SCHEDULED", "course_active": 1}
+    remove = AsyncMock(return_value=True)
+    cog = SimpleNamespace(
+        services=SimpleNamespace(database=SimpleNamespace(fetchall=AsyncMock(return_value=[row]))),
+        _delete_course_class_message=remove,
+    )
+
+    completed = await TrainingCommands._remove_course_messages_outside_week(
+        cog, SimpleNamespace(id=123), start=start, end=end,
+        now_ms=now, timezone_name="America/Sao_Paulo",
+    )
+
+    assert completed is True
+    remove.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_cancel_course_removes_its_card_without_waiting_for_periodic_cleanup(monkeypatch):
+    guild = SimpleNamespace(id=123)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(defer=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    cog = SimpleNamespace(
+        publish_course_class_message=AsyncMock(return_value=None),
+        unlock_course_call=AsyncMock(),
+        schedule_course_surface_refresh=Mock(),
+    )
+    cancel = AsyncMock()
+    bot = SimpleNamespace(
+        services=SimpleNamespace(course_system=SimpleNamespace(cancel_class=cancel)),
+        get_cog=lambda _name: cog,
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    monkeypatch.setattr(
+        training_commands,
+        "require_course_operator",
+        AsyncMock(return_value=SimpleNamespace(id=900)),
+    )
+    modal = SimpleNamespace(class_id=801, reason="Turma cancelada pelo comando")
+
+    await training_commands.CancelCourseModal.on_submit(modal, interaction)
+
+    cancel.assert_awaited_once_with(123, 801, 900, modal.reason)
+    cog.publish_course_class_message.assert_awaited_once_with(guild, 801)
+
+
+def test_course_week_and_elapsed_day_follow_sao_paulo_midnight():
+    timezone = ZoneInfo("America/Sao_Paulo")
+    wednesday = datetime(2026, 9, 23, 0, 5, tzinfo=timezone)
+    monday = datetime(2026, 9, 21, 0, 0, tzinfo=timezone)
+    sunday_end = datetime(2026, 9, 28, 0, 0, tzinfo=timezone)
+    now_ms = int(wednesday.timestamp() * 1000)
+
+    assert TrainingCommands._week_window(now_ms) == (
+        int(monday.timestamp() * 1000),
+        int(sunday_end.timestamp() * 1000),
+    )
+    assert training_commands.course_class_day_has_elapsed(
+        int(datetime(2026, 9, 22, 23, 59, tzinfo=timezone).timestamp() * 1000),
+        now_ms,
+    )
+    assert not training_commands.course_class_day_has_elapsed(
+        int(datetime(2026, 9, 23, 0, 0, tzinfo=timezone).timestamp() * 1000),
+        now_ms,
+    )
+
+
+def test_course_schedule_window_keeps_today_and_three_future_days_across_weeks():
+    timezone = ZoneInfo("America/Sao_Paulo")
+    friday = int(datetime(2026, 9, 25, 23, 59, tzinfo=timezone).timestamp() * 1000)
+    saturday = int(datetime(2026, 9, 26, 0, 0, tzinfo=timezone).timestamp() * 1000)
+
+    assert TrainingCommands._schedule_window(friday) == (
+        int(datetime(2026, 9, 25, 0, 0, tzinfo=timezone).timestamp() * 1000),
+        int(datetime(2026, 9, 29, 0, 0, tzinfo=timezone).timestamp() * 1000),
+    )
+    assert TrainingCommands._schedule_window(saturday) == (
+        int(datetime(2026, 9, 26, 0, 0, tzinfo=timezone).timestamp() * 1000),
+        int(datetime(2026, 9, 30, 0, 0, tzinfo=timezone).timestamp() * 1000),
+    )
+
+
+@pytest.mark.asyncio
+async def test_elapsed_course_card_is_dimmed_without_falsely_marking_completion():
+    row = {
+        "id": 801,
+        "course_name": "Abordagem",
+        "scheduled_at": 1_800_000_000_000,
+        "status": "SCHEDULED",
+        "capacity": 20,
+        "primary_instructor_discord_id": None,
+        "auxiliary_instructor_discord_id": None,
+        "auxiliary_instructor_discord_ids": "",
+    }
+    course_system = SimpleNamespace(
+        classes=AsyncMock(return_value=[row]),
+        class_roster=AsyncMock(return_value=[]),
+    )
+    bot = SimpleNamespace(
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(course_system=course_system),
+    )
+
+    embed = await build_course_class_embed(bot, 123, 801, elapsed_day=True)
+
+    assert embed.title == "⬛ Abordagem • DIA ENCERRADO"
+    assert embed.color.value == 0x4B5563
+    status = next(field.value for field in embed.fields if field.name == "Situação")
+    assert "resultado administrativo pendente" in status
+    assert "Concluído" not in status
+
+
+@pytest.mark.asyncio
+async def test_old_course_message_cleanup_is_batched_to_avoid_discord_flood():
+    rows = [
+        {"id": index, "scheduled_at": 1_700_000_000_000 + index, "message_id": 8_000 + index, "course_active": 1}
+        for index in range(12)
+    ]
+    remover = AsyncMock(return_value=True)
+    cog = SimpleNamespace(
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchall=AsyncMock(return_value=rows))
+        ),
+        _delete_course_class_message=remover,
+    )
+
+    completed = await TrainingCommands._remove_course_messages_outside_week(
+        cog,
+        SimpleNamespace(id=123),
+        start=1_800_000_000_000,
+        end=1_800_604_800_000,
+        now_ms=1_800_000_000_000,
+    )
+
+    assert completed is False
+    assert remover.await_count == training_commands.COURSE_WEEKLY_CLEANUP_BATCH_SIZE
+
+
+@pytest.mark.asyncio
+async def test_orphan_course_scan_deletes_only_bot_cards_one_per_cycle(monkeypatch):
+    class FakeTextChannel:
+        id = 700
+
+        def __init__(self, messages):
+            self.messages = messages
+
+        def history(self, *, limit, before=None):
+            async def page():
+                for message in self.messages:
+                    if before is None or message.id < before.id:
+                        yield message
+
+            return page()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+
+    def card(message_id, author_id, footer):
+        return SimpleNamespace(
+            id=message_id,
+            author=SimpleNamespace(id=author_id),
+            embeds=[SimpleNamespace(footer=SimpleNamespace(text=footer))],
+            delete=AsyncMock(),
+        )
+
+    old_a = card(703, 900, "CHOQUE BGR  •  Turma #801")
+    other_bot = card(702, 901, "CHOQUE BGR  •  Turma #802")
+    old_b = card(701, 900, "CHOQUE BGR  •  Turma #803")
+    channel = FakeTextChannel([old_a, other_bot, old_b])
+    state = {}
+
+    async def get_setting(_guild_id, key, default=None):
+        return state.get(key, default)
+
+    async def save_setting(_guild_id, key, value, _actor):
+        state[key] = value
+
+    async def fetchall(sql, _params):
+        return [{"channel_id": 700}] if "SELECT DISTINCT" in sql else []
+
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchall=AsyncMock(side_effect=fetchall)),
+            settings=SimpleNamespace(get=get_setting, set=save_setting),
+        ),
+    )
+    guild = SimpleNamespace(id=123, get_channel=lambda channel_id: channel if channel_id == 700 else None)
+    start = 1_800_000_000_000
+
+    first = await TrainingCommands._clean_orphan_course_cards(
+        cog, guild, start=start, end=start + 7 * DAY_MS, now_ms=start, channel_id=700,
+    )
+    second = await TrainingCommands._clean_orphan_course_cards(
+        cog, guild, start=start, end=start + 7 * DAY_MS, now_ms=start, channel_id=700,
+    )
+
+    assert (first, second) == (1, 1)
+    old_a.delete.assert_awaited_once()
+    old_b.delete.assert_awaited_once()
+    other_bot.delete.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("canonical_is_card", [True, False])
+async def test_orphan_course_scan_verifies_canonical_before_removing_duplicate(
+    monkeypatch, canonical_is_card
+):
+    class FakeTextChannel:
+        id = 700
+
+        def __init__(self, messages):
+            self.messages = messages
+
+        def history(self, *, limit, before=None):
+            async def page():
+                for message in self.messages:
+                    if before is None or message.id < before.id:
+                        yield message
+
+            return page()
+
+        async def fetch_message(self, message_id):
+            return next(message for message in self.messages if message.id == message_id)
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    footer = SimpleNamespace(text="CHOQUE BGR  •  Turma #801")
+    canonical = SimpleNamespace(
+        id=705, author=SimpleNamespace(id=900 if canonical_is_card else 901),
+        embeds=[SimpleNamespace(footer=footer)],
+        delete=AsyncMock(),
+    )
+    duplicate = SimpleNamespace(
+        id=704, author=SimpleNamespace(id=900), embeds=[SimpleNamespace(footer=footer)],
+        delete=AsyncMock(),
+    )
+    channel = FakeTextChannel([canonical, duplicate])
+    start = 1_800_000_000_000
+    row = {
+        "id": 801, "status": "SCHEDULED", "scheduled_at": start + DAY_MS,
+        "message_id": 705, "channel_id": 700, "course_active": 1,
+    }
+
+    async def fetchall(sql, _params):
+        return [{"channel_id": 700}] if "SELECT DISTINCT" in sql else [row]
+
+    execute = AsyncMock()
+    cog = SimpleNamespace(
+        bot=SimpleNamespace(user=SimpleNamespace(id=900)),
+        services=SimpleNamespace(
+            database=SimpleNamespace(fetchall=AsyncMock(side_effect=fetchall), execute=execute),
+            settings=SimpleNamespace(get=AsyncMock(return_value={}), set=AsyncMock()),
+        ),
+    )
+
+    result = await TrainingCommands._clean_orphan_course_cards(
+        cog, SimpleNamespace(id=123, get_channel=lambda channel_id: channel if channel_id == 700 else None),
+        start=start, end=start + 7 * DAY_MS, now_ms=start, channel_id=700,
+    )
+
+    assert result == (1 if canonical_is_card else 0)
+    canonical.delete.assert_not_awaited()
+    if canonical_is_card:
+        duplicate.delete.assert_awaited_once()
+        execute.assert_not_awaited()
+    else:
+        duplicate.delete.assert_not_awaited()
+        assert execute.await_args.args[1][1] == 704
+
+
+@pytest.mark.asyncio
+async def test_individual_course_publish_removes_cards_outside_current_week():
+    now = 1_800_000_000_000
+    _, week_end = TrainingCommands._week_window(now)
+    row = {
+        "id": 901,
+        "scheduled_at": week_end + DAY_MS,
+        "message_id": 7_901,
+        "channel_id": 7_000,
+        "status": "SCHEDULED",
+    }
+    remover = AsyncMock(return_value=True)
+    cog = SimpleNamespace(
+        services=SimpleNamespace(
+            course_system=SimpleNamespace(
+                clock=lambda: now,
+                classes=AsyncMock(return_value=[row]),
+            )
+        ),
+        _delete_course_class_message=remover,
+    )
+    guild = SimpleNamespace(id=123)
+
+    message = await TrainingCommands.publish_course_class_message(cog, guild, 901)
+
+    assert message is None
+    remover.assert_awaited_once_with(guild, row)
 
 
 @pytest.mark.asyncio
@@ -2079,6 +3218,296 @@ async def test_instructor_panel_is_a_clean_hub_for_individual_messages():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scheduled_text", "should_publish"),
+    [("2026-09-28 20:00", True), ("2026-09-29 20:00", False)],
+)
+async def test_extra_course_modal_publishes_only_rolling_schedule_window(
+    service_bundle, monkeypatch, scheduled_text, should_publish
+):
+    sent = []
+    service_bundle["clock"].value = int(
+        datetime(2026, 9, 25, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000
+    )
+
+    class FakeTextChannel:
+        id = 7_100
+        name = "📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ"
+
+        async def send(self, **kwargs):
+            sent.append(kwargs)
+            return SimpleNamespace(id=7_102)
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+
+            return empty()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    guild = SimpleNamespace(
+        id=GUILD_ID,
+        text_channels=[channel],
+        get_channel=lambda channel_id: channel if channel_id == channel.id else None,
+    )
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        GUILD_ID, 900, internal_code="extra_modal", name="Códigos Q"
+    )
+    instructor = await courses.upsert_instructor(
+        GUILD_ID, 900, discord_id=900, display_name="Instrutor"
+    )
+    await courses.set_instructor_habilitation(GUILD_ID, 900, instructor["id"], course["id"])
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            course_system=courses,
+            database=service_bundle["database"],
+            settings=service_bundle["settings"],
+        ),
+    )
+    cog = SimpleNamespace(bot=bot, services=bot.services)
+
+    async def configured_surface(guild_arg, key, prefixes):
+        return await TrainingCommands._configured_surface(cog, guild_arg, key, prefixes)
+
+    async def publish_class(guild_arg, class_id):
+        return await TrainingCommands.publish_course_class_message(cog, guild_arg, class_id)
+
+    cog._configured_surface = configured_surface
+    cog._delete_course_class_message = lambda guild_arg, row: (
+        TrainingCommands._delete_course_class_message(cog, guild_arg, row)
+    )
+    cog.publish_course_class_message = publish_class
+    cog.publish_configured_course_panels = AsyncMock(return_value=[])
+    cog.schedule_course_surface_refresh = Mock()
+    bot.get_cog = lambda _name: cog
+    monkeypatch.setattr(
+        training_commands, "require_member", AsyncMock(return_value=SimpleNamespace(id=900))
+    )
+    monkeypatch.setattr(training_commands, "get_bot", lambda _interaction: bot)
+    interaction = SimpleNamespace(
+        guild=guild,
+        response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
+        followup=SimpleNamespace(send=AsyncMock()),
+    )
+    modal = training_commands.ExtraCourseModal(course["id"], instructor["id"])
+    modal.scheduled_at._value = scheduled_text
+    modal.capacity._value = "10"
+
+    await modal.on_submit(interaction)
+
+    rows = await courses.classes(GUILD_ID)
+    assert len(rows) == 1
+    assert rows[0]["channel_id"] == channel.id
+    assert rows[0]["message_id"] == (7_102 if should_publish else None)
+    assert len(sent) == int(should_publish)
+    reply = interaction.followup.send.await_args.args[0]
+    assert ("publicada" in reply.lower()) is should_publish
+
+
+@pytest.mark.asyncio
+async def test_weekly_projection_recovers_extra_course_without_channel(service_bundle, monkeypatch):
+    sent = []
+
+    class FakeTextChannel:
+        id = 7_100
+        name = "📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ"
+
+        async def send(self, **kwargs):
+            sent.append(kwargs)
+            return SimpleNamespace(id=7_102)
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+
+            return empty()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    channel = FakeTextChannel()
+    guild = SimpleNamespace(
+        id=GUILD_ID,
+        text_channels=[channel],
+        get_channel=lambda channel_id: channel if channel_id == channel.id else None,
+    )
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        GUILD_ID, 900, internal_code="orphan_extra", name="Códigos Q"
+    )
+    created = await courses.create_extra_class(
+        GUILD_ID,
+        900,
+        course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + DAY_MS,
+        capacity=10,
+    )
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            course_system=courses,
+            database=service_bundle["database"],
+            settings=service_bundle["settings"],
+        ),
+    )
+    cog = SimpleNamespace(bot=bot, services=bot.services)
+    cog._configured_surface = lambda guild_arg, key, prefixes: (
+        TrainingCommands._configured_surface(cog, guild_arg, key, prefixes)
+    )
+
+    published = await TrainingCommands.publish_course_class_message(cog, guild, created["id"])
+
+    assert published.id == 7_102
+    assert len(sent) == 1
+    row = (await courses.classes(GUILD_ID, class_id=created["id"]))[0]
+    assert row["channel_id"] == channel.id
+    assert row["message_id"] == 7_102
+
+
+@pytest.mark.asyncio
+async def test_extra_course_legacy_card_moves_to_enrollment_schedule(service_bundle, monkeypatch):
+    class FakeTextChannel:
+        def __init__(self, channel_id, message=None):
+            self.id = channel_id
+            self.message = message
+            self.send = AsyncMock(return_value=SimpleNamespace(id=7_102))
+
+        async def fetch_message(self, message_id):
+            assert self.message is not None and message_id == self.message.id
+            return self.message
+
+        def history(self, *, limit):
+            async def empty():
+                if False:
+                    yield None
+
+            return empty()
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    old_message = SimpleNamespace(id=7_202, delete=AsyncMock())
+    old_channel = FakeTextChannel(7_200, old_message)
+    schedule_channel = FakeTextChannel(7_100)
+    monkeypatch.setattr(
+        training_commands, "COURSE_ORPHAN_CLEANUP_CHANNEL_ID", schedule_channel.id
+    )
+    guild = SimpleNamespace(
+        id=GUILD_ID,
+        get_channel=lambda channel_id: {
+            old_channel.id: old_channel, schedule_channel.id: schedule_channel
+        }.get(channel_id),
+    )
+    courses = CourseManagementService(
+        service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
+    )
+    course = await courses.create_course(
+        GUILD_ID, 900, internal_code="legacy_extra", name="Curso extra"
+    )
+    created = await courses.create_extra_class(
+        GUILD_ID, 900, course_id=course["id"],
+        scheduled_at=service_bundle["clock"]() + DAY_MS,
+        capacity=10, channel_id=old_channel.id,
+    )
+    await service_bundle["database"].execute(
+        "UPDATE course_classes SET message_id=? WHERE id=?",
+        (old_message.id, created["id"]),
+    )
+    bot = SimpleNamespace(
+        user=SimpleNamespace(id=900),
+        config=SimpleNamespace(branding=Branding()),
+        services=SimpleNamespace(
+            course_system=courses,
+            database=service_bundle["database"],
+            settings=service_bundle["settings"],
+        ),
+    )
+    cog = SimpleNamespace(bot=bot, services=bot.services)
+    cog._row_value = TrainingCommands._row_value
+    cog._delete_course_class_message = lambda guild_arg, row: (
+        TrainingCommands._delete_course_class_message(cog, guild_arg, row)
+    )
+
+    assert await TrainingCommands.publish_course_class_message(
+        cog, guild, created["id"], update_existing=False
+    ) is None
+    old_message.delete.assert_awaited_once()
+    old_channel.send.assert_not_awaited()
+    assert (await courses.classes(GUILD_ID, class_id=created["id"]))[0]["message_id"] is None
+
+    published = await TrainingCommands.publish_course_class_message(
+        cog, guild, created["id"], update_existing=False
+    )
+    assert published.id == 7_102
+    schedule_channel.send.assert_awaited_once()
+    row = (await courses.classes(GUILD_ID, class_id=created["id"]))[0]
+    assert (row["channel_id"], row["message_id"]) == (schedule_channel.id, 7_102)
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_retires_extra_card_in_legacy_channel(monkeypatch):
+    now = int(datetime(2026, 9, 26, 12, tzinfo=ZoneInfo("America/Sao_Paulo")).timestamp() * 1000)
+    class_row = {
+        "id": 66, "course_id": 2, "scheduled_at": now + 3_600_000,
+        "status": "SCHEDULED", "extra": 1, "channel_id": 7_200, "message_id": 7_202,
+    }
+
+    class FakeTextChannel:
+        def __init__(self, channel_id, message=None):
+            self.id = channel_id
+            self.message = message
+
+        async def fetch_message(self, message_id):
+            assert self.message is not None and message_id == self.message.id
+            return self.message
+
+    monkeypatch.setattr(training_commands.discord, "TextChannel", FakeTextChannel)
+    monkeypatch.setattr(training_commands, "COURSE_ORPHAN_CLEANUP_CHANNEL_ID", 7_100)
+    monkeypatch.setattr(
+        training_commands, "configured_course_timezone", AsyncMock(return_value="America/Sao_Paulo")
+    )
+    old_message = SimpleNamespace(id=7_202, delete=AsyncMock())
+    old_channel = FakeTextChannel(7_200, old_message)
+    schedule_channel = FakeTextChannel(7_100)
+    guild = SimpleNamespace(
+        id=GUILD_ID,
+        get_channel=lambda channel_id: {
+            old_channel.id: old_channel, schedule_channel.id: schedule_channel
+        }.get(channel_id),
+    )
+    database = SimpleNamespace(execute=AsyncMock())
+    cog = SimpleNamespace(
+        services=SimpleNamespace(
+            database=database,
+            course_system=SimpleNamespace(
+                clock=lambda: now,
+                classes=AsyncMock(return_value=[class_row]),
+                intensive_sessions=AsyncMock(return_value=[]),
+            ),
+        ),
+        _remove_course_messages_outside_week=AsyncMock(return_value=True),
+        _clean_orphan_course_cards=AsyncMock(return_value=0),
+        _row_value=TrainingCommands._row_value,
+        publish_course_class_message=AsyncMock(),
+        _schedule_window=TrainingCommands._schedule_window,
+    )
+
+    assert await TrainingCommands.reconcile_course_schedule_messages(cog, guild) == [
+        ("removed", 66)
+    ]
+    old_message.delete.assert_awaited_once()
+    database.execute.assert_awaited_once()
+    cog.publish_course_class_message.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_operational_course_message_is_persistent_recreated_and_terminally_closed(
     service_bundle, monkeypatch
 ):
@@ -2088,7 +3517,7 @@ async def test_operational_course_message_is_persistent_recreated_and_terminally
     class FakeTextChannel:
         def __init__(self) -> None:
             self.id = 7_100
-            self.message = SimpleNamespace(id=7_102, edit=AsyncMock())
+            self.message = SimpleNamespace(id=7_102, edit=AsyncMock(), delete=AsyncMock())
             self.fetch_message = AsyncMock(side_effect=MissingMessage())
             self.send = AsyncMock(return_value=self.message)
 
@@ -2136,6 +3565,8 @@ async def test_operational_course_message_is_persistent_recreated_and_terminally
         ),
     )
     cog = SimpleNamespace(bot=bot, services=bot.services)
+    cog._row_value = TrainingCommands._row_value
+    cog._delete_course_class_message = lambda guild, row: TrainingCommands._delete_course_class_message(cog, guild, row)
     guild = SimpleNamespace(id=GUILD_ID, get_channel=lambda _channel_id: channel)
 
     recreated = await TrainingCommands.publish_course_class_message(cog, guild, cls["id"])
@@ -2167,14 +3598,13 @@ async def test_operational_course_message_is_persistent_recreated_and_terminally
     await course_system.start_class(GUILD_ID, cls["id"], 900, [])
     await course_system.finish_class(GUILD_ID, cls["id"], 900)
     channel.fetch_message = AsyncMock(return_value=channel.message)
-    await TrainingCommands.publish_course_class_message(cog, guild, cls["id"])
-
-    terminal = channel.message.edit.await_args.kwargs
-    assert terminal["view"] is None
-    assert (
-        "Concluído"
-        in next(field for field in terminal["embed"].fields if field.name == "Situação").value
+    assert await TrainingCommands.publish_course_class_message(cog, guild, cls["id"]) is None
+    channel.message.delete.assert_awaited_once()
+    channel.message.edit.assert_not_awaited()
+    stored = await service_bundle["database"].fetchone(
+        "SELECT message_id FROM course_classes WHERE id=?", (cls["id"],)
     )
+    assert stored["message_id"] is None
 
 
 async def create_event(service_bundle, *, capacity: int = 20, name: str = "Treinamento de Choque"):

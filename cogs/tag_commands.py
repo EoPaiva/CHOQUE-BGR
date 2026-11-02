@@ -1413,6 +1413,8 @@ class TagRequestCardView(ErrorView):
             self._add(
                 "more", "Mais ações", "⚙️", discord.ButtonStyle.secondary
             )
+        if self.status in {"AGUARDANDO_SET", "ATENDIMENTO_ASSUMIDO", "AGUARDANDO_CONFIRMACAO", "PENDENCIA"}:
+            self._add("reject", "Recusar", "❌", discord.ButtonStyle.danger)
 
     def _add(
         self,
@@ -1438,6 +1440,21 @@ class TagRequestCardView(ErrorView):
         return request
 
     async def handle_action(self, interaction: discord.Interaction, action: str) -> None:
+        if action == "reject":
+            admin = await require_admin(interaction, "tag.reject")
+            request = await self._current(interaction)
+            if (
+                int(request["guild_id"]) != admin.guild.id
+                or interaction.guild is None
+                or interaction.guild.id != admin.guild.id
+            ):
+                raise PermissionDenied("Esta solicitação pertence a outro servidor.")
+            if str(request["status"]) not in {"AGUARDANDO_SET", "ATENDIMENTO_ASSUMIDO", "AGUARDANDO_CONFIRMACAO", "PENDENCIA"}:
+                raise ConflictError("Esta solicitação não está disponível para recusa.")
+            await interaction.response.send_modal(
+                TagDecisionModal(self.request_id, int(request["version"]), decision="RECUSAR")
+            )
+            return
         responsible = await require_responsible(interaction)
         bot = get_bot(interaction)
         request = await self._current(interaction)

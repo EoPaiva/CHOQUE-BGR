@@ -66,8 +66,8 @@ DEFAULT_TEMPLATES = (
             DefaultSquad("P1", "P1", 10, 60),
             DefaultSquad("P2", "P2", 12, 61),
             DefaultSquad("P3", "P3", 14, 62),
-            # The product specification intentionally leaves this capacity configurable.
-            DefaultSquad("CORINGAS", "Coringas", None, 63),
+            # Owner confirmed 50 on 2026-10-01; administrators may still customize it.
+            DefaultSquad("CORINGAS", "Coringas", 50, 63),
         ),
     ),
 )
@@ -140,6 +140,28 @@ class InvasionService:
                             now,
                         ),
                     )
+                if template.code == "CDD":
+                    cursor = await connection.execute(
+                        "UPDATE invasion_template_squads SET capacity=50,updated_at=? "
+                        "WHERE template_id=? AND code='CORINGAS' AND capacity IS NULL "
+                        "AND EXISTS (SELECT 1 FROM invasion_templates WHERE id=? AND status='DRAFT')",
+                        (now, template_id, template_id),
+                    )
+                    if cursor.rowcount:
+                        await connection.execute(
+                            "UPDATE invasion_templates SET version=version+1,updated_at=?,"
+                            "status=CASE WHEN EXISTS (SELECT 1 FROM invasion_template_squads "
+                            "WHERE template_id=? AND capacity IS NULL) THEN 'DRAFT' ELSE 'ACTIVE' END "
+                            "WHERE id=?",
+                            (now, template_id, template_id),
+                        )
+                        await self.audit.record(
+                            guild_id,
+                            "invasion_default_capacity_confirmed",
+                            actor_id=actor_id,
+                            after={"template": "CDD", "squad": "CORINGAS", "capacity": 50},
+                            connection=connection,
+                        )
         return await self.list_templates(guild_id)
 
     async def list_templates(self, guild_id: int):

@@ -1,6 +1,29 @@
 # Entrada/saída e CHOQUE Security — ExecPlan
 
-Estado: implementação local em revisão na branch `Desenvolvimento` (base `0fd0ea2`). O proprietário autorizou publicar somente estes novos módulos, mediante validação e release isolado a partir de `main`.
+Estado: novos módulos publicados e ativados em produção em 30/09/2026. PR #44 integrado à `main` em `60d3511995fb59e2880968191bc733716f292c92`. A publicação isolou entrada/saída e CHOQUE Security; os 38 commits anteriores de `Desenvolvimento` não foram promovidos. As seções antigas abaixo registram a investigação histórica; o checkpoint operacional seguinte prevalece.
+
+## Checkpoint de produção — 30/09/2026
+
+- Autorização: proprietário autorizou release temporário, PR/produção, Message Content e ativação dos novos módulos. O monitor agendado antigo foi cancelado; nenhuma nova automação foi criada.
+- Git: implementação `75e57a3` em `Desenvolvimento`; release revisado `6370131`; PR https://github.com/EoPaiva/CHOQUE-BGR/pull/44; merge `60d3511995fb59e2880968191bc733716f292c92`. Security gate e CodeQL passaram.
+- O runtime real estava à frente da antiga main: banco já em 93, catálogo Python em 1..92 e fontes com alterações não versionadas. Não foi feito deploy completo de main ou Desenvolvimento. Foram enviados os seis módulos novos e aplicadas somente três integrações com fingerprint prévio: bot, settings e definição/catalogação 94, preservando integralmente o restante do database.py ao vivo.
+- Ferramentas revisadas: `scripts/install_security_release_delta.py` e `scripts/activate_security_release.py`. O instalador valida SHA-256 dos seis payloads e das três fontes/preimagens; compila antes de escrever, usa substituição atômica e backup dos três fontes, faz compensação em falha e verifica o caminho idempotente. Os helpers executados no servidor ficam em `_shield_release/`; as fontes de integração em `_shield_release/source/choque/`.
+- Validação incremental: quatro fixtures anteriores do delta passaram (dry-run, preservação de fonte desconhecida, idempotência, compensação); duas verificações adicionais passaram (payload válido/idempotência e payload adulterado rejeitado sem escrita). Revisão independente final aprovou o guard e a atomicidade dos flags. Suítes de produto já suficientes não foram repetidas.
+- API Discord confirmou a aplicação oficial `1540520574994882620` (SENTINELA | CHOQUE), guild `1146622062895579186`, Message Content permitido e permissões operacionais completas. Flag runtime `CHOQUE_SHIELD_MESSAGE_CONTENT=1` habilitada sem imprimir ou versionar segredos.
+- Gateway diagnóstico autenticado; membros disponíveis para checagem fail-closed; Central `1554829752051699803` criada/verificada privada e painel publicado. Permissões de envio/embed nos dois canais de entrada/saída conferidas. Account Shield e Raid Shield persistidos como `true`.
+- O upload Discloud reiniciou automaticamente o runtime; não foi necessário outro restart. `choque-bgr-api` Online, startedAt `2026-09-30T12:25:47.143040666Z`. Health HTTP 200 às 12:27:18 e 12:29:45 UTC. Heartbeat do bot avançou de `1790771258823` para `1790771378824`, com início `1790771150226`, clean_shutdown=0 e idade final 5200 ms. Isso confirma runtime/Gateway, não é alegação de teste manual de cada botão ou de moderação de usuários reais.
+- Backup consistente antes da migration: `/home/user_discloud/data/security_backups/choque_bgr-20260930T121811Z.db`, migration93, integrity=ok, fk=0. Backup de código: `/home/user_discloud/data/shield-code-backup-20260930T121742Z`.
+- Backup pós-publicação: `/home/user_discloud/data/security_backups/choque_bgr-20260930T122850Z.db`, migration94, integrity=ok, fk=0. Nenhum conteúdo do banco, backup, env ou log real foi impresso/versionado.
+- Uma repetição desnecessária do preflight de ativação enquanto o bot já operava encontrou `database is locked` em ensure_defaults, antes de alterar flags. A ativação anterior permaneceu válida, flags continuaram true e heartbeat/health avançaram. Não repetir helpers de ativação concorrentes ao bot como teste rotineiro; use verificações de leitura. A cópia corrigida faz atualização/restauração dos flags na mesma transação e audita sucesso somente após refresh do painel.
+- Conta GitHub restaurada para `MateusNotazz`. Não houve configuração global de identidade Git nem promoção dos cortes antigos do site/cursos/carreira/cadastro.
+
+## Recuperação e próxima ação
+
+- Não usar um pacote completo de main sobre o runtime atual: isso apagaria evoluções operacionais preexistentes. Não importar a migration093 local sem reconciliar o SQL realmente aplicado; o gap de catálogo preexistia e não pertence a este release.
+- Recuperação desta delta usa os três fontes exatos do backup pré-deploy e o snapshot consistente DB93 acima, em janela controlada/autorizada, nunca bootstrap de banco vazio. Uma recuperação de banco após novos registros precisa reconciliar esses registros antes; não sobrescrever automaticamente dados recentes.
+- Próximo trabalho separado: inventariar/versionar a divergência de runtime e decidir a promoção dos 38 commits pendentes. Esse inventário não autoriza nova migration, deploy completo ou publicação dos cortes pendentes.
+- Central está operacional; teste manual dos botões e de entrada/saída pelo proprietário continua útil. Não provocar raid, ban, quarentena ou alterações de membros reais como smoke test.
+- Gate Hardness: PASS_WITH_NOTES. Notas: drift prévio, limites de hierarquia/timeout abaixo e ausência de simulação maliciosa em usuários reais.
 
 ## Objetivo e aceitação
 

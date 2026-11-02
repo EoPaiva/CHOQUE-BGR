@@ -287,7 +287,7 @@ class RecruitmentService:
                             {
                                 "network_grace_seconds": 5,
                                 "seed_revision": DEFAULT_FORM_REVISION,
-                                "question_count": len(DEFAULT_QUESTIONS),
+                                "question_count": sum(group[3] for group in GROUPS),
                             }
                         ),
                         now,
@@ -524,7 +524,30 @@ class RecruitmentService:
         if result["status"] == "OPEN" and result["closes_at"] and now >= result["closes_at"]:
             result["status"] = "CLOSED"
         question_count = await self.database.fetchone(
-            "SELECT COUNT(*) AS total FROM recruitment_form_version_questions WHERE form_version_id=?",
+            """
+            SELECT COALESCE(SUM(
+                CASE WHEN requested < available THEN requested ELSE available END
+            ), 0) AS total
+            FROM (
+                SELECT
+                    COALESCE(
+                        json_extract(snapshot_json, '$.group_code'),
+                        json_extract(snapshot_json, '$.group_id')
+                    ) AS group_key,
+                    MAX(COALESCE(
+                        CAST(json_extract(
+                            snapshot_json, '$.questions_per_application'
+                        ) AS INTEGER),
+                        1
+                    )) AS requested,
+                    COUNT(*) AS available
+                FROM recruitment_form_version_questions
+                WHERE form_version_id=?
+                  AND COALESCE(json_extract(snapshot_json, '$.enabled'), 1)=1
+                  AND COALESCE(json_extract(snapshot_json, '$.group_active'), 1)=1
+                GROUP BY group_key
+            )
+            """,
             (result["form_version_id"],),
         )
         result["question_count"] = int(question_count["total"]) if question_count else 0

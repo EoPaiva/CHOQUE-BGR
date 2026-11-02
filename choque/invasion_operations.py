@@ -5,11 +5,16 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import unicodedata
 import uuid
 from urllib.parse import urlsplit
 
 from .errors import ConflictError, NotFoundError, ValidationError
 from .invasions import InvasionService
+
+
+def template_name_key(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
 
 
 def evidence_url(value: str) -> str:
@@ -38,6 +43,289 @@ def evidence_url(value: str) -> str:
 
 
 class InvasionOperations(InvasionService):
+    async def schedule_operation(
+        self, guild_id, template_code, scheduled_at, timezone, actor_id, *, title=None
+    ):
+        """Snapshot the template and open its registrations atomically."""
+        async with self.database.transaction() as conn:
+            invasion = await self.create_invasion(
+                guild_id, template_code, scheduled_at, timezone, actor_id, title=title
+            )
+            opened = await self.open_registration(
+                guild_id, invasion["id"], actor_id, expected_version=invasion["version"]
+            )
+            await self._event(
+                conn,
+                guild_id,
+                invasion["id"],
+                actor_id,
+                "INVASION_QUICK_SCHEDULED",
+                after={"status": opened["status"]},
+                reason="Operação agendada com participação automática em vagas titulares.",
+            )
+            return opened
+
+    @staticmethod
+    async def _is_quick_operation(conn, guild_id, invasion_id):
+        return (
+            await (
+                await conn.execute(
+                    "SELECT 1 FROM invasion_events WHERE guild_id=? AND invasion_id=? "
+                    "AND event_type='INVASION_QUICK_SCHEDULED' LIMIT 1",
+                    (guild_id, invasion_id),
+                )
+            ).fetchone()
+            is not None
+        )
+
+    @staticmethod
+    async def _assert_quick_scale_ready(conn, guild_id, invasion_id):
+        scale = await (
+            await conn.execute(
+                "SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN m.id IS NULL OR p.id IS NULL "
+                "THEN 1 ELSE 0 END),0) AS invalid FROM invasion_assignments a "
+                "LEFT JOIN members m ON m.guild_id=a.guild_id AND m.id=a.member_id "
+                "AND m.discord_id=a.discord_id AND m.status='ACTIVE' "
+                "LEFT JOIN invasion_applications p ON p.guild_id=a.guild_id AND p.invasion_id=a.invasion_id "
+                "AND p.id=a.application_id AND p.member_id=a.member_id AND p.discord_id=a.discord_id "
+                "AND p.status='CONFIRMED' "
+                "WHERE a.guild_id=? AND a.invasion_id=? AND a.status='ACTIVE'",
+                (guild_id, invasion_id),
+            )
+        ).fetchone()
+        if not scale["total"]:
+            raise ConflictError("Ao menos um participante deve entrar antes de iniciar a operação.")
+        if scale["invalid"]:
+            raise ValidationError(
+                "A escala contém identidades inativas ou inscrições desvinculadas."
+            )
+
+    async def start_scheduled_operation(
+        self, guild_id: int, invasion_id: int, actor_id: int, *, expected_version: int
+    ):
+        """Close registration and start a quick operation in one transaction."""
+        async with self.database.transaction() as conn:
+            invasion = await self._get_invasion_for_update(conn, guild_id, invasion_id)
+            if not await self._is_quick_operation(conn, guild_id, invasion_id):
+                raise ConflictError("Esta operação utiliza o fluxo anterior de preparação.")
+            if invasion["version"] != expected_version or invasion["status"] not in {
+                "REGISTRATION_OPEN",
+                "REGISTRATION_CLOSED",
+            }:
+                raise ConflictError("A operação foi alterada ou não aceita esta ação.")
+            if invasion["status"] == "REGISTRATION_OPEN":
+                invasion = await self.change_state(
+                    guild_id,
+                    invasion_id,
+                    actor_id,
+                    status="REGISTRATION_CLOSED",
+                    expected_version=expected_version,
+                )
+            return await self.change_state(
+                guild_id,
+                invasion_id,
+                actor_id,
+                status="ACTIVE",
+                expected_version=invasion["version"],
+            )
+
+    async def _available_member_squad(self, conn, guild_id, invasion_id, member_id):
+        squads = await self.invasion_squads(guild_id, invasion_id)
+        rows = await (
+            await conn.execute(
+                "SELECT squad_id,COUNT(*) AS total FROM invasion_assignments "
+                "WHERE guild_id=? AND invasion_id=? AND status='ACTIVE' "
+                "AND assignment_type IN ('MEMBER','LEADERSHIP') GROUP BY squad_id",
+                (guild_id, invasion_id),
+            )
+        ).fetchall()
+        counts = {row["squad_id"]: row["total"] for row in rows}
+        preferences = await (
+            await conn.execute(
+                "SELECT preferences_json FROM invasion_preferences "
+                "WHERE guild_id=? AND member_id=?",
+                (guild_id, member_id),
+            )
+        ).fetchone()
+        preferred = json.loads(preferences["preferences_json"]) if preferences else []
+        choices = sorted(
+            squads,
+            key=lambda squad: (
+                squad["code"] not in preferred,
+                counts.get(squad["id"], 0),
+                squad["sort_order"],
+                squad["code"],
+            ),
+        )
+        return next(
+            (squad for squad in choices if counts.get(squad["id"], 0) < int(squad["capacity"])),
+            None,
+        )
+
+    async def _archive_join_setup(self, conn, guild_id, invasion_id, application_id, now):
+        # Participation does not claim that a legacy setup request was regularized.
+        await conn.execute(
+            "UPDATE invasion_org_setup_requests SET status='ARCHIVED' "
+            "WHERE guild_id=? AND invasion_id=? AND application_id=? AND status='PENDING'",
+            (guild_id, invasion_id, application_id),
+        )
+        await conn.execute(
+            "UPDATE invasion_notification_jobs SET status='CANCELLED',updated_at=? "
+            "WHERE guild_id=? AND invasion_id=? AND application_id=? AND status='PENDING' "
+            "AND dedupe_key LIKE 'setup:%'",
+            (now, guild_id, invasion_id, application_id),
+        )
+
+    async def join_operation(self, guild_id: int, invasion_id: int, discord_id: int):
+        """Join a free regular place, with no setup declaration or human approval."""
+        async with self.database.transaction() as conn:
+            now = self.clock()
+            await self._get_open_invasion(conn, guild_id, invasion_id, now)
+            member = await (
+                await conn.execute(
+                    "SELECT id FROM members WHERE guild_id=? AND discord_id=? AND status='ACTIVE'",
+                    (guild_id, discord_id),
+                )
+            ).fetchone()
+            if member is None:
+                raise ValidationError("Somente membro ativo pode participar da invasão.")
+            applications = await (
+                await conn.execute(
+                    "SELECT * FROM invasion_applications WHERE guild_id=? AND invasion_id=? "
+                    "AND (member_id=? OR discord_id=?)",
+                    (guild_id, invasion_id, member["id"], discord_id),
+                )
+            ).fetchall()
+            if len(applications) > 1:
+                raise ValidationError("A identidade da inscrição precisa ser validada novamente.")
+            application = applications[0] if applications else None
+            if application is not None:
+                if (
+                    application["member_id"] != member["id"]
+                    or application["discord_id"] != discord_id
+                ):
+                    raise ValidationError(
+                        "A identidade da inscrição precisa ser validada novamente."
+                    )
+                await self._assert_active_member(conn, application)
+                if application["status"] in {"REJECTED", "WITHDRAWN"}:
+                    raise ConflictError(
+                        "A inscrição foi rejeitada ou retirada; procure a administração."
+                    )
+            assignments = await (
+                await conn.execute(
+                    "SELECT a.*,s.code AS squad_code FROM invasion_assignments a "
+                    "LEFT JOIN invasion_squads s ON s.id=a.squad_id "
+                    "WHERE a.guild_id=? AND a.invasion_id=? AND a.status='ACTIVE' "
+                    "AND (a.member_id=? OR a.discord_id=?)",
+                    (guild_id, invasion_id, member["id"], discord_id),
+                )
+            ).fetchall()
+            if assignments:
+                assignment = assignments[0]
+                if (
+                    len(assignments) != 1
+                    or application is None
+                    or application["status"] != "CONFIRMED"
+                    or assignment["application_id"] != application["id"]
+                    or assignment["member_id"] != member["id"]
+                    or assignment["discord_id"] != discord_id
+                ):
+                    raise ValidationError("A identidade da escala precisa ser validada novamente.")
+                await self._archive_join_setup(conn, guild_id, invasion_id, application["id"], now)
+                return {
+                    "application": application,
+                    "assignment": assignment,
+                    "placement": "ALREADY_ASSIGNED",
+                    "squad_code": assignment["squad_code"],
+                }
+            squad = await self._available_member_squad(conn, guild_id, invasion_id, member["id"])
+            if squad is None:
+                return {
+                    "application": application,
+                    "assignment": None,
+                    "placement": "FULL",
+                    "squad_code": None,
+                }
+            before = dict(application) if application is not None else None
+            rule = "Participação automática do membro ativo em vaga titular disponível."
+            if application is None:
+                cursor = await conn.execute(
+                    "INSERT INTO invasion_applications(guild_id,invasion_id,member_id,discord_id,"
+                    "status,submitted_at,decision_reason,created_at,updated_at) "
+                    "VALUES (?,?,?,?,'CONFIRMED',?,?,?,?)",
+                    (guild_id, invasion_id, member["id"], discord_id, now, rule, now, now),
+                )
+                application_id = int(cursor.lastrowid)
+            else:
+                application_id = application["id"]
+                if application["status"] != "CONFIRMED":
+                    updated = await conn.execute(
+                        "UPDATE invasion_applications SET status='CONFIRMED',submitted_at=COALESCE(submitted_at,?),"
+                        "decided_at=NULL,decided_by=NULL,decision_reason=?,version=version+1,updated_at=? "
+                        "WHERE guild_id=? AND id=? AND member_id=? AND discord_id=? AND status=? AND version=?",
+                        (
+                            now,
+                            rule,
+                            now,
+                            guild_id,
+                            application_id,
+                            member["id"],
+                            discord_id,
+                            application["status"],
+                            application["version"],
+                        ),
+                    )
+                    if updated.rowcount != 1:
+                        raise ConflictError("A inscrição foi alterada por outra pessoa.")
+            assignment = await self.assign_candidate(
+                guild_id,
+                invasion_id,
+                application_id,
+                discord_id,
+                assignment_type="MEMBER",
+                squad_code=squad["code"],
+            )
+            await self._archive_join_setup(conn, guild_id, invasion_id, application_id, now)
+            application = await self.get_application(guild_id, application_id)
+            correlation = f"invasion-join:{guild_id}:{application_id}:{uuid.uuid4()}"
+            after = {
+                "application_id": application_id,
+                "assignment_id": assignment["id"],
+                "status": "CONFIRMED",
+                "squad_code": squad["code"],
+                "rule": "ACTIVE_MEMBER_FREE_PLACE",
+            }
+            await self._record_event(
+                conn,
+                guild_id,
+                "PARTICIPATION_JOINED",
+                invasion_id=invasion_id,
+                application_id=application_id,
+                actor_id=discord_id,
+                before=before,
+                after=after,
+                reason=rule,
+                correlation_id=correlation,
+            )
+            await self.audit.record(
+                guild_id,
+                "invasion_participation_joined",
+                actor_id=discord_id,
+                target_id=discord_id,
+                before=before,
+                after=after,
+                reason=rule,
+                connection=conn,
+                correlation_id=correlation,
+            )
+            return {
+                "application": application,
+                "assignment": assignment,
+                "placement": "ASSIGNED",
+                "squad_code": squad["code"],
+            }
+
     async def list_invasions(self, guild_id: int):
         return await self.database.fetchall(
             "SELECT * FROM invasions WHERE guild_id=? ORDER BY scheduled_at DESC,id DESC",
@@ -52,10 +340,56 @@ class InvasionOperations(InvasionService):
             (guild_id, invasion_id),
         )
 
+    async def decide_and_assign_application(
+        self,
+        guild_id: int,
+        application_id: int,
+        actor_id: int,
+        *,
+        approved: bool,
+        expected_version: int,
+        reason: str | None = None,
+    ):
+        """Review and place a candidate using one serialized write transaction."""
+        async with self.database.transaction() as conn:
+            application = await self.decide_application(
+                guild_id,
+                application_id,
+                actor_id,
+                approved=approved,
+                expected_version=expected_version,
+                reason=reason or "",
+            )
+            result = {
+                "application": application,
+                "assignment": None,
+                "placement": "REJECTED" if not approved else "FULL",
+                "squad_code": None,
+            }
+            if not approved:
+                return result
+
+            invasion_id = int(application["invasion_id"])
+            squad = await self._available_member_squad(
+                conn, guild_id, invasion_id, application["member_id"]
+            )
+            if squad is not None:
+                result["assignment"] = await self.assign_candidate(
+                    guild_id,
+                    invasion_id,
+                    application_id,
+                    actor_id,
+                    assignment_type="MEMBER",
+                    squad_code=squad["code"],
+                )
+                result["placement"] = "ASSIGNED"
+                result["squad_code"] = squad["code"]
+            return result
+
     async def list_assignments(self, guild_id: int, invasion_id: int):
         await self.get_invasion(guild_id, invasion_id)
         return await self.database.fetchall(
-            """SELECT a.*,m.mta_nick,s.code AS squad_code,s.frequency,p.code AS position_code,
+            """SELECT a.*,m.mta_nick,s.code AS squad_code,s.name AS squad_name,s.frequency,p.code AS position_code,
                       p.name AS position_name,t.status AS attendance
                FROM invasion_assignments a JOIN members m ON m.id=a.member_id
                LEFT JOIN invasion_squads s ON s.id=a.squad_id
@@ -496,11 +830,25 @@ class InvasionOperations(InvasionService):
         self, guild_id, actor_id, *, code, name, squads, expected_version=None
     ):
         code = self.normalize_code(code)
-        if not name.strip() or len(name) > 120 or not 1 <= len(squads) <= 20:
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or len(name) > 120
+            or not 1 <= len(squads) <= 20
+        ):
             raise ValidationError("Template exige nome e 1 a 20 esquadrões.")
         clean = []
+        names = {}
         for item in squads:
             squad = self.normalize_code(item["code"])
+            display_name = item.get("name", squad)
+            if (
+                not isinstance(display_name, str)
+                or not display_name.strip()
+                or len(display_name) > 120
+            ):
+                raise ValidationError("Informe um nome de esquadrão de até 120 caracteres.")
+            names[squad] = display_name.strip()
             capacity = int(item["capacity"])
             frequency = int(item["frequency"])
             reserves = int(item.get("reserves", 2))
@@ -517,6 +865,14 @@ class InvasionOperations(InvasionService):
             ).fetchone()
             if existing and (expected_version is None or expected_version != existing["version"]):
                 raise ConflictError("Template existente exige sua versão atual.")
+            if existing is None or template_name_key(name) != template_name_key(existing["name"]):
+                rows = await (
+                    await conn.execute(
+                        "SELECT id,name FROM invasion_templates WHERE guild_id=?", (guild_id,)
+                    )
+                ).fetchall()
+                if any(template_name_key(row["name"]) == template_name_key(name) for row in rows):
+                    raise ConflictError("Já existe uma favela com esse nome. Escolha outro nome.")
             if existing:
                 template = existing["id"]
                 # Existing snapshots reference source squads; preserve all historical rows.
@@ -545,7 +901,7 @@ class InvasionOperations(InvasionService):
                     (
                         template,
                         squad,
-                        squad,
+                        names[squad],
                         capacity,
                         frequency,
                         reserves,
@@ -567,6 +923,7 @@ class InvasionOperations(InvasionService):
         self, guild_id, invasion_id, actor_id, *, status, expected_version, reason=""
     ):
         transitions = {
+            "REGISTRATION_OPEN": {"REGISTRATION_CLOSED"},
             "REGISTRATION_CLOSED": {"REGISTRATION_OPEN"},
             "ACTIVE": {"REGISTRATION_CLOSED"},
             "COMPLETED": {"ACTIVE"},
@@ -579,9 +936,12 @@ class InvasionOperations(InvasionService):
             if inv["status"] not in transitions[status] or inv["version"] != expected_version:
                 raise ConflictError("A operação foi alterada ou não aceita esta ação.")
             if status == "ACTIVE":
-                review = await self.review_invasion(guild_id, invasion_id)
-                if not review["ready"] and not reason.strip():
-                    raise ConflictError("Revise as pendências: " + "; ".join(review["gaps"]))
+                if await self._is_quick_operation(conn, guild_id, invasion_id):
+                    await self._assert_quick_scale_ready(conn, guild_id, invasion_id)
+                else:
+                    review = await self.review_invasion(guild_id, invasion_id)
+                    if not review["ready"] and not reason.strip():
+                        raise ConflictError("Revise as pendências: " + "; ".join(review["gaps"]))
             if status == "CANCELLED" and not reason.strip():
                 raise ValidationError("Cancelamento exige motivo.")
             if status == "COMPLETED":
@@ -783,7 +1143,14 @@ class InvasionOperations(InvasionService):
                     "position_key": f"{x['squad_code'] or 'GLOBAL'}:{x['position_code'] or x['id']}",
                     "name": x["mta_nick"],
                     "squad": x["squad_code"],
-                    "role": x["position_name"] or x["assignment_type"],
+                    "squad_name": x["squad_name"],
+                    "role": x["position_name"]
+                    or {
+                        "MEMBER": "Titular",
+                        "RESERVE": "Reserva",
+                        "LEADERSHIP": "Liderança",
+                        "VEHICLE": "Veículo",
+                    }.get(x["assignment_type"], x["assignment_type"]),
                     "frequency": x["frequency"],
                     "status": x["attendance"],
                 }

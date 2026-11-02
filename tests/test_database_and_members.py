@@ -22,6 +22,48 @@ from .conftest import DISCORD_ID, GUILD_ID
 
 
 @pytest.mark.asyncio
+async def test_migration_92_pins_primary_guild_promotion_channel(
+    tmp_path,
+    monkeypatch,
+):
+    target = tmp_path / "career-promotion-channel-v91.db"
+    all_migrations = database_module.MIGRATIONS
+    monkeypatch.setattr(
+        database_module,
+        "MIGRATIONS",
+        tuple(item for item in all_migrations if item[0] <= 91),
+    )
+    database = Database(target)
+    await database.open()
+    await database.execute(
+        """
+        INSERT INTO guild_settings(
+            guild_id, setting_key, value_json, updated_at, updated_by
+        ) VALUES (?, 'career_promotion_channel_id', ?, 1, NULL)
+        """,
+        (1146622062895579186, "999"),
+    )
+    await database.close()
+
+    monkeypatch.setattr(database_module, "MIGRATIONS", all_migrations)
+    repaired = Database(target)
+    await repaired.open()
+    try:
+        settings = SettingsService(repaired)
+        assert (
+            await settings.get(
+                1146622062895579186, "career_promotion_channel_id"
+            )
+            == 1541331442934751402
+        )
+        assert await repaired.fetchone(
+            "SELECT 1 FROM schema_migrations WHERE version=92"
+        )
+    finally:
+        await repaired.close()
+
+
+@pytest.mark.asyncio
 async def test_migration_76_repairs_partial_recruitment_question_schema(tmp_path):
     target = tmp_path / "partial-recruitment-v75.db"
     database = Database(target)
@@ -661,9 +703,12 @@ async def test_migrations_preserve_tickets_backfill_transfers_and_allow_other_su
         );
         CREATE TABLE shift_segments (
             id INTEGER PRIMARY KEY,
+            guild_id INTEGER NOT NULL,
             shift_id INTEGER NOT NULL,
+            voice_channel_id INTEGER NOT NULL,
             started_at INTEGER NOT NULL,
-            ended_at INTEGER
+            ended_at INTEGER,
+            end_reason TEXT
         );
         CREATE TABLE service_tickets (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-DEFAULT_FORM_REVISION = 4
+DEFAULT_FORM_REVISION = 5
 
 BGR_BASIC_RULES_URL = "https://wiki.brasilgamingrealista.com/regras/basicas"
 BGR_DISCORD_RULES_URL = "https://wiki.brasilgamingrealista.com/regras/dc-forum"
@@ -11,17 +11,17 @@ BGR_PUNISHMENTS_URL = "https://wiki.brasilgamingrealista.com/regras/punicoes"
 
 
 # Forty active questions form the canonical bank. Every new application receives
-# thirty questions according to these group quotas, preserving variation without
-# reducing the requested assessment length.
+# ten questions according to these group quotas, preserving variation while
+# keeping the public assessment concise.
 GROUPS = (
-    ("MOTIVATION", "Motivação e caráter", 1, 2),
-    ("ROLEPLAY", "Conhecimento avançado de Roleplay", 2, 5),
-    ("Q_CODES", "Comunicação e procedimentos operacionais", 3, 2),
-    ("COMMUNICATION", "Comunicação operacional", 4, 3),
-    ("CONDUCT", "Conduta policial", 5, 4),
-    ("CHOQUE", "Postura CHOQUE", 6, 3),
-    ("BGR", "Regras específicas do BGR", 7, 7),
-    ("MENTALITY", "Mentalidade e integridade", 8, 4),
+    ("MOTIVATION", "Motivação e caráter", 1, 1),
+    ("ROLEPLAY", "Conhecimento avançado de Roleplay", 2, 2),
+    ("Q_CODES", "Comunicação e procedimentos operacionais", 3, 1),
+    ("COMMUNICATION", "Comunicação operacional", 4, 1),
+    ("CONDUCT", "Conduta policial", 5, 1),
+    ("CHOQUE", "Postura CHOQUE", 6, 1),
+    ("BGR", "Regras específicas do BGR", 7, 2),
+    ("MENTALITY", "Mentalidade e integridade", 8, 1),
 )
 
 

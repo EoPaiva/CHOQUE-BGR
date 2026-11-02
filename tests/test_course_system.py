@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -12,6 +13,187 @@ import choque.database as database_module
 from choque.course_system import CourseManagementService
 from choque.database import Database
 from choque.errors import ConflictError, PermissionDenied
+
+
+@pytest.mark.asyncio
+async def test_weekend_intensives_are_one_session_per_day_without_auto_approval(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 29, tzinfo=timezone).timestamp() * 1000)
+
+    first = await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+    second = await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+
+    expected = [
+        int(datetime(2026, 9, day, 17, tzinfo=timezone).timestamp() * 1000)
+        for day in (26, 27)
+    ]
+    assert [row["scheduled_at"] for row in first] == expected
+    assert [row["scheduled_at"] for row in second] == expected
+    assert [row["id"] for row in first] == [row["id"] for row in second]
+    assert all(row["course_count"] == 7 for row in first)
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM course_qualifications"))["n"] == 0
+
+
+@pytest.mark.asyncio
+async def test_rolling_course_refresh_is_bounded_across_repeated_cycles(service_bundle):
+    """Replay the DB portion of the minute worker without Discord or live data."""
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    guild_ids = (123, 124)
+    for guild_id in guild_ids:
+        await courses.ensure_defaults(guild_id, 456)
+        course = await db.fetchone(
+            "SELECT id FROM course_catalog WHERE guild_id=? AND active=1 ORDER BY id LIMIT 1",
+            (guild_id,),
+        )
+        await courses.create_schedule_rule(
+            guild_id, 456, course_id=int(course["id"]), weekday=5,
+            start_minute=900, duration_minute=60, capacity=20,
+        )
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 29, tzinfo=timezone).timestamp() * 1000)
+
+    counts = []
+    for _ in range(12):
+        for guild_id in guild_ids:
+            await courses.generate_classes(guild_id, 0, starts_at=start, ends_at=end)
+            await courses.fill_daily_schedule_gaps(
+                guild_id, 0, starts_at=start, ends_at=end,
+                timezone_name="America/Sao_Paulo",
+            )
+            await courses.ensure_weekend_intensives(
+                guild_id, 0, starts_at=start, ends_at=end,
+                timezone_name="America/Sao_Paulo",
+            )
+            await courses.classes(guild_id, starts_at=start, ends_at=end)
+            await courses.intensive_sessions(guild_id, starts_at=start, ends_at=end)
+        cycle_counts = []
+        for table in (
+            "course_classes", "course_intensive_sessions", "course_intensive_courses",
+            "course_class_history",
+        ):
+            cycle_counts.append((await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}"))["n"])
+        counts.append(tuple(cycle_counts))
+
+    assert counts[0] == counts[-1]
+    assert counts[0][0] > 0
+    assert counts[0][1] == 4  # Saturday and Sunday for each synthetic guild.
+
+
+@pytest.mark.asyncio
+async def test_intensive_accepts_many_primary_and_auxiliary_staff_without_double_role(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    course = (await db.fetchone("SELECT id FROM course_catalog WHERE guild_id=? AND active=1 LIMIT 1", (123,)))["id"]
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 27, tzinfo=timezone).timestamp() * 1000)
+    session = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+    for discord_id in range(1000, 1006):
+        profile = await courses.upsert_instructor(
+            123, 456, discord_id=discord_id, display_name=f"Instrutor {discord_id}",
+            availability={"days": [5], "periods": ["AFTERNOON"]}
+            if discord_id == 1000 else None,
+        )
+        await courses.set_instructor_habilitation(123, 456, profile["id"], course)
+        role = "PRIMARY" if discord_id < 1003 else "AUXILIARY"
+        assert (await courses.claim_intensive_staff_role(
+            123, session["id"], discord_id, role=role
+        ))["role"] == role
+    assert len(await db.fetchall(
+        "SELECT * FROM course_intensive_staff WHERE session_id=? AND role='PRIMARY'",
+        (session["id"],),
+    )) == 3
+    assert len(await db.fetchall(
+        "SELECT * FROM course_intensive_staff WHERE session_id=? AND role='AUXILIARY'",
+        (session["id"],),
+    )) == 3
+    with pytest.raises(ConflictError):
+        await courses.claim_intensive_staff_role(123, session["id"], 1000, role="AUXILIARY")
+
+
+@pytest.mark.asyncio
+async def test_intensive_evaluates_each_course_independently_and_syncs_once(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 27, tzinfo=timezone).timestamp() * 1000)
+    session = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+    course_ids = [row["course_id"] for row in await db.fetchall(
+        "SELECT course_id FROM course_intensive_courses WHERE session_id=? ORDER BY course_id",
+        (session["id"],),
+    )]
+    instructor = await courses.upsert_instructor(123, 789, discord_id=789, display_name="Instrutor")
+    await courses.set_instructor_habilitation(123, 789, instructor["id"], course_ids[0])
+    await courses.claim_intensive_staff_role(123, session["id"], 789, role="PRIMARY")
+    assert (await courses.enroll_in_intensive(123, session["id"], 456))["status"] == "ENROLLED"
+    clock.value = int(datetime(2026, 9, 26, 18, tzinfo=timezone).timestamp() * 1000)
+
+    approved = await courses.assess_intensive_course(
+        123, session["id"], course_ids[0], 456, 789, result="APPROVED"
+    )
+    repeated = await courses.assess_intensive_course(
+        123, session["id"], course_ids[0], 456, 789, result="APPROVED"
+    )
+    assert approved["result"] == repeated["result"] == "APPROVED"
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM course_qualifications"))["n"] == 1
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM qualification_changes"))["n"] == 1
+    assert (await db.fetchone(
+        "SELECT COUNT(*) AS n FROM web_action_outbox WHERE action_type='QUALIFICATION_SYNC'"
+    ))["n"] == 1
+    with pytest.raises(PermissionDenied):
+        await courses.assess_intensive_course(
+            123, session["id"], course_ids[1], 456, 789, result="APPROVED"
+        )
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM course_intensive_results"))["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_cancelled_intensive_is_not_recreated(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=clock)
+    await courses.ensure_defaults(123, 456)
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 27, tzinfo=timezone).timestamp() * 1000)
+    session = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+
+    await courses.cancel_intensive(123, session["id"], 456, reason="Suspensão operacional")
+    after = (await courses.ensure_weekend_intensives(
+        123, 0, starts_at=start, ends_at=end
+    ))[0]
+
+    assert after["id"] == session["id"]
+    assert after["status"] == "CANCELLED"
+    assert (await db.fetchone("SELECT COUNT(*) AS n FROM course_intensive_sessions"))["n"] == 1
 
 
 async def test_course_system_generates_recurring_class_and_waitlist(service_bundle):
@@ -50,6 +232,112 @@ async def test_course_system_generates_recurring_class_and_waitlist(service_bund
     )
     assert confirmations == []
     assert (await courses.enroll_in_class(123, classes[0]["id"], 456))["status"] == "ENROLLED"
+
+
+async def test_rescheduled_recurring_class_is_not_materialized_twice(service_bundle):
+    db = service_bundle["database"]
+    courses = CourseManagementService(db, service_bundle["audit"], clock=service_bundle["clock"])
+    course = await courses.create_course(123, 456, internal_code="remarcado", name="Remarcado")
+    await courses.create_schedule_rule(
+        123,
+        456,
+        course_id=course["id"],
+        weekday=0,
+        start_minute=1200,
+        duration_minute=60,
+        capacity=20,
+    )
+    starts_at = 1699833600000
+    ends_at = 1700438400000
+    generated = await courses.generate_classes(
+        123, 456, starts_at=starts_at, ends_at=ends_at
+    )
+    original_at = int(generated[0]["scheduled_at"])
+
+    await courses.reschedule_class(
+        123,
+        generated[0]["id"],
+        456,
+        scheduled_at=original_at + 30 * 60_000,
+        reason="Ajuste de horário",
+        affect_future=False,
+    )
+
+    assert (
+        await courses.generate_classes(123, 456, starts_at=starts_at, ends_at=ends_at)
+        == []
+    )
+    rows = await db.fetchall(
+        "SELECT id,scheduled_at,original_scheduled_at FROM course_classes WHERE guild_id=?",
+        (123,),
+    )
+    assert len(rows) == 1
+    assert int(rows[0]["scheduled_at"]) == original_at + 30 * 60_000
+    assert int(rows[0]["original_scheduled_at"]) == original_at
+
+
+@pytest.mark.asyncio
+async def test_daily_gap_reuses_last_same_weekday_course_without_duplicate(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    courses = CourseManagementService(service_bundle["database"], service_bundle["audit"], clock=clock)
+    course = await courses.create_course(123, 456, internal_code="sabado", name="P1")
+    previous_saturday = int(datetime(2026, 9, 19, 19, tzinfo=timezone).timestamp() * 1000)
+    await courses.create_extra_class(
+        123, 456, course_id=course["id"], scheduled_at=previous_saturday, capacity=20
+    )
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 29, tzinfo=timezone).timestamp() * 1000)
+
+    first = await courses.fill_daily_schedule_gaps(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+    second = await courses.fill_daily_schedule_gaps(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+
+    saturday = int(datetime(2026, 9, 26, 19, tzinfo=timezone).timestamp() * 1000)
+    rows = await courses.classes(123, starts_at=start, ends_at=end)
+    assert [(row["course_id"], row["scheduled_at"], row["status"]) for row in rows] == [
+        (course["id"], saturday, "WAITING_INSTRUCTOR")
+    ]
+    assert first["created"] == [rows[0]["id"]]
+    assert second["created"] == []
+    assert "2026-09-27" in first["missing"]
+    assert "2026-09-28" in first["missing"]
+
+
+@pytest.mark.asyncio
+async def test_daily_gap_does_not_recreate_cancelled_course(service_bundle):
+    timezone = ZoneInfo("America/Sao_Paulo")
+    clock = service_bundle["clock"]
+    clock.value = int(datetime(2026, 9, 25, 12, tzinfo=timezone).timestamp() * 1000)
+    courses = CourseManagementService(service_bundle["database"], service_bundle["audit"], clock=clock)
+    course = await courses.create_course(123, 456, internal_code="sabado_cancelado", name="P1")
+    await courses.create_extra_class(
+        123, 456, course_id=course["id"],
+        scheduled_at=int(datetime(2026, 9, 19, 19, tzinfo=timezone).timestamp() * 1000),
+        capacity=20,
+    )
+    cancelled = await courses.create_extra_class(
+        123, 456, course_id=course["id"],
+        scheduled_at=int(datetime(2026, 9, 26, 19, tzinfo=timezone).timestamp() * 1000),
+        capacity=20,
+    )
+    await courses.cancel_class(123, cancelled["id"], 456, "Decisão administrativa")
+    start = int(datetime(2026, 9, 25, tzinfo=timezone).timestamp() * 1000)
+    end = int(datetime(2026, 9, 29, tzinfo=timezone).timestamp() * 1000)
+
+    result = await courses.fill_daily_schedule_gaps(
+        123, 0, starts_at=start, ends_at=end, timezone_name="America/Sao_Paulo"
+    )
+
+    assert result["created"] == []
+    assert "2026-09-26" in result["missing"]
+    rows = await courses.classes(123, starts_at=start, ends_at=end)
+    assert len(rows) == 1
+    assert rows[0]["status"] == "CANCELLED"
 
 
 async def test_duplicate_class_never_copies_existing_staff(service_bundle):
@@ -1349,14 +1637,16 @@ async def test_declining_allocated_staff_releases_slot_for_next_volunteer(servic
     assert {int(item["discord_id"]) for item in candidates} == {822}
 
 
-async def test_course_allows_multiple_auxiliaries_and_excludes_forbidden_staff(service_bundle):
+async def test_course_allows_previously_blocked_member_as_auxiliary(service_bundle):
     courses = CourseManagementService(
         service_bundle["database"], service_bundle["audit"], clock=service_bundle["clock"]
     )
     course = await courses.create_course(123, 456, internal_code="multiaux", name="Multi Aux")
     primary = await courses.upsert_instructor(123, 456, discord_id=801, display_name="Principal")
     aux_one = await courses.upsert_instructor(123, 456, discord_id=802, display_name="Auxiliar 1")
-    aux_two = await courses.upsert_instructor(123, 456, discord_id=803, display_name="Auxiliar 2")
+    aux_two = await courses.upsert_instructor(
+        123, 456, discord_id=395061579101503491, display_name="Auxiliar 2"
+    )
     for profile in (primary, aux_one, aux_two):
         await courses.set_instructor_habilitation(123, 456, profile["id"], course["id"])
     created = await courses.create_extra_class(
@@ -1370,10 +1660,6 @@ async def test_course_allows_multiple_auxiliaries_and_excludes_forbidden_staff(s
     await courses.assign_auxiliary(123, created["id"], aux_one["id"], 802)
     await courses.assign_auxiliary(123, created["id"], aux_two["id"], 803)
     auxiliaries = await courses.class_auxiliaries(123, created["id"])
-    assert {int(row["discord_id"]) for row in auxiliaries} == {802, 803}
+    assert {int(row["discord_id"]) for row in auxiliaries} == {802, 395061579101503491}
     listed = await courses.classes(123, class_id=created["id"])
-    assert listed[0]["auxiliary_instructor_discord_ids"] == "802,803"
-    with pytest.raises(PermissionDenied):
-        await courses.upsert_instructor(
-            123, 456, discord_id=395061579101503491, display_name="Bloqueado"
-        )
+    assert listed[0]["auxiliary_instructor_discord_ids"] == "802,395061579101503491"

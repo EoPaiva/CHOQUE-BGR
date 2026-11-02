@@ -1295,7 +1295,10 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
     inbox = []
     changes: dict[str, object] = {"counts": {}, "events": []}
     if actor.can("admin.inbox.view"):
-        inbox = (await services.operations.administrative_inbox(actor.guild_id))[:8]
+        inbox = await services.operations.administrative_inbox(actor.guild_id)
+        if actor.ticket_access_restricted:
+            inbox = [item for item in inbox if item["type"] != "SERVICE_TICKET"]
+        inbox = inbox[:8]
     if actor.can("changes.view"):
         changes = plain(await services.operations.changes_summary(actor.guild_id))
     generated_at = int(time.time() * 1000)
@@ -1711,6 +1714,19 @@ async def change_rank(
         action = PersonnelActionType(body.action.upper())
     except ValueError as exc:
         raise HTTPException(422, "Ação deve ser PROMOTION ou DEMOTION.") from exc
+    services = request.app.state.services
+    actor_role_ids = member_role_ids = None
+    if action is PersonnelActionType.PROMOTION:
+        try:
+            async with asyncio.timeout(10):
+                actor_role_ids, member_role_ids = await asyncio.gather(
+                    services.current_discord_role_ids(actor.guild_id, actor.discord_id),
+                    services.current_promotion_member_role_ids(actor.guild_id, discord_id),
+                )
+        except TimeoutError:
+            raise HTTPException(
+                503, "Não foi possível verificar os cargos atuais no Discord. Tente novamente."
+            ) from None
     result = await request.app.state.services.personnel.change_rank_to(
         actor.guild_id,
         discord_id,
@@ -1722,6 +1738,8 @@ async def change_rank(
         evidence_locator=body.evidence_locator,
         observations=body.observations,
         article_code=body.article_code,
+        actor_role_ids=actor_role_ids,
+        member_role_ids=member_role_ids,
     )
     correlation_id = result.pop("sync_correlation_id")
     return plain(
@@ -3144,6 +3162,8 @@ async def reconcile_course_booster(
 async def inbox(request: Request, actor: Actor) -> Any:
     require_permission(actor, "admin.inbox.view")
     result = await request.app.state.services.operations.administrative_inbox(actor.guild_id)
+    if actor.ticket_access_restricted:
+        result = [item for item in result if item["type"] != "SERVICE_TICKET"]
     return plain(result)
 
 

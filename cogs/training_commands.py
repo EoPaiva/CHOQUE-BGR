@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, cast
@@ -23,7 +24,32 @@ from cogs.config_ui import respond_error
 COURSE_FALLBACK_CHANNEL_NAME = format_channel_name("Convocações de cursos", "📣")
 COURSE_FALLBACK_SETTING = "course_instructor_fallback_channel_id"
 COURSE_MEMBER_CHUNK_TIMEOUT_SECONDS = 15
+# The first weekly-layout cut can encounter many historical cards. One remote
+# deletion per cycle keeps startup below Discord/provider burst thresholds;
+# the durable message ids make the cleanup converge across later cycles.
+COURSE_WEEKLY_CLEANUP_BATCH_SIZE = 1
+COURSE_WEEKLY_PUBLISH_BATCH_SIZE = 1
+COURSE_ORPHAN_CLEANUP_CHANNEL_ID = 1543694594443714610
+COURSE_SCHEDULED_STATUSES = frozenset(
+    {"SCHEDULED", "CHANGED", "POSTPONED", "WAITING_INSTRUCTOR"}
+)
 LOGGER = logging.getLogger(__name__)
+
+
+def _course_diagnostic_checkpoint(stage: str, guild_id: int) -> None:
+    """Optional, non-sensitive markers for isolating provider-side termination."""
+    if os.getenv("CHOQUE_COURSE_DIAGNOSTICS") != "1":
+        return
+    try:
+        import resource  # Linux runtime; unavailable on Windows test hosts.
+
+        peak_rss_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    except (ImportError, OSError):
+        peak_rss_kib = -1
+    LOGGER.warning(
+        "course_diagnostic stage=%s guild_id=%s peak_rss_kib=%s",
+        stage, guild_id, peak_rss_kib,
+    )
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
@@ -426,7 +452,37 @@ def course_class_status_label(status: str) -> str:
     }.get(status, status)
 
 
-async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int) -> discord.Embed:
+def course_timezone(timezone_name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(timezone_name)
+    except ZoneInfoNotFoundError:
+        return ZoneInfo("America/Sao_Paulo")
+
+
+async def configured_course_timezone(services: object, guild_id: int) -> str:
+    settings = getattr(services, "settings", None)
+    if settings is None:
+        return "America/Sao_Paulo"
+    configured = await settings.get(guild_id, "timezone", "America/Sao_Paulo")
+    return str(configured or "America/Sao_Paulo")
+
+
+def course_class_day_has_elapsed(
+    scheduled_at: int, now_ms: int, timezone_name: str = "America/Sao_Paulo"
+) -> bool:
+    timezone = course_timezone(timezone_name)
+    scheduled_day = datetime.fromtimestamp(scheduled_at / 1000, timezone).date()
+    current_day = datetime.fromtimestamp(now_ms / 1000, timezone).date()
+    return scheduled_day < current_day
+
+
+async def build_course_class_embed(
+    bot: ChoqueBot,
+    guild_id: int,
+    class_id: int,
+    *,
+    elapsed_day: bool | None = None,
+) -> discord.Embed:
     rows = await bot.services.course_system.classes(guild_id, class_id=class_id, limit=1)
     row = rows[0] if rows else None
     if row is None:
@@ -448,13 +504,31 @@ async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int)
     if not auxiliary_ids and row["auxiliary_instructor_discord_id"]:
         auxiliary_ids = [str(row["auxiliary_instructor_discord_id"])]
     auxiliary = ", ".join(f"<@{int(item)}>" for item in auxiliary_ids) or "`Não definido`"
+    if elapsed_day is None:
+        timezone_name = await configured_course_timezone(bot.services, guild_id)
+        elapsed_day = course_class_day_has_elapsed(
+            int(row["scheduled_at"]),
+            int(bot.services.course_system.clock()),
+            str(timezone_name or "America/Sao_Paulo"),
+        )
+    terminal = str(row["status"]) in {"COMPLETED", "CANCELLED"}
+    visually_closed = bool(elapsed_day and not terminal)
     embed = branded_embed(
         bot.config.branding,
-        title=f"🎓 {row['course_name']}",
+        title=(
+            f"⬛ {row['course_name']} • DIA ENCERRADO"
+            if visually_closed
+            else f"🎓 {row['course_name']}"
+        ),
         description=(
-            "Inscrição vinculada ao cronograma semanal de cursos. "
+            "O dia desta turma já foi encerrado. As inscrições e ações públicas foram "
+            "fechadas; o histórico permanece disponível para o registro administrativo "
+            "do resultado."
+            if visually_closed
+            else "Inscrição vinculada ao cronograma semanal de cursos. "
             "Confira data, horário e equipe antes de confirmar."
         ),
+        color=0x4B5563 if visually_closed else None,
     )
     embed.add_field(name="Responsável", value=primary)
     embed.add_field(name="Auxiliar(es)", value=auxiliary)
@@ -462,7 +536,14 @@ async def build_course_class_embed(bot: ChoqueBot, guild_id: int, class_id: int)
         name="Data e horário", value=discord_timestamp(int(row["scheduled_at"]), "F"), inline=False
     )
     embed.add_field(name="Vagas", value=f"**{enrolled_count} / {int(row['capacity'])}**")
-    embed.add_field(name="Situação", value=course_class_status_label(str(row["status"])))
+    embed.add_field(
+        name="Situação",
+        value=(
+            "⚫ Dia encerrado • resultado administrativo pendente"
+            if visually_closed
+            else course_class_status_label(str(row["status"]))
+        ),
+    )
     embed.set_footer(text=f"CHOQUE BGR  •  Turma #{class_id}")
     return embed
 
@@ -639,6 +720,310 @@ class CourseClassEnrollmentView(ErrorView):
         self.add_item(CourseClassEnrollmentButton(class_id, disabled=not enrollment_open))
         self.add_item(CourseClassClaimButton(class_id, disabled=not enrollment_open))
         self.add_item(CourseClassManageButton(class_id))
+
+
+async def build_intensive_embed(bot: ChoqueBot, guild_id: int, session_id: int) -> discord.Embed:
+    session = await bot.services.database.fetchone(
+        "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+        (guild_id, session_id),
+    )
+    if not session:
+        raise NotFoundError("Intensivão não encontrado.")
+    courses = await bot.services.database.fetchall(
+        """SELECT c.name FROM course_intensive_courses sc
+           JOIN course_catalog c ON c.id=sc.course_id
+           WHERE sc.session_id=? ORDER BY c.id""",
+        (session_id,),
+    )
+    staff = await bot.services.database.fetchall(
+        """SELECT p.discord_id,s.role FROM course_intensive_staff s
+           JOIN course_instructor_profiles p ON p.id=s.instructor_id
+           WHERE s.session_id=? ORDER BY s.joined_at,p.id""",
+        (session_id,),
+    )
+    enrolled = await bot.services.database.fetchone(
+        "SELECT COUNT(*) AS n FROM course_intensive_enrollments WHERE session_id=? AND status='ENROLLED'",
+        (session_id,),
+    )
+    embed = branded_embed(
+        bot.config.branding,
+        title="🎓 Intensivão de cursos",
+        description=(
+            "Uma sessão para os cursos abaixo. **Cada curso exige avaliação própria; "
+            "a inscrição não concede certificações automaticamente.**"
+        ),
+    )
+    embed.add_field(name="Data e horário", value=discord_timestamp(int(session["scheduled_at"]), "F"))
+    embed.add_field(name="Inscritos", value=str(enrolled["n"]))
+    status_label = {
+        "SCHEDULED": "🟢 Agendado",
+        "AWAITING_RESULTS": "🟡 Aguardando avaliações",
+        "COMPLETED": "✅ Concluído",
+        "CANCELLED": "🔴 Cancelado",
+    }
+    embed.add_field(name="Situação", value=status_label.get(str(session["status"]), "Em revisão"))
+    embed.add_field(name="Cursos", value="\n".join(f"• {row['name']}" for row in courses), inline=False)
+    for role, label in (("PRIMARY", "Instrutores responsáveis"), ("AUXILIARY", "Auxiliares")):
+        members = [f"<@{row['discord_id']}>" for row in staff if row["role"] == role]
+        visible = []
+        for mention in members:
+            if len(", ".join((*visible, mention))) > 900:
+                break
+            visible.append(mention)
+        value = ", ".join(visible) or "Aguardando voluntários"
+        if len(visible) < len(members):
+            value += f" • +{len(members) - len(visible)} outros"
+        embed.add_field(name=f"{label} ({len(members)})", value=value, inline=False)
+    embed.set_footer(text=f"CHOQUE BGR  •  Intensivão #{session_id}")
+    return embed
+
+
+class IntensiveEnrollmentButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, *, disabled: bool = False) -> None:
+        super().__init__(
+            label="Inscrever-me", emoji="✅", style=discord.ButtonStyle.success,
+            custom_id=f"course.intensive.enroll.{session_id}", disabled=disabled,
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        member = await require_member(interaction)
+        bot = get_bot(interaction)
+        result = await bot.services.course_system.enroll_in_intensive(
+            member.guild.id, self.session_id, member.id
+        )
+        await interaction.followup.send(
+            "✅ Inscrição no intensivão confirmada." if not result["already_enrolled"]
+            else "Você já está inscrito neste intensivão.", ephemeral=True,
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.refresh_intensive_message(member.guild, self.session_id)
+
+
+class IntensiveRoleButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, role: str) -> None:
+        super().__init__(
+            label="Instrutor responsável" if role == "PRIMARY" else "Auxiliar",
+            style=discord.ButtonStyle.primary if role == "PRIMARY" else discord.ButtonStyle.secondary,
+        )
+        self.session_id, self.role = session_id, role
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        member = await require_course_staff(interaction)
+        bot = get_bot(interaction)
+        result = await bot.services.course_system.claim_intensive_staff_role(
+            member.guild.id, self.session_id, member.id, role=self.role,
+            timezone_name=await configured_course_timezone(bot.services, member.guild.id),
+        )
+        await interaction.edit_original_response(
+            content="✅ Função assumida." if result["status"] == "ASSIGNED"
+            else "Você já assumiu essa função.", view=None,
+        )
+        cog = bot.get_cog("TrainingCommands")
+        if cog:
+            await cog.refresh_intensive_message(member.guild, self.session_id)
+
+
+class IntensiveRoleView(MemberView):
+    def __init__(self, session_id: int) -> None:
+        super().__init__(timeout=300)
+        self.add_item(IntensiveRoleButton(session_id, "PRIMARY"))
+        self.add_item(IntensiveRoleButton(session_id, "AUXILIARY"))
+
+
+class IntensiveClaimButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, *, disabled: bool = False) -> None:
+        super().__init__(
+            label="Assumir função", emoji="🎖️", style=discord.ButtonStyle.primary,
+            custom_id=f"course.intensive.claim.{session_id}", disabled=disabled,
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        await require_course_staff(interaction)
+        await interaction.followup.send(
+            "Escolha a função que deseja assumir neste intensivão:",
+            view=IntensiveRoleView(self.session_id), ephemeral=True,
+        )
+
+
+class IntensiveResultButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, course_id: int, discord_id: int, result: str) -> None:
+        super().__init__(
+            label={"APPROVED": "Aprovar", "FAILED": "Reprovar", "ABSENT": "Ausente"}[result],
+            style=discord.ButtonStyle.success if result == "APPROVED" else discord.ButtonStyle.danger,
+        )
+        self.session_id, self.course_id, self.discord_id, self.result = (
+            session_id, course_id, discord_id, result
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        member = await require_course_staff(interaction)
+        await get_bot(interaction).services.course_system.assess_intensive_course(
+            member.guild.id, self.session_id, self.course_id, self.discord_id,
+            member.id, result=self.result,
+        )
+        await interaction.edit_original_response(
+            content=f"✅ Resultado **{self.result}** registrado para <@{self.discord_id}> neste curso.",
+            view=None,
+        )
+        cog = get_bot(interaction).get_cog("TrainingCommands")
+        if cog:
+            await cog.refresh_intensive_message(member.guild, self.session_id)
+
+
+class IntensiveResultView(MemberView):
+    def __init__(self, session_id: int, course_id: int, discord_id: int) -> None:
+        super().__init__(timeout=300)
+        for result in ("APPROVED", "FAILED", "ABSENT"):
+            self.add_item(IntensiveResultButton(session_id, course_id, discord_id, result))
+
+
+class IntensiveParticipantSelect(discord.ui.Select):
+    def __init__(self, session_id: int, course_id: int, rows: list) -> None:
+        super().__init__(
+            placeholder="Selecione o participante para avaliar",
+            options=[discord.SelectOption(label=str(row["discord_id"]), value=str(row["discord_id"]))
+                     for row in rows[:25]],
+        )
+        self.session_id, self.course_id = session_id, course_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        await require_course_staff(interaction)
+        await interaction.edit_original_response(
+            content=f"Resultado de <@{self.values[0]}> neste curso:",
+            view=IntensiveResultView(self.session_id, self.course_id, int(self.values[0])),
+        )
+
+
+class IntensiveParticipantView(MemberView):
+    def __init__(self, session_id: int, course_id: int, rows: list) -> None:
+        super().__init__(timeout=300)
+        self.add_item(IntensiveParticipantSelect(session_id, course_id, rows))
+
+
+class IntensiveCourseSelect(discord.ui.Select):
+    def __init__(self, session_id: int, rows: list) -> None:
+        super().__init__(
+            placeholder="Escolha o curso para avaliação individual",
+            options=[discord.SelectOption(label=str(row["name"])[:100], value=str(row["id"]))
+                     for row in rows[:25]],
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        await require_course_staff(interaction)
+        bot = get_bot(interaction)
+        course_id = int(self.values[0])
+        rows = await bot.services.database.fetchall(
+            """SELECT e.discord_id FROM course_intensive_enrollments e
+               WHERE e.session_id=? AND e.status='ENROLLED'
+                 AND NOT EXISTS (SELECT 1 FROM course_intensive_results r
+                                 WHERE r.session_id=e.session_id AND r.course_id=?
+                                   AND r.member_id=e.member_id)
+               ORDER BY e.enrolled_at,e.member_id LIMIT 25""",
+            (self.session_id, course_id),
+        )
+        if not rows:
+            await interaction.edit_original_response(
+                content="Nenhum participante pendente neste curso.", view=None,
+            )
+            return
+        await interaction.edit_original_response(
+            content="Escolha o participante:",
+            view=IntensiveParticipantView(self.session_id, course_id, rows),
+        )
+
+
+class IntensiveCourseView(MemberView):
+    def __init__(self, session_id: int, rows: list) -> None:
+        super().__init__(timeout=300)
+        self.add_item(IntensiveCourseSelect(session_id, rows))
+
+
+class IntensiveManageButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int) -> None:
+        super().__init__(
+            label="Avaliar cursos", emoji="📋", style=discord.ButtonStyle.secondary,
+            custom_id=f"course.intensive.manage.{session_id}",
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        member = await require_course_staff(interaction)
+        bot = get_bot(interaction)
+        rows = await bot.services.database.fetchall(
+            """SELECT c.id,c.name FROM course_intensive_courses sc
+               JOIN course_catalog c ON c.id=sc.course_id
+               JOIN course_intensive_staff s ON s.session_id=sc.session_id
+                   AND s.role='PRIMARY'
+               JOIN course_instructor_profiles p ON p.id=s.instructor_id
+                   AND p.guild_id=? AND p.discord_id=? AND p.active=1
+               WHERE sc.session_id=? AND (
+                   p.role_scope IN ('INSTRUCTOR','BOTH') OR EXISTS (
+                       SELECT 1 FROM course_instructor_habilitations h
+                       WHERE h.instructor_id=p.id AND h.course_id=c.id AND h.active=1
+                   )) ORDER BY c.id""",
+            (member.guild.id, member.id, self.session_id),
+        )
+        if not rows:
+            raise PermissionDenied("Você não é instrutor responsável habilitado neste intensivão.")
+        await interaction.followup.send(
+            "Selecione o curso; cada resultado será registrado separadamente:",
+            view=IntensiveCourseView(self.session_id, rows), ephemeral=True,
+        )
+
+
+class IntensiveCancelModal(ErrorModal, title="Cancelar intensivão"):
+    reason = discord.ui.TextInput(
+        label="Motivo do cancelamento", style=discord.TextStyle.paragraph,
+        min_length=3, max_length=500,
+    )
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__()
+        self.session_id = session_id
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await defer_component(interaction)
+        actor = await require_training_admin(interaction)
+        await get_bot(interaction).services.course_system.cancel_intensive(
+            actor.guild.id, self.session_id, actor.id, reason=str(self.reason)
+        )
+        await interaction.followup.send("✅ Intensivão cancelado.", ephemeral=True)
+        cog = get_bot(interaction).get_cog("TrainingCommands")
+        if cog:
+            await cog.reconcile_intensive_messages(actor.guild, publish=False)
+
+
+class IntensiveCancelButton(discord.ui.Button[discord.ui.View]):
+    def __init__(self, session_id: int, *, disabled: bool = False) -> None:
+        super().__init__(
+            label="Cancelar", emoji="❌", style=discord.ButtonStyle.danger,
+            custom_id=f"course.intensive.cancel.{session_id}", disabled=disabled,
+        )
+        self.session_id = session_id
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await require_training_admin(interaction)
+        await interaction.response.send_modal(IntensiveCancelModal(self.session_id))
+
+
+class IntensiveSessionView(ErrorView):
+    def __init__(self, session_id: int, *, open_for_enrollment: bool = True) -> None:
+        super().__init__(timeout=None)
+        self.add_item(IntensiveEnrollmentButton(session_id, disabled=not open_for_enrollment))
+        self.add_item(IntensiveClaimButton(session_id, disabled=not open_for_enrollment))
+        self.add_item(IntensiveManageButton(session_id))
+        self.add_item(IntensiveCancelButton(session_id, disabled=not open_for_enrollment))
 
 
 class OpenCourseClassSelect(discord.ui.Select):
@@ -1521,24 +1906,60 @@ class ExtraCourseModal(ErrorModal, title="Abrir curso extra"):
         self.instructor_id = instructor_id
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         actor = await require_member(interaction)
         at = await parse_course_datetime(interaction, str(self.scheduled_at))
         try:
             capacity = int(str(self.capacity))
         except ValueError as exc:
             raise ValidationError("Informe uma quantidade válida de vagas.") from exc
-        await get_bot(interaction).services.course_system.create_extra_class(
+        bot = get_bot(interaction)
+        cog = bot.get_cog("TrainingCommands")
+        if cog is None:
+            raise ValidationError("Central de Cursos indisponível; a turma não foi criada.")
+        channel = interaction.guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+        if not isinstance(channel, discord.TextChannel):
+            channel = await cog._configured_surface(
+                interaction.guild,
+                "course_schedule_channel_id",
+                ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+            )
+        if channel is None:
+            raise ValidationError("Canal do cronograma não encontrado; a turma não foi criada.")
+        created = await bot.services.course_system.create_extra_class(
             interaction.guild.id,
             actor.id,
             course_id=self.course_id,
             scheduled_at=at,
             capacity=capacity,
             primary_instructor_id=self.instructor_id,
+            channel_id=channel.id,
         )
-        cog = get_bot(interaction).get_cog("TrainingCommands")
-        if cog:
-            await cog.publish_configured_course_panels(interaction.guild)
-        await interaction.response.send_message("Turma extra criada e publicada.", ephemeral=True)
+        class_id = int(created["id"])
+        try:
+            message = await cog.publish_course_class_message(interaction.guild, class_id)
+        except Exception:
+            LOGGER.exception("Falha ao publicar turma extra %s na guild %s", class_id, interaction.guild.id)
+            cog.schedule_course_surface_refresh(interaction.guild, class_id=class_id)
+            await interaction.followup.send(
+                f"Turma extra #{class_id} criada, mas a publicação falhou. "
+                "Não crie outra; o cronograma tentará sincronizá-la novamente.",
+                ephemeral=True,
+            )
+            return
+        if message is None:
+            await interaction.followup.send(
+                f"Turma extra #{class_id} criada. O cronograma mostra hoje e os próximos "
+                "três dias; a mensagem aparecerá quando a turma entrar nessa janela.",
+                ephemeral=True,
+            )
+        else:
+            await interaction.followup.send(
+                f"Turma extra #{class_id} criada e publicada: "
+                f"https://discord.com/channels/{interaction.guild.id}/{channel.id}/{message.id}",
+                ephemeral=True,
+            )
+        cog.schedule_course_surface_refresh(interaction.guild, class_id=class_id)
 
 
 class ExtraCourseSelect(discord.ui.Select):
@@ -1669,6 +2090,12 @@ class CancelCourseModal(ErrorModal, title="Cancelar curso"):
         )
         cog = bot.get_cog("TrainingCommands")
         if cog:
+            try:
+                await cog.publish_course_class_message(interaction.guild, self.class_id)
+            except Exception:
+                LOGGER.exception(
+                    "Falha ao retirar cartão da turma cancelada %s", self.class_id
+                )
             await interaction.followup.send("Turma cancelada. Liberando a call…", ephemeral=True)
             try:
                 await cog.unlock_course_call(interaction.guild, self.class_id)
@@ -3441,7 +3868,7 @@ class TrainingCommands(commands.Cog):
         payload = []
         observed: list[int] = []
         for item in members:
-            if item.bot or item.id == 395061579101503491:
+            if item.bot:
                 continue
             observed.append(item.id)
             is_instructor = instructor_role is not None and instructor_role in item.roles
@@ -3467,6 +3894,7 @@ class TrainingCommands(commands.Cog):
         )
 
     async def cog_load(self) -> None:
+        _course_diagnostic_checkpoint("cog_load.start", 0)
         if not self.bot.check_mode and not self._refresh_course_schedule_loop.is_running():
             self._refresh_course_schedule_loop.start()
         for row in await self.services.training.persistent_events():
@@ -3520,6 +3948,22 @@ class TrainingCommands(commands.Cog):
                 ),
                 message_id=int(row["message_id"]),
             )
+        intensive_rows = await self.services.database.fetchall(
+            """SELECT id,message_id,scheduled_at,status FROM course_intensive_sessions
+               WHERE message_id IS NOT NULL AND status<>'CANCELLED'"""
+        )
+        for row in intensive_rows:
+            self.bot.add_view(
+                IntensiveSessionView(
+                    int(row["id"]),
+                    open_for_enrollment=(
+                        row["status"] == "SCHEDULED"
+                        and int(row["scheduled_at"]) > self.services.course_system.clock()
+                    ),
+                ),
+                message_id=int(row["message_id"]),
+            )
+        _course_diagnostic_checkpoint("cog_load.end", 0)
 
     async def cog_unload(self) -> None:
         self._refresh_course_schedule_loop.cancel()
@@ -3542,13 +3986,48 @@ class TrainingCommands(commands.Cog):
     async def _refresh_course_schedule_for_guild(self, guild: discord.Guild) -> None:
         if await source_cutover_is_read_only(self.services.database, guild.id):
             return
+        _course_diagnostic_checkpoint("refresh.start", guild.id)
         await self.sync_role_based_staff(guild)
         await self.reconcile_departed_instructors(guild)
+        _course_diagnostic_checkpoint("refresh.staff", guild.id)
         now = self.services.course_system.clock()
-        start, _ = self._week_window(now)
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._schedule_window(now, timezone_name)
+        week_start, week_end = self._week_window(now, timezone_name)
         await self.services.course_system.generate_classes(
-            guild.id, 0, starts_at=start, ends_at=start + 14 * 86_400_000
+            guild.id, 0, starts_at=start, ends_at=end
         )
+        _course_diagnostic_checkpoint("refresh.generated", guild.id)
+        try:
+            gap_result = await self.services.course_system.fill_daily_schedule_gaps(
+                guild.id,
+                0,
+                starts_at=start,
+                ends_at=end,
+                timezone_name=timezone_name,
+            )
+            missing = list(gap_result["missing"])
+            gap_key = "course_daily_schedule_gaps_v1"
+            previous = await self.services.settings.get(guild.id, gap_key, [])
+            if previous != missing:
+                if missing:
+                    LOGGER.warning(
+                        "Agenda de cursos sem turma/histórico em %s na guild %s",
+                        ", ".join(missing), guild.id,
+                    )
+                await self.services.settings.set(
+                    guild.id, gap_key, missing, self.bot.user.id if self.bot.user else None
+                )
+        except Exception:
+            LOGGER.exception("Falha ao preencher lacunas da agenda de cursos da guild %s", guild.id)
+        _course_diagnostic_checkpoint("refresh.gaps", guild.id)
+        try:
+            await self.services.course_system.ensure_weekend_intensives(
+                guild.id, 0, starts_at=start, ends_at=end, timezone_name=timezone_name
+            )
+        except Exception:
+            LOGGER.exception("Falha ao materializar intensivões da guild %s", guild.id)
+        _course_diagnostic_checkpoint("refresh.intensives", guild.id)
         retired_invitations = await self.services.course_system.retire_pending_staff_invitations(
             guild.id
         )
@@ -3563,8 +4042,18 @@ class TrainingCommands(commands.Cog):
             "SELECT instructor_status FROM course_panel_sync WHERE guild_id=?",
             (guild.id,),
         )
-        await self.dispatch_weekly_instructor_agenda(guild, start=start, end=start + 7 * 86_400_000)
-        await self.reconcile_course_class_messages(guild, update_existing=False)
+        await self.dispatch_weekly_instructor_agenda(
+            guild, start=week_start, end=week_end
+        )
+        _course_diagnostic_checkpoint("refresh.agenda", guild.id)
+        schedule_actions = await self.reconcile_course_schedule_messages(guild)
+        _course_diagnostic_checkpoint("refresh.schedule", guild.id)
+        if not schedule_actions:
+            try:
+                await self.reconcile_intensive_messages(guild, publish=False)
+            except Exception:
+                LOGGER.exception("Falha ao reconciliar intensivões da guild %s", guild.id)
+        _course_diagnostic_checkpoint("refresh.intensive_cards", guild.id)
         # Existing projections are refreshed by transactional course actions;
         # do not edit every old Discord message once per minute.
         if not sync or sync["instructor_status"] != "SYNCED":
@@ -3752,13 +4241,10 @@ class TrainingCommands(commands.Cog):
         staff = [
             member
             for member in guild.members
-            if member.id != 395061579101503491
-            and any(role in member.roles for role in (instructor_role, auxiliary_role) if role)
+            if any(role in member.roles for role in (instructor_role, auxiliary_role) if role)
         ]
         profiles = await self.services.course_system.instructors(guild.id, active_only=True)
         for profile in profiles:
-            if int(profile["discord_id"]) == 395061579101503491:
-                continue
             member = guild.get_member(int(profile["discord_id"]))
             if member and member not in staff:
                 staff.append(member)
@@ -4059,6 +4545,139 @@ class TrainingCommands(commands.Cog):
             published.append(int(course["id"]))
         return published
 
+    async def refresh_intensive_message(self, guild: discord.Guild, session_id: int) -> None:
+        row = await self.services.database.fetchone(
+            "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+            (guild.id, session_id),
+        )
+        if not row or not row["channel_id"] or not row["message_id"]:
+            return
+        channel = guild.get_channel(int(row["channel_id"]))
+        if not isinstance(channel, discord.TextChannel):
+            return
+        try:
+            message = await channel.fetch_message(int(row["message_id"]))
+            now = self.services.course_system.clock()
+            await message.edit(
+                embed=await build_intensive_embed(self.bot, guild.id, session_id),
+                view=IntensiveSessionView(
+                    session_id,
+                    open_for_enrollment=row["status"] == "SCHEDULED"
+                    and int(row["scheduled_at"]) > now,
+                ),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            LOGGER.exception("Falha ao atualizar o cartão do intensivão %s", session_id)
+
+    async def publish_intensive_message(
+        self, guild: discord.Guild, session_id: int
+    ) -> discord.Message | None:
+        row = await self.services.database.fetchone(
+            "SELECT * FROM course_intensive_sessions WHERE guild_id=? AND id=?",
+            (guild.id, session_id),
+        )
+        if row is None or row["message_id"] or row["status"] not in {"SCHEDULED", "COMPLETED"}:
+            return None
+        now = int(self.services.course_system.clock())
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._schedule_window(now, timezone_name)
+        if not start <= int(row["scheduled_at"]) < end or course_class_day_has_elapsed(
+            int(row["scheduled_at"]), now, timezone_name
+        ):
+            return None
+        channel = await self._configured_surface(
+            guild, "course_schedule_channel_id",
+            ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+        )
+        if channel is None:
+            channel = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+        if not isinstance(channel, discord.TextChannel):
+            return None
+        embed = await build_intensive_embed(self.bot, guild.id, session_id)
+        message = None
+        expected_footer = f"CHOQUE BGR  •  Intensivão #{session_id}"
+        async for candidate in channel.history(limit=50):
+            if self.bot.user and candidate.author.id == self.bot.user.id:
+                if candidate.embeds and candidate.embeds[0].footer.text == expected_footer:
+                    message = candidate
+                    break
+        if message is None:
+            message = await channel.send(
+                embed=embed,
+                view=IntensiveSessionView(
+                    session_id,
+                    open_for_enrollment=row["status"] == "SCHEDULED"
+                    and int(row["scheduled_at"]) > now,
+                ),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        await self.services.database.execute(
+            """UPDATE course_intensive_sessions
+               SET channel_id=?,message_id=?,updated_at=? WHERE guild_id=? AND id=?
+                 AND message_id IS NULL""",
+            (channel.id, message.id, now, guild.id, session_id),
+        )
+        return message
+
+    async def reconcile_intensive_messages(
+        self, guild: discord.Guild, *, publish: bool = True
+    ) -> list[int]:
+        """Keep one public card per active weekend session, with bounded writes."""
+        now = int(self.services.course_system.clock())
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._schedule_window(now, timezone_name)
+        rows = await self.services.course_system.intensive_sessions(
+            guild.id, starts_at=start, ends_at=end
+        )
+        all_messages = await self.services.database.fetchall(
+            """SELECT id,scheduled_at,status,channel_id,message_id
+               FROM course_intensive_sessions WHERE guild_id=? AND message_id IS NOT NULL
+               ORDER BY scheduled_at,id""",
+            (guild.id,),
+        )
+        for row in all_messages:
+            if (
+                row["status"] in {"SCHEDULED", "COMPLETED"}
+                and start <= int(row["scheduled_at"]) < end
+                and not course_class_day_has_elapsed(int(row["scheduled_at"]), now, timezone_name)
+            ):
+                continue
+            channel = guild.get_channel(int(row["channel_id"])) if row["channel_id"] else None
+            if not isinstance(channel, discord.TextChannel):
+                continue
+            try:
+                message = await channel.fetch_message(int(row["message_id"]))
+                await message.delete()
+            except discord.NotFound:
+                pass
+            except (discord.Forbidden, discord.HTTPException):
+                LOGGER.exception("Falha ao retirar cartão antigo do intensivão %s", row["id"])
+                break
+            await self.services.database.execute(
+                "UPDATE course_intensive_sessions SET message_id=NULL,updated_at=? WHERE id=?",
+                (now, row["id"]),
+            )
+            return []  # never delete and publish in the same cycle
+        if not publish:
+            return []
+        published: list[int] = []
+        for row in rows:
+            if row["status"] not in {"SCHEDULED", "COMPLETED"} or course_class_day_has_elapsed(
+                int(row["scheduled_at"]), now, timezone_name
+            ):
+                continue
+            if row["message_id"]:
+                published.append(int(row["id"]))
+                continue
+            message = await TrainingCommands.publish_intensive_message(
+                self, guild, int(row["id"])
+            )
+            if message is not None:
+                published.append(int(row["id"]))
+                break  # one new card per minute to avoid Discord rate limits
+        return published
+
     async def publish_course_class_message(
         self,
         guild: discord.Guild,
@@ -4072,7 +4691,31 @@ class TrainingCommands(commands.Cog):
         row = rows[0] if rows else None
         if row is None:
             return None
-        if channel is None and row["channel_id"]:
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        now = int(self.services.course_system.clock())
+        window_start, window_end = TrainingCommands._schedule_window(now, timezone_name)
+        if (
+            str(row["status"]) not in COURSE_SCHEDULED_STATUSES
+            or not window_start <= int(row["scheduled_at"]) < window_end
+            or course_class_day_has_elapsed(int(row["scheduled_at"]), now, timezone_name)
+        ):
+            await self._delete_course_class_message(guild, row)
+            return None
+        if row["extra"]:
+            candidate = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+            channel = candidate if isinstance(candidate, discord.TextChannel) else None
+            if channel is None:
+                channel = await self._configured_surface(
+                    guild,
+                    "course_schedule_channel_id",
+                    ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+                )
+            if channel is None:
+                return None
+            if row["message_id"] and int(row["channel_id"] or 0) != channel.id:
+                await self._delete_course_class_message(guild, row)
+                return None
+        elif channel is None and row["channel_id"]:
             candidate = guild.get_channel(int(row["channel_id"]))
             channel = candidate if isinstance(candidate, discord.TextChannel) else None
         if channel is None:
@@ -4090,9 +4733,16 @@ class TrainingCommands(commands.Cog):
         if channel is None:
             return None
 
-        embed = await build_course_class_embed(self.bot, guild.id, int(class_id))
+        elapsed_day = course_class_day_has_elapsed(
+            int(row["scheduled_at"]),
+            now,
+            timezone_name,
+        )
+        embed = await build_course_class_embed(
+            self.bot, guild.id, int(class_id), elapsed_day=elapsed_day
+        )
         status = str(row["status"])
-        active = status not in {"COMPLETED", "CANCELLED"}
+        active = status not in {"COMPLETED", "CANCELLED"} and not elapsed_day
         enrollment_open = status in {
             "WAITING_INSTRUCTOR",
             "SCHEDULED",
@@ -4141,40 +4791,268 @@ class TrainingCommands(commands.Cog):
             )
         return message
 
+    async def _schedule_target_channel_id(
+        self, guild: discord.Guild, kind: str, row: object
+    ) -> int | None:
+        if kind == "regular" and TrainingCommands._row_value(row, "extra"):
+            candidate = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+            if isinstance(candidate, discord.TextChannel):
+                return candidate.id
+            channel = await self._configured_surface(
+                guild, "course_schedule_channel_id",
+                ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+            )
+            return channel.id if isinstance(channel, discord.TextChannel) else None
+        channel_id = TrainingCommands._row_value(row, "channel_id")
+        if channel_id:
+            candidate = guild.get_channel(int(channel_id))
+            if isinstance(candidate, discord.TextChannel):
+                return candidate.id
+            if TrainingCommands._row_value(row, "message_id"):
+                return None
+        if kind == "regular" and not TrainingCommands._row_value(row, "extra"):
+            course = await self.services.database.fetchone(
+                """SELECT panel_channel_id,source_channel_id FROM course_catalog
+                   WHERE guild_id=? AND id=?""",
+                (guild.id, int(row["course_id"])),
+            )
+            configured = (course["panel_channel_id"] or course["source_channel_id"]) if course else None
+            candidate = guild.get_channel(int(configured)) if configured else None
+            return candidate.id if isinstance(candidate, discord.TextChannel) else None
+        if kind == "regular":
+            fallback = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+            if isinstance(fallback, discord.TextChannel):
+                return fallback.id
+        channel = await self._configured_surface(
+            guild, "course_schedule_channel_id",
+            ("📅・ᴄʀᴏɴᴏɢʀᴀᴍᴀ-ᴄᴜʀꜱᴏꜱ", "cronograma-cursos"),
+        )
+        if channel is None:
+            channel = guild.get_channel(COURSE_ORPHAN_CLEANUP_CHANNEL_ID)
+        return channel.id if isinstance(channel, discord.TextChannel) else None
+
+    async def _delete_intensive_message(self, guild: discord.Guild, row: object) -> bool:
+        channel_id = TrainingCommands._row_value(row, "channel_id")
+        message_id = TrainingCommands._row_value(row, "message_id")
+        if not channel_id or not message_id:
+            return True
+        channel = guild.get_channel(int(channel_id))
+        if not isinstance(channel, discord.TextChannel):
+            return False
+        try:
+            message = await channel.fetch_message(int(message_id))
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except (discord.Forbidden, discord.HTTPException):
+            LOGGER.exception("Falha ao remover cartão do intensivão %s", row["id"])
+            return False
+        await self.services.database.execute(
+            """UPDATE course_intensive_sessions SET message_id=NULL,updated_at=?
+               WHERE guild_id=? AND id=? AND message_id=?""",
+            (self.services.course_system.clock(), guild.id, row["id"], message_id),
+        )
+        return True
+
+    async def reconcile_course_schedule_messages(self, guild: discord.Guild) -> list[tuple[str, int]]:
+        """Publish one missing card per cycle in one chronological queue."""
+        now = int(self.services.course_system.clock())
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._schedule_window(now, timezone_name)
+        cleanup_ok = await self._remove_course_messages_outside_week(
+            guild, start=start, end=end, now_ms=now, timezone_name=timezone_name,
+            stop_after_mutation=True,
+        )
+        if not cleanup_ok:
+            return [("regular_cleanup", 0)]
+        try:
+            orphan_removed = await self._clean_orphan_course_cards(
+                guild, start=start, end=end, now_ms=now, timezone_name=timezone_name
+            )
+            if orphan_removed:
+                return [("orphan_removed", 0)]
+        except Exception:
+            LOGGER.exception("Falha na varredura limitada de cartões da guild %s", guild.id)
+        regular = await self.services.course_system.classes(
+            guild.id, starts_at=start, ends_at=end
+        )
+        intensive = await self.services.course_system.intensive_sessions(
+            guild.id, starts_at=start, ends_at=end
+        )
+        targets = sorted(
+            [
+                ("regular", row) for row in regular
+                if str(row["status"]) in COURSE_SCHEDULED_STATUSES
+                and not course_class_day_has_elapsed(
+                    int(row["scheduled_at"]), now, timezone_name
+                )
+            ] + [
+                ("intensive", row) for row in intensive
+                if str(row["status"]) in {"SCHEDULED", "COMPLETED"}
+                and not course_class_day_has_elapsed(
+                    int(row["scheduled_at"]), now, timezone_name
+                )
+            ],
+            key=lambda target: (int(target[1]["scheduled_at"]), target[0], int(target[1]["id"])),
+        )
+        publishable = []
+        for kind, row in targets:
+            channel_id = await TrainingCommands._schedule_target_channel_id(
+                self, guild, kind, row
+            )
+            if channel_id is not None:
+                publishable.append((kind, row, channel_id))
+        for kind, row, channel_id in publishable:
+            if (
+                kind == "regular"
+                and row["extra"]
+                and row["message_id"]
+                and int(row["channel_id"] or 0) != channel_id
+            ):
+                removed = await TrainingCommands._delete_course_class_message(
+                    self, guild, row
+                )
+                return [("removed" if removed else "blocked", int(row["id"]))]
+        has_missing = False
+        for index, (_kind, row, channel_id) in enumerate(publishable):
+            if row["message_id"]:
+                continue
+            has_missing = True
+            for later_kind, later_row, later_channel_id in publishable[index + 1:]:
+                if not later_row["message_id"] or later_channel_id != channel_id:
+                    continue
+                if later_kind == "regular":
+                    removed = await TrainingCommands._delete_course_class_message(
+                        self, guild, later_row
+                    )
+                else:
+                    removed = await TrainingCommands._delete_intensive_message(
+                        self, guild, later_row
+                    )
+                if not removed:
+                    LOGGER.warning(
+                        "Reordenação adiada: cartão posterior %s #%s não removido",
+                        later_kind, later_row["id"],
+                    )
+                return [("removed" if removed else "blocked", int(later_row["id"]))]
+            break
+        if not has_missing:
+            last_message_by_channel: dict[int, int] = {}
+            for kind, row, channel_id in publishable:
+                message_id = int(row["message_id"])
+                previous = last_message_by_channel.get(channel_id)
+                if previous is not None and message_id <= previous:
+                    if kind == "regular":
+                        removed = await TrainingCommands._delete_course_class_message(self, guild, row)
+                    else:
+                        removed = await TrainingCommands._delete_intensive_message(self, guild, row)
+                    return [("removed" if removed else "blocked", int(row["id"]))]
+                last_message_by_channel[channel_id] = message_id
+        for kind, row, _channel_id in publishable:
+            if row["message_id"]:
+                continue
+            try:
+                if kind == "regular":
+                    message = await self.publish_course_class_message(
+                        guild, int(row["id"]), update_existing=False
+                    )
+                else:
+                    message = await TrainingCommands.publish_intensive_message(
+                        self, guild, int(row["id"])
+                    )
+            except Exception:
+                LOGGER.exception(
+                    "Falha ao publicar cartão %s #%s na guild %s",
+                    kind, row["id"], guild.id,
+                )
+                return [("publish_failed", int(row["id"]))]
+            return [(kind if message is not None else "publish_skipped", int(row["id"]))]
+        return []
+
     async def reconcile_course_class_messages(
         self, guild: discord.Guild, *, update_existing: bool = True
     ) -> list[int]:
-        """Retry/recreate operational messages without polling old cards forever.
-
-        Startup and the minute scheduler only need to create cards that do not
-        exist yet. Existing cards are persistent Discord views and are refreshed
-        by transactional paths after a real course change. Editing every card
-        on every scheduler pass hits Discord's old-message edit limit and delays
-        component acknowledgements.
-        """
+        """Keep today and three future days in order, without edit floods."""
+        now = int(self.services.course_system.clock())
+        timezone_name = await configured_course_timezone(self.services, guild.id)
+        start, end = self._schedule_window(now, timezone_name)
         try:
-            rows = await self.services.course_system.classes(guild.id)
+            rows = await self.services.course_system.classes(
+                guild.id, starts_at=start, ends_at=end
+            )
         except Exception:
             LOGGER.exception(
                 "Falha ao buscar turmas para reconciliar mensagens operacionais na guild %s",
                 guild.id,
             )
             return []
-        targets = [
-            row
-            for row in rows
-            if str(row["status"]) not in {"COMPLETED", "CANCELLED"} or row["message_id"]
+        targets = sorted(
+            (
+                row
+                for row in rows
+                if str(TrainingCommands._row_value(row, "status", "SCHEDULED"))
+                in COURSE_SCHEDULED_STATUSES
+                and not course_class_day_has_elapsed(
+                    int(row["scheduled_at"]), now, timezone_name
+                )
+            ),
+            key=lambda row: (int(row["scheduled_at"]), int(row["id"])),
+        )
+        signature = [
+            {
+                "id": int(row["id"]),
+                "scheduled_at": int(row["scheduled_at"]),
+            }
+            for row in targets
         ]
+        layout_key = "course_weekly_message_layout_v2"
+        layout = await self.services.settings.get(guild.id, layout_key, {})
+        local_day = datetime.fromtimestamp(
+            now / 1000, course_timezone(timezone_name)
+        ).date().isoformat()
+        layout_changed = not isinstance(layout, dict) or (
+            int(layout.get("week_start", 0)) != start
+            or layout.get("signature") != signature
+        )
+        cleanup_ok = await self._remove_course_messages_outside_week(
+            guild, start=start, end=end, now_ms=now, timezone_name=timezone_name
+        )
+        if not cleanup_ok:
+            return []
+        if not update_existing:
+            try:
+                await self._clean_orphan_course_cards(
+                    guild, start=start, end=end, now_ms=now,
+                    timezone_name=timezone_name,
+                )
+            except Exception:
+                LOGGER.exception(
+                    "Falha na varredura limitada de cartões de cursos da guild %s", guild.id
+                )
+        if not layout_changed and layout.get("local_day") == local_day and not update_existing:
+            return [int(row["id"]) for row in targets]
+
         reconciled: list[int] = []
+        published = 0
         for row in targets:
-            if not update_existing and row["message_id"]:
+            elapsed_day = course_class_day_has_elapsed(
+                int(row["scheduled_at"]), now, timezone_name
+            )
+            refresh_for_day_rollover = layout.get("local_day") != local_day and elapsed_day
+            if (
+                not update_existing
+                and row["message_id"]
+                and not refresh_for_day_rollover
+            ):
                 reconciled.append(int(row["id"]))
+                continue
+            if not update_existing and published >= COURSE_WEEKLY_PUBLISH_BATCH_SIZE:
                 continue
             try:
                 message = await self.publish_course_class_message(
                     guild,
                     int(row["id"]),
-                    update_existing=update_existing,
+                    update_existing=update_existing or refresh_for_day_rollover,
                 )
             except Exception:
                 LOGGER.exception(
@@ -4184,15 +5062,254 @@ class TrainingCommands(commands.Cog):
                 )
                 continue
             if message is not None:
+                published += 1
                 reconciled.append(int(row["id"]))
+        if len(reconciled) == len(targets):
+            await self.services.settings.set(
+                guild.id,
+                layout_key,
+                {
+                    "week_start": start,
+                    "week_end": end,
+                    "local_day": local_day,
+                    "signature": signature,
+                },
+                self.bot.user.id if self.bot.user else None,
+            )
         return reconciled
 
+    async def _delete_course_class_message(self, guild: discord.Guild, row: object) -> bool:
+        message_id = self._row_value(row, "message_id")
+        channel_id = self._row_value(row, "channel_id")
+        if not message_id or not channel_id:
+            return True
+        channel = guild.get_channel(int(channel_id))
+        if not isinstance(channel, discord.TextChannel):
+            return False
+        try:
+            message = await channel.fetch_message(int(message_id))
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except (discord.Forbidden, discord.HTTPException):
+            LOGGER.exception(
+                "Falha ao remover cartão antigo da turma %s na guild %s",
+                self._row_value(row, "id"),
+                guild.id,
+            )
+            return False
+        await self.services.database.execute(
+            "UPDATE course_classes SET message_id=NULL,updated_at=? WHERE guild_id=? AND id=?",
+            (
+                self.services.course_system.clock(),
+                guild.id,
+                int(self._row_value(row, "id")),
+            ),
+        )
+        return True
+
+    async def _remove_course_messages_outside_week(
+        self,
+        guild: discord.Guild,
+        *,
+        start: int,
+        end: int,
+        now_ms: int | None = None,
+        timezone_name: str = "America/Sao_Paulo",
+        stop_after_mutation: bool = False,
+    ) -> bool:
+        succeeded = True
+        processed = 0
+        # Do not use course_system.classes here: it filters out inactive
+        # catalog entries, leaving their old Discord cards behind forever.
+        rows = await self.services.database.fetchall(
+            """SELECT c.id,c.status,c.scheduled_at,c.message_id,c.channel_id,
+                      COALESCE(cc.active,0) AS course_active
+               FROM course_classes c
+               LEFT JOIN course_catalog cc ON cc.id=c.course_id
+               WHERE c.guild_id=? AND c.message_id IS NOT NULL
+               ORDER BY c.scheduled_at,c.id""",
+            (guild.id,),
+        )
+        if now_ms is None:
+            now_ms = int(self.services.course_system.clock())
+        for row in rows:
+            scheduled_at = int(row["scheduled_at"])
+            available = (
+                bool(row["course_active"])
+                and str(TrainingCommands._row_value(row, "status", "SCHEDULED"))
+                in COURSE_SCHEDULED_STATUSES
+                and start <= scheduled_at < end
+                and not course_class_day_has_elapsed(scheduled_at, now_ms, timezone_name)
+            )
+            if row["message_id"] and not available:
+                if processed >= COURSE_WEEKLY_CLEANUP_BATCH_SIZE:
+                    return False
+                succeeded = await self._delete_course_class_message(guild, row) and succeeded
+                processed += 1
+                if stop_after_mutation:
+                    return False
+        return succeeded
+
+    async def _clean_orphan_course_cards(
+        self,
+        guild: discord.Guild,
+        *,
+        start: int,
+        end: int,
+        now_ms: int,
+        timezone_name: str = "America/Sao_Paulo",
+        channel_id: int = COURSE_ORPHAN_CLEANUP_CHANNEL_ID,
+    ) -> int:
+        """Scan one page of the requested channel, removing at most one orphan."""
+        if self.bot.user is None:
+            return 0
+        key = "course_orphan_card_scan_v1"
+        saved = await self.services.settings.get(guild.id, key, {})
+        cursor = saved if isinstance(saved, dict) else {}
+        before_id = int(cursor.get("before_id") or 0) if cursor.get("channel_id") == channel_id else 0
+        channel = guild.get_channel(channel_id)
+
+        async def save_position(next_before_id: int | None) -> None:
+            await self.services.settings.set(
+                guild.id,
+                key,
+                {"channel_id": channel_id, "before_id": next_before_id},
+                self.bot.user.id,
+            )
+
+        if not isinstance(channel, discord.TextChannel):
+            return 0
+        try:
+            page = [
+                message
+                async for message in channel.history(
+                    limit=25,
+                    before=discord.Object(id=before_id) if before_id else None,
+                )
+            ]
+        except discord.DiscordException:
+            LOGGER.exception("Falha ao examinar cartões de cursos na guild %s", guild.id)
+            return 0
+
+        prefix = "CHOQUE BGR  •  Turma #"
+        def class_id_from_bot_card(message: discord.Message) -> int | None:
+            if message.author.id != self.bot.user.id or not message.embeds:
+                return None
+            footer = str(message.embeds[0].footer.text or "")
+            class_suffix = footer.removeprefix(prefix)
+            if footer.startswith(prefix) and class_suffix.isdecimal():
+                return int(class_suffix)
+            return None
+
+        candidates: list[tuple[discord.Message, int]] = []
+        for message in page:
+            class_id = class_id_from_bot_card(message)
+            if class_id is not None:
+                candidates.append((message, class_id))
+        rows = []
+        if candidates:
+            class_ids = sorted({class_id for _, class_id in candidates})
+            placeholders = ",".join("?" for _ in class_ids)
+            rows = await self.services.database.fetchall(
+                """SELECT c.id,c.status,c.scheduled_at,c.message_id,c.channel_id,
+                          COALESCE(cc.active,0) AS course_active
+                   FROM course_classes c
+                   LEFT JOIN course_catalog cc ON cc.id=c.course_id
+                   WHERE c.guild_id=? AND c.id IN ("""
+                + placeholders
+                + ")",
+                (guild.id, *class_ids),
+            )
+        by_id = {int(row["id"]): row for row in rows}
+        page_message_ids = {int(message.id) for message in page}
+        page_cards = {int(message.id): class_id for message, class_id in candidates}
+        for message, class_id in candidates:
+            row = by_id.get(class_id)
+            available = bool(row) and (
+                bool(row["course_active"])
+                and str(row["status"]) in COURSE_SCHEDULED_STATUSES
+                and start <= int(row["scheduled_at"]) < end
+                and not course_class_day_has_elapsed(
+                    int(row["scheduled_at"]), now_ms, timezone_name
+                )
+            )
+            canonical_id = int(row["message_id"] or 0) if row else 0
+            if available and canonical_id == message.id:
+                continue
+            if available and canonical_id and canonical_id != message.id:
+                if canonical_id in page_message_ids:
+                    if page_cards.get(canonical_id) != class_id:
+                        canonical_id = 0
+                else:
+                    canonical_channel = guild.get_channel(int(row["channel_id"] or 0))
+                    if not isinstance(canonical_channel, discord.TextChannel):
+                        continue
+                    try:
+                        canonical_message = await canonical_channel.fetch_message(canonical_id)
+                        if class_id_from_bot_card(canonical_message) != class_id:
+                            canonical_id = 0
+                    except discord.NotFound:
+                        canonical_id = 0
+                    except discord.DiscordException:
+                        continue
+            if available and not canonical_id:
+                await self.services.database.execute(
+                    """UPDATE course_classes
+                       SET channel_id=?,message_id=?,updated_at=?
+                       WHERE guild_id=? AND id=? AND message_id IS ?""",
+                    (
+                        channel_id, message.id, now_ms,
+                        guild.id, class_id, row["message_id"],
+                    ),
+                )
+                await save_position(message.id)
+                return 0
+            try:
+                await message.delete()
+            except discord.NotFound:
+                pass
+            except discord.DiscordException:
+                LOGGER.exception(
+                    "Falha ao remover cartão órfão da turma %s na guild %s",
+                    class_id, guild.id,
+                )
+                continue
+            if row and canonical_id == message.id:
+                await self.services.database.execute(
+                    """UPDATE course_classes SET message_id=NULL,updated_at=?
+                       WHERE guild_id=? AND id=? AND message_id=?""",
+                    (now_ms, guild.id, class_id, message.id),
+                )
+            await save_position(message.id)
+            LOGGER.info("Cartão órfão removido da turma %s na guild %s", class_id, guild.id)
+            return 1
+        if page and len(page) == 25:
+            await save_position(page[-1].id)
+        else:
+            await save_position(None)
+        return 0
+
     @staticmethod
-    def _week_window(now_ms: int) -> tuple[int, int]:
-        current = datetime.fromtimestamp(now_ms / 1000, tz=ZoneInfo("UTC"))
+    def _week_window(
+        now_ms: int, timezone_name: str = "America/Sao_Paulo"
+    ) -> tuple[int, int]:
+        timezone = course_timezone(timezone_name)
+        current = datetime.fromtimestamp(now_ms / 1000, tz=timezone)
         start = current.replace(hour=0, minute=0, second=0, microsecond=0)
         start = start - timedelta(days=start.weekday())
-        return int(start.timestamp() * 1000), int((start.timestamp() + 7 * 86400) * 1000)
+        end = start + timedelta(days=7)
+        return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+
+    @staticmethod
+    def _schedule_window(
+        now_ms: int, timezone_name: str = "America/Sao_Paulo"
+    ) -> tuple[int, int]:
+        timezone = course_timezone(timezone_name)
+        current = datetime.fromtimestamp(now_ms / 1000, tz=timezone)
+        start = current.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = start + timedelta(days=4)
+        return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
     async def _configured_surface(
         self, guild: discord.Guild, setting_key: str, name_prefixes: tuple[str, ...]
@@ -4389,7 +5506,7 @@ class TrainingCommands(commands.Cog):
                FROM course_instructor_profiles i
                LEFT JOIN course_instructor_habilitations h ON h.instructor_id=i.id AND h.active=1
                LEFT JOIN course_catalog c ON c.id=h.course_id AND c.active=1
-               WHERE i.guild_id=? AND i.active=1 AND i.discord_id<>395061579101503491
+               WHERE i.guild_id=? AND i.active=1
                GROUP BY i.id ORDER BY i.display_name""",
             (guild.id,),
         )
@@ -4642,18 +5759,6 @@ class TrainingCommands(commands.Cog):
 
     async def sync_course_staff_roles(self, guild: discord.Guild, member: discord.Member) -> str:
         """Apply exactly the selected per-course roles and remove stale ones."""
-        if member.id == 395061579101503491:
-            managed = await self.services.database.fetchall(
-                "SELECT role_id FROM course_staff_roles WHERE guild_id=? AND active=1", (guild.id,)
-            )
-            stale = [
-                role
-                for role in member.roles
-                if any(int(row["role_id"]) == role.id for row in managed)
-            ]
-            if stale:
-                await member.remove_roles(*stale, reason="Membro bloqueado para equipe de cursos")
-            return "Nenhum cargo de equipe foi aplicado a este membro bloqueado."
         profile = await self.services.database.fetchone(
             "SELECT id,can_primary,can_auxiliary FROM course_instructor_profiles WHERE guild_id=? AND discord_id=? AND active=1",
             (guild.id, member.id),
@@ -4702,7 +5807,7 @@ class TrainingCommands(commands.Cog):
         # changed class needs an operational projection; full reconciliations
         # remain available for non-interactive administrative maintenance.
         if class_ids is None:
-            await self.reconcile_course_class_messages(guild)
+            await self.reconcile_course_schedule_messages(guild)
         else:
             class_error: Exception | None = None
             for class_id in class_ids:
@@ -4882,6 +5987,7 @@ class TrainingCommands(commands.Cog):
                 # O arquivamento preserva todos os registros e mensagens da
                 # origem. Evite apenas restaurar/republicar os painéis legados.
                 continue
+            _course_diagnostic_checkpoint("on_ready.start", guild.id)
             try:
                 await self.sync_role_based_staff(guild)
                 await self.reconcile_departed_instructors(guild)
@@ -4902,6 +6008,7 @@ class TrainingCommands(commands.Cog):
                 await self.dispatch_course_selection_notice(guild)
             except discord.DiscordException:
                 pass
+            _course_diagnostic_checkpoint("on_ready.staff", guild.id)
             if await self.services.database.fetchone(
                 "SELECT 1 FROM course_catalog WHERE guild_id=? AND active=1 LIMIT 1",
                 (guild.id,),
@@ -4940,7 +6047,8 @@ class TrainingCommands(commands.Cog):
                 await self.publish_configured_course_panels(guild, update_existing=False)
             except discord.DiscordException:
                 pass
-            await self.reconcile_course_class_messages(guild, update_existing=False)
+            # The minute worker reconciles at a bounded rate. Startup already
+            # performs several Discord operations; do not add a bulk card pass.
             instructor_channel = await self._configured_surface(
                 guild, "course_instructor_channel_id", ("🧑‍🏫・ᴘᴀɪɴᴇʟ", "painel-instrutores")
             )
@@ -4965,6 +6073,7 @@ class TrainingCommands(commands.Cog):
                     await self.refresh_event_message(guild, int(event["id"]))
                 elif isinstance(channel, discord.TextChannel):
                     await self.publish_event(guild, int(event["id"]))
+            _course_diagnostic_checkpoint("on_ready.end", guild.id)
 
 
 async def setup(bot: commands.Bot) -> None:

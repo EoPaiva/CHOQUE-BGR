@@ -822,8 +822,17 @@ def test_command_center_access_matrix_is_server_authoritative(api_client) -> Non
     assert "vínculo atual" in removed.json()["detail"].lower()
 
 
-def test_command_can_view_inbox_and_rank_change_creates_outbox_atomically(api_client) -> None:
+def test_command_can_view_inbox_and_rank_change_creates_outbox_atomically(
+    api_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
     client, database_path, seeded = api_client
+
+    async def current_roles(self, guild_id: int, discord_id: int) -> frozenset[int]:
+        return frozenset()
+
+    monkeypatch.setattr(
+        "command_center.services.CommandCenterServices.current_discord_role_ids", current_roles
+    )
     dashboard = client.get("/v1/dashboard", headers=_headers(ADMIN_DISCORD_ID))
     assert dashboard.status_code == 200
     assert dashboard.json()["capabilities"]["view_inbox"] is True

@@ -8,7 +8,7 @@ def test_hard_question_bank_has_safe_distribution_and_traceable_sources() -> Non
     pool = Counter(str(question["group"]) for question in DEFAULT_QUESTIONS)
 
     assert len(DEFAULT_QUESTIONS) == 40
-    assert sum(quotas.values()) == 30
+    assert sum(quotas.values()) == 10
     assert set(pool) == set(quotas)
     assert all(pool[group] >= quota for group, quota in quotas.items())
     assert len({question["stable_key"] for question in DEFAULT_QUESTIONS}) == 40

@@ -934,8 +934,10 @@ class RegistrationGateService:
         membro ``DISMISSED`` bloqueado pelo ``registration_intent``. A ação
         administrativa de reativação precisa restaurar os dois lados da fonte
         de verdade: o membro volta a ``ACTIVE`` e o registro volta a
-        ``REGISTERED``. A sincronização de cargos/nickname é feita pela outbox
-        depois do commit; nenhuma mensagem histórica é apagada.
+        ``REGISTERED``. Uma blacklist ativa vinculada à mesma identidade é
+        revogada na própria transação administrativa, preservando todo o
+        histórico e a autoria. A sincronização de cargos/nickname é feita pela
+        outbox depois do commit; nenhuma mensagem histórica é apagada.
         """
         normalized_reason = reason.strip()
         if len(normalized_reason) < 3:
@@ -959,16 +961,6 @@ class RegistrationGateService:
             if not record:
                 raise NotFoundError("Nenhum cadastro encontrado para este ID Discord.")
 
-            blacklist_cursor = await connection.execute(
-                """
-                SELECT status, revoked_at FROM member_blacklists
-                WHERE guild_id=? AND discord_id=?
-                """,
-                (guild_id, discord_id),
-            )
-            blacklist = await blacklist_cursor.fetchone()
-            if blacklist and blacklist["status"] == "ACTIVE":
-                raise ConflictError("Blacklist ativa: este cadastro não pode ser reativado.")
             if expected_version is not None:
                 self._check_review_version(record, expected_version)
 
@@ -976,10 +968,62 @@ class RegistrationGateService:
             if member_id is None:
                 raise ConflictError("Este cadastro não possui um ex-membro vinculado para reativar.")
             previous_member_status = str(record["linked_member_status"] or "")
-            if previous_member_status == "ACTIVE" and record["status"] == "REGISTERED":
-                return record
-            if previous_member_status not in {"DISMISSED", "SUSPENDED", "AWAY", "RESERVE", "PENDING"}:
+            if previous_member_status not in {
+                "ACTIVE",
+                "DISMISSED",
+                "SUSPENDED",
+                "AWAY",
+                "RESERVE",
+                "PENDING",
+            }:
                 raise ConflictError("O perfil não está em um estado que possa ser reativado.")
+
+            blacklist_cursor = await connection.execute(
+                """
+                SELECT * FROM member_blacklists
+                WHERE guild_id=? AND discord_id=?
+                """,
+                (guild_id, discord_id),
+            )
+            blacklist = await blacklist_cursor.fetchone()
+            blacklist_was_revoked = False
+            if blacklist and blacklist["status"] == "ACTIVE":
+                await connection.execute(
+                    """
+                    UPDATE member_blacklists
+                    SET status='REVOKED', revoked_by=?, revoked_at=?, revoke_reason=?
+                    WHERE id=? AND status='ACTIVE'
+                    """,
+                    (actor_id, now, normalized_reason, int(blacklist["id"])),
+                )
+                await self.audit.record(
+                    guild_id,
+                    "MEMBER_BLACKLIST_REVOKED",
+                    actor_id=actor_id,
+                    target_id=discord_id,
+                    before={
+                        "blacklist_id": int(blacklist["id"]),
+                        "status": "ACTIVE",
+                        "reason": str(blacklist["reason"]),
+                        "source": str(blacklist["source"]),
+                    },
+                    after={
+                        "blacklist_id": int(blacklist["id"]),
+                        "status": "REVOKED",
+                        "operation": "REACTIVATE_BY_DISCORD_ID",
+                    },
+                    reason=normalized_reason,
+                    correlation_id=f"registration-reactivation-blacklist-{blacklist['id']}-{now}",
+                    connection=connection,
+                    deliver_immediately=False,
+                )
+                blacklist_was_revoked = True
+            if (
+                previous_member_status == "ACTIVE"
+                and record["status"] == "REGISTERED"
+                and not blacklist_was_revoked
+            ):
+                return record
 
             punishment_cursor = await connection.execute(
                 """

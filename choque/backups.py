@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000
+
 
 @dataclass(frozen=True, slots=True)
 class BackupEvidence:
@@ -19,6 +21,46 @@ class BackupEvidence:
     migration: int
     integrity: str
     foreign_key_violations: int
+
+
+def recent_backup_exists(destination_dir: Path, record: object, now_ms: int) -> bool:
+    """Only a complete, recent local backup suppresses the next scheduled copy."""
+    if not isinstance(record, dict):
+        return False
+    created_at = record.get("created_at")
+    filename = record.get("filename")
+    size = record.get("size")
+    sha256 = record.get("sha256")
+    if not isinstance(created_at, int) or not 0 <= now_ms - created_at < BACKUP_INTERVAL_MS:
+        return False
+    if not isinstance(filename, str) or not filename.startswith("choque_bgr-"):
+        return False
+    if Path(filename).name != filename or not filename.endswith(".db"):
+        return False
+    if not isinstance(size, int) or size <= 0 or not isinstance(sha256, str):
+        return False
+    backup = destination_dir / filename
+    manifest_path = backup.with_suffix(".manifest.json")
+    try:
+        if not backup.is_file() or backup.stat().st_size != size:
+            return False
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(manifest, dict):
+        return False
+    if not (
+        manifest.get("database_file") == filename
+        and manifest.get("size") == size
+        and manifest.get("sha256") == sha256
+        and manifest.get("integrity") == "ok"
+        and manifest.get("foreign_key_violations") == 0
+    ):
+        return False
+    try:
+        return _sha256(backup) == sha256
+    except OSError:
+        return False
 
 
 def _sha256(path: Path) -> str:
@@ -42,9 +84,10 @@ def create_consistent_backup(source: Path, destination_dir: Path) -> BackupEvide
     ) as temporary:
         temporary_path = Path(temporary.name)
     try:
-        with closing(sqlite3.connect(source)) as source_connection, closing(
-            sqlite3.connect(temporary_path)
-        ) as backup_connection:
+        with (
+            closing(sqlite3.connect(source)) as source_connection,
+            closing(sqlite3.connect(temporary_path)) as backup_connection,
+        ):
             source_connection.backup(backup_connection)
             integrity = str(backup_connection.execute("PRAGMA integrity_check").fetchone()[0])
             violations = len(backup_connection.execute("PRAGMA foreign_key_check").fetchall())
@@ -54,9 +97,7 @@ def create_consistent_backup(source: Path, destination_dir: Path) -> BackupEvide
                 ).fetchone()[0]
             )
         if integrity != "ok" or violations:
-            raise RuntimeError(
-                f"Backup inválido: integrity={integrity}, foreign_keys={violations}"
-            )
+            raise RuntimeError(f"Backup inválido: integrity={integrity}, foreign_keys={violations}")
         temporary_path.replace(destination)
     finally:
         if temporary_path.exists():
@@ -93,9 +134,10 @@ def restore_drill(backup_path: Path) -> BackupEvidence:
     backup_path = backup_path.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="choque-restore-drill-") as directory:
         restored = Path(directory) / "restored.db"
-        with closing(sqlite3.connect(backup_path)) as source, closing(
-            sqlite3.connect(restored)
-        ) as target:
+        with (
+            closing(sqlite3.connect(backup_path)) as source,
+            closing(sqlite3.connect(restored)) as target,
+        ):
             source.backup(target)
             integrity = str(target.execute("PRAGMA integrity_check").fetchone()[0])
             violations = len(target.execute("PRAGMA foreign_key_check").fetchall())

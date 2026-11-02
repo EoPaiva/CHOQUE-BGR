@@ -11,27 +11,18 @@ from .channel_names import normalize_stylized_label
 from .database import Database
 from .errors import ConflictError, NotFoundError, PermissionDenied, ValidationError
 from .officer_requirements import (
+    course_completion_status,
     officer_formation,
     promotion_requires_formation,
     require_officer_formation,
 )
 from .personnel import PersonnelService
+from .promotion_policy import DEFAULT_PROGRESSION
 from .settings import SettingsService
 from .shifts import ShiftService
 from .time_utils import utc_now_ms
 
 HOUR_MS = 3_600_000
-
-DEFAULT_PROGRESSION: tuple[tuple[str, str, int, int], ...] = (
-    ("RECRUTA", "SOLDADO", 8, 0),
-    ("SOLDADO", "CABO", 16, 4),
-    ("CABO", "3º SARGENTO", 26, 6),
-    ("3º SARGENTO", "2º SARGENTO", 38, 8),
-    ("2º SARGENTO", "1º SARGENTO", 52, 10),
-    ("1º SARGENTO", "SUBTENENTE", 66, 10),
-    ("SUBTENENTE", "CADETE", 80, 12),
-)
-
 
 def _rank_lookup_keys(value: object) -> tuple[str, ...]:
     normalized = normalize_stylized_label(str(value or ""))
@@ -251,9 +242,9 @@ class CareerService:
         now = self.clock()
         configured = 0
         async with self.database.transaction() as connection:
-            for sequence, (from_name, to_name, total_hours, tenure_hours) in enumerate(
-                DEFAULT_PROGRESSION, start=1
-            ):
+            for sequence, definition in enumerate(DEFAULT_PROGRESSION, start=1):
+                from_name = definition.from_rank
+                to_name = definition.to_rank
                 from_rank = next(
                     (by_key[key] for key in _rank_lookup_keys(from_name) if key in by_key),
                     None,
@@ -268,14 +259,17 @@ class CareerService:
                     """
                     INSERT INTO career_progression_rules(
                         guild_id, sequence_number, from_rank_id, to_rank_id,
-                        target_total_ms, minimum_tenure_ms, enabled,
+                        target_total_ms, minimum_tenure_ms, required_course_role_id,
+                        automatic_enabled, enabled,
                         created_by, created_at, updated_by, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
                     ON CONFLICT(guild_id, from_rank_id) DO UPDATE SET
                         sequence_number=excluded.sequence_number,
                         to_rank_id=excluded.to_rank_id,
                         target_total_ms=excluded.target_total_ms,
                         minimum_tenure_ms=excluded.minimum_tenure_ms,
+                        required_course_role_id=excluded.required_course_role_id,
+                        automatic_enabled=excluded.automatic_enabled,
                         updated_by=excluded.updated_by,
                         updated_at=excluded.updated_at
                     """,
@@ -284,8 +278,10 @@ class CareerService:
                         sequence,
                         from_rank["id"],
                         to_rank["id"],
-                        total_hours * HOUR_MS,
-                        tenure_hours * HOUR_MS,
+                        definition.total_hours * HOUR_MS,
+                        definition.tenure_hours * HOUR_MS,
+                        definition.required_course_role_id,
+                        int(definition.automatic_enabled),
                         actor_id,
                         now,
                         actor_id,
@@ -322,6 +318,7 @@ class CareerService:
         rule = await self.database.fetchone(
             """
             SELECT cpr.target_total_ms, cpr.minimum_tenure_ms,
+                   cpr.required_course_role_id, cpr.automatic_enabled,
                    tr.id AS next_rank_id, tr.name AS next_rank_name
             FROM career_progression_rules cpr
             JOIN ranks tr ON tr.id=cpr.to_rank_id
@@ -329,6 +326,14 @@ class CareerService:
             """,
             (guild_id, profile["rank_id"]),
         )
+        next_progression = dict(rule) if rule else None
+        if rule and rule["required_course_role_id"] is not None:
+            next_progression["course"] = await course_completion_status(
+                self.database,
+                guild_id,
+                discord_id,
+                int(rule["required_course_role_id"]),
+            )
         merit = await self.database.fetchone(
             """
             SELECT COUNT(*) AS total,
@@ -343,7 +348,7 @@ class CareerService:
         return {
             "profile": dict(profile),
             "valid_hours_ms": valid_hours_ms,
-            "next_progression": dict(rule) if rule else None,
+            "next_progression": next_progression,
             "merit": dict(merit),
             "officer_eligibility": await self.officer_eligibility(guild_id, discord_id),
         }
@@ -354,14 +359,25 @@ class CareerService:
         discord_id: int,
         *,
         source: str = "AUTOMATIC_HOURS",
+        member_role_ids: set[int] | frozenset[int] | None = None,
     ) -> dict[str, object]:
         if source not in {"AUTOMATIC_HOURS", "RECOVERY"}:
             raise ValidationError("Origem da progressão inválida.")
         async with self._member_lock(guild_id, discord_id):
-            return await self._process_member_locked(guild_id, discord_id, source=source)
+            return await self._process_member_locked(
+                guild_id,
+                discord_id,
+                source=source,
+                member_role_ids=member_role_ids,
+            )
 
     async def _process_member_locked(
-        self, guild_id: int, discord_id: int, *, source: str
+        self,
+        guild_id: int,
+        discord_id: int,
+        *,
+        source: str,
+        member_role_ids: set[int] | frozenset[int] | None,
     ) -> dict[str, object]:
         now = self.clock()
         async with self.database.transaction() as connection:
@@ -399,6 +415,7 @@ class CareerService:
                 FROM career_progression_rules cpr
                 JOIN ranks tr ON tr.id=cpr.to_rank_id
                 WHERE cpr.guild_id=? AND cpr.from_rank_id=? AND cpr.enabled=1
+                  AND cpr.automatic_enabled=1
                 """,
                 (guild_id, member["rank_id"]),
             )
@@ -469,6 +486,33 @@ class CareerService:
                     "minimum_tenure_ms": int(rule["minimum_tenure_ms"]),
                 }
 
+            required_course_role_id = rule["required_course_role_id"]
+            if required_course_role_id is None:
+                return {
+                    "status": "BLOCKED_COURSE_CONFIGURATION",
+                    "from_rank_name": member["rank_name"],
+                    "to_rank_name": rule["to_rank_name"],
+                }
+            required_course_role_id = int(required_course_role_id)
+            course = await course_completion_status(
+                self.database,
+                guild_id,
+                discord_id,
+                required_course_role_id,
+            )
+            course_name = course["course_name"] or f"<@&{required_course_role_id}>"
+            held_course_roles = set(member_role_ids or ()).intersection(
+                course["equivalent_role_ids"]
+            )
+            if not held_course_roles:
+                return {
+                    "status": "WAITING_COURSE",
+                    "required_course_role_id": required_course_role_id,
+                    "required_course_name": course_name,
+                    "valid_hours_ms": valid_hours_ms,
+                    "target_total_ms": int(rule["target_total_ms"]),
+                }
+
             idempotency_key = (
                 f"career:{guild_id}:{member['id']}:{rule['from_rank_id']}:{rule['to_rank_id']}"
             )
@@ -489,7 +533,10 @@ class CareerService:
             )
             if update.rowcount != 1:
                 raise ConflictError("A patente ou situação do membro mudou durante a progressão.")
-            reason = "Progressão automática por horas válidas e permanência mínima na patente."
+            reason = (
+                "Progressão automática por horas válidas, permanência mínima e curso "
+                f"obrigatório confirmado pelo cargo Discord ({course_name})."
+            )
             cursor = await connection.execute(
                 """
                 INSERT INTO personnel_actions(
@@ -514,8 +561,9 @@ class CareerService:
                 INSERT INTO career_progression_events(
                     guild_id, member_id, discord_id, rule_id, personnel_action_id,
                     from_rank_id, to_rank_id, valid_hours_ms, rank_tenure_ms,
-                    source, idempotency_key, correlation_id, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    source, idempotency_key, correlation_id, created_at,
+                    required_course_role_id, required_course_name, course_verified_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     guild_id,
@@ -530,6 +578,9 @@ class CareerService:
                     source,
                     idempotency_key,
                     correlation_id,
+                    now,
+                    required_course_role_id,
+                    course_name,
                     now,
                 ),
             )
@@ -570,6 +621,9 @@ class CareerService:
                     "from_rank_name": member["rank_name"],
                     "to_rank_name": rule["to_rank_name"],
                     "valid_hours_ms": valid_hours_ms,
+                    "required_course_role_id": required_course_role_id,
+                    "required_course_name": course_name,
+                    "course_verification_source": "DISCORD_ROLE",
                     "source": source,
                 },
                 correlation_id=f"career-notification-{correlation_id}",
@@ -589,6 +643,10 @@ class CareerService:
                     "rank_name": rule["to_rank_name"],
                     "valid_hours_ms": valid_hours_ms,
                     "rank_tenure_ms": rank_tenure_ms,
+                    "required_course_role_id": required_course_role_id,
+                    "required_course_name": course_name,
+                    "course_verified_at": now,
+                    "course_verification_source": "DISCORD_ROLE",
                     "source": source,
                     "discord_sync": "PENDING",
                 },
@@ -607,11 +665,18 @@ class CareerService:
             "to_role_id": rule["to_role_id"],
             "valid_hours_ms": valid_hours_ms,
             "rank_tenure_ms": rank_tenure_ms,
+            "required_course_role_id": required_course_role_id,
+            "required_course_name": course_name,
+            "course_verification_source": "DISCORD_ROLE",
             "discord_sync": "PENDING",
         }
 
     async def process_all(
-        self, guild_id: int, *, source: str = "RECOVERY"
+        self,
+        guild_id: int,
+        *,
+        source: str = "RECOVERY",
+        member_role_ids_by_discord_id: dict[int, set[int] | frozenset[int]] | None = None,
     ) -> list[dict[str, object]]:
         rows = await self.database.fetchall(
             """
@@ -625,7 +690,12 @@ class CareerService:
         for row in rows:
             try:
                 result = await self.process_member(
-                    guild_id, int(row["discord_id"]), source=source
+                    guild_id,
+                    int(row["discord_id"]),
+                    source=source,
+                    member_role_ids=(member_role_ids_by_discord_id or {}).get(
+                        int(row["discord_id"]), frozenset()
+                    ),
                 )
             except NotFoundError:
                 # A member can be removed or have its rank repaired between the

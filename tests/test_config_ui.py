@@ -207,7 +207,7 @@ def test_military_rank_detection_ignores_decorative_and_managed_roles():
         ("CORONEL", "[CEL]"),
         ("SUB COMANDANTE", "[SCMD]"),
         ("COMANDANTE", "[CMD]"),
-        ("COMANDANTE GERAL", "[CMDG]"),
+        ("COMANDANTE GERAL", "[CMD-G]"),
     ]
 
 
@@ -558,7 +558,9 @@ async def test_high_command_registration_manager_exposes_safe_complete_controls(
     permission = "registration.directory.manage"
     assert permission in PROFILE_PERMISSIONS[RbacProfile.HIGH_COMMAND.value]
     assert permission not in PROFILE_PERMISSIONS[RbacProfile.COMMAND.value]
-    assert "Gerenciar cadastros" in {item.label for item in RegistrationAdminView().children}
+    registration_labels = {item.label for item in RegistrationAdminView().children}
+    assert "Gerenciar cadastros" in registration_labels
+    assert "Reativar cadastro" in registration_labels
     rows = [
         {
             "id": index + 1,
@@ -639,3 +641,10 @@ async def test_other_subject_ticket_has_modal_public_button_and_admin_queue():
     assert modal.title == "Outro assunto"
     assert len(modal.children) == 3
     assert [item.required for item in modal.children] == [True, True, False]
+
+
+@pytest.mark.parametrize("name", ["COMANDANTE GERAL", "Comandante-Geral", "ᴄᴏᴍᴀɴᴅᴀɴᴛᴇ ɢᴇʀᴀʟ"])
+def test_commander_general_uses_the_requested_hyphenated_prefix(name):
+    detected = detect_military_rank_roles([RoleChoice(42, name, 20, False)])
+    assert len(detected) == 1
+    assert detected[0][1] == "[CMD-G]"

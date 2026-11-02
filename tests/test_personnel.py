@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 
 from choque.errors import ConflictError, PermissionDenied, ValidationError
 from choque.models import PersonnelActionType, PunishmentType
+from choque.promotion_policy import DEFAULT_PROGRESSION, HIGH_COMMAND_BYPASS_ROLE_ID
 
 from .conftest import DISCORD_ID, GUILD_ID
 
@@ -30,6 +32,80 @@ async def seed_ranks(service_bundle) -> list[int]:
         (rank_ids[0], GUILD_ID, DISCORD_ID),
     )
     return rank_ids
+
+
+async def prepare_manual_progression(service_bundle) -> list[int]:
+    rank_ids = await seed_ranks(service_bundle)
+    await service_bundle["career"].ensure_default_progression(GUILD_ID, actor_id=999)
+    return rank_ids
+
+
+async def seed_manual_hours(service_bundle, hours: int = 8) -> None:
+    database = service_bundle["database"]
+    now = service_bundle["clock"]()
+    member = await database.fetchone(
+        "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    )
+    await database.execute(
+        """
+        INSERT INTO shifts(
+            guild_id, member_id, status, started_at, ended_at, closed_at,
+            end_reason, created_by, created_at, gross_duration_ms,
+            patrol_duration_ms, validation_status, automatic_validation_status,
+            validation_source, validated_at
+        ) VALUES (?, ?, 'CLOSED', ?, ?, ?, 'TEST', 999, ?, ?, ?, 'VALID',
+                  'VALID', 'AUTO', ?)
+        """,
+        (
+            GUILD_ID,
+            member["id"],
+            now - hours * 3_600_000,
+            now,
+            now,
+            now - hours * 3_600_000,
+            hours * 3_600_000,
+            hours * 3_600_000,
+            now,
+        ),
+    )
+
+
+async def seed_manual_course(service_bundle, *, qualified: bool) -> None:
+    database = service_bundle["database"]
+    now = service_bundle["clock"]()
+    role_id = DEFAULT_PROGRESSION[0].required_course_role_id
+    await database.execute(
+        """
+        INSERT INTO course_catalog(
+            guild_id, internal_code, name, description, course_role_id,
+            course_role_name, passing_score, cooldown_days, enrollment_status,
+            source_channel_id, source_message_id, source_content_sha256,
+            active, created_at, updated_at
+        ) VALUES (?, 'PROMOTION_SOLDIER', 'Formação de Soldado', 'Teste', ?,
+                  'CURSO SOLDADO', 70, 0, 'CLOSED', ?, ?, 'manual-test', 1, ?, ?)
+        """,
+        (GUILD_ID, role_id, role_id, role_id, now, now),
+    )
+    if not qualified:
+        return
+    member = await database.fetchone(
+        "SELECT id FROM members WHERE guild_id=? AND discord_id=?",
+        (GUILD_ID, DISCORD_ID),
+    )
+    course = await database.fetchone(
+        "SELECT id FROM course_catalog WHERE guild_id=? AND course_role_id=?",
+        (GUILD_ID, role_id),
+    )
+    await database.execute(
+        """
+        INSERT INTO qualification_changes(
+            guild_id, member_id, discord_id, course_id, action, source,
+            actor_id, reason, correlation_id, recorded_at
+        ) VALUES (?, ?, ?, ?, 'GRANT', 'SYSTEM', 999, 'Teste', 'manual-course', ?)
+        """,
+        (GUILD_ID, member["id"], DISCORD_ID, course["id"], now),
+    )
 
 
 @pytest.mark.asyncio
@@ -91,7 +167,7 @@ async def test_rank_boundary_rejects_second_demotion(service_bundle):
 
 
 @pytest.mark.asyncio
-async def test_career_allows_human_selected_target_rank(service_bundle):
+async def test_career_allows_human_selected_target_without_progression_rule(service_bundle):
     personnel = service_bundle["personnel"]
     rank_ids = await seed_ranks(service_bundle)
 
@@ -106,8 +182,6 @@ async def test_career_allows_human_selected_target_rank(service_bundle):
 
     assert result["from_rank_name"] == "Recruta"
     assert result["to_rank_name"] == "Cabo"
-    profile = await personnel.career_profile(GUILD_ID, DISCORD_ID)
-    assert profile["rank_name"] == "Cabo"
 
 
 @pytest.mark.asyncio
@@ -127,13 +201,167 @@ async def test_career_rejects_target_in_wrong_direction(service_bundle):
 
 
 @pytest.mark.asyncio
+async def test_high_command_can_bypass_missing_hours_and_course_without_reason(
+    service_bundle,
+) -> None:
+    personnel = service_bundle["personnel"]
+    ranks = await prepare_manual_progression(service_bundle)
+
+    result = await personnel.change_rank_to(
+        GUILD_ID,
+        DISCORD_ID,
+        ranks[1],
+        PersonnelActionType.PROMOTION,
+        actor_id=999,
+        reason="",
+        actor_role_ids={HIGH_COMMAND_BYPASS_ROLE_ID},
+    )
+
+    assert result["to_rank_name"] == "Soldado"
+    assert result["high_command_bypass"] is True
+    assert set(result["promotion_requirements"]["missing"]) == {
+        "HORAS",
+        "CURSO",
+    }
+
+
+@pytest.mark.asyncio
+async def test_manual_promotion_without_high_command_is_blocked(service_bundle) -> None:
+    personnel = service_bundle["personnel"]
+    ranks = await prepare_manual_progression(service_bundle)
+
+    with pytest.raises(ConflictError, match="horas mínimas"):
+        await personnel.change_rank_to(
+            GUILD_ID,
+            DISCORD_ID,
+            ranks[1],
+            PersonnelActionType.PROMOTION,
+            actor_id=999,
+            reason="Tentativa regular",
+            actor_role_ids=set(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_discord_administrator_role_cannot_replace_high_command_role(
+    service_bundle,
+) -> None:
+    personnel = service_bundle["personnel"]
+    ranks = await prepare_manual_progression(service_bundle)
+
+    with pytest.raises(ConflictError, match="requisitos pendentes"):
+        await personnel.change_rank_to(
+            GUILD_ID,
+            DISCORD_ID,
+            ranks[1],
+            PersonnelActionType.PROMOTION,
+            actor_id=999,
+            reason="Administrador nativo",
+            actor_role_ids={8},
+        )
+
+
+@pytest.mark.asyncio
+async def test_high_command_bypass_cannot_skip_rank(service_bundle) -> None:
+    personnel = service_bundle["personnel"]
+    ranks = await prepare_manual_progression(service_bundle)
+
+    with pytest.raises(ConflictError, match="próxima patente"):
+        await personnel.change_rank_to(
+            GUILD_ID,
+            DISCORD_ID,
+            ranks[2],
+            PersonnelActionType.PROMOTION,
+            actor_id=999,
+            reason="Salto não permitido",
+            actor_role_ids={HIGH_COMMAND_BYPASS_ROLE_ID},
+        )
+
+
+@pytest.mark.asyncio
+async def test_high_command_bypass_does_not_ignore_minimum_tenure(service_bundle) -> None:
+    personnel = service_bundle["personnel"]
+    ranks = await prepare_manual_progression(service_bundle)
+    await service_bundle["database"].execute(
+        "UPDATE members SET rank_id=? WHERE guild_id=? AND discord_id=?",
+        (ranks[1], GUILD_ID, DISCORD_ID),
+    )
+
+    with pytest.raises(ConflictError, match="permanência mínima"):
+        await personnel.change_rank_to(
+            GUILD_ID,
+            DISCORD_ID,
+            ranks[2],
+            PersonnelActionType.PROMOTION,
+            actor_id=999,
+            reason="Exceção limitada",
+            actor_role_ids={HIGH_COMMAND_BYPASS_ROLE_ID},
+        )
+
+
+@pytest.mark.asyncio
+async def test_regular_manual_promotion_accepts_hours_and_exact_course(service_bundle) -> None:
+    personnel = service_bundle["personnel"]
+    ranks = await prepare_manual_progression(service_bundle)
+    await seed_manual_hours(service_bundle)
+    await seed_manual_course(service_bundle, qualified=True)
+
+    result = await personnel.change_rank_to(
+        GUILD_ID,
+        DISCORD_ID,
+        ranks[1],
+        PersonnelActionType.PROMOTION,
+        actor_id=999,
+        reason="Requisitos conferidos",
+        actor_role_ids=set(),
+        member_role_ids={DEFAULT_PROGRESSION[0].required_course_role_id},
+    )
+
+    assert result["to_rank_name"] == "Soldado"
+    assert result["high_command_bypass"] is False
+    assert result["promotion_requirements"]["missing"] == []
+
+
+@pytest.mark.asyncio
+async def test_high_command_bypass_writes_dedicated_audit_record(service_bundle) -> None:
+    personnel = service_bundle["personnel"]
+    ranks = await prepare_manual_progression(service_bundle)
+
+    await personnel.change_rank_to(
+        GUILD_ID,
+        DISCORD_ID,
+        ranks[1],
+        PersonnelActionType.PROMOTION,
+        actor_id=999,
+        reason="",
+        actor_role_ids={HIGH_COMMAND_BYPASS_ROLE_ID},
+    )
+    audit = await service_bundle["database"].fetchone(
+        """
+        SELECT actor_id, target_id, after_json, reason
+        FROM audit_logs WHERE action='PROMOTION_HIGH_COMMAND_BYPASS'
+        """
+    )
+    after = json.loads(audit["after_json"])
+
+    assert audit["actor_id"] == 999
+    assert audit["target_id"] == DISCORD_ID
+    assert audit["reason"] == "Promoção manual autorizada pelo Alto Comando"
+    assert after["authorization"] == "ALTO_COMANDO"
+    assert set(after["requirements"]["missing"]) == {
+        "HORAS",
+        "CURSO",
+    }
+
+
+@pytest.mark.asyncio
 async def test_career_history_is_paginated_and_append_only(service_bundle):
     personnel = service_bundle["personnel"]
     rank_ids = await seed_ranks(service_bundle)
     await personnel.change_rank_to(
         GUILD_ID,
         DISCORD_ID,
-        rank_ids[2],
+        rank_ids[1],
         PersonnelActionType.PROMOTION,
         999,
         "Promoção especial",
@@ -141,7 +369,7 @@ async def test_career_history_is_paginated_and_append_only(service_bundle):
     await personnel.change_rank_to(
         GUILD_ID,
         DISCORD_ID,
-        rank_ids[1],
+        rank_ids[0],
         PersonnelActionType.DEMOTION,
         999,
         "Revisão confirmada",

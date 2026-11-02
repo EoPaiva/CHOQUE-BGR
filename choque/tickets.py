@@ -798,6 +798,67 @@ class TicketService:
             "SELECT * FROM ticket_transcripts WHERE id=?", (transcript_id,)
         )
 
+    async def final_transcript_delivery(
+        self, guild_id: int, ticket_id: int, room_version: int
+    ) -> dict[str, object] | None:
+        """A durable delivery receipt belongs to exactly one room closure cycle."""
+        prefix = f"ticket-transcript:{guild_id}:{ticket_id}:{room_version}:"
+        row = await self.database.fetchone(
+            """
+            SELECT after_json FROM audit_logs
+            WHERE guild_id=? AND action='TICKET_TRANSCRIPT_DELIVERED'
+              AND correlation_id>=? AND correlation_id<?
+            ORDER BY id DESC LIMIT 1
+            """,
+            (guild_id, prefix, prefix + "~"),
+        )
+        return json.loads(row["after_json"]) if row else None
+
+    async def record_final_transcript_delivery(
+        self,
+        guild_id: int,
+        ticket_id: int,
+        transcript_id: int,
+        room_version: int,
+        channel_id: int,
+        message_id: int,
+        actor_id: int,
+        *,
+        source_last_message_id: int | None = None,
+    ) -> None:
+        async with self.database.transaction() as connection:
+            cursor = await connection.execute(
+                """
+                SELECT tr.content_sha256 FROM ticket_transcripts tr
+                JOIN ticket_rooms r ON r.guild_id=tr.guild_id AND r.ticket_id=tr.ticket_id
+                JOIN service_tickets t ON t.guild_id=r.guild_id AND t.id=r.ticket_id
+                WHERE tr.guild_id=? AND tr.ticket_id=? AND tr.id=?
+                  AND r.status='CLOSED' AND r.version=?
+                  AND t.status NOT IN ('PENDING','IN_REVIEW')
+                """,
+                (guild_id, ticket_id, transcript_id, room_version),
+            )
+            transcript = await cursor.fetchone()
+            if not transcript or channel_id <= 0 or message_id <= 0:
+                raise ConflictError("O fechamento mudou; a sala não pode ser excluída.")
+            await self.audit.record(
+                guild_id,
+                "TICKET_TRANSCRIPT_DELIVERED",
+                actor_id=actor_id,
+                after={
+                    "ticket_id": ticket_id,
+                    "room_version": room_version,
+                    "transcript_id": transcript_id,
+                    "channel_id": channel_id,
+                    "message_id": message_id,
+                    "sha256": transcript["content_sha256"],
+                    "source_last_message_id": source_last_message_id,
+                },
+                connection=connection,
+                deliver_immediately=False,
+                correlation_id=f"ticket-transcript:{guild_id}:{ticket_id}:{room_version}:{transcript_id}",
+            )
+
     async def close_by_request(
         self,
         guild_id: int,

@@ -919,3 +919,30 @@ async def test_new_individual_evaluation_after_bootstrap_syncs_on_live_worker_ti
     assert (await shared(s))["revision"] == 2
     for guild_id in (MAIN, REC):
         assert await role_for(s, guild_id) not in s.guilds[guild_id].members[MEMBER].roles
+
+
+async def test_bootstrap_course_ingest_is_bounded_per_worker_tick():
+    from cogs.course_bridge_system import CourseBridgeSystem
+
+    bridge = SimpleNamespace(
+        pair=AsyncMock(return_value=(MAIN, REC)),
+        ingest_audit=AsyncMock(return_value=True),
+        provision_catalog=AsyncMock(),
+        ingest=AsyncMock(return_value=500),
+        import_history=AsyncMock(),
+        repair_projections=AsyncMock(),
+        deliver_one=AsyncMock(return_value=False),
+        settings=SimpleNamespace(get=AsyncMock(return_value=True)),
+        clock=lambda: 0,
+    )
+    cog = object.__new__(CourseBridgeSystem)
+    cog.bot = SimpleNamespace()
+    cog.bridge = bridge
+    cog.prepared = False
+    cog.next_catalog_refresh = 1_800_000
+
+    await CourseBridgeSystem.reconcile.coro(cog)
+
+    # One bootstrap batch and one regular worker batch are enough; the next
+    # tick continues from the stored cursor rather than spinning indefinitely.
+    assert bridge.ingest.await_count == 2

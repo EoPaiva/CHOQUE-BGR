@@ -1,6 +1,7 @@
 # ExecPlan — Módulo de Invasão
 
-**Estado:** Fase 2 — I2 iniciado em 30/09/2026 com schema e núcleo transacional locais.
+**Estado:** corte operacional Invasões/CERBERUS pronto/ensaiado; PR #45 bloqueado pelo npm audit
+do site em 30/09/2026. Não aplicado ao runtime. Próxima ação requer escopo autorizado para Web.
 
 **Fonte de requisitos:** `PROMPT_COMPLETO_MODULO_INVASAO_CHOQUE.md`, fornecido pelo proprietário
 em 30/09/2026. Este plano registra decisões executáveis e deve ser mantido atualizado durante toda
@@ -8,8 +9,8 @@ a entrega.
 
 **Branch:** `Desenvolvimento`.
 
-**Limite operacional:** esta autorização inicia desenvolvimento local. Não autoriza migration,
-configuração, publicação de painéis, mensagens/DMs de teste, push, PR, merge ou deploy em produção.
+**Limite operacional atual:** release isolado autorizado somente Invasões/CERBERUS. Preservar
+drift real e backlog fora da main; não contornar os gates. A auditoria Web exige escopo adicional.
 
 ## Resultado esperado
 
@@ -282,7 +283,17 @@ auditadas e compare-and-set; views antigas recebem conflito natural e não repet
 - [x] Renderer local/caching e importação de fotos reais; projeção filtrada antes de renderizar.
 - [x] 54 testes focados/relacionados passaram (núcleo, runtime, config, banco); 5 testes dos
   instaladores passaram (preservação de drift, adulteração, compensação e idempotência).
-- [ ] Ensaio sobre cópia consistente de produção, release isolado, PR e deploy.
+- [x] Ensaio sobre cópia consistente, banco98 integrity=ok/fk=0 e bootstrap sem Gateway.
+- [x] Release isolado enviado ao GitHub; PR #45; nenhuma promoção do backlog antigo.
+- [x] CI backend: 1.170 testes, Ruff, pip audit, compilação/bootstrap e CodeQL aprovados.
+- [x] Gate Web reparado com autorização expressa: Next/eslint-config-next16.3.8 e patches
+  transitivos; npm audit zero, 192 testes/typecheck/lint/build aprovados.
+- [x] PR #45 integrado à main `262d4bc`; CI completo `36794311878` e CodeQL verdes.
+- [x] Delta aplicado/restart, banco98 íntegro, API HTTP200 e bot Online com heartbeat recente.
+- [x] Central restrita ativada: canal1555011347287384166/mensagem1555011349065498786,
+  cinco botões persistentes e ACL canônica verificados sem operações fictícias.
+- [x] Site corrigido preservando base de produção2d71185f, somente dependências; Vercel
+  dpl_3xQvmfoSBSmKmJUUi8Vz7UW6SvDB promovido, domínio oficial e recrutamento HTTP200.
 
 ## Autorização atual e fronteira do release — 30/09/2026
 
@@ -296,5 +307,18 @@ integrador implementou/validou o corte; uma revisão independente posterior iden
 escopo do manifesto, vínculo do backup e DENY de notificações. Correções e regressões específicas
 foram adicionadas: allowlist exata/containment, SHA do backup obrigatório e DENY revalidado antes
 da entrega. Validação fresca: 22 aprovados; 1 symlink ignorado por restrição do Windows (Linux CI
-executa esse caso). Reverificação independente e gates remotos ainda em andamento.
+executou esse caso). Reverificações independentes aprovaram o instalador e ativação: esta calcula
+ACL canônica em toda execução, busca o canal novamente e rejeita grants extras sem sobrescrever
+ACL desconhecida. O bootstrap de teste passou a ocorrer em subprocesso para não invalidar mocks
+de cogs coletados pela suíte. Bloqueio Web encerrado pelo reparo autorizado; release publicado.
 Referência de uso/limites reais: `INVASIONS_OPERATIONS.md`.
+
+## Encerramento operacional — 30/09/2026 (01/10 UTC)
+
+Evidências, backups, recuperação, versão do site e próximos parâmetros estão no checkpoint atual
+de `SESSION_HANDOFF.md`. Primeiro auxiliar de ativação teve timeout524; retry limitado e
+instrumentado da mesma fonte concluiu. Revisão registrou um achado não bloqueador de cleanup
+no bootstrap parcial do ChoqueBot, para corte separado. Não afirmar que o gatilho transitório
+original foi identificado. Nenhum restart adicional ou operação real de invasão foi necessário.
+Operador ainda deve configurar fotos/posições reais e capacidade de Coringas/CDD; sem defaults
+especulativos. A suíte/boot/REST não substituem validação humana de uma operação real.

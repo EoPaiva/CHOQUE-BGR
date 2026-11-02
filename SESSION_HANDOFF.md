@@ -1,12 +1,361 @@
 # SESSION_HANDOFF.md
 
-## Invasões — release isolado autorizado — 30/09/2026
+## Checkpoint de abreviações — 02/11/2026
+
+Correção CMD-G/DEV publicada, limitada a duas fontes e um prefixo no cadastro:
+Comandante-Geral usa `[CMD-G] Nome [ID]`; cargo `1165150967608660008` usa
+`[DEV] Nome`, sem ID visível, preservando ID cadastrado, patente e permissões.
+Ausente/Reserva e o prefixo real `[S-CMD]` foram preservados. Backup e ensaio no
+provedor, revisão independente, 79 testes, API200/schema103/dois heartbeats novos;
+247 arquivos protegidos conferidos. Restart já concluído; não repetir instalação.
+
+Paiva possui DEV, mas é dono do servidor. Discord impede o bot de renomeá-lo:
+**definir manualmente `[DEV] Paiva`**. REST ainda mostrou `[CMD-G] Paiva [95]`.
+Código/checkpoint somente no privado/Desenvolvimento; main e público preservados.
+Recuperação e detalhes: `docs/NICKNAME_PREFIX_RELEASE_20261102.md`.
+
+Ciclo de horas/102 e `.serena` continuam locais e não foram publicados neste corte.
+O ciclo recebeu correção contra confirmação de encerramento obsoleta e testes;
+retomar pelo seu ExecPlan, sem misturar com este deploy. Centrais/tickets do
+checkpoint anterior permanecem publicados; indicação de atendentes e smoke humano
+continuam pendentes. A fila do site não foi promovida.
+
+### Histórico anterior preservado
+
+## Checkpoint atual — 02/11/2026, 15:24 BRT
+
+Centrais de Pendências e Entregas publicadas na Central Administrativa > Processos;
+Pendências também disponível em Operações. Tudo por botões, seletores e formulários.
+Cargo **🎫 Equipe de Tickets**, ID **1566877379215757563**, criado/configurado sem
+permissões globais e sem atribuição automática. O autor mantém acesso ao próprio
+ticket aberto; equipe depende do cargo. Fechamento e retenção anteriores preservados.
+Dono e Administrador Discord mantêm a exceção da plataforma nos canais.
+
+**Produção verificada:** delta de 14 fontes, 235 outros arquivos preservados,
+restart em 02/11/2026 15:06:25 BRT, bot Online, API200, schema 103, integrity/FK e dois
+heartbeats novos. Ensaio preservou todas as linhas antigas. Cinco salas atuais e
+mais dois recursos privados têm ACLs verificadas; outras 116 ACLs permaneceram iguais.
+Categorias compartilhadas mantidas. Registro antigo de painel aponta a canal ausente,
+confirmado por REST; não houve recriação de canal/mensagem ou aviso em massa.
+Smoke técnico somente leitura passou nas 13 fontes de Pendências e oito fluxos de Entregas.
+
+**Git:** código ec7f44da309d796f36665f745eee2dcd7979d77d no privado/Desenvolvimento;
+o checkpoint posterior contém os refinamentos operacionais e estes documentos.
+Main 262d4bc e remoto público preservados. Ciclo local/102 e .serena não foram enviados.
+217 testes amplos e 116 finais isolados passaram, além dos gates focais e revisão
+independente. Suíte integral: 1.603 passed, 1 skipped e uma falha histórica do
+fingerprint Security em choque/bot.py; a guarda não foi relaxada.
+
+**Próximo passo:** proprietário indicar/atribuir atendentes; executar clique humano
+nas centrais e comparar acesso ao próprio ticket vs sala alheia com membro comum
+sem cargo. Teste humano ainda pendente; deploy e restart já concluídos, não repetir.
+Planos completos: docs/ADMIN_CENTERS_EXECPLAN_20261102.md e
+ docs/TICKET_ROLE_ACCESS_EXECPLAN_20261102.md. As seções abaixo são históricas.
+
+Pendências: 13 fontes autorizadas, busca, filtros, paginação, responsável e prazo do
+acompanhamento, confirmação/CAS/auditoria. Assumir acompanhamento não assume/aprova o
+processo original. Curso/troca abrem o item exato além dos primeiros 100 resultados.
+Revisão de ponto usa ShiftService.review_shift. REGISTRATION_ACCESS e
+PATROL_COMMANDER_FLAG não têm decisão nativa nesta central; acompanhamento disponível,
+abertura desabilitada com explicação. Sessão encerrada não é tratada como retomável.
+
+Entregas mostra estados reais das filas e comprovantes por membro. Conferir no
+Discord é somente leitura; não envia avisos, reage ou concede cargo. O item 5 do
+estudo, escala por cobertura, foi apenas explicado. Fila Web e smoke humano anterior
+de Orgs continuam separados; não foram concluídos ou promovidos por este lote.
+
+Trabalho local não transportado: README.md, choque/bot.py, choque/database.py
+(somente diferença 102), choque/rbac.py (hours.cycle.manage),
+choque/effective_management.py, choque/shift_accounting_schema.py, choque/shifts.py,
+cogs/effective_management_commands.py, cogs/shift_commands.py, tests/conftest.py,
+tests/test_effective_management_ui.py, tests/test_shift_hour_cycles.py,
+docs/SHIFT_HOUR_CYCLE_EXECPLAN.md e .serena. Preservar e validar o ciclo em corte
+próprio antes de transportá-lo. Nunca usar git add indiscriminado, reset, clean ou force.
+
+Stage interno: /home/user_discloud/_admin_centers_release_20261102_v1. Backups,
+ZIP de código anterior e snapshot de ACLs ficam no provedor. Não transferir banco,
+.env, tokens, backups ou logs. Não publicar pacote completo do checkout: runtime
+contém deltas preservados. Migração 103 não depende da 102; omissão histórica 93 do
+catálogo real foi preservada. Hashes AST conferiram no Python 3.14 remoto; build
+usou 3.13, e 3.12 gera formato diferente. Não ignorar guardas para contornar drift.
+
+Na outra máquina: conferir git status, branch e URLs. Com checkout limpo, executar
+fetch do privado e pull --ff-only de Desenvolvimento; conferir SHA local/remoto.
+Neste PC private é canônico e origin é público. Ler SESSION_HANDOFF e os planos das
+centrais/tickets. Não repetir apply/restart; retomar pelo teste humano e indicação da
+equipe. Não abrir segunda instância contra o mesmo SQLite. Autoridade é a URL privada
+https://github.com/EoPaiva/CHOQUE-BGR.git, não o nome do remoto.
+
+## Atual — menção, nome e reação das condecorações —02/11/2026
+
+Pedido por screenshot200h: nome repetido, mencionar sempre o cargo Membro CHOQUE
+e reagir clapping. Embed agora usa apenas a menção ao condecorado; content inclui
+member_role_id canônico, allowed_mentions somente esse cargo. Verifica permissão
+para ping; custom clapping disponível ou👏 antes de DELIVERED, retry no mesmo cartão.
+
+35 testes relacionados passaram, Ruff e ensaio SDK aprovados; revisão independente
+PASS. Builder aceita bases anteriores/posteriores às constantes existentes, com
+guard contra alterações ignoradas. Apenas ActivityCommands publicado, schema101
+e241 outras fontes/assets/config preservados. Restart03:56:18 BRT, Online/API200
+e dois heartbeats novos. Backups e hashes no topo do plano das medalhas.
+
+O cartão200h original1566701243425099839 foi editado, mantendo receipt e total, e
+recebeu reação. Como editar não notifica o cargo, um único aviso com role+link foi
+enviado:1566707557039472722, também com👏. REST confirmou conteúdo/reação após reparo.
+O script repair_milestone_announcement.py é dry-run por padrão e deduplica o aviso
+por histórico completo; não executar --apply novamente sem necessidade concreta.
+Próxima ação: acompanhar concessões naturais; correção técnica e reparo real feitos.
+Não precisa outro deploy/restart. Ciclo de horas local, main/site/backlog preservados.
+
+## Atual — medalhas de bate-ponto200..1000h — 02/11/2026
+
+Pedido explicitou criar cargos, consultar horas reais e entregar retroativamente.
+Publicado apenas ActivityCommands por overlay de dois símbolos, preservando outros
+241 arquivos e schema101. Nove cargos criados no servidor principal; um elegível200h
+recebeu cargo (REST) e anúncio (DELIVERED). Nenhum elegível300h+.100h preservado:
+12 receipts históricos e nove elegíveis atuais com cargo. Novas faixas cumulativas,
+sem permissões, checagem REST por concessão e fila serial com2s de intervalo.
+
+43 testes relacionados passaram; Ruff e ensaio SDK aprovados; revisão independente
+PASS após corrigir revalidação do cargo durante fila, guard do DC2 no fechamento de
+turno e isolamento do instalador. Não repetida suíte integral nem sanada a falha
+preexistente de fingerprint Security. Runtime reiniciado03:30:35 BRT, Online/API200,
+dois heartbeats novos; entrega200h comprovada. Não precisa novo deploy/restart.
+Evidência/manifest/recuperação: `docs/ACTIVITY_MILESTONES_1000H_EXECPLAN.md`.
+
+Próxima ação: acompanhar concessões naturais ao atingir marcos. Não simular horas
+nem revogar condecorações antigas. A fila anterior do site e smoke humano de Orgs
+continuam separados. Checkout tem trabalho local de ciclo de horas em README,
+bot/database/effective_management/rbac/shift_accounting_schema/shifts, adaptadores,
+fixtures/testes e docs/SHIFT_HOUR_CYCLE_EXECPLAN.md; preservado e excluído deste corte.
+Reavaliar seus gates antes de commit/publicação próprios. .serena preservada.
+Checkpoint somente privado/Desenvolvimento; main/público/backlog não promovidos.
+
+## Atual — recusa no fluxo correto de TAG DC Orgs — 31/10/2026
+
+O proprietário corrigiu o alvo pelo painel **Solicitar TAG DC Orgs**. A recusa
+publicada em26/10 pertencia à Central de Tags MTA e não atendia a este pedido.
+O fluxo real de Orgs existia somente no runtime: recuperados cinco módulos de Orgs,
+registration_roles e migration99, com integração mínima em bot/services/database.
+Não substituir o runtime pelo checkout: persistem outros deltas preexistentes.
+
+Implementado: Recusar solicitação ao lado de TAG Aplicada no cartão específico;
+motivo3–500, cargo aprovador REST revalidado, origem/mensagem/autoria canônicas,
+PENDING com versão esperada e um único vencedor entre aprovação/recusa. REJECTED
+libera novo pedido, não muda cargos nem envia DM; motivo fica no registro/auditoria.
+Cartão sem ações após decisão, reparo visual durável e retry com backoff para cartões antigos.
+
+Produção: overlay de cinco fontes aplicado após backup e ensaio da cópia real;
+restart31/10/2026 12:39:54 BRT, schema101, Online/API200, dois heartbeats novos.
+16 registros antigos preservados em todas as colunas originais; integrity/FK ok;
+237 outros arquivos protegidos iguais. Evidência, hashes, recuperação e ponto exato:
+`docs/ORG_TAG_REJECTION_20261031.md`.
+
+Gates: 75 testes relacionados passaram; Ruff lint aprovado; revisão independente
+do fluxo e do instalador aprovada. Suíte ampla anterior:1499 passed/1 skipped/2 failed;
+um erro era fixture legada incompleta de shift_segments, corrigida e revalidada no
+lote75; permanece a falha preexistente de fingerprint do instalador Security.
+Não declarar a suíte inteira verde. Formatação herdada dos três módulos recuperados
+foi preservada; não reformatar fontes de produção de carona.
+
+Próxima ação: membro real solicita pelo painel; administrador abre Recusar, informa
+motivo e confirma a decisão. Conferir cartão encerrado, auditoria e nova solicitação.
+Não criar membros/decisões fictícios nem atribuir cargo para simular aceite humano.
+Nenhum pedido estava pendente no preflight; não houve teste humano real nesta sessão.
+Main/PR46/site/backlog não promovidos. Continuar pelo privado/Desenvolvimento e
+conferir o SHA do checkpoint com git log/ls-remote. `.serena/` local preexistente preservada.
+
+## Atual — ranking Top 50 e recusa administrativa de Tags — 26/10/2026
+
+Escopo confirmado pelo proprietário: até 50 membros no Ranking de Horas, em páginas
+de dez; administrador recusa solicitação de tag de organizações. Recusar direto no
+cartão abre o formulário existente com motivo obrigatório e `tag.reject`, sem ampliar
+permissões. Preservados cálculos, CAS, auditoria, notificação e sincronização de cargos.
+
+22 testes focados passaram; Ruff/diff-check verdes. Revisão independente sem achados.
+Suíte completa: 1.478 passaram, 1 ignorado, 1 falhou no ensaio antigo de release
+`test_security_release_delta.py::test_idempotent_delta_still_verifies_payloads`.
+Falha de fingerprint reproduzida isoladamente com teste/instalador/fontes idênticos
+à base `eef2782`; não causada por este corte e não corrigida de carona.
+Plano/evidência e comportamento de cartões antigos:
+`docs/RANKING_TAG_REJECTION_20261026.md`. Após autorização "sobe", delta publicado
+em duas fontes, preservando 239 outros arquivos: restart26/10 19:20:44 local,
+Online/API200, dois heartbeats novos, schema100 íntegro e backup consistente.
+Instalador/recuperação com revisão independente e 30 testes focados aprovados.
+Evidência, hashes e rollback: `docs/RANKING_TAG_RELEASE_20261026.md`.
+Smoke humano de paginação e recusa permanece pendente. Main/site/backlog não promovidos.
+O checkout foi sincronizado antes deste trabalho com `private/Desenvolvimento` em
+`eef2782`; o corte anterior de Invasões abaixo continua pendente de publicação.
+
+## Atual — Invasões: Agendar e Participar — 07/10/2026
+
+Novo pedido substitui a aprovação/setagem manual no fluxo principal. Painel admin:
+Agendar operação, Ver operações, Mais opções. Agendar abre um formulário único de
+favela/dia/horário e nome opcional; cria snapshots e inscrições abertas atomicamente,
+importa o catálogo existente e publica todas as equipes/fotos no canal1557086496157077617.
+O canal de membros recebe cartão persistente Participar por operação.
+
+Participar aloca automaticamente MEMBER em equipe com vaga, informa equipe/frequência
+e link das posições. Sem formulário, setagem ou aprovação humana fictícia. Cliques
+repetidos são idempotentes; lotação não cria candidatura/posição. Permissões atuais,
+cadastro canônico ACTIVE, recusas/retiradas e capacidade continuam protegidos.
+
+Iniciar nas novas operações fecha inscrições e inicia em uma transação, exigindo
+participante e todas as identidades válidas, sem checklist/lotação/posições especiais.
+Marcador auditado INVASION_QUICK_SCHEDULED separa o início rápido do legado. Reabrir
+inscrições só de CLOSED; CAS e escala preservados. Avançados/IDs legados continuam
+disponíveis, sem voltar ao fluxo técnico como requisito para participar.
+
+155 testes relacionados passaram; Ruff/diff-check e revisão independente PASS.
+Evidência/plano: docs/INVASIONS_QUICK_FLOW_20261007.md. Quatro fontes do delta:
+choque/invasion_operations.py, cogs/invasion_commands.py, cogs/invasion_ui.py,
+cogs/invasion_publication.py. Sem schema/dependências/ACLs; preservar hotfix view=None,
+tickets e scripts/full_release.py (artefato antigo não versionado).
+
+Este corte está pronto em Desenvolvimento, mas NÃO foi implantado em produção.
+Não promover backlog/main/PR46 nem alterar credenciais/serviços sem autorização própria.
+
+## Atual — aprovação automática da escala / fotos — 07/10/2026
+
+Implementação pronta em Desenvolvimento, validada; ainda sem deploy deste corte.
+Candidaturas CANDIDATE recebem card no canal administrativo privado já configurado,
+com Aprovar e escalar / Recusar persistentes. Aprovação humana e alocação MEMBER
+livre são atômicas, com CAS, identidade canônica, preferências e capacidade. Sem
+vaga: CONFIRMED aguardando vaga, sem promover líder/reserva nem substituir membros.
+O menu anterior de aprovação usa o mesmo fluxo.
+
+Briefing solicitado: 1557086496157077617 no guild1146622062895579186.
+Cada equipe tem lista de titulares/reservas/lideranças e fotos reais do catálogo;
+veículos e fotos gerais ficam em Apoio. Posições sem foto são explicitadas.
+Atualização imediata após submissão/decisão e reconciliação30s, receipts persistidos,
+recuperação de envio incerto pelo histórico completo, retry CAS após5min somente
+com ausência comprovada e permissões REST atuais para ler histórico.
+
+103 testes relacionados distintos passaram (42 domínio/runtime +61 publicação/UX/SDK),
+Ruff/diff-check e revisão independente PASS. Fixtures sintéticas; sem Gateway real.
+Plano/evidência: docs/INVASIONS_APPROVAL_SCALE_20261006.md.
+Quatro fontes do corte: choque/invasion_operations.py, cogs/invasion_commands.py,
+cogs/invasion_ui.py, cogs/invasion_publication.py. Não alterar schema/dependências/ACLs.
+Preservar hotfix de view=None, tickets e scripts/full_release.py (não versionado).
+Produção continua no checkpoint anterior até publicar este delta; não inferir nova
+versão implantada a partir de health200 nem promover backlog/main/PR46.
+
+## Hotfix atual — Enviar foto real / respostas sem botões — 06/10/2026
+
+Proprietário autorizou corrigir/publicar o TypeError do SDK ao receber `view=None`.
+Delta de uma fonte: `send_text` omite esse argumento quando não há view; mantém
+respostas privadas/sem menções e views existentes. 54 testes relacionados passaram,
+com oito regressões usando Webhook verdadeiro e só o transporte HTTP interceptado.
+Ruff/revisão independente/ensaio remoto SDK2.7.1/cogs26/schema98 passaram.
+Hotfix publicado; hash5c45c9c72a00e2324d48ed4fd8818a1262b0c3debf4c470991bba6ef4c4eb4a9.
+36 fontes/config/fotos protegidos, ACLs/painéis/templates/tickets preservados.
+Online/health200/heartbeat fresco após restart15:38:05 local (18:38:05UTC).
+Evidência e backups: `docs/INVASIONS_TEXT_HOTFIX_20261006.md`.
+Reabrir painel para interação humana; não promover backlog/main/PR46.
+
+## Checkpoint atual — Invasões simplificadas publicadas — 06/10/2026
+
+Publicação limitada explicitamente autorizada: simplificação de Invasões do commit
+2797a53, oito fontes (incluindo utilitário de ACL) e 21 fotos. Não incluir backlog
+de PR46, site ou dependências. Hotfix de tickets/transcrições preservado por hashes.
+Ensaio isolado +96 testes focados +Ruff +revisão independente; produção Online,
+health200, heartbeat avançando, schema98/integridadeok/FK0, dois painéis reais,
+ACLs conferidas, CDD/JACARE ACTIVE e CoringasCDD50.
+
+Categoria1557086487248502855; administração1555011347287384166;
+participação1557086491329429564. Detalhes de canais, precondição do cargo de patente
+apagado, backups e recuperação em `docs/INVASIONS_UX_RELEASE_20261006.md`.
+Último restart17:46:23UTC. Main/PR46 não promovidos. Preservar o arquivo não
+versionado `scripts/full_release.py`; não usar esse artefato incompleto para deploy.
+Os checkpoints abaixo são históricos e não representam o estado deste corte.
+
+> Checkpoint de publicação completa 05/10: alterações comitadas/enviadas em Desenvolvimento,
+> PR46 aberto e mergeável. **Não houve merge/deploy**: npm audit bloqueia GHSA-vfj7-8cjw-p6xm
+> (braces, somente ferramentas dev, sem patch); exceção específica solicitada e ainda pendente.
+> Correções de promoção Web/cargos espelho e cleanup parcial do bot validadas e revisadas.
+> Backend1328/1skip antes dos fixes finais; API63/lifecycle7/incremental22; Web192/navegador14;
+> build/typecheck/lint/check/secret-scan/pip-audit aprovados. Plano/evidência: docs/FULL_RELEASE_20261005.md.
+> Runtime existente preservado: Online/API200/heartbeats recentes, banco98 íntegro, backup fresco.
+
+> Atualização de autoridade em 05/10/2026: publicar toda Desenvolvimento e mudanças
+> locais, com verificação de erros; exceção expressa ao gate operacional autorizada.
+> Plano vigente: `docs/FULL_RELEASE_20261005.md`. As restrições históricas abaixo de
+> não publicar backlog foram substituídas somente para este corte.
+
+## Invasões simplificadas — pronto localmente em Desenvolvimento — 01/10/2026
+
+Última autorização: **deixar pronto em Desenvolvimento**. Não criar branch/PR, fazer push,
+promover main, deploy ou alterar canais do Discord real neste corte. Agenda cancelada e excluída.
+Plano vivo: `docs/INVASIONS_UX_CHANNELS_CONTINUATION.md`.
+CDD: Coringas50 confirmado pelo proprietário; fotos originais21 catalogadas em assets/invasions.
+Menus por nomes, wizard multi-favela, painéis separados e provisionador de canais/ACL preparados.
+Validação final: 104 testes passaram, 1 skip de symlink Windows e 9 avisos de depreciação;
+Ruff/format/compileall passaram. Evidência/revisão/limitações registradas no plano.
+Alterações ainda sem commit/push; nenhum banco/canal real ou serviço foi alterado neste corte.
+Checkout: CHOQUE-BGR-Desenvolvimento, branch Desenvolvimento. Produção abaixo é a release anterior,
+não evidência da publicação da nova simplificação.
+
+## Invasões + CERBERUS — produção publicada — 30/09/2026 (01/10 UTC)
+
+PR #45 integrado por squash à main `262d4bc8b199bb9468072fb5546f8e2c934ff249`.
+Somente Invasões/CERBERUS e reparo mínimo de dependências Web; 40 commits históricos excluídos.
+Next/eslint-config-next16.3.8 e patches brace-expansion/undici; auditoria npm zero.
+Security gate `36794311878` completo e CodeQL `36794311872` aprovados: 1.170 backend,
+192 Web; typecheck/lint/build/bootstrap e auditorias verdes. Revisão independente PASS.
+
+Discloud: delta aprovado de 15 arquivos aplicado por manifesto/preimagens/proof; nenhum pacote
+completo sobre o runtime divergente. Reinício observado `2026-10-01T00:14:29.429493773Z`;
+Online, API HTTP200, banco98 quick_check=ok/fk=0 e heartbeat recente nas duas guilds.
+Central restrita: canal `1555011347287384166`, mensagem `1555011349065498786`, cinco botões
+persistentes conferidos por fetch; ACL exata antes da ativação. Sem operações/membros fictícios.
+
+Site: Vercel `dpl_3xQvmfoSBSmKmJUUi8Vz7UW6SvDB` promovido no projeto web da conta EoPaiva;
+`choquebgr.online` e `/recrutamento` HTTP200. Fontes preservadas na base que já estava publicada
+`2d71185f44aa8f547d4fd98d6ad0837835817217`, alterando somente package.json/lock do reparo
+`2464c73` (Desenvolvimento `a81f8e5`); não publicar telas extra da main/backlog por acidente.
+Rollback Web: deployment anterior `dpl_4Y3dFhptk2YxEXT8faNWLamiS5KF` (reintroduz dependências
+vulneráveis; somente para recuperação emergencial autorizada).
+
+Recuperação: backup SQLite fresco `data/security_backups/choque_bgr-before-invasions-20261001T000656Z.db`,
+schema94 íntegro; backup do código `data/invasion-code-backup-20261001T001348967663Z`.
+Proof original usa `choque_bgr-20260930T230536Z.db`, SHA256
+`613550ca66732a67b91824c01aad2c05b5c75346015ead2fe18eba0b89a07b27`.
+Rollback de código tolera tabelas novas; não restaurar DB antigo cegamente após novas gravações.
+
+Primeira ativação sofreu timeout524 do console; somente PID do auxiliar foi identificado/encerrado.
+Retry limitado da mesma fonte concluiu login/bootstrap/REST/ACL/publicação, sem Gateway adicional.
+Achado não bloqueador para próximo corte: bootstrap parcial do ChoqueBot pode deixar thread
+aiosqlite aberta se setup_hook falhar antes de `_initialized=True`; tornar cleanup exception-safe.
+O gatilho original da primeira falha não foi determinado; bot/API permaneceram operacionais.
+
+Próximo: operador fornecer fotos/posições aprovadas e capacidade de Coringas/CDD; CDD continua
+DRAFT até configuração, sem regra inventada para prazo ambíguo. A publicação não equivale a E2E
+de todas as operações humanas. Drift preexistente ainda precisa de reconciliação separada.
+
+### Checkpoint anterior (histórico, superado)
 
 Núcleo 95/96 e integração operacional 97/98 preparados em Desenvolvimento; usuário autorizou
 GitHub/produção e branch temporária somente para Invasões + CERBERUS, sem os 40 commits anteriores.
-54 testes focados/relacionados e 5 de instaladores passaram. Publicação ainda não confirmada neste
-checkpoint: seguir `docs/INVASION_MODULE_EXECPLAN.md` e `docs/INVASIONS_OPERATIONS.md` para ensaio
-consistente, PR e delta que preserve as fontes reais. Não usar pacote completo de Desenvolvimento.
+PR #45 aberto: `codex/invasion-release-20260930`, head `72e4ed7`, main continua `60d3511`.
+Revisões independentes aprovaram domínio/instalador e ativador com ACL exata/revalidação.
+Ensaio em cópia consistente verificou migrations95–98, integrity=ok/fk=0 e bootstrap sem Gateway.
+CI final: 1.170 testes backend, Ruff, pip audit, compile/bootstrap e CodeQL passaram. O gate
+falhou no npm audit do site (brace-expansion high, undici high, Next critical), fora deste corte;
+nenhum arquivo Web foi modificado. Não ignorar, desabilitar ou rebaixar a auditoria.
+
+Próxima ação: obter autorização para corrigir **apenas as dependências Web vulneráveis** em corte
+isolado; não incluir o backlog de 40 commits. Depois verificar Web audit/type/lint/test/build e
+retomar PR #45/delta. Execução CI bloqueadora: GitHub Actions `36791787407`.
+
+Produção permanece na versão anterior: banco94, Online, API HTTP200, heartbeat recente. Só os
+helpers foram enviados para `_invasion_release`; cada commit Discloud reiniciou o app anterior
+normalmente. **Não houve apply, migration no banco ativo, merge main ou criação de canal.**
+Último startup observado `2026-09-30T23:26:06.812964155Z`; verificação final 23:46Z.
+Backup consistente: `data/security_backups/choque_bgr-20260930T230536Z.db`, SHA256
+`613550ca66732a67b91824c01aad2c05b5c75346015ead2fe18eba0b89a07b27`.
+O proof/manifest/planned preservado em `_invasion_release` confere os 15 arquivos aprovados;
+apply revalida todas as preimagens e mantém backup/compensação. Não usar pacote completo.
+Dados do operador ainda necessários: fotos/posições aprovadas e capacidade de Coringas/CDD.
 
 ## Produção — entrada/saída e CHOQUE Security — 30/09/2026
 

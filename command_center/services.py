@@ -4,10 +4,14 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
+from fastapi import HTTPException
+
 from choque.activity import ActivityService
 from choque.audit import AuditService
 from choque.career import CareerService
 from choque.config import Branding
+from choque.course_bridge import CourseQualificationBridge
 from choque.course_system import CourseManagementService
 from choque.database import Database
 from choque.discipline import DisciplineService
@@ -53,6 +57,58 @@ class CommandCenterServices:
     registration_gate: RegistrationGateService
     tags: TagService
     security: SecurityService
+
+    async def current_discord_role_ids(
+        self, guild_id: int, discord_id: int, *, allow_missing: bool = False
+    ) -> frozenset[int]:
+        """Read a fresh member snapshot from Discord, never from browser claims."""
+        unavailable = "Não foi possível verificar os cargos atuais no Discord. Tente novamente."
+        token = os.getenv("DISCORD_TOKEN") or os.getenv("TOKEN")
+        if not token:
+            raise HTTPException(503, unavailable)
+        try:
+            async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
+                response = await client.get(
+                    f"https://discord.com/api/v10/guilds/{guild_id}/members/{discord_id}",
+                    headers={"Authorization": f"Bot {token}"},
+                )
+                if response.status_code == 404:
+                    if allow_missing:
+                        return frozenset()
+                    raise HTTPException(403, "Membro não encontrado no servidor do Discord.")
+                if response.status_code != 200:
+                    raise HTTPException(503, unavailable)
+                snapshot = response.json()
+            if (
+                not isinstance(snapshot, dict)
+                or not isinstance(snapshot.get("user"), dict)
+                or snapshot["user"].get("id") != str(discord_id)
+                or not isinstance(snapshot.get("roles"), list)
+            ):
+                raise ValueError("Invalid Discord member snapshot")
+            roles = snapshot["roles"]
+            if any(
+                not isinstance(role, str)
+                or not role.isascii()
+                or not role.isdecimal()
+                or not 0 < int(role) < 2**64
+                for role in roles
+            ):
+                raise ValueError("Invalid Discord roles")
+            return frozenset(int(role) for role in roles)
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(503, unavailable) from None
+
+    async def current_promotion_member_role_ids(
+        self, guild_id: int, discord_id: int
+    ) -> frozenset[int]:
+        roles = await self.current_discord_role_ids(guild_id, discord_id)
+        bridge = CourseQualificationBridge(self.database, self.settings, self.audit, None, guild_id)
+        pair = await bridge.pair()
+        if pair:
+            # The bridge shares completion roles, never the actor's authority.
+            roles |= await self.current_discord_role_ids(pair[1], discord_id, allow_missing=True)
+        return roles
 
     @classmethod
     async def open(cls, database_path: Path) -> CommandCenterServices:

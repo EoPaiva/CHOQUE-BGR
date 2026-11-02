@@ -8,6 +8,7 @@ import discord
 
 from .models import RBAC_PROFILE_METADATA, RbacProfile
 from .settings import SettingsService
+from .ticket_access import ticket_staff_allowed
 from .time_utils import utc_now_ms
 
 GLOBAL_ADMIN_BYPASS_DISCORD_IDS = frozenset({395061579101503491})
@@ -618,6 +619,10 @@ class PermissionService:
         )
 
     async def has(self, member: discord.Member, permission: str) -> bool:
+        if permission.startswith("ticket.") and not await ticket_staff_allowed(
+            self.settings, member.guild.id, role_ids=(role.id for role in member.roles)
+        ):
+            return False
         if member.id == member.guild.owner_id or member.guild_permissions.administrator:
             return True
         effective = await self.resolve_member_access(member.guild.id, member.id)

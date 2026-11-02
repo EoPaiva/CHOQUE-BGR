@@ -1,5 +1,81 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
+## Checkpoint de abreviações — 02/11/2026
+
+Correção CMD-G/DEV publicada, limitada a duas fontes e um prefixo no cadastro:
+Comandante-Geral usa `[CMD-G] Nome [ID]`; cargo `1165150967608660008` usa
+`[DEV] Nome`, sem ID visível, preservando ID cadastrado, patente e permissões.
+Ausente/Reserva e o prefixo real `[S-CMD]` foram preservados. Backup e ensaio no
+provedor, revisão independente, 79 testes, API200/schema103/dois heartbeats novos;
+247 arquivos protegidos conferidos. Restart já concluído; não repetir instalação.
+
+Paiva possui DEV, mas é dono do servidor. Discord impede o bot de renomeá-lo:
+**definir manualmente `[DEV] Paiva`**. REST ainda mostrou `[CMD-G] Paiva [95]`.
+Código/checkpoint somente no privado/Desenvolvimento; main e público preservados.
+Recuperação e detalhes: `docs/NICKNAME_PREFIX_RELEASE_20261102.md`.
+
+Ciclo de horas/102 e `.serena` continuam locais e não foram publicados neste corte.
+O ciclo recebeu correção contra confirmação de encerramento obsoleta e testes;
+retomar pelo seu ExecPlan, sem misturar com este deploy. Centrais/tickets do
+checkpoint anterior permanecem publicados; indicação de atendentes e smoke humano
+continuam pendentes. A fila do site não foi promovida.
+
+### Histórico anterior preservado
+
+## Checkpoint atual — 02/11/2026, 15:24 BRT
+
+Centrais de Pendências e Entregas publicadas na Central Administrativa > Processos;
+Pendências também disponível em Operações. Tudo por botões, seletores e formulários.
+Cargo **🎫 Equipe de Tickets**, ID **1566877379215757563**, criado/configurado sem
+permissões globais e sem atribuição automática. O autor mantém acesso ao próprio
+ticket aberto; equipe depende do cargo. Fechamento e retenção anteriores preservados.
+Dono e Administrador Discord mantêm a exceção da plataforma nos canais.
+
+**Produção verificada:** delta de 14 fontes, 235 outros arquivos preservados,
+restart em 02/11/2026 15:06:25 BRT, bot Online, API200, schema 103, integrity/FK e dois
+heartbeats novos. Ensaio preservou todas as linhas antigas. Cinco salas atuais e
+mais dois recursos privados têm ACLs verificadas; outras 116 ACLs permaneceram iguais.
+Categorias compartilhadas mantidas. Registro antigo de painel aponta a canal ausente,
+confirmado por REST; não houve recriação de canal/mensagem ou aviso em massa.
+Smoke técnico somente leitura passou nas 13 fontes de Pendências e oito fluxos de Entregas.
+
+**Git:** código ec7f44da309d796f36665f745eee2dcd7979d77d no privado/Desenvolvimento;
+o checkpoint posterior contém os refinamentos operacionais e estes documentos.
+Main 262d4bc e remoto público preservados. Ciclo local/102 e .serena não foram enviados.
+217 testes amplos e 116 finais isolados passaram, além dos gates focais e revisão
+independente. Suíte integral: 1.603 passed, 1 skipped e uma falha histórica do
+fingerprint Security em choque/bot.py; a guarda não foi relaxada.
+
+**Próximo passo:** proprietário indicar/atribuir atendentes; executar clique humano
+nas centrais e comparar acesso ao próprio ticket vs sala alheia com membro comum
+sem cargo. Teste humano ainda pendente; deploy e restart já concluídos, não repetir.
+Planos completos: docs/ADMIN_CENTERS_EXECPLAN_20261102.md e
+ docs/TICKET_ROLE_ACCESS_EXECPLAN_20261102.md. As seções abaixo são históricas.
+
+A fila Web detalhada abaixo permanece separada e inalterada por este lote.
+
+> Correção02/11: apresentação das medalhas corrigida; Membro CHOQUE mencionado e
+> reação aplicada no cartão200h, com aviso novo deduplicado. Runtime Online/API200,
+> schema101. Plano das medalhas e SESSION_HANDOFF têm a evidência atual. Nenhuma
+> etapa desta fila foi promovida; trabalho local do ciclo de horas separado.
+
+> 02/11/2026: medalhas200..1000h publicadas isoladamente; nove cargos reais e
+> entrega200h confirmada ao único elegível. Nenhum300h+. Online/API200/schema101.
+> Nenhuma etapa do site/main/ciclo de horas foi promovida por este corte.
+> Retomada: `ACTIVITY_MILESTONES_1000H_EXECPLAN.md` e topo do SESSION_HANDOFF.
+
+> 31/10/2026: recusa corrigida no pedido de **TAG DC Orgs**, publicado isoladamente
+> com schema101. A recusa de26/10 era da Central MTA. Online/API200/heartbeats novos;
+> 16 registros e 237 outros arquivos preservados. Smoke humano pendente. Retomar
+> por `ORG_TAG_REJECTION_20261031.md`; nenhuma etapa da fila do site foi promovida.
+
+> 26/10/2026: Ranking Top50 e recusa administrativa de Tags publicados isoladamente;
+> a fila do site deste documento permanece inalterada. Main/backlog não promovidos.
+> Evidência atual, hashes e recuperação: `RANKING_TAG_RELEASE_20261026.md`.
+> Runtime schema100/Online/API200/heartbeat novo; smoke humano dos ajustes pendente.
+
+> 30/09/2026: release isolado de entrada/saída e CHOQUE Security em produção via PR #44 / main `60d3511`. Isso não promove a fila do site nem os 38 commits anteriores de Desenvolvimento. Checkpoint operacional atual, recuperação e drift: `CHOQUE_SECURITY_ENTRY_EXIT_EXECPLAN.md`. As referências de remotos abaixo são históricas; conferir `git remote -v` antes de operar.
+
 **Atualizado:** 14/09/2026, Dashboard, Readiness, Changes, Audit e Perfil validados localmente.
 
 **Branch:** `Desenvolvimento`.

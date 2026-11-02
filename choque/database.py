@@ -14,6 +14,7 @@ from pathlib import Path
 
 import aiosqlite
 
+from .admin_center_schema import MIGRATION_103
 from .invasion_notifications_schema import MIGRATION_098
 from .invasion_operations_schema import MIGRATION_097
 from .org_tag_rejections_schema import MIGRATION_101
@@ -6289,6 +6290,7 @@ MIGRATIONS = (
     (99, MIGRATION_099),
     (100, MIGRATION_100),
     (101, MIGRATION_101),
+    (103, MIGRATION_103),
 )
 
 

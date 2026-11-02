@@ -1,5 +1,31 @@
 # PROJECT_STATE.md
 
+> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
+> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
+>235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
+>cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
+>`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+
+> Continuação do mesmo lote: proprietário autorizou publicar os blocos prontos e
+> pediu cargo exclusivo de tickets, preservando o autor no próprio atendimento aberto.
+> Cargo sem distribuição automática. Guardas Discord/API, fila legada e reconciliação
+> de ACLs implementados e revisados. Gate final isolado: 116 testes passaram; gate
+> amplo anterior: 217 passaram. Suíte integral: 1.603 passed, 1 skipped, uma falha
+> histórica de fingerprint Security, sem alteração nesse instalador. Publicação
+> autorizada em ensaio no provedor; ainda não aplicada. Plano operacional atual:
+> `docs/TICKET_ROLE_ACCESS_EXECPLAN_20261102.md`.
+
+> Checkpoint local 02/11/2026 — Centrais administrativas implementadas para Discord.
+> Central Administrativa > Processos agora oferece Pendências e Entregas por botões,
+> seletores e formulários. Pendências reúne 13 fontes autorizadas, busca, filtros,
+> responsável do acompanhamento, prazo e abertura do fluxo nativo quando disponível.
+> Entregas consulta saúde das filas e comprovantes por membro; conferir no Discord
+> é somente leitura. Migração103 aditiva e independente da 102 do ciclo de horas local.
+> Implementação e revisão focal concluídas; gate isolado de 179 testes passou.
+> Suíte completa e checkpoint Git em fechamento; evidência e próxima ação em
+> `docs/ADMIN_CENTERS_EXECPLAN_20261102.md`. Sem deploy, migration ou restart de produção.
+> As informações operacionais abaixo são evidência anterior, não nova checagem ao vivo.
+
 > Correção02/11/2026: nome duplicado na condecoração removido. Anúncios agora
 > mencionam Membro CHOQUE e recebem reação clapping/👏. Cartão200h corrigido e
 > aviso único com cargo+link enviado, conferidos via REST.35 testes e revisão PASS.

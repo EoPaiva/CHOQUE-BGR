@@ -1,5 +1,37 @@
 # Como continuar o projeto em outro computador
 
+> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
+> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
+>235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
+>cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
+>`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+
+## Estado de publicação do lote atual
+
+O proprietário autorizou publicar centrais/cargo de tickets quando prontos. O ensaio
+remoto está em andamento; não presumir deploy/restart concluído pelo push Git.
+Ler TICKET_ROLE_ACCESS_EXECPLAN_20261102.md: contém diferenças de runtime preservadas,
+ACLs, painel compartilhado e retomada exata. Gate final isolado116 passed; um teste
+histórico Security falha por fingerprint, sem alteração dele neste lote. Preservar
+trabalho do ciclo local/102; nenhuma atribuição automática do cargo foi autorizada.
+
+
+## Checkpoint local mais recente — Centrais administrativas — 02/11/2026
+
+Ler primeiro o topo de SESSION_HANDOFF e `ADMIN_CENTERS_EXECPLAN_20261102.md`.
+Pendências e Entregas estão implementadas no Discord e passaram no gate focal
+isolado de 179 testes. O fechamento integral/Git é registrado no plano. Produção
+não foi alterada: publicação, migration 103, restart e smoke humano ainda pendentes.
+Escala por cobertura foi apenas explicada; não iniciar sua implementação por engano.
+
+Sincronizar apenas a branch Desenvolvimento do privado `EoPaiva/CHOQUE-BGR` por
+ff-only e conferir SHA. Neste PC `private` é canônico; `origin` é público e não deve
+receber push. Trabalho local do ciclo de horas/102 e .serena foi preservado e não
+integra este corte; não pode ser retomado no outro PC como se estivesse versionado.
+Não usar o worktree temporário de QA como checkout de desenvolvimento. A migração 103
+foi desenhada para funcionar sem 102, e o transporte inclui somente suas fontes/testes
+mais os documentos de continuidade. As evidências de runtime abaixo são históricas.
+
 ## Correção mais recente —02/11/2026
 
 Condecorações já corrigidas em produção: nome único, menção Membro CHOQUE e reação.
@@ -51,7 +83,7 @@ o histórico desta conversa e não usa o repositório público como fonte da fil
 
 - Repositório privado: `https://github.com/EoPaiva/CHOQUE-BGR.git`
 - Branch de continuidade: `Desenvolvimento`
-- Remoto usado neste checkout: `origin`
+- Remoto usado neste checkout: `private`; conferir sempre a URL antes de operar
 - `main` é a branch protegida de produção e não recebe commits diretos.
 
 ## Antes de sair do computador atual
@@ -70,9 +102,9 @@ O agente deve:
    - `docs/CROSS_MACHINE_CONTINUATION.md`;
 4. registrar alterações incompletas, testes, bloqueios e próxima ação exata;
 5. fazer commit de todo arquivo necessário à retomada;
-6. fazer push para `origin/Desenvolvimento`;
-7. confirmar que o SHA local e `origin/Desenvolvimento` são iguais;
-8. confirmar que `origin/main` não mudou sem promoção explicitamente autorizada.
+6. fazer push para `private/Desenvolvimento`;
+7. confirmar que o SHA local e `private/Desenvolvimento` são iguais;
+8. confirmar que `private/main` não mudou sem promoção explicitamente autorizada.
 
 Dos 10% aos 5% restantes, executar apenas gates, revisão, reconciliação remota, correções do
 checkpoint, commit e push. Esse fechamento também deve ocorrer antes da troca de máquina e às 08:35
@@ -108,18 +140,18 @@ entender a origem das alterações. Não puxar a `main` por cima de um checkout 
 Confirme que o remoto privado existe. Se já existir como `private`:
 
 ```powershell
-git fetch origin Desenvolvimento
+git fetch private Desenvolvimento
 git switch Desenvolvimento
-git pull --ff-only origin Desenvolvimento
+git pull --ff-only private Desenvolvimento
 ```
 
-Se o remoto canônico não existir, adicione-o como `origin` e então sincronize:
+Se o remoto canônico não existir, adicione-o como `private` e então sincronize:
 
 ```powershell
-git remote add origin https://github.com/EoPaiva/CHOQUE-BGR.git
-git fetch origin Desenvolvimento
+git remote add private https://github.com/EoPaiva/CHOQUE-BGR.git
+git fetch private Desenvolvimento
 git switch Desenvolvimento
-git pull --ff-only origin Desenvolvimento
+git pull --ff-only private Desenvolvimento
 ```
 
 O uso de `--ff-only` impede um merge automático inesperado. Se ele falhar, não force: compare as
@@ -133,10 +165,11 @@ Escolha uma pasta vazia e clone diretamente o repositório privado:
 git clone https://github.com/EoPaiva/CHOQUE-BGR.git
 Set-Location CHOQUE-BGR
 git switch Desenvolvimento
+git remote rename origin private
 ```
 
-Nesse clone, o Git chamará o repositório privado de `origin`. Isso é aceitável localmente, mas os
-documentos usam o nome `private` para distingui-lo do repositório público no checkout antigo. A
+Nesse clone, o Git cria o remoto como `origin`; o exemplo o renomeia para `private` para
+coincidir com os comandos deste guia e distingui-lo do repositório público no checkout antigo. A
 autoridade é a URL `EoPaiva/CHOQUE-BGR`, não o nome local do remoto.
 
 ## Confirmação de que o transporte terminou
@@ -147,17 +180,17 @@ Depois da sincronização:
 git status --short
 git log -1 --oneline
 git rev-parse HEAD
-git ls-remote origin refs/heads/Desenvolvimento
+git ls-remote private refs/heads/Desenvolvimento
 ```
 
-Se o remoto tiver outro nome local, troque apenas `origin` pelo nome confirmado em `git remote -v`.
+Se o remoto tiver outro nome local, troque apenas `private` pelo nome confirmado em `git remote -v`.
 
 Critérios:
 
 - `git status --short` não produz saída;
 - a branch atual é `Desenvolvimento`;
 - o SHA de `HEAD` coincide com o SHA remoto de `Desenvolvimento`;
-- os cinco documentos de continuidade existem.
+- os seis documentos de continuidade existem.
 
 ## Ordem de leitura para a nova sessão
 
@@ -230,6 +263,6 @@ git log -1 --oneline
 ```
 
 Depois de testes e revisão, atualizar os documentos, fazer commit atômico, sincronizar com
-`origin/Desenvolvimento` usando `pull --ff-only` se necessário, fazer push e registrar o SHA.
+`private/Desenvolvimento` usando `pull --ff-only` se necessário, fazer push e registrar o SHA.
 Não criar branch auxiliar sem autorização; trabalho parcial não validado permanece sem commit e é
 descrito no handoff. `main` continua reservada à promoção autorizada para produção.

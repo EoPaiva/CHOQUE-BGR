@@ -1,5 +1,23 @@
 # ExecPlan — reformulação integral do portal CHOQUE
 
+> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
+> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
+>235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
+>cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
+>`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+
+> Complemento02/11: cargo exclusivo de tickets implementado com guardas e ensaio
+> de ACLs. Publicação deste lote Discord autorizada, ainda em preparação operacional.
+> 217 testes amplos/116 finais isolados passaram; suíte integral teve uma falha
+> histórica Security entre1.603 aprovações/1 skipped. Nenhuma etapa Web foi promovida.
+> Estado exato: `TICKET_ROLE_ACCESS_EXECPLAN_20261102.md` e SESSION_HANDOFF.
+
+> 02/11/2026 — Centrais de Pendências e Entregas implementadas localmente no Discord,
+> fora da fila Web deste plano.179 testes direcionados passaram no corte isolado
+> sobre 7de8987/schema 103 sem 102; revisão focal PASS. Suíte completa e checkpoint em
+> fechamento em `ADMIN_CENTERS_EXECPLAN_20261102.md`. Nada deste corte foi publicado;
+> main, produção, fila Web e ciclo de horas local não foram promovidos.
+
 > Correção02/11: condecorações com nome único, menção Membro CHOQUE e clapping/👏;
 > cartão200h reparado e aviso único com cargo+link enviado.35 testes/revisão PASS;
 > Online/API200/schema101. Evidência no topo de ACTIVITY_MILESTONES_1000H_EXECPLAN.md.
@@ -79,8 +97,8 @@ contexto atingir aproximadamente 10% restante:
 5. fazer commit atômico somente do bloco íntegro;
 6. fazer push para `private/Desenvolvimento` e confirmar o SHA remoto;
 7. nunca enviar código quebrado ou parcialmente implementado apenas para transportar trabalho;
-8. se houver trabalho parcial inevitável, preservá-lo em branch `codex/*` e descrevê-lo no handoff,
-   sem promovê-lo à produção.
+8. se houver trabalho parcial inevitável, preservá-lo no checkout e descrevê-lo no handoff,
+   sem criar branch auxiliar sem autorização, sem commit de código incompleto e sem promoção.
 
 ## Estado inicial comprovado
 

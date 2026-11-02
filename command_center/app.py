@@ -1295,7 +1295,10 @@ async def dashboard(request: Request, actor: Actor) -> dict[str, object]:
     inbox = []
     changes: dict[str, object] = {"counts": {}, "events": []}
     if actor.can("admin.inbox.view"):
-        inbox = (await services.operations.administrative_inbox(actor.guild_id))[:8]
+        inbox = await services.operations.administrative_inbox(actor.guild_id)
+        if actor.ticket_access_restricted:
+            inbox = [item for item in inbox if item["type"] != "SERVICE_TICKET"]
+        inbox = inbox[:8]
     if actor.can("changes.view"):
         changes = plain(await services.operations.changes_summary(actor.guild_id))
     generated_at = int(time.time() * 1000)
@@ -3159,6 +3162,8 @@ async def reconcile_course_booster(
 async def inbox(request: Request, actor: Actor) -> Any:
     require_permission(actor, "admin.inbox.view")
     result = await request.app.state.services.operations.administrative_inbox(actor.guild_id)
+    if actor.ticket_access_restricted:
+        result = [item for item in result if item["type"] != "SERVICE_TICKET"]
     return plain(result)
 
 

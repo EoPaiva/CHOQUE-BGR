@@ -16,7 +16,9 @@ async def test_missing_intensive_migration_applies_below_max_version(tmp_path, m
     old = Database(path)
     try:
         await old.open()
-        assert (await old.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == 101
+        assert (await old.fetchone("SELECT MAX(version) FROM schema_migrations"))[0] == migrations[
+            -1
+        ][0]
         assert not await old.fetchone("SELECT version FROM schema_migrations WHERE version=93")
     finally:
         await old.close()

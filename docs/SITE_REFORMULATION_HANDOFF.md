@@ -1,5 +1,25 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
+> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
+> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
+>235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
+>cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
+>`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+
+> Complemento02/11: autorizado publicar centrais e regra do cargo de tickets.
+> Cargo não terá distribuição automática; autor mantém atendimento aberto. Gate
+> final isolado116 passed e revisões focais aprovados; publicação ainda em ensaio,
+> sem confirmação de apply/restart. Plano operacional de tickets e SESSION_HANDOFF
+> prevalecem para esse lote; este backlog Web permanece separado.
+
+> Checkpoint local 02/11/2026 — Pendências e Entregas prontas para fechamento técnico
+> na Central Administrativa do Discord. Busca, filtros, acompanhamento com prazo e
+> responsável, fluxos nativos e comprovantes/saúde das filas por botões.179 testes
+> direcionados e revisões focais aprovados; gate integral em fechamento. Ver
+> `ADMIN_CENTERS_EXECPLAN_20261102.md` e topo de SESSION_HANDOFF. Nenhum item Web
+> deste backlog foi concluído/promovido por esse trabalho. Escala por cobertura
+> apenas explicada. Produção/migration 103/restart/smoke humano ainda pendentes.
+
 > Correção02/11: apresentação das medalhas corrigida; Membro CHOQUE mencionado e
 > reação aplicada no cartão200h, com aviso novo deduplicado. Runtime Online/API200,
 > schema101. Plano das medalhas e SESSION_HANDOFF têm a evidência atual. Nenhuma

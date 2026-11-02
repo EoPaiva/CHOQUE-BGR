@@ -369,6 +369,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from choque.bot import ChoqueBot
 from choque.config import AppConfig, Branding
+from choque.database import MIGRATIONS
 async def check():
     config = AppConfig(None, Path('smoke.db'), Path('absent.db'), int(sys.argv[2]), 'WARNING', Branding())
     bot = ChoqueBot(config, check_mode=True)
@@ -378,7 +379,7 @@ async def check():
         assert 'OrgTagCommands' in bot.cogs
         assert bot.services.org_tags is not None
         assert bot.services.invasions is not None
-        assert (await bot.services.database.fetchone('SELECT MAX(version) FROM schema_migrations'))[0] == 101
+        assert (await bot.services.database.fetchone('SELECT MAX(version) FROM schema_migrations'))[0] == MIGRATIONS[-1][0]
     finally:
         await bot.close()
 asyncio.run(check())

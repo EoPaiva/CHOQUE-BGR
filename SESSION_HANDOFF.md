@@ -1,5 +1,76 @@
 # SESSION_HANDOFF.md
 
+> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
+> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
+>235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
+>cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
+>`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+
+## Atualização operacional deste lote — publicação autorizada
+
+O proprietário autorizou publicar tudo que estiver pronto neste lote e fazer commit.
+Escopo: centrais de Pendências/Entregas e cargo exclusivo de tickets; ciclo local,
+fila Web, main e backlog alheios continuam separados. Autor vê o próprio atendimento
+aberto; retenção de encerrados/transcrições mantida. Cargo não será distribuído sem
+equipe indicada. Código restringe Discord/API e corrige bypass de recruitment.review
+nas filas antigas de service_tickets. Snapshot/ACL e cargo ficam no servidor real.
+
+Gates: 217 testes amplos e116 finais isolados passaram; suíte integral1.603 passed,
+1 skipped, falha histórica do fingerprint Security em choque/bot.py. Revisões focais
+aprovadas. Ensaios remotos abortaram em duas diferenças reais sem aplicar: omissão93
+no catálogo e helpers de tickets não versionados. Ambos foram preservados com guardas
+concretas; cinco preimagens AST conferiram no Python3.14 remoto (build local3.13;
+Python3.12 tem outro formato de dump). Código recuperado foi incorporado ao checkout.
+
+**Ponto atual:** novo prepare em execução no provedor. Nenhum apply/restart/alteração
+Discord deste lote confirmado ainda. Staging interno:
+`/home/user_discloud/_admin_centers_release_20261102_v1`. Não transportar seus backups.
+Aguardar ensaio real; depois apply, restart, verify e rollout REST com
+--preserve-shared-launcher, que edita/verifica o launcher genérico antes de manter o
+canal compartilhado. Ver `docs/TICKET_ROLE_ACCESS_EXECPLAN_20261102.md` e o plano das
+centrais. O painel existente compartilha outro fluxo; não restringir o canal inteiro.
+
+
+## Atual — Centrais de Pendências e Entregas — 02/11/2026
+
+**Ponto exato:** implementação e revisões independentes focais concluídas; fechamento
+local e transporte privado em andamento. Acesso: Central Administrativa > Processos >
+Pendências / Entregas. Atalho Pendências também em Operações. Tudo por componentes
+Discord; nenhuma mudança Web ou comando novo. Plano vivo:
+`docs/ADMIN_CENTERS_EXECPLAN_20261102.md`.
+
+- Concluído: serviço de 13 fontes com busca, filtros, paginação e permissões por fonte;
+  acompanhamento separado, responsável, prazo, confirmação, CAS e auditoria.
+- Concluído: abertura dos fluxos nativos de decisão por item, incluindo curso/troca
+  além dos100 primeiros e revisão de sessão recuperada pelo serviço canônico.
+- Concluído: saúde por fila/guild, comprovantes por membro e botão de conferência
+  Discord com timeout e resultado inconclusivo para erro de acesso; somente leitura.
+- Limites explícitos: sem decisão nativa para REGISTRATION_ACCESS e
+  PATROL_COMMANDER_FLAG; acompanhamento disponível e abertura desabilitada. Sessão
+  encerrada sinalizada para revisão não é falsamente enviada ao fluxo de retomada.
+- Não implementado: item 5 escala por cobertura, apenas explicado ao proprietário.
+
+**Validação:**179 testes direcionados passaram em worktree destacado de 7de8987,
+com schema 103 e sem 102; revisões focais PASS. Suíte completa em fechamento.
+O caminho isolado é temporário e não é necessário para retomar em outro computador.
+
+**Trabalho preexistente preservado, fora do corte:** README.md, choque/bot.py,
+choque/effective_management.py, choque/rbac.py, choque/shift_accounting_schema.py,
+choque/shifts.py, cogs/effective_management_commands.py, cogs/shift_commands.py,
+tests/conftest.py, tests/test_effective_management_ui.py,
+tests/test_shift_hour_cycles.py e docs/SHIFT_HOUR_CYCLE_EXECPLAN.md.
+Em choque/database.py, somente importação/registro 103 pertencem a estas centrais;
+a importação/registro 102 ficam locais. .serena também permanece local. Esses arquivos
+não estarão disponíveis na outra máquina por este checkpoint; validar o ciclo em
+corte próprio antes de transportá-lo. Não adicionar tudo com git add indiscriminado.
+
+**Próxima ação exata:** concluir/registrar gate integral, conferir staged isolado,
+commit e push somente privado/Desenvolvimento. Após isso, publicação requer corte
+operacional próprio: backup, reconciliação do drift de runtime, ensaio de migration 103,
+delta de fontes e autorização aplicável; sem pacote completo cego. Deploy, migration 103
+em produção, restart e smoke humano destas centrais permanecem pendentes. As checagens
+Online/API200/schema 101 abaixo pertencem ao release anterior, não a esta sessão.
+
 ## Atual — menção, nome e reação das condecorações —02/11/2026
 
 Pedido por screenshot200h: nome repetido, mencionar sempre o cargo Membro CHOQUE

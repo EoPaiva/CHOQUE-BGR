@@ -1,5 +1,50 @@
 # PROJECT HANDOFF
 
+> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
+> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
+>235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
+>cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
+>`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+
+## Atualização do lote — cargo de tickets e autorização de publicação
+
+O proprietário autorizou publicação/commit dos blocos concluídos e pediu cargo de
+tickets. O autor mantém acesso ao próprio ticket aberto; fechamento/transcrição
+preservam retenção existente. Não houve indicação da equipe: nenhuma atribuição
+automática de cargo. A restrição inclui salas novas/existentes, cargos de suporte,
+participantes extras, consultas administrativas/API e filas legadas de candidaturas.
+Dono e Administrador Discord continuam sujeitos à exceção da plataforma nos canais.
+
+217 testes amplos e 116 do corte final isolado passaram. Suíte integral teve 1.603
+passed, 1 skipped e a falha histórica de fingerprint de choque/bot.py no instalador
+Security. Não foi enfraquecida a checagem. Publicação está autorizada, mas ainda em
+ensaio no provedor; sem aplicação até o resultado real. Preservadas proteções anteriores
+do runtime para cargos/REST/DENY e retry de fechamento. Catálogo real omite93: o
+instalador só acrescenta103, sem executar93/102. Retomar pelo plano de tickets.
+
+## Centrais administrativas — implementação local — 02/11/2026
+
+Escopo autorizado: 1 Central de Pendências e 3 Comprovantes/saúde das filas, conforme
+numeração da resposta final do estudo. O item 5, escala por cobertura, foi apenas
+explicado e não foi implementado. Interface sem comandos novos: Central
+Administrativa > Processos > Pendências ou Entregas; Operações também abre Pendências.
+
+Pendências tem 13 fontes filtradas pelas permissões atuais, busca, paginação,
+filtro de responsável/atraso, prazo e acompanhamento auditado com confirmação e CAS.
+O responsável do acompanhamento não assume o processo original. Abertura nativa de
+candidatura, cadastro, solicitação, ausência, atendimento, curso, troca e revisão de
+sessão conserva as regras existentes. Acesso cadastral e sinalização de comandante
+não têm decisão nativa nesta central: abertura desabilitada com motivo explícito.
+
+Entregas mostra saúde por fila, comprovantes por membro e conferência REST somente
+leitura. Permissões por fonte e guild revalidadas; erros, payloads e fontes vedadas
+não são expostos. Não concede cargo, não reenvia mensagem e não reage.
+
+Schema103 é independente da 102 do ciclo local. O corte foi ensaiado sobre 7de8987
+com apenas os 18 arquivos próprios, excluindo o ciclo.179 testes direcionados passaram;
+suíte completa em fechamento. Consultar `docs/ADMIN_CENTERS_EXECPLAN_20261102.md`
+para resultado final, limitações, plano de publicação e retomada. Produção intacta.
+
 ## Correção de apresentação —02/11/2026
 
 Condecorações mostram o membro uma vez, mencionam Membro CHOQUE no content com

@@ -2570,21 +2570,12 @@ class OperationsAdminView(ErrorView):
             content="### Prontidão do efetivo\n" + "\n".join(lines), view=self
         )
 
-    @discord.ui.button(label="Inbox", emoji="📥", style=discord.ButtonStyle.primary, row=0)
+    @discord.ui.button(label="Pendências", emoji="📥", style=discord.ButtonStyle.primary, row=0)
     async def inbox(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await require_admin(interaction, "admin.inbox.view")
-        rows = await get_bot(interaction).services.operations.administrative_inbox(
-            interaction.guild.id
-        )
-        counts: dict[str, int] = {}
-        for row in rows:
-            counts[row["type"]] = counts.get(row["type"], 0) + 1
-        lines = [f"• **{key}:** {value}" for key, value in counts.items()]
-        await interaction.response.edit_message(
-            content="### Caixa de entrada administrativa\n"
-            + ("\n".join(lines) or "✅ Nenhuma pendência humana."),
-            view=self,
-        )
+        from cogs.pending_center import open_pending_center
+
+        await open_pending_center(interaction)
 
     @discord.ui.button(label="Flags de ponto", emoji="🚩", style=discord.ButtonStyle.danger, row=0)
     async def flags(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:

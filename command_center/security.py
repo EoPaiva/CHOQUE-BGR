@@ -17,6 +17,7 @@ from choque.source_cutover import (
     linked_recruitment_target,
     validated_source_cutover,
 )
+from choque.ticket_access import ticket_staff_allowed
 
 LOGGER = logging.getLogger(__name__)
 SIGNATURE_VERSION = "choque-v1"
@@ -45,8 +46,11 @@ class WebActor:
     technical_bootstrap: bool
     correlation_id: str
     session_issued_at: int
+    ticket_access_restricted: bool = False
 
     def can(self, permission: str) -> bool:
+        if self.ticket_access_restricted and permission.startswith("ticket."):
+            return False
         return "*" in self.permissions or permission in self.permissions
 
 
@@ -186,7 +190,11 @@ async def authenticate_request(
     permissions = frozenset({"*"}) if technical_bootstrap else access.permissions
     profile = "ADMINISTRADOR" if technical_bootstrap else access.profile
     profile_name = "Administrador técnico" if technical_bootstrap else access.profile_name
+    ticket_access_restricted = not await ticket_staff_allowed(
+        services.settings, guild_id, discord_id=discord_id
+    )
     actor = WebActor(
+        ticket_access_restricted=ticket_access_restricted,
         guild_id=guild_id,
         discord_id=discord_id,
         member_id=access.member_id,

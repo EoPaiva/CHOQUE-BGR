@@ -1,0 +1,7 @@
+{
+  "cogs/ticket_commands.py::require_ticket_operator": "c01b4dcaea6f17382150e65f10dee88cba90b5e1f1054dc6c4821b9c13bf4c36",
+  "cogs/ticket_commands.py::CloseTicketModal.on_submit": "da8e58e14e233648ff3df7f1f96872e8b06a5c7ac03e624958ea9cf3253be609",
+  "cogs/ticket_commands.py::TicketCommands._ticket_overwrites": "212c1a796d72ee03b430093b4b4e6cf0cfaa957571be1be6bfb9ffe412f5124d",
+  "cogs/ticket_commands.py::ticket_operator_role_ids": "fdc0337a7715527d755bad9f7d5dd239f95e301a3b2086ca682ca5065976d3e8",
+  "cogs/ticket_commands.py::has_ticket_operator_access": "e6e73c41e79a28a77a9f2ccd98f32ac242b68e85252c793afb99d6dbfafc31d1"
+}

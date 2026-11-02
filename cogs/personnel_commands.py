@@ -1490,6 +1490,31 @@ class PersonnelEffectiveView(PersonnelCategoryView):
 
 
 class PersonnelProcessesView(PersonnelCategoryView):
+    def __init__(self) -> None:
+        super().__init__()
+        items = list(self.children)
+        self.clear_items()
+        for item in items:
+            if item.label in {"Pendências", "Entregas"}:
+                item.row = 0
+            elif item.label == "Voltar ao início":
+                item.row = 2
+            else:
+                item.row = 1
+            self.add_item(item)
+
+    @discord.ui.button(label="Pendências", emoji="📥", style=discord.ButtonStyle.primary)
+    async def pending_center(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        from cogs.pending_center import open_pending_center
+
+        await open_pending_center(interaction)
+
+    @discord.ui.button(label="Entregas", emoji="🧾", style=discord.ButtonStyle.primary)
+    async def delivery_center(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        from cogs.delivery_center import open_delivery_center
+
+        await open_delivery_center(interaction)
+
     @discord.ui.button(label="Solicitações", emoji="📥", style=discord.ButtonStyle.primary)
     async def requests(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         cog = get_bot(interaction).get_cog("RequestCommands")

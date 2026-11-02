@@ -1,5 +1,10 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
+> 02/11/2026: medalhas200..1000h publicadas isoladamente; nove cargos reais e
+> entrega200h confirmada ao único elegível. Nenhum300h+. Online/API200/schema101.
+> Nenhuma etapa do site/main/ciclo de horas foi promovida por este corte.
+> Retomada: `ACTIVITY_MILESTONES_1000H_EXECPLAN.md` e topo do SESSION_HANDOFF.
+
 > 31/10/2026: recusa corrigida no pedido de **TAG DC Orgs**, publicado isoladamente
 > com schema101. A recusa de26/10 era da Central MTA. Online/API200/heartbeats novos;
 > 16 registros e 237 outros arquivos preservados. Smoke humano pendente. Retomar

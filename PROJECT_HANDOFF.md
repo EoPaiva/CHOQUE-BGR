@@ -1,5 +1,16 @@
 # PROJECT HANDOFF
 
+## Checkpoint operacional — 02/11/2026
+
+Nove cargos de medalhas200..1000h criados no servidor principal, sem permissões.
+Total válido canônico encontrou um elegível200h e nenhum300h+; cargo200h confirmado
+via REST e anúncio DELIVERED.100h e histórico preservados; fila serial2s, concessão
+automática futura, cargos revalidados por REST.43 testes relacionados e revisão
+independente aprovados. Único módulo publicado: ActivityCommands, schema101,
+Online/API200/heartbeats novos. `docs/ACTIVITY_MILESTONES_1000H_EXECPLAN.md` contém
+manifest, backup e retomada. Alterações locais do ciclo de horas preservadas, não
+versionadas neste corte nem publicadas. Main/site/backlog não promovidos.
+
 ## Checkpoint operacional — 31/10/2026
 
 Correção do escopo mostrado pelo proprietário: **Solicitar TAG DC Orgs**, não a

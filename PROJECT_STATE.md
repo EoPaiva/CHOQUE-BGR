@@ -1,5 +1,12 @@
 # PROJECT_STATE.md
 
+> 02/11/2026: medalhas cumulativas200..1000h publicadas no ActivityCommands.
+> Nove cargos reais criados sem permissões; um elegível200h recebeu o cargo e
+> anúncio, receipt DELIVERED. Nenhum elegível300h+.100h preservado; fila2s e
+> concessão futura automática. Online/API200/schema101;241 outros arquivos iguais.
+> Evidência: `docs/ACTIVITY_MILESTONES_1000H_EXECPLAN.md`. Ciclo de horas local
+> continua separado e não foi publicado; main/site/backlog não promovidos.
+
 > Checkpoint 31/10/2026: recusa corrigida no fluxo **Solicitar TAG DC Orgs**.
 > O ajuste de 26/10 atingira a Central de Tags MTA, não este fluxo. Orgs agora tem
 > recusa com motivo, autorização REST, CAS e auditoria. Delta de cinco fontes em

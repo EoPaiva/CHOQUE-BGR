@@ -1,5 +1,29 @@
 # SESSION_HANDOFF.md
 
+## Atual — medalhas de bate-ponto200..1000h — 02/11/2026
+
+Pedido explicitou criar cargos, consultar horas reais e entregar retroativamente.
+Publicado apenas ActivityCommands por overlay de dois símbolos, preservando outros
+241 arquivos e schema101. Nove cargos criados no servidor principal; um elegível200h
+recebeu cargo (REST) e anúncio (DELIVERED). Nenhum elegível300h+.100h preservado:
+12 receipts históricos e nove elegíveis atuais com cargo. Novas faixas cumulativas,
+sem permissões, checagem REST por concessão e fila serial com2s de intervalo.
+
+43 testes relacionados passaram; Ruff e ensaio SDK aprovados; revisão independente
+PASS após corrigir revalidação do cargo durante fila, guard do DC2 no fechamento de
+turno e isolamento do instalador. Não repetida suíte integral nem sanada a falha
+preexistente de fingerprint Security. Runtime reiniciado03:30:35 BRT, Online/API200,
+dois heartbeats novos; entrega200h comprovada. Não precisa novo deploy/restart.
+Evidência/manifest/recuperação: `docs/ACTIVITY_MILESTONES_1000H_EXECPLAN.md`.
+
+Próxima ação: acompanhar concessões naturais ao atingir marcos. Não simular horas
+nem revogar condecorações antigas. A fila anterior do site e smoke humano de Orgs
+continuam separados. Checkout tem trabalho local de ciclo de horas em README,
+bot/database/effective_management/rbac/shift_accounting_schema/shifts, adaptadores,
+fixtures/testes e docs/SHIFT_HOUR_CYCLE_EXECPLAN.md; preservado e excluído deste corte.
+Reavaliar seus gates antes de commit/publicação próprios. .serena preservada.
+Checkpoint somente privado/Desenvolvimento; main/público/backlog não promovidos.
+
 ## Atual — recusa no fluxo correto de TAG DC Orgs — 31/10/2026
 
 O proprietário corrigiu o alvo pelo painel **Solicitar TAG DC Orgs**. A recusa

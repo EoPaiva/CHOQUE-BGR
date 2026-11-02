@@ -1,5 +1,10 @@
 # ExecPlan — reformulação integral do portal CHOQUE
 
+> 02/11/2026: nove medalhas200..1000h criadas; um elegível200h recebeu cargo/anúncio,
+> nenhum300h+. Apenas ActivityCommands publicado,241 outros arquivos e schema101
+> preservados; Online/API200. `ACTIVITY_MILESTONES_1000H_EXECPLAN.md`. Fila do site,
+> main e trabalho local do ciclo de horas permanecem separados.
+
 > 31/10/2026: corrigida a recusa para **Solicitar TAG DC Orgs**; o corte26/10 era de
 > Tags MTA. Orgs publicado por delta de cinco fontes, schema101, Online/API200 e
 > dois heartbeats novos. Histórico16 e 237 outros arquivos preservados; smoke humano

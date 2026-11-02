@@ -31,6 +31,8 @@ MILESTONE_ROLE_ALIASES = {
 }
 MILESTONE_ROLE_COLOR = 0xD4AF37
 MILESTONE_FOOTER = "CHOQUE — Reconhecimento automático • Marco H100"
+MILESTONE_HOURS = tuple(range(100, 1001, 100))
+MILESTONE_DELIVERY_DELAY = 2.0
 
 
 def get_bot(interaction: discord.Interaction) -> ChoqueBot:
@@ -949,46 +951,64 @@ class ActivityCommands(commands.Cog):
     def _milestone_lock(self, guild_id: int) -> asyncio.Lock:
         return self._milestone_locks.setdefault(guild_id, asyncio.Lock())
 
-    async def _ensure_milestone_role(self, guild: discord.Guild) -> discord.Role | None:
-        """Create/reuse the zero-permission 100-hour honor role safely."""
+    async def _ensure_milestone_role(
+        self, guild: discord.Guild, *, hours: int = 100
+    ) -> discord.Role | None:
+        """Create/reuse only a manageable, zero-permission symbolic honor."""
 
+        name = MILESTONE_ROLE_NAME if hours == 100 else f"🏅 Medalha • {hours} horas de bate-ponto"
+        aliases = MILESTONE_ROLE_ALIASES if hours == 100 else {name}
+        key = (
+            "activity_milestone_role_id" if hours == 100 else f"activity_milestone_role_{hours}_id"
+        )
         bot_member = guild.me
         if bot_member is None or not bot_member.guild_permissions.manage_roles:
             LOGGER.warning("Sem Gerenciar Cargos para o marco de 100h na guild %s", guild.id)
             return None
-        role_id = await self.services.settings.get(guild.id, "activity_milestone_role_id")
+        role_id = await self.services.settings.get(guild.id, key)
         role = guild.get_role(int(role_id)) if role_id else None
         if role is None:
-            role = next((candidate for candidate in guild.roles if candidate.name in MILESTONE_ROLE_ALIASES), None)
+            # A just-created role may not yet be present in the Gateway cache.
+            roles = await guild.fetch_roles()
+            matches = [candidate for candidate in roles if candidate.name in aliases]
+            if len(matches) > 1:
+                LOGGER.error("Cargos de medalha ambíguos: guild=%s hours=%s", guild.id, hours)
+                return None
+            role = matches[0] if matches else None
         if role is None:
             role = await guild.create_role(
-                name=MILESTONE_ROLE_NAME,
+                name=name,
                 colour=discord.Colour(MILESTONE_ROLE_COLOR),
                 hoist=True,
                 mentionable=False,
                 permissions=discord.Permissions.none(),
-                reason="Honraria simbólica por 100 horas válidas de bate-ponto",
+                reason=f"Honraria simbólica por {hours} horas válidas de bate-ponto",
             )
-        if role.permissions.value != 0 or role >= bot_member.top_role:
+        if (
+            role.managed
+            or role.is_default()
+            or role.permissions.value != 0
+            or role >= bot_member.top_role
+        ):
             LOGGER.error("Cargo de 100h não é gerenciável ou possui permissões: %s", role.id)
             return None
         if (
-            role.name != MILESTONE_ROLE_NAME
+            role.name != name
             or role.colour.value != MILESTONE_ROLE_COLOR
             or not role.hoist
             or role.mentionable
         ):
             role = await role.edit(
-                name=MILESTONE_ROLE_NAME,
+                name=name,
                 colour=discord.Colour(MILESTONE_ROLE_COLOR),
                 hoist=True,
                 mentionable=False,
                 permissions=discord.Permissions.none(),
-                reason="Padronização da honraria simbólica de 100 horas",
+                reason=f"Padronização da honraria simbólica de {hours} horas",
             )
         await self.services.settings.set(
             guild.id,
-            "activity_milestone_role_id",
+            key,
             role.id,
             self.bot.user.id if self.bot.user else None,
         )
@@ -1004,43 +1024,60 @@ class ActivityCommands(commands.Cog):
                 channel = await self.bot.fetch_channel(int(channel_id))
             except (discord.Forbidden, discord.NotFound, discord.HTTPException):
                 return None
-        return channel if isinstance(channel, discord.TextChannel) and channel.guild.id == guild.id else None
+        return (
+            channel
+            if isinstance(channel, discord.TextChannel) and channel.guild.id == guild.id
+            else None
+        )
 
     async def _find_existing_milestone_message(
-        self, channel: discord.TextChannel, discord_id: int
+        self,
+        channel: discord.TextChannel,
+        discord_id: int,
+        *,
+        hours: int = 100,
+        created_at: int | None = None,
     ) -> discord.Message | None:
         mention = f"<@{discord_id}>"
-        try:
-            async for message in channel.history(limit=200):
-                if self.bot.user and message.author.id != self.bot.user.id:
-                    continue
-                for embed in message.embeds:
-                    if (
-                        embed.footer.text == MILESTONE_FOOTER
-                        and mention in (embed.description or "")
-                    ):
-                        return message
-        except (discord.Forbidden, discord.HTTPException):
-            return None
+        from datetime import UTC, datetime
+
+        footer = MILESTONE_FOOTER.replace("H100", f"H{hours}")
+        after = (
+            datetime.fromtimestamp(max(0, created_at - 10_000) / 1000, UTC) if created_at else None
+        )
+        # Failure to read history must propagate: absence was not proven.
+        async for message in channel.history(limit=None, after=after):
+            if self.bot.user and message.author.id != self.bot.user.id:
+                continue
+            for embed in message.embeds:
+                if embed.footer.text == footer and mention in (embed.description or ""):
+                    return message
         return None
 
     def _milestone_embed(
-        self, member: discord.Member, *, total_ms: int
+        self, member: discord.Member, *, total_ms: int, hours: int = 100
     ) -> discord.Embed:
         display_name = discord.utils.escape_markdown(member.display_name)
+        title = (
+            "Medalha de Constância Operacional"
+            if hours == 100
+            else f"Medalha de {hours} Horas de Bate-ponto"
+        )
         embed = branded_embed(
             self.bot.config.branding,
             title="🏅 RECONHECIMENTO DE HONRARIA",
             description=(
                 f"O integrante **{display_name}** ({member.mention}) foi reconhecido com a "
-                "**Medalha de Constância Operacional**.\n\n"
+                f"**{title}**.\n\n"
                 "A honraria registra dedicação contínua, regularidade e compromisso com o "
                 "serviço da CHOQUE."
             ),
             color=MILESTONE_ROLE_COLOR,
         )
-        embed.add_field(name="Condecoração", value="🏅 Medalha de Constância Operacional", inline=False)
-        embed.add_field(name="Marco alcançado", value="100 horas válidas de bate-ponto", inline=True)
+        embed.add_field(name="Condecoração", value=f"🏅 {title}", inline=False)
+        embed.add_field(
+            name="Marco alcançado", value=f"{hours} horas válidas de bate-ponto", inline=True
+        )
         embed.add_field(
             name="Base do reconhecimento",
             value=(
@@ -1054,20 +1091,29 @@ class ActivityCommands(commands.Cog):
             value="Reconhecimento simbólico, sem permissões administrativas ou alteração de patente.",
             inline=False,
         )
-        embed.set_footer(text=MILESTONE_FOOTER)
+        embed.set_footer(text=MILESTONE_FOOTER.replace("H100", f"H{hours}"))
         return embed
 
     async def _recognize_milestone_member(
-        self, guild: discord.Guild, discord_id: int, *, total_ms: int | None = None
+        self,
+        guild: discord.Guild,
+        discord_id: int,
+        *,
+        total_ms: int | None = None,
+        hours: int = 100,
+        role: discord.Role | None = None,
     ) -> bool:
         award = await self.services.activity.register_milestone_award(
             guild.id,
             discord_id,
             total_ms=total_ms,
+            milestone_key=f"HOURS_{hours}",
+            milestone_hours=hours,
+            threshold_ms=hours * 3_600_000,
         )
         if not award:
             return False
-        role = await self._ensure_milestone_role(guild)
+        role = role or await self._ensure_milestone_role(guild, hours=hours)
         if role is None:
             await self.services.activity.mark_milestone_failure(
                 int(award["id"]), "Cargo de honraria indisponível ou sem hierarquia gerenciável."
@@ -1081,10 +1127,37 @@ class ActivityCommands(commands.Cog):
                 LOGGER.info("Membro %s não está acessível para o marco de 100h", discord_id)
                 return False
         try:
+            # Roles can change while a long backfill is running. Never assign
+            # a stale zero-permission snapshot after it acquired privileges.
+            current_roles = {item.id: item for item in await guild.fetch_roles()}
+            role = current_roles.get(role.id)
+            if role is None or role.managed or role.is_default() or role.permissions.value:
+                await self.services.activity.mark_milestone_failure(
+                    int(award["id"]),
+                    "Cargo de medalha alterado ou indisponível; concessão suspensa.",
+                )
+                return False
+            bot_member = await guild.fetch_member(self.bot.user.id)
+            bot_roles = [
+                current_roles[item.id] for item in bot_member.roles if item.id in current_roles
+            ]
+            permission_bits = 0
+            for item in bot_roles:
+                permission_bits |= item.permissions.value
+            permissions = discord.Permissions(permission_bits)
+            if (
+                not bot_roles
+                or role >= max(bot_roles)
+                or not (permissions.manage_roles or permissions.administrator)
+            ):
+                await self.services.activity.mark_milestone_failure(
+                    int(award["id"]), "Hierarquia ou permissão de Gerenciar Cargos indisponível."
+                )
+                return False
             if role not in member.roles:
                 await member.add_roles(
                     role,
-                    reason="Medalha de Constância Operacional — 100 horas válidas",
+                    reason=f"Medalha de bate-ponto — {hours} horas válidas",
                 )
             await self.services.activity.mark_milestone_role_granted(int(award["id"]), role.id)
             # A delivered award is already fully reconciled.  Keep the role in
@@ -1098,10 +1171,14 @@ class ActivityCommands(commands.Cog):
                     int(award["id"]), "Canal de reconhecimento de 100h não encontrado."
                 )
                 return False
-            existing = await self._find_existing_milestone_message(channel, discord_id)
+            existing = await self._find_existing_milestone_message(
+                channel, discord_id, hours=hours, created_at=int(award["created_at"])
+            )
             if existing is None:
                 existing = await channel.send(
-                    embed=self._milestone_embed(member, total_ms=int(award["total_ms"])),
+                    embed=self._milestone_embed(
+                        member, total_ms=int(award["total_ms"]), hours=hours
+                    ),
                     allowed_mentions=discord.AllowedMentions(users=True),
                 )
             await self.services.activity.mark_milestone_announced(
@@ -1114,20 +1191,32 @@ class ActivityCommands(commands.Cog):
             return False
 
     async def reconcile_milestone_awards(self, guild: discord.Guild) -> int:
-        """Backfill and retry the 100-hour award without duplicate effects."""
+        """Backfill every earned tier serially, preserving the 100h receipt."""
 
         async with self._milestone_lock(guild.id):
-            if await self._ensure_milestone_role(guild) is None:
+            # Only the server owning the configured recognition channel may
+            # create/distribute these roles (the bot also serves Discord 2).
+            if await self._milestone_channel(guild) is None:
                 return 0
+            roles = {
+                hours: await self._ensure_milestone_role(guild, hours=hours)
+                for hours in MILESTONE_HOURS
+            }
             candidates = await self.services.activity.milestone_candidates(guild.id)
             delivered = 0
             for candidate in candidates:
-                if await self._recognize_milestone_member(
-                    guild,
-                    int(candidate["discord_id"]),
-                    total_ms=int(candidate["total_ms"]),
-                ):
-                    delivered += 1
+                for hours, role in roles.items():
+                    if role is None or int(candidate["total_ms"]) < hours * 3_600_000:
+                        continue
+                    if await self._recognize_milestone_member(
+                        guild,
+                        int(candidate["discord_id"]),
+                        total_ms=int(candidate["total_ms"]),
+                        hours=hours,
+                        role=role,
+                    ):
+                        delivered += 1
+                    await asyncio.sleep(MILESTONE_DELIVERY_DELAY)
             return delivered
 
     async def on_shift_state_change(
@@ -1139,8 +1228,16 @@ class ActivityCommands(commands.Cog):
         if guild is None:
             return
         try:
+            if await self._milestone_channel(guild) is None:
+                return
             async with self._milestone_lock(guild_id):
-                await self._recognize_milestone_member(guild, discord_id)
+                total_ms = await self.services.shifts.total_for_member(guild_id, discord_id)
+                for hours in MILESTONE_HOURS:
+                    if total_ms >= hours * 3_600_000:
+                        await self._recognize_milestone_member(
+                            guild, discord_id, total_ms=total_ms, hours=hours
+                        )
+                        await asyncio.sleep(MILESTONE_DELIVERY_DELAY)
         except Exception:
             LOGGER.exception("Falha ao processar o marco de 100h", extra={"guild_id": guild_id})
 
@@ -1157,7 +1254,11 @@ class ActivityCommands(commands.Cog):
             management_channel_id = await self.services.settings.get(
                 guild.id, "effective_management_panel_channel_id"
             )
-            if channel_id and management_channel_id and int(channel_id) == int(management_channel_id):
+            if (
+                channel_id
+                and management_channel_id
+                and int(channel_id) == int(management_channel_id)
+            ):
                 continue
             layout = await self.services.settings.get(guild.id, "discord_layout_registry_v2", {})
             central_id = (

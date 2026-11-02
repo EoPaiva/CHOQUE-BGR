@@ -1,5 +1,16 @@
 # Como continuar o projeto em outro computador
 
+## Checkpoint mais recente — 02/11/2026
+
+Medalhas200..1000h em produção: nove cargos sem permissões; um elegível200h recebeu
+cargo/anúncio, ninguém300h+. Não precisa novo deploy/restart. Ler SESSION_HANDOFF
+e ACTIVITY_MILESTONES_1000H_EXECPLAN.md após ff-only do privado/Desenvolvimento.
+Trabalho local do ciclo de horas permanece fora deste checkpoint: preservar os
+arquivos sujos identificados no handoff e validá-los separadamente antes de levar
+à outra máquina. Nunca transferir bancos/backups/logs/credenciais nem .serena.
+Main, site e backlog não foram promovidos. Conferir URLs: private é canônico,
+origin neste PC é público.
+
 ## Checkpoint mais recente — 31/10/2026
 
 Sincronizar o privado/Desenvolvimento por ff-only, preservando alterações locais.

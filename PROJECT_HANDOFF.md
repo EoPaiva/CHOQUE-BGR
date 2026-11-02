@@ -1,49 +1,46 @@
 # PROJECT HANDOFF
 
-> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
-> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
->235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
->cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
->`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+## Checkpoint atual — 02/11/2026, 15:24 BRT
 
-## Atualização do lote — cargo de tickets e autorização de publicação
+Centrais de Pendências e Entregas publicadas na Central Administrativa > Processos;
+Pendências também disponível em Operações. Tudo por botões, seletores e formulários.
+Cargo **🎫 Equipe de Tickets**, ID **1566877379215757563**, criado/configurado sem
+permissões globais e sem atribuição automática. O autor mantém acesso ao próprio
+ticket aberto; equipe depende do cargo. Fechamento e retenção anteriores preservados.
+Dono e Administrador Discord mantêm a exceção da plataforma nos canais.
 
-O proprietário autorizou publicação/commit dos blocos concluídos e pediu cargo de
-tickets. O autor mantém acesso ao próprio ticket aberto; fechamento/transcrição
-preservam retenção existente. Não houve indicação da equipe: nenhuma atribuição
-automática de cargo. A restrição inclui salas novas/existentes, cargos de suporte,
-participantes extras, consultas administrativas/API e filas legadas de candidaturas.
-Dono e Administrador Discord continuam sujeitos à exceção da plataforma nos canais.
+**Produção verificada:** delta de 14 fontes, 235 outros arquivos preservados,
+restart em 02/11/2026 15:06:25 BRT, bot Online, API200, schema 103, integrity/FK e dois
+heartbeats novos. Ensaio preservou todas as linhas antigas. Cinco salas atuais e
+mais dois recursos privados têm ACLs verificadas; outras 116 ACLs permaneceram iguais.
+Categorias compartilhadas mantidas. Registro antigo de painel aponta a canal ausente,
+confirmado por REST; não houve recriação de canal/mensagem ou aviso em massa.
+Smoke técnico somente leitura passou nas 13 fontes de Pendências e oito fluxos de Entregas.
 
-217 testes amplos e 116 do corte final isolado passaram. Suíte integral teve 1.603
-passed, 1 skipped e a falha histórica de fingerprint de choque/bot.py no instalador
-Security. Não foi enfraquecida a checagem. Publicação está autorizada, mas ainda em
-ensaio no provedor; sem aplicação até o resultado real. Preservadas proteções anteriores
-do runtime para cargos/REST/DENY e retry de fechamento. Catálogo real omite93: o
-instalador só acrescenta103, sem executar93/102. Retomar pelo plano de tickets.
+**Git:** código ec7f44da309d796f36665f745eee2dcd7979d77d no privado/Desenvolvimento;
+o checkpoint posterior contém os refinamentos operacionais e estes documentos.
+Main 262d4bc e remoto público preservados. Ciclo local/102 e .serena não foram enviados.
+217 testes amplos e 116 finais isolados passaram, além dos gates focais e revisão
+independente. Suíte integral: 1.603 passed, 1 skipped e uma falha histórica do
+fingerprint Security em choque/bot.py; a guarda não foi relaxada.
 
-## Centrais administrativas — implementação local — 02/11/2026
+**Próximo passo:** proprietário indicar/atribuir atendentes; executar clique humano
+nas centrais e comparar acesso ao próprio ticket vs sala alheia com membro comum
+sem cargo. Teste humano ainda pendente; deploy e restart já concluídos, não repetir.
+Planos completos: docs/ADMIN_CENTERS_EXECPLAN_20261102.md e
+ docs/TICKET_ROLE_ACCESS_EXECPLAN_20261102.md. As seções abaixo são históricas.
 
-Escopo autorizado: 1 Central de Pendências e 3 Comprovantes/saúde das filas, conforme
-numeração da resposta final do estudo. O item 5, escala por cobertura, foi apenas
-explicado e não foi implementado. Interface sem comandos novos: Central
-Administrativa > Processos > Pendências ou Entregas; Operações também abre Pendências.
+Pendências: 13 fontes autorizadas, busca, filtros, paginação, responsável e prazo do
+acompanhamento, confirmação/CAS/auditoria. Assumir acompanhamento não assume/aprova o
+processo original. Curso/troca abrem o item exato além dos primeiros 100 resultados.
+Revisão de ponto usa ShiftService.review_shift. REGISTRATION_ACCESS e
+PATROL_COMMANDER_FLAG não têm decisão nativa nesta central; acompanhamento disponível,
+abertura desabilitada com explicação. Sessão encerrada não é tratada como retomável.
 
-Pendências tem 13 fontes filtradas pelas permissões atuais, busca, paginação,
-filtro de responsável/atraso, prazo e acompanhamento auditado com confirmação e CAS.
-O responsável do acompanhamento não assume o processo original. Abertura nativa de
-candidatura, cadastro, solicitação, ausência, atendimento, curso, troca e revisão de
-sessão conserva as regras existentes. Acesso cadastral e sinalização de comandante
-não têm decisão nativa nesta central: abertura desabilitada com motivo explícito.
-
-Entregas mostra saúde por fila, comprovantes por membro e conferência REST somente
-leitura. Permissões por fonte e guild revalidadas; erros, payloads e fontes vedadas
-não são expostos. Não concede cargo, não reenvia mensagem e não reage.
-
-Schema103 é independente da 102 do ciclo local. O corte foi ensaiado sobre 7de8987
-com apenas os 18 arquivos próprios, excluindo o ciclo.179 testes direcionados passaram;
-suíte completa em fechamento. Consultar `docs/ADMIN_CENTERS_EXECPLAN_20261102.md`
-para resultado final, limitações, plano de publicação e retomada. Produção intacta.
+Entregas mostra estados reais das filas e comprovantes por membro. Conferir no
+Discord é somente leitura; não envia avisos, reage ou concede cargo. O item 5 do
+estudo, escala por cobertura, foi apenas explicado. Fila Web e smoke humano anterior
+de Orgs continuam separados; não foram concluídos ou promovidos por este lote.
 
 ## Correção de apresentação —02/11/2026
 

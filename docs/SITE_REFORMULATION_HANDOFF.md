@@ -1,24 +1,36 @@
 # Handoff detalhado — reformulação integral do portal CHOQUE
 
-> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
-> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
->235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
->cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
->`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+## Checkpoint atual — 02/11/2026, 15:24 BRT
 
-> Complemento02/11: autorizado publicar centrais e regra do cargo de tickets.
-> Cargo não terá distribuição automática; autor mantém atendimento aberto. Gate
-> final isolado116 passed e revisões focais aprovados; publicação ainda em ensaio,
-> sem confirmação de apply/restart. Plano operacional de tickets e SESSION_HANDOFF
-> prevalecem para esse lote; este backlog Web permanece separado.
+Centrais de Pendências e Entregas publicadas na Central Administrativa > Processos;
+Pendências também disponível em Operações. Tudo por botões, seletores e formulários.
+Cargo **🎫 Equipe de Tickets**, ID **1566877379215757563**, criado/configurado sem
+permissões globais e sem atribuição automática. O autor mantém acesso ao próprio
+ticket aberto; equipe depende do cargo. Fechamento e retenção anteriores preservados.
+Dono e Administrador Discord mantêm a exceção da plataforma nos canais.
 
-> Checkpoint local 02/11/2026 — Pendências e Entregas prontas para fechamento técnico
-> na Central Administrativa do Discord. Busca, filtros, acompanhamento com prazo e
-> responsável, fluxos nativos e comprovantes/saúde das filas por botões.179 testes
-> direcionados e revisões focais aprovados; gate integral em fechamento. Ver
-> `ADMIN_CENTERS_EXECPLAN_20261102.md` e topo de SESSION_HANDOFF. Nenhum item Web
-> deste backlog foi concluído/promovido por esse trabalho. Escala por cobertura
-> apenas explicada. Produção/migration 103/restart/smoke humano ainda pendentes.
+**Produção verificada:** delta de 14 fontes, 235 outros arquivos preservados,
+restart em 02/11/2026 15:06:25 BRT, bot Online, API200, schema 103, integrity/FK e dois
+heartbeats novos. Ensaio preservou todas as linhas antigas. Cinco salas atuais e
+mais dois recursos privados têm ACLs verificadas; outras 116 ACLs permaneceram iguais.
+Categorias compartilhadas mantidas. Registro antigo de painel aponta a canal ausente,
+confirmado por REST; não houve recriação de canal/mensagem ou aviso em massa.
+Smoke técnico somente leitura passou nas 13 fontes de Pendências e oito fluxos de Entregas.
+
+**Git:** código ec7f44da309d796f36665f745eee2dcd7979d77d no privado/Desenvolvimento;
+o checkpoint posterior contém os refinamentos operacionais e estes documentos.
+Main 262d4bc e remoto público preservados. Ciclo local/102 e .serena não foram enviados.
+217 testes amplos e 116 finais isolados passaram, além dos gates focais e revisão
+independente. Suíte integral: 1.603 passed, 1 skipped e uma falha histórica do
+fingerprint Security em choque/bot.py; a guarda não foi relaxada.
+
+**Próximo passo:** proprietário indicar/atribuir atendentes; executar clique humano
+nas centrais e comparar acesso ao próprio ticket vs sala alheia com membro comum
+sem cargo. Teste humano ainda pendente; deploy e restart já concluídos, não repetir.
+Planos completos: docs/ADMIN_CENTERS_EXECPLAN_20261102.md e
+ docs/TICKET_ROLE_ACCESS_EXECPLAN_20261102.md. As seções abaixo são históricas.
+
+A fila Web detalhada abaixo permanece separada e inalterada por este lote.
 
 > Correção02/11: apresentação das medalhas corrigida; Membro CHOQUE mencionado e
 > reação aplicada no cartão200h, com aviso novo deduplicado. Runtime Online/API200,

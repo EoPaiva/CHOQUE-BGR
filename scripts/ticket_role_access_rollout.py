@@ -101,7 +101,9 @@ class Rest:
     def __init__(self, session):
         self.session = session
 
-    async def request(self, method, path, data=None):
+    async def request(
+        self, method, path, data=None, *, allow_missing_message=False, allow_missing_channel=False
+    ):
         for _ in range(6):
             async with self.session.request(
                 method, "https://discord.com/api/v10" + path, json=data
@@ -110,6 +112,21 @@ class Rest:
                     body = await response.json()
                     await asyncio.sleep(float(body.get("retry_after", 2)) + 0.25)
                     continue
+                if (
+                    response.status == 404
+                    and method == "GET"
+                    and (allow_missing_message or allow_missing_channel)
+                ):
+                    body = await response.json()
+                    if allow_missing_message and body.get("code") == 10008:
+                        return None  # Unknown Message: already removed.
+                    if (
+                        allow_missing_channel
+                        and path.count("/") == 2
+                        and path.startswith("/channels/")
+                        and body.get("code") == 10003
+                    ):
+                        return None  # Unknown Channel, explicitly checked by its own route.
                 if response.status >= 400:
                     # Never include response bodies: they can contain private data.
                     raise RuntimeError(f"Discord REST {method} {path}: HTTP {response.status}")
@@ -160,7 +177,17 @@ def settings_and_rooms(config):
     return values, rooms
 
 
-def targets(guild_id, role_id, bot_id, values, rooms, channels, *, preserve_shared=False):
+def targets(
+    guild_id,
+    role_id,
+    bot_id,
+    values,
+    rooms,
+    channels,
+    *,
+    preserve_shared=False,
+    preserve_shared_categories=False,
+):
     result = {}
     for room in rooms:
         channel_id = int(room["channel_id"])
@@ -217,13 +244,19 @@ def targets(guild_id, role_id, bot_id, values, rooms, channels, *, preserve_shar
         if int(channel.get("parent_id") or 0) in categories and cid not in result
     ]
     if unrelated:
-        raise RuntimeError(
-            "Ticket categories contain unrelated channels; refusing inherited ACL changes"
-        )
+        if not preserve_shared_categories:
+            raise RuntimeError(
+                "Ticket categories contain unrelated channels; refusing inherited ACL changes"
+            )
+        shared_categories = {int(channels[cid]["parent_id"]) for cid in unrelated}
+        for cid in shared_categories:
+            result.pop(cid, None)
+        # Each actual room still receives its complete explicit ACL. Category
+        # inheritance and unrelated children are deliberately left untouched.
     return result
 
 
-async def sanitize_shared_launchers(config, rest, bot_id, values, *, apply):
+async def sanitize_shared_launchers(config, rest, bot_id, values, *, apply, known_channel_ids=None):
     from types import SimpleNamespace
 
     from choque.database import Database
@@ -253,8 +286,23 @@ async def sanitize_shared_launchers(config, rest, bot_id, values, *, apply):
             raise RuntimeError("Shared ticket launcher contains unexpected data fields")
         expected = embed.to_dict()
         for row in shared:
+            if known_channel_ids is not None and row["channel_id"] not in known_channel_ids:
+                channel = await rest.request(
+                    "GET", f"/channels/{row['channel_id']}", allow_missing_channel=True
+                )
+                if channel is not None:
+                    raise RuntimeError(
+                        "Legacy ticket panel points outside the configured guild; refusing to edit"
+                    )
+                print("STALE_TICKET_PANEL_CHANNEL_ALREADY_ABSENT")
+                continue
             path = f"/channels/{row['channel_id']}/messages/{row['message_id']}"
-            before = await rest.request("GET", path)
+            before = await rest.request("GET", path, allow_missing_message=True)
+            if before is None:
+                # A stale panel registry is not permission to recreate a message.
+                # There is no existing message to sanitize; 403/other404 still fail.
+                print("SHARED_TICKET_LAUNCHER_ALREADY_ABSENT")
+                continue
             if int(before["author"]["id"]) != int(bot_id):
                 raise RuntimeError("Shared launcher is not authored by this bot")
             if apply:
@@ -365,6 +413,7 @@ async def run(args):
             rooms,
             channels,
             preserve_shared=args.preserve_shared_launcher,
+            preserve_shared_categories=args.preserve_shared_categories,
         )
         print(
             "TICKET_ACL_PREVIEW",
@@ -382,12 +431,18 @@ async def run(args):
         )
         if not args.apply and not args.verify:
             return
+        protected_acl = {
+            cid: normalized(channel.get("permission_overwrites", []))
+            for cid, channel in channels.items()
+            if cid not in preview
+        }
         if args.apply:
             args.snapshot.parent.mkdir(parents=True, exist_ok=True)
             if not args.snapshot.exists():
                 snapshot = {
                     "guild_id": guild_id,
                     "settings": values,
+                    "protected_acl": {str(cid): value for cid, value in protected_acl.items()},
                     "overwrites": {
                         str(cid): channels[cid].get("permission_overwrites", []) for cid in preview
                     },
@@ -433,7 +488,9 @@ async def run(args):
             await configure_database(config, int(role["id"]))
             values, rooms = settings_and_rooms(config)
             if args.preserve_shared_launcher:
-                await sanitize_shared_launchers(config, rest, bot["id"], values, apply=True)
+                await sanitize_shared_launchers(
+                    config, rest, bot["id"], values, apply=True, known_channel_ids=set(channels)
+                )
             preview = targets(
                 guild_id,
                 int(role["id"]),
@@ -442,6 +499,7 @@ async def run(args):
                 rooms,
                 channels,
                 preserve_shared=args.preserve_shared_launcher,
+                preserve_shared_categories=args.preserve_shared_categories,
             )
             for cid, wanted in preview.items():
                 if normalized(channels[cid].get("permission_overwrites", [])) != normalized(wanted):
@@ -453,7 +511,9 @@ async def run(args):
         # Re-read both configuration/room inventory and Discord after changes.
         values, rooms = settings_and_rooms(config)
         if args.preserve_shared_launcher:
-            await sanitize_shared_launchers(config, rest, bot["id"], values, apply=False)
+            await sanitize_shared_launchers(
+                config, rest, bot["id"], values, apply=False, known_channel_ids=set(channels)
+            )
         assert values.get("ticket_role_exclusive") is True
         assert int(values.get("ticket_responsible_role_id", 0)) == int(role["id"])
         fresh = {
@@ -467,12 +527,23 @@ async def run(args):
             rooms,
             fresh,
             preserve_shared=args.preserve_shared_launcher,
+            preserve_shared_categories=args.preserve_shared_categories,
         )
         failures = [
             cid
             for cid, expected in wanted.items()
             if normalized(fresh[cid].get("permission_overwrites", [])) != normalized(expected)
         ]
+        preserved = [
+            cid
+            for cid, expected in protected_acl.items()
+            if cid not in fresh
+            or normalized(fresh[cid].get("permission_overwrites", [])) != expected
+        ]
+        if preserved:
+            raise RuntimeError(
+                f"Unrelated ACL changed during rollout for {len(preserved)} channels; inspect without automatic rollback"
+            )
         if failures:
             raise RuntimeError(
                 f"Ticket ACL verification incomplete for {len(failures)} channels; retry reconciliation"
@@ -484,6 +555,7 @@ async def run(args):
                     "role_id": role["id"],
                     "channels": len(wanted),
                     "auto_assigned_members": 0,
+                    "unrelated_channel_acls_preserved": len(protected_acl),
                     "requester_access": "open rooms",
                     "administrator_bypass": "Discord platform",
                 }
@@ -500,6 +572,11 @@ def main():
         "--preserve-shared-launcher",
         action="store_true",
         help="Only after deploying/verifying the generic role-guarded launcher",
+    )
+    parser.add_argument(
+        "--preserve-shared-categories",
+        action="store_true",
+        help="Keep shared category and unrelated child ACLs; restrict rooms explicitly",
     )
     parser.add_argument(
         "--snapshot", type=Path, default=Path("data/security_backups/ticket-role-acl-20261102.json")

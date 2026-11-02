@@ -1,22 +1,36 @@
 # ExecPlan — reformulação integral do portal CHOQUE
 
-> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
-> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
->235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
->cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
->`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+## Checkpoint atual — 02/11/2026, 15:24 BRT
 
-> Complemento02/11: cargo exclusivo de tickets implementado com guardas e ensaio
-> de ACLs. Publicação deste lote Discord autorizada, ainda em preparação operacional.
-> 217 testes amplos/116 finais isolados passaram; suíte integral teve uma falha
-> histórica Security entre1.603 aprovações/1 skipped. Nenhuma etapa Web foi promovida.
-> Estado exato: `TICKET_ROLE_ACCESS_EXECPLAN_20261102.md` e SESSION_HANDOFF.
+Centrais de Pendências e Entregas publicadas na Central Administrativa > Processos;
+Pendências também disponível em Operações. Tudo por botões, seletores e formulários.
+Cargo **🎫 Equipe de Tickets**, ID **1566877379215757563**, criado/configurado sem
+permissões globais e sem atribuição automática. O autor mantém acesso ao próprio
+ticket aberto; equipe depende do cargo. Fechamento e retenção anteriores preservados.
+Dono e Administrador Discord mantêm a exceção da plataforma nos canais.
 
-> 02/11/2026 — Centrais de Pendências e Entregas implementadas localmente no Discord,
-> fora da fila Web deste plano.179 testes direcionados passaram no corte isolado
-> sobre 7de8987/schema 103 sem 102; revisão focal PASS. Suíte completa e checkpoint em
-> fechamento em `ADMIN_CENTERS_EXECPLAN_20261102.md`. Nada deste corte foi publicado;
-> main, produção, fila Web e ciclo de horas local não foram promovidos.
+**Produção verificada:** delta de 14 fontes, 235 outros arquivos preservados,
+restart em 02/11/2026 15:06:25 BRT, bot Online, API200, schema 103, integrity/FK e dois
+heartbeats novos. Ensaio preservou todas as linhas antigas. Cinco salas atuais e
+mais dois recursos privados têm ACLs verificadas; outras 116 ACLs permaneceram iguais.
+Categorias compartilhadas mantidas. Registro antigo de painel aponta a canal ausente,
+confirmado por REST; não houve recriação de canal/mensagem ou aviso em massa.
+Smoke técnico somente leitura passou nas 13 fontes de Pendências e oito fluxos de Entregas.
+
+**Git:** código ec7f44da309d796f36665f745eee2dcd7979d77d no privado/Desenvolvimento;
+o checkpoint posterior contém os refinamentos operacionais e estes documentos.
+Main 262d4bc e remoto público preservados. Ciclo local/102 e .serena não foram enviados.
+217 testes amplos e 116 finais isolados passaram, além dos gates focais e revisão
+independente. Suíte integral: 1.603 passed, 1 skipped e uma falha histórica do
+fingerprint Security em choque/bot.py; a guarda não foi relaxada.
+
+**Próximo passo:** proprietário indicar/atribuir atendentes; executar clique humano
+nas centrais e comparar acesso ao próprio ticket vs sala alheia com membro comum
+sem cargo. Teste humano ainda pendente; deploy e restart já concluídos, não repetir.
+Planos completos: docs/ADMIN_CENTERS_EXECPLAN_20261102.md e
+ docs/TICKET_ROLE_ACCESS_EXECPLAN_20261102.md. As seções abaixo são históricas.
+
+Nenhum item da fila Web deste plano foi promovido por este lote Discord.
 
 > Correção02/11: condecorações com nome único, menção Membro CHOQUE e clapping/👏;
 > cartão200h reparado e aviso único com cargo+link enviado.35 testes/revisão PASS;

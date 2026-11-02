@@ -1,36 +1,56 @@
 # Como continuar o projeto em outro computador
 
-> Evidência mais recente deste lote: ensaio remoto APROVADO, schema103 e linhas
-> anteriores preservadas; bootstrap sem Gateway aprovado. Delta de14 fontes com
->235 arquivos protegidos. Backup consistente interno preparado. Apply/restart e
->cargo/ACL real ainda pendentes neste checkpoint; próxima ação é aplicar o stage
->`_admin_centers_release_20261102_v1`, verificar saúde e executar o rollout de tickets.
+## Checkpoint atual — 02/11/2026, 15:24 BRT
 
-## Estado de publicação do lote atual
+Centrais de Pendências e Entregas publicadas na Central Administrativa > Processos;
+Pendências também disponível em Operações. Tudo por botões, seletores e formulários.
+Cargo **🎫 Equipe de Tickets**, ID **1566877379215757563**, criado/configurado sem
+permissões globais e sem atribuição automática. O autor mantém acesso ao próprio
+ticket aberto; equipe depende do cargo. Fechamento e retenção anteriores preservados.
+Dono e Administrador Discord mantêm a exceção da plataforma nos canais.
 
-O proprietário autorizou publicar centrais/cargo de tickets quando prontos. O ensaio
-remoto está em andamento; não presumir deploy/restart concluído pelo push Git.
-Ler TICKET_ROLE_ACCESS_EXECPLAN_20261102.md: contém diferenças de runtime preservadas,
-ACLs, painel compartilhado e retomada exata. Gate final isolado116 passed; um teste
-histórico Security falha por fingerprint, sem alteração dele neste lote. Preservar
-trabalho do ciclo local/102; nenhuma atribuição automática do cargo foi autorizada.
+**Produção verificada:** delta de 14 fontes, 235 outros arquivos preservados,
+restart em 02/11/2026 15:06:25 BRT, bot Online, API200, schema 103, integrity/FK e dois
+heartbeats novos. Ensaio preservou todas as linhas antigas. Cinco salas atuais e
+mais dois recursos privados têm ACLs verificadas; outras 116 ACLs permaneceram iguais.
+Categorias compartilhadas mantidas. Registro antigo de painel aponta a canal ausente,
+confirmado por REST; não houve recriação de canal/mensagem ou aviso em massa.
+Smoke técnico somente leitura passou nas 13 fontes de Pendências e oito fluxos de Entregas.
 
+**Git:** código ec7f44da309d796f36665f745eee2dcd7979d77d no privado/Desenvolvimento;
+o checkpoint posterior contém os refinamentos operacionais e estes documentos.
+Main 262d4bc e remoto público preservados. Ciclo local/102 e .serena não foram enviados.
+217 testes amplos e 116 finais isolados passaram, além dos gates focais e revisão
+independente. Suíte integral: 1.603 passed, 1 skipped e uma falha histórica do
+fingerprint Security em choque/bot.py; a guarda não foi relaxada.
 
-## Checkpoint local mais recente — Centrais administrativas — 02/11/2026
+**Próximo passo:** proprietário indicar/atribuir atendentes; executar clique humano
+nas centrais e comparar acesso ao próprio ticket vs sala alheia com membro comum
+sem cargo. Teste humano ainda pendente; deploy e restart já concluídos, não repetir.
+Planos completos: docs/ADMIN_CENTERS_EXECPLAN_20261102.md e
+ docs/TICKET_ROLE_ACCESS_EXECPLAN_20261102.md. As seções abaixo são históricas.
 
-Ler primeiro o topo de SESSION_HANDOFF e `ADMIN_CENTERS_EXECPLAN_20261102.md`.
-Pendências e Entregas estão implementadas no Discord e passaram no gate focal
-isolado de 179 testes. O fechamento integral/Git é registrado no plano. Produção
-não foi alterada: publicação, migration 103, restart e smoke humano ainda pendentes.
-Escala por cobertura foi apenas explicada; não iniciar sua implementação por engano.
+Na outra máquina: conferir git status, branch e URLs. Com checkout limpo, executar
+fetch do privado e pull --ff-only de Desenvolvimento; conferir SHA local/remoto.
+Neste PC private é canônico e origin é público. Ler SESSION_HANDOFF e os planos das
+centrais/tickets. Não repetir apply/restart; retomar pelo teste humano e indicação da
+equipe. Não abrir segunda instância contra o mesmo SQLite. Autoridade é a URL privada
+https://github.com/EoPaiva/CHOQUE-BGR.git, não o nome do remoto.
 
-Sincronizar apenas a branch Desenvolvimento do privado `EoPaiva/CHOQUE-BGR` por
-ff-only e conferir SHA. Neste PC `private` é canônico; `origin` é público e não deve
-receber push. Trabalho local do ciclo de horas/102 e .serena foi preservado e não
-integra este corte; não pode ser retomado no outro PC como se estivesse versionado.
-Não usar o worktree temporário de QA como checkout de desenvolvimento. A migração 103
-foi desenhada para funcionar sem 102, e o transporte inclui somente suas fontes/testes
-mais os documentos de continuidade. As evidências de runtime abaixo são históricas.
+Trabalho local não transportado: README.md, choque/bot.py, choque/database.py
+(somente diferença 102), choque/rbac.py (hours.cycle.manage),
+choque/effective_management.py, choque/shift_accounting_schema.py, choque/shifts.py,
+cogs/effective_management_commands.py, cogs/shift_commands.py, tests/conftest.py,
+tests/test_effective_management_ui.py, tests/test_shift_hour_cycles.py,
+docs/SHIFT_HOUR_CYCLE_EXECPLAN.md e .serena. Preservar e validar o ciclo em corte
+próprio antes de transportá-lo. Nunca usar git add indiscriminado, reset, clean ou force.
+
+Stage interno: /home/user_discloud/_admin_centers_release_20261102_v1. Backups,
+ZIP de código anterior e snapshot de ACLs ficam no provedor. Não transferir banco,
+.env, tokens, backups ou logs. Não publicar pacote completo do checkout: runtime
+contém deltas preservados. Migração 103 não depende da 102; omissão histórica 93 do
+catálogo real foi preservada. Hashes AST conferiram no Python 3.14 remoto; build
+usou 3.13, e 3.12 gera formato diferente. Não ignorar guardas para contornar drift.
 
 ## Correção mais recente —02/11/2026
 

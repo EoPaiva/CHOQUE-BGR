@@ -128,7 +128,7 @@ async def test_existing_shared_message_is_sanitized_and_verified(service_bundle)
         def __init__(self):
             self.patches = 0
 
-        async def request(self, method, path, data=None):
+        async def request(self, method, path, data=None, **kwargs):
             if method == "PATCH":
                 self.patches += 1
                 message["embeds"] = data["embeds"]
@@ -146,3 +146,79 @@ async def test_existing_shared_message_is_sanitized_and_verified(service_bundle)
     assert rest.patches == 1
     await sanitize_shared_launchers(config, rest, 300, values, apply=False)
     assert rest.patches == 1
+
+
+def test_explicit_room_acls_preserve_shared_category_and_unrelated_children():
+    config = {
+        "ticket_active_category_id": 10,
+        "ticket_archive_category_id": 11,
+        "ticket_transcript_channel_id": 12,
+    }
+    rooms = [{"channel_id": 20, "requester_id": 400, "status": "OPEN"}]
+    channels = {
+        10: {"type": 4},
+        11: {"type": 4},
+        12: {"type": 0},
+        20: {"type": 0, "parent_id": "10"},
+        99: {"type": 0, "parent_id": "10"},
+    }
+    plan = targets(100, 200, 300, config, rooms, channels, preserve_shared_categories=True)
+    assert set(plan) == {11, 12, 20}
+    assert 10 not in plan and 99 not in plan
+    assert any(v["id"] == "400" for v in plan[20])
+    assert any(v["id"] == "200" for v in plan[20])
+
+
+async def test_only_unknown_message_404_can_be_treated_as_already_absent():
+    from types import SimpleNamespace
+
+    from scripts.ticket_role_access_rollout import Rest
+
+    class Response:
+        status = 404
+        code = 10008
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def json(self):
+            return {"code": self.code}
+
+    response = Response()
+    rest = Rest(SimpleNamespace(request=lambda *args, **kwargs: response))
+    assert await rest.request("GET", "/channels/1/messages/2", allow_missing_message=True) is None
+    response.code = 10003
+    with pytest.raises(RuntimeError, match="HTTP 404"):
+        await rest.request("GET", "/channels/1/messages/2", allow_missing_message=True)
+    response.status = 403
+    response.code = 10008
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+        await rest.request("GET", "/channels/1/messages/2", allow_missing_message=True)
+
+
+async def test_unknown_channel_requires_its_own_metadata_route_and_explicit_option():
+    from types import SimpleNamespace
+
+    from scripts.ticket_role_access_rollout import Rest
+
+    class Response:
+        status = 404
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def json(self):
+            return {"code": 10003}
+
+    rest = Rest(SimpleNamespace(request=lambda *args, **kwargs: Response()))
+    assert await rest.request("GET", "/channels/1", allow_missing_channel=True) is None
+    with pytest.raises(RuntimeError, match="HTTP 404"):
+        await rest.request("GET", "/channels/1/messages/2", allow_missing_channel=True)
+    with pytest.raises(RuntimeError, match="HTTP 404"):
+        await rest.request("GET", "/channels/1", allow_missing_message=True)
